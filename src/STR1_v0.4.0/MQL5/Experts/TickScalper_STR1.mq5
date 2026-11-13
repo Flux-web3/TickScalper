@@ -757,11 +757,10 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       failure_reason="RANGE_HISTORY_ERROR_"+IntegerToString(api_error);
       return(false);
      }
-   if(copied<=0)
-     {
-      failure_reason="RANGE_EMPTY_LEAF";
-      return(false);
-     }
+   // An empty child interval is valid when a recursive split crosses a quiet
+   // period. The parent interval is rejected later only if the aggregate is empty.
+   if(copied==0)
+      return(true);
 
    long previous_msc=(long)from_msc;
    for(int i=0;i<copied;i++)
@@ -1822,6 +1821,11 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
    row.AddU(g_flag_uncomparable_rows);
    row.AddText(DataQualityStatus());
    row.AddU(g_disconnect_events);
+   row.AddU(g_reconnect_events);
+   row.AddU(DisconnectedDurationNowUs());
+   row.AddU(g_symbol_unsync_events);
+   row.AddU(g_symbol_sync_restored_events);
+   row.AddU(g_history_timeout_count);
    row.AddU(g_recovery_attempts);
    row.AddU(g_recovery_failures);
    row.AddU(g_recovered_records_total);
@@ -1831,11 +1835,6 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
    row.AddU(g_range_max_depth_seen);
    row.AddU(InpRangeMaxTicks);
    row.AddU(InpRangeMaxTotalTicks);
-   row.AddU(g_reconnect_events);
-   row.AddU(DisconnectedDurationNowUs());
-   row.AddU(g_symbol_unsync_events);
-   row.AddU(g_symbol_sync_restored_events);
-   row.AddU(g_history_timeout_count);
 // ROW_END:summary
    if(!g_summary.Enqueue(row.Line()))
       return(false);
