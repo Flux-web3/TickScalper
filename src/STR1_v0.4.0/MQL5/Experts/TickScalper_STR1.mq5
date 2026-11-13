@@ -725,15 +725,25 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
    if((ulong)depth>g_range_max_depth_seen)
       g_range_max_depth_seen=(ulong)depth;
 
-   if(api_error==ERR_HISTORY_TIMEOUT)
+   ENUM_STR1_RANGE_LEAF_ACTION leaf_action=
+      Str1ClassifyRangeLeaf(copied,api_error,InpRangeMaxTicks,from_msc,to_msc);
+
+   if(leaf_action==STR1_RANGE_LEAF_RETRY)
      {
-      g_history_timeout_count++;
-      failure_reason="RANGE_HISTORY_TIMEOUT";
+      if(api_error==ERR_HISTORY_TIMEOUT)
+         g_history_timeout_count++;
+      failure_reason=(api_error==ERR_HISTORY_TIMEOUT ? "RANGE_HISTORY_TIMEOUT" :
+                     (copied<0 ? "RANGE_COPY_FAILED_"+IntegerToString(api_error) :
+                      "RANGE_HISTORY_ERROR_"+IntegerToString(api_error)));
+      return(false);
+     }
+   if(leaf_action==STR1_RANGE_LEAF_FAULT)
+     {
+      failure_reason="RANGE_SINGLE_MILLISECOND_GROUP_EXCEEDS_BUFFER";
       return(false);
      }
 
-   bool saturated=(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=InpRangeMaxTicks);
-   if(saturated)
+   if(leaf_action==STR1_RANGE_LEAF_SPLIT)
      {
       if(from_msc>=to_msc)
         {
@@ -766,20 +776,17 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       return(true);
      }
 
-   if(copied<0)
+   if(leaf_action==STR1_RANGE_LEAF_EMPTY)
      {
-      failure_reason="RANGE_COPY_FAILED_"+IntegerToString(api_error);
-      return(false);
-     }
-   if(api_error!=0)
-     {
-      failure_reason="RANGE_HISTORY_ERROR_"+IntegerToString(api_error);
-      return(false);
-     }
-   // An empty child interval is valid when a recursive split crosses a quiet
-   // period. The parent interval is rejected later only if the aggregate is empty.
-   if(copied==0)
+      // An empty child interval is valid when a recursive split crosses a quiet
+      // period. The parent interval is rejected later only if the aggregate is empty.
       return(true);
+     }
+   if(leaf_action!=STR1_RANGE_LEAF_ACCEPT)
+     {
+      failure_reason="RANGE_LEAF_CLASSIFICATION_UNHANDLED";
+      return(false);
+     }
 
    long previous_msc=(long)from_msc;
    for(int i=0;i<copied;i++)
@@ -798,7 +805,7 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
         }
      }
 
-   if(combined_count>InpRangeMaxTotalTicks-copied)
+   if(!Str1RangeAggregateAllowed(combined_count,copied,InpRangeMaxTotalTicks))
      {
       failure_reason="RANGE_TOTAL_TICK_LIMIT";
       return(false);
