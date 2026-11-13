@@ -2,7 +2,7 @@
 #define TICKSCALPER_HEADERS_MQH
 
 // Single source of truth for the v0.4.0 candidate output schemas (STR1_SCHEMA_4.0).
-// Tools/validate_capture_bundle.py carries the same lists; a test fails if they diverge.
+// Keep these field lists aligned with the v0.4.0 native schema tests.
 // Every data row starts with the 11 identity fields below.
 #define STR1_ID_FIELDS "build_id,schema_version,run_id,tester_id,broker_profile,company,server,account_mode,symbol,profile_id,config_id"
 
@@ -28,7 +28,7 @@ string Str1HdrFeatures(void)
 
 string Str1HdrPolls(void)
   {
-   return(STR1_ID_FIELDS+",poll_id,phase,poll_start_us,poll_end_us,from_msc,requested_count,copied_count,api_error,batch_full,status,outcome,skipped_prefix,new_records,backlog_pending,terminal_connected,symbol_synchronized,connection_state,recovery_state,range_to_msc,recovered_records");
+   return(STR1_ID_FIELDS+",poll_id,phase,poll_start_us,poll_end_us,from_msc,buffer_capacity,copied_count,api_error,batch_full,status,outcome,skipped_prefix,new_records,backlog_pending,terminal_connected,symbol_synchronized,connection_state,recovery_state,range_to_msc,recovered_records");
   }
 
 string Str1HdrSnapshot(void)
@@ -38,7 +38,7 @@ string Str1HdrSnapshot(void)
 
 string Str1HdrSummary(void)
   {
-   return(STR1_ID_FIELDS+",run_status,invalid_reason,armed_ever,stop_reason,elapsed_us,terminal_build,warmup_records,raw_accepted,raw_written,callbacks_accepted,callbacks_written,feature_rows_accepted,feature_rows_written,poll_rows_accepted,poll_rows_written,event_rows_accepted,event_rows_written,queue_overflow_total,write_failures_total,field_mismatch_total,raw_queue_capacity,raw_queue_high_water,full_batches,backlog_events,backlog_max_ms,quote_sequence_last,counters_match,final_flush_complete,bid_flag_without_change,bid_change_without_flag,ask_flag_without_change,ask_change_without_flag,unknown_flag_rows,flag_uncomparable_rows,data_quality_status,disconnect_events,recovery_attempts,recovery_failures,recovered_records_total");
+   return(STR1_ID_FIELDS+",run_status,invalid_reason,armed_ever,stop_reason,elapsed_us,terminal_build,warmup_records,raw_accepted,raw_written,callbacks_accepted,callbacks_written,feature_rows_accepted,feature_rows_written,poll_rows_accepted,poll_rows_written,event_rows_accepted,event_rows_written,queue_overflow_total,write_failures_total,field_mismatch_total,raw_queue_capacity,raw_queue_high_water,full_batches,backlog_events,backlog_max_ms,quote_sequence_last,counters_match,final_flush_complete,bid_flag_without_change,bid_change_without_flag,ask_flag_without_change,ask_change_without_flag,unknown_flag_rows,flag_uncomparable_rows,data_quality_status,disconnect_events,reconnect_events,disconnected_duration_us,symbol_unsync_events,symbol_sync_restored_events,history_timeout_count,recovery_attempts,recovery_failures,recovered_records_total");
   }
 
 // ---- CopyTicksRange exporter schemas (STR1_SCHEMA_4.0). Ten identity fields precede every row. ----
