@@ -285,6 +285,73 @@ bool WriteRunEvent(const string event_type,const string reason)
    return(!g_events.Failed());
   }
 
+
+void RefreshConnectionState(void)
+  {
+   bool connected=((bool)TerminalInfoInteger(TERMINAL_CONNECTED));
+   bool synchronized=SymbolIsSynchronized(_Symbol);
+   string next_state="CONNECTED_SYNCED";
+
+   if(!connected)
+      next_state="DISCONNECTED";
+   else if(!synchronized)
+      next_state="SYMBOL_UNSYNCED";
+
+   if(g_cursor_primed && (!connected || !synchronized))
+     {
+      if(!g_recovery_required)
+        {
+         g_recovery_required=true;
+         g_recovery_state="REQUIRED";
+         g_recovery_to_msc=0;
+         if(!connected)
+            g_disconnect_events++;
+         WriteRunEvent("RECOVERY_REQUIRED",
+                       "terminal_connected="+(connected ? "true" : "false")+
+                       ";symbol_synchronized="+(synchronized ? "true" : "false")+
+                       ";cursor_msc="+(string)g_cursor.TimeMsc());
+        }
+     }
+
+   if(connected && synchronized && g_recovery_required)
+      next_state="RECOVERY_REQUIRED";
+
+   if(g_connection_state_set && next_state!=g_connection_state)
+      WriteRunEvent("CONNECTION_STATE",
+                    g_connection_state+"->"+next_state+
+                    ";terminal_connected="+(connected ? "true" : "false")+
+                    ";symbol_synchronized="+(synchronized ? "true" : "false")+
+                    ";cursor_msc="+(string)g_cursor.TimeMsc());
+
+   g_terminal_connected=connected;
+   g_symbol_synchronized=synchronized;
+   g_connection_state=next_state;
+   g_connection_state_set=true;
+  }
+
+string DataQualityStatus(void)
+  {
+   bool mismatch=(g_bid_flag_without_change>0 || g_bid_change_without_flag>0 ||
+                  g_ask_flag_without_change>0 || g_ask_change_without_flag>0 ||
+                  g_unknown_flag_rows>0);
+   return(mismatch ? "REVIEW_REQUIRED" : "NO_FLAG_VALUE_ANOMALIES_OBSERVED");
+  }
+
+void NoteUncleanPoll(const ulong end_us,const string status)
+  {
+   g_last_poll_clean=false;
+   if(!g_unclean_since_set)
+     {
+      g_unclean_since_set=true;
+      g_unclean_since_us=end_us;
+     }
+   else if((end_us-g_unclean_since_us)/1000000>(ulong)InpSyncGraceSeconds)
+     {
+      g_collector_integrity_fault=true;
+      InvalidateRun("SYNC_GRACE_EXCEEDED_"+status);
+     }
+  }
+
 // ---------------------------------------------------------------------------
 // Flushing and invalidation
 // ---------------------------------------------------------------------------
@@ -536,6 +603,238 @@ bool EnqueueRawQuote(const MqlTick &tick,const int batch_pos,const int ordinal,c
          g_flag_uncomparable_rows++;
      }
    return(queued);
+  }
+
+
+ENUM_STR1_POLL RecordReadinessHold(const string phase,const string status,const ulong start_us)
+  {
+   ulong end_us=GetMicrosecondCount();
+   ulong from_msc=(g_cursor_primed ? (ulong)g_cursor.TimeMsc() : 0);
+   g_poll_id++;
+   BeginPollRequest();
+   if(!RecordPollRequest(phase,start_us,end_us,from_msc,0,0,0,false,status,"HOLD",0,0))
+      return(STR1_POLL_FAULT);
+   return(STR1_POLL_HOLD);
+  }
+
+ENUM_STR1_POLL RecoverGap(bool &batch_full,int &new_records)
+  {
+   batch_full=false;
+   new_records=0;
+   RefreshConnectionState();
+   ulong start_us=GetMicrosecondCount();
+   ulong from_msc=(ulong)g_cursor.TimeMsc();
+
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      string wait_status=(!g_terminal_connected ? "RECOVERY_WAIT_DISCONNECTED" : "RECOVERY_WAIT_SYMBOL_SYNC");
+      g_recovery_state=(!g_terminal_connected ? "WAITING_CONNECTION" : "WAITING_SYMBOL_SYNC");
+      return(RecordReadinessHold("RECOVERY_WAIT",wait_status,start_us));
+     }
+
+   MqlTick latest;
+   ZeroMemory(latest);
+   ResetLastError();
+   bool tick_ok=SymbolInfoTick(_Symbol,latest);
+   int tick_error=GetLastError();
+   if(!tick_ok || latest.time_msc<=0 || latest.time_msc<g_cursor.TimeMsc())
+     {
+      g_recovery_failures++;
+      g_recovery_state="FAILED_LATEST_TICK";
+      g_poll_id++;
+      BeginPollRequest();
+      ulong end_us=GetMicrosecondCount();
+      RecordPollRequest("RECOVERY_BACKFILL",start_us,end_us,from_msc,InpRecoveryMaxTicks,0,tick_error,
+                        false,"RECOVERY_LATEST_TICK_UNAVAILABLE","FAULT",0,0);
+      InvalidateRun("RECOVERY_LATEST_TICK_UNAVAILABLE");
+      return(STR1_POLL_FAULT);
+     }
+
+   if(g_recovery_to_msc==0 || latest.time_msc>g_recovery_to_msc)
+      g_recovery_to_msc=latest.time_msc;
+   if(ArrayResize(g_recovery_ticks,InpRecoveryMaxTicks,InpRecoveryMaxTicks)!=InpRecoveryMaxTicks)
+     {
+      g_recovery_failures++;
+      g_recovery_state="FAILED_ARRAY_ALLOC";
+      InvalidateRun("RECOVERY_ARRAY_ALLOC_FAILED");
+      return(STR1_POLL_FAULT);
+     }
+
+   g_recovery_attempts++;
+   g_recovery_state="RUNNING";
+   g_poll_id++;
+   BeginPollRequest();
+   ResetLastError();
+   int copied=CopyTicksRange(_Symbol,g_recovery_ticks,COPY_TICKS_INFO,from_msc,(ulong)g_recovery_to_msc);
+   int api_error=GetLastError();
+   ulong end_us=GetMicrosecondCount();
+   bool full=(copied>=InpRecoveryMaxTicks);
+   batch_full=full;
+
+   // Connectivity and symbol synchronization are rechecked after the history call.
+   RefreshConnectionState();
+   string status="BACKFILL_CLEAN";
+   ENUM_STR1_POLL result=STR1_POLL_RECOVERY;
+   int matched=0;
+   int committed=0;
+   int skipped=0;
+
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      status=(!g_terminal_connected ? "BACKFILL_CONNECTION_LOST" : "BACKFILL_SYMBOL_UNSYNCED");
+      result=STR1_POLL_HOLD;
+     }
+   else if(copied<0 || api_error!=0)
+     {
+      status="BACKFILL_HISTORY_SYNC_ERROR";
+      result=STR1_POLL_HOLD;
+     }
+   else if(copied<=0)
+     {
+      status="BACKFILL_EMPTY_RANGE";
+      result=STR1_POLL_HOLD;
+     }
+   else if(full)
+     {
+      // A saturated bounded buffer is ambiguous; do not accept a possibly truncated range.
+      status="BACKFILL_BUFFER_LIMIT_REACHED";
+      result=STR1_POLL_FAULT;
+     }
+   else
+     {
+      ENUM_STR1_RECON recon=g_cursor.Reconcile(g_recovery_ticks,copied,matched);
+      if(recon==STR1_RECON_PREFIX_CHANGED)
+        {
+         status="BACKFILL_PREFIX_CHANGED";
+         result=STR1_POLL_FAULT;
+        }
+      else if(recon==STR1_RECON_PREFIX_INCOMPLETE)
+        {
+         status="BACKFILL_PREFIX_INCOMPLETE";
+         result=STR1_POLL_HOLD;
+        }
+      else
+        {
+         skipped=matched;
+         long previous_msc=(long)from_msc;
+         long latest_buffer_msc=g_tick_buffer.LatestTimeMsc();
+         for(int i=0;i<copied;i++)
+           {
+            long m=g_recovery_ticks[i].time_msc;
+            if(m<(long)from_msc || m>g_recovery_to_msc || m<previous_msc)
+              {
+               status="BACKFILL_RANGE_OR_ORDER_VIOLATION";
+               result=STR1_POLL_FAULT;
+               break;
+              }
+            previous_msc=m;
+            if(i>=matched)
+              {
+               string validation=Str1RawValidation(g_recovery_ticks[i],latest_buffer_msc);
+               if(validation!="OK")
+                 {
+                  status="BACKFILL_RAW_VALIDATION_"+validation;
+                  result=STR1_POLL_FAULT;
+                  break;
+                 }
+               latest_buffer_msc=g_recovery_ticks[i].time_msc;
+              }
+           }
+        }
+     }
+
+   if(result==STR1_POLL_RECOVERY)
+     {
+      bool armed=(g_state==STR1_STATE_ARMED);
+      for(int i=matched;i<copied;i++)
+        {
+         string raw_status=Str1RawValidation(g_recovery_ticks[i],g_tick_buffer.LatestTimeMsc());
+         string rejection="";
+         if(raw_status!="OK")
+            rejection=raw_status;
+         else if((g_recovery_ticks[i].flags & (uint)(TICK_FLAG_BID|TICK_FLAG_ASK))==0)
+            rejection="NO_BIDASK_FLAG";
+         bool admitted=AddQuoteWithContinuity(g_recovery_ticks[i]);
+         if(!admitted && rejection=="")
+            rejection="BUFFER_REJECTED";
+
+         MqlTick previous_tick;
+         bool previous_known=g_cursor.LastTick(previous_tick);
+         SSTR1_FLAG_QUALITY quality;
+         Str1AssessTickFlagQuality(g_recovery_ticks[i],previous_tick,previous_known,quality);
+
+         int ordinal=0;
+         if(!g_cursor.Append(g_recovery_ticks[i],ordinal))
+           {
+            status="BACKFILL_CURSOR_APPEND_FAILED";
+            result=STR1_POLL_FAULT;
+            break;
+           }
+         committed++;
+         if(armed)
+           {
+            if(!EnqueueRawQuote(g_recovery_ticks[i],i,ordinal,raw_status,admitted,rejection,quality,
+                                start_us,end_us,"RECOVERED"))
+              {
+               status="BACKFILL_RAW_ENQUEUE_FAILED";
+               result=STR1_POLL_FAULT;
+               break;
+              }
+           }
+         else
+            g_warmup_records++;
+        }
+      new_records=committed;
+      g_poll_recovered_records=(ulong)committed;
+      if(committed>0)
+        {
+         g_collector_seen=true;
+         g_last_collector_new_us=end_us;
+        }
+      if(result==STR1_POLL_RECOVERY && g_cursor.GroupFull())
+        {
+         status="BACKFILL_SAME_MS_GROUP_LIMIT";
+         result=STR1_POLL_FAULT;
+        }
+     }
+
+   if(result==STR1_POLL_RECOVERY)
+     {
+      g_recovery_required=false;
+      g_recovery_state="COMPLETE";
+      g_recovered_records_total+=(ulong)committed;
+      WriteRunEvent("RECOVERY_COMPLETED",
+                    "from_msc="+(string)from_msc+
+                    ";to_msc="+(string)g_recovery_to_msc+
+                    ";recovered_records="+(string)committed);
+      g_unclean_since_set=false;
+     }
+   else if(result==STR1_POLL_HOLD)
+     {
+      g_recovery_state="RETRY_PENDING";
+      g_recovery_failures++;
+     }
+   else
+     {
+      g_recovery_state="FAILED";
+      g_recovery_failures++;
+      g_collector_integrity_fault=true;
+     }
+
+   if(!RecordPollRequest("RECOVERY_BACKFILL",start_us,end_us,from_msc,InpRecoveryMaxTicks,copied,api_error,
+                         batch_full,status,PollOutcomeName(result),skipped,committed))
+      return(STR1_POLL_FAULT);
+
+   if(result==STR1_POLL_FAULT)
+     {
+      InvalidateRun("COLLECTOR_FAULT_"+status);
+      return(result);
+     }
+   if(result==STR1_POLL_HOLD)
+      NoteUncleanPoll(end_us,status);
+   if(result==STR1_POLL_RECOVERY)
+      g_recovery_to_msc=0;
+   return(result);
   }
 
 bool EnqueueCallbackRow(const ulong entry_us,const bool snap_ok,const MqlTick &snap,const bool bidask_valid)
