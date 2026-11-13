@@ -1,0 +1,1578 @@
+//+------------------------------------------------------------------+
+//| TickScalper STR-01 v0.3.0 - Stage 1 Data Reality Gate observer   |
+//| READ-ONLY market-data validation observer. It contains no code   |
+//| that can send, modify or cancel orders or manage positions.      |
+//+------------------------------------------------------------------+
+#property strict
+#property description "STR-01 EURUSD quote-data validation observer (DEMO only, read-only)."
+#property copyright "Tick Scalper Project"
+// No #property version is declared on purpose. Build identity lives in
+// BuildInfo.mqh (STR1_BUILD_ID) and in RELEASE_MANIFEST.md.
+
+#include <TickScalper/Core/BuildInfo.mqh>
+#include <TickScalper/Core/Str1Csv.mqh>
+#include <TickScalper/Core/Profiles.mqh>
+#include <TickScalper/Core/Ages.mqh>
+#include <TickScalper/MarketData/TickBuffer.mqh>
+#include <TickScalper/MarketData/QuoteCursor.mqh>
+#include <TickScalper/Features/FeatureEngine.mqh>
+#include <TickScalper/Strategies/TickMomentum.mqh>
+#include <TickScalper/Telemetry/Headers.mqh>
+#include <TickScalper/Telemetry/RunStream.mqh>
+
+input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Select EXNESS_DEMO or TICKMILL_DEMO deliberately.
+input string                   InpExpectedServer     = "";                      // Exact ACCOUNT_SERVER, copied verbatim.
+input string                   InpTesterId           = "";                      // Pseudonymous ID assigned by the project owner.
+input string                   InpAccountTypeLabel   = "";                      // Declared label, e.g. Standard Demo. Metadata only.
+input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Declared session window.
+input string                   InpPcTimezoneLabel    = "";                      // e.g. UTC+1 Lagos. Declared by the tester.
+input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // OS automatic time sync confirmed?
+
+input group "02 - STR-01 Research Features (PROVISIONAL; UNCHANGED FROM v0.2.1)"
+input int    InpLookbackChanges            = 20;
+input double InpMinDisplacementTicks       = 10.0;
+input double InpMinDirectionalPersistence  = 0.65;
+input double InpMaxSpreadTicks             = 25.0;
+input long   InpMaxIntertickGapMs          = 15000;
+input bool   InpEvaluateResearchSignals    = true;
+
+input group "03 - Quote collection"
+input int    InpTickBufferCapacity         = 2048;
+input int    InpWarmupTicks                = 512;
+input int    InpCopyBatchSize              = 10000; // Must be >= warmup; hard cap 100,000.
+input int    InpMaxBatchesPerHandler       = 4;     // Bounded drain per OnTick/OnTimer call.
+input int    InpTimerSeconds               = 1;
+input int    InpSampleLogIntervalSeconds   = 5;
+input int    InpStaleQuoteWarningMs        = 10000; // v0.2.1 stale gate, callback-based, unchanged.
+input int    InpSyncGraceSeconds           = 30;    // Max continuous unclean polls before RUN_INVALID.
+input int    InpWarmupTimeoutSeconds       = 180;   // Max time to reach a clean primed cursor.
+
+input group "04 - Telemetry queues and files"
+input string InpOutputFolder               = "TickScalper\\STR1_v0.3.0";
+input int    InpRawQueueCapacity           = 50000;
+input int    InpAuxQueueCapacity           = 10000;
+input int    InpMaxLinesPerFlush           = 5000;
+input int    InpFileFlushIntervalSeconds   = 2;
+input int    InpHeartbeatSeconds           = 60;
+input int    InpDeinitFlushBudgetMs        = 3000;
+
+enum ENUM_STR1_RUN_STATE
+  {
+   STR1_STATE_INIT=0,
+   STR1_STATE_WARMING_UP=1,
+   STR1_STATE_ARMED=2,
+   STR1_STATE_INVALID=3,
+   STR1_STATE_STOPPED=4
+  };
+
+enum ENUM_STR1_POLL
+  {
+   STR1_POLL_CLEAN=0,
+   STR1_POLL_HOLD=1,
+   STR1_POLL_FAULT=2
+  };
+
+// ---- feature pipeline (unchanged v0.2.1 modules) ----
+CTickBuffer           g_tick_buffer;
+CFeatureEngine        g_feature_engine;
+CTickMomentumStrategy g_strategy;
+CQuoteCursor          g_cursor;
+SFeatureSnapshot      g_latest_features;
+SSTR1Decision         g_latest_decision;
+
+// ---- output streams ----
+CRunStream g_events;
+CRunStream g_raw;
+CRunStream g_callbacks;
+CRunStream g_features;
+CRunStream g_polls;
+CRunStream g_snapshot;
+CRunStream g_summary;
+
+// ---- identity ----
+string g_run_id="";
+string g_tester_id="";
+string g_company="";
+string g_server="";
+string g_account_mode="UNKNOWN";
+string g_profile_name="UNSELECTED";
+string g_profile_id="";
+string g_id_prefix="";
+string g_lock_name="";
+bool   g_lock_held=false;
+bool   g_ids_ready=false;
+
+// ---- symbol metadata ----
+double g_trade_tick_size=0.0;
+double g_point=0.0;
+int    g_digits=0;
+bool   g_metadata_valid=false;
+bool   g_snapshot_ok=false;
+
+// ---- lifecycle ----
+ENUM_STR1_RUN_STATE g_state=STR1_STATE_INIT;
+bool    g_run_invalid=false;
+string  g_invalid_reason="";
+bool    g_armed_ever=false;
+bool    g_in_init=true;
+bool    g_finalizing=false;
+bool    g_finalized=false;
+string  g_final_status="";
+ulong   g_start_us=0;
+bool    g_start_set=false;
+ulong   g_armed_us=0;
+ulong   g_last_heartbeat_us=0;
+ulong   g_last_file_flush_us=0;
+ulong   g_last_sample_us=0;
+bool    g_sample_started=false;
+
+// ---- collector state ----
+MqlTick g_warm_ticks[];
+MqlTick g_poll_ticks[];
+bool    g_cursor_primed=false;
+bool    g_cursor_prefix_incomplete=false;
+bool    g_collector_integrity_fault=false;
+bool    g_invalid_quote_seen=false;
+bool    g_last_poll_clean=false;
+bool    g_backlog_pending=false;
+ulong   g_backlog_start_us=0;
+ulong   g_backlog_max_ms=0;
+ulong   g_backlog_events=0;
+ulong   g_full_batches=0;
+bool    g_unclean_since_set=false;
+ulong   g_unclean_since_us=0;
+int     g_copy_sync_error=0;
+ulong   g_poll_id=0;
+ulong   g_quote_sequence=0;
+ulong   g_warmup_records=0;
+ulong   g_event_seq=0;
+ulong   g_sample_seq=0;
+ulong   g_prime_attempts=0;
+// While a CopyTicks request is being processed, defer queue-triggered invalidation
+// until that request's poll row has had its one chance to enter poll_log.
+bool    g_poll_in_progress=false;
+string  g_deferred_invalid_reason="";
+
+// ---- callback / age state (monotonic microseconds, relative to program start) ----
+ulong   g_callback_seq=0;
+ulong   g_callbacks_prearm=0;
+bool    g_live_quote_seen=false;
+bool    g_ontick_seen=false;
+ulong   g_last_live_callback_us=0;
+bool    g_collector_seen=false;
+ulong   g_last_collector_new_us=0;
+bool    g_has_valid_features=false;
+string  g_last_decision_key="";
+
+string RunStateName(void)
+  {
+   if(g_state==STR1_STATE_WARMING_UP) return("WARMING_UP");
+   if(g_state==STR1_STATE_ARMED)      return("ARMED");
+   if(g_state==STR1_STATE_INVALID)    return("INVALID");
+   if(g_state==STR1_STATE_STOPPED)    return("STOPPED");
+   return("INIT");
+  }
+
+string RunStatusName(void)
+  {
+   if(g_final_status!="")  return(g_final_status);
+   if(g_run_invalid)       return("INVALID");
+   if(g_state==STR1_STATE_ARMED)      return("RECORDING");
+   if(g_state==STR1_STATE_WARMING_UP) return("WARMING_UP");
+   return("INIT");
+  }
+
+string DeinitReasonName(const int reason)
+  {
+   switch(reason)
+     {
+      case REASON_PROGRAM:     return("REASON_PROGRAM");
+      case REASON_REMOVE:      return("REASON_REMOVE");
+      case REASON_RECOMPILE:   return("REASON_RECOMPILE");
+      case REASON_CHARTCHANGE: return("REASON_CHARTCHANGE");
+      case REASON_CHARTCLOSE:  return("REASON_CHARTCLOSE");
+      case REASON_PARAMETERS:  return("REASON_PARAMETERS");
+      case REASON_ACCOUNT:     return("REASON_ACCOUNT");
+      case REASON_TEMPLATE:    return("REASON_TEMPLATE");
+      case REASON_INITFAILED:  return("REASON_INITFAILED");
+      case REASON_CLOSE:       return("REASON_CLOSE");
+     }
+   return("REASON_UNKNOWN_"+IntegerToString(reason));
+  }
+
+string TimeText(const datetime value)
+  {
+   return(TimeToString(value,TIME_DATE|TIME_SECONDS));
+  }
+
+// ---------------------------------------------------------------------------
+// Monotonic ages. Unknown is reported explicitly, never as zero.
+// ---------------------------------------------------------------------------
+// v0.2.1 stale-gate age (callback-based): since the last qualifying Bid/Ask
+// OnTick callback, or since observer start if none has been seen yet.
+ulong GateAgeMs(void)
+  {
+   ulong now_us=GetMicrosecondCount();
+   bool have_base=(g_live_quote_seen || g_start_set);
+   ulong base_us=(g_live_quote_seen ? g_last_live_callback_us : g_start_us);
+   if(!have_base || now_us<base_us)
+      return(0);
+   return((now_us-base_us)/1000);
+  }
+
+// ---------------------------------------------------------------------------
+// Run events
+// ---------------------------------------------------------------------------
+bool WriteRunEvent(const string event_type,const string reason)
+  {
+   if(!g_events.IsOpen() || g_events.Failed())
+      return(false);
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+   g_event_seq++;
+// ROW_BEGIN:events
+   row.AddU(g_event_seq);
+   row.AddText(event_type);
+   row.AddText(reason,120);
+   row.AddU(GetMicrosecondCount());
+   row.AddText(TimeText(TimeCurrent()));
+   row.AddText(TimeText(TimeTradeServer()));
+   row.AddText(TimeText(TimeLocal()));
+   row.AddText(TimeText(TimeGMT()));
+   row.AddL((long)TimeGMTOffset());
+   row.AddText(RunStateName());
+   row.AddText(RunStatusName());
+   row.AddU(g_warmup_records);
+   row.AddU(g_raw.Accepted());
+   row.AddU(g_raw.Written());
+   row.AddU(g_callbacks.Accepted());
+   row.AddU(g_callbacks.Written());
+   row.AddU(g_features.Accepted());
+   row.AddU(g_features.Written());
+   row.AddU(g_polls.Accepted());
+   row.AddU(g_polls.Written());
+   row.AddU(g_raw.Overflow()+g_callbacks.Overflow()+g_features.Overflow()+g_polls.Overflow()+g_events.Overflow()+g_snapshot.Overflow());
+   row.AddU(g_raw.WriteFailures()+g_callbacks.WriteFailures()+g_features.WriteFailures()+g_polls.WriteFailures()+g_events.WriteFailures()+g_snapshot.WriteFailures());
+   row.AddL((long)g_raw.HighWater());
+// ROW_END:events
+   if(!g_events.Enqueue(row.Line()))
+      return(false);
+   g_events.Drain(1000);
+   g_events.FlushFile();
+   return(!g_events.Failed());
+  }
+
+// ---------------------------------------------------------------------------
+// Flushing and invalidation
+// ---------------------------------------------------------------------------
+void InvalidateRun(const string reason);
+
+void DrainStream(CRunStream &stream,const int max_lines)
+  {
+   stream.Drain(max_lines);
+   if(stream.Failed())
+      InvalidateRun("STREAM_FAILURE_"+stream.Name()+"_"+stream.FailReason());
+  }
+
+bool EnqueueChecked(CRunStream &stream,const string line)
+  {
+   if(stream.Enqueue(line))
+      return(true);
+   string reason="ENQUEUE_FAILURE_"+stream.Name()+"_"+stream.FailReason();
+   if(g_poll_in_progress)
+     {
+      // Keep the collector alive only long enough to enqueue the terminal poll
+      // row. No later CopyTicks request may start after FinishPollRequest().
+      if(g_deferred_invalid_reason=="")
+         g_deferred_invalid_reason=reason;
+      return(false);
+     }
+   InvalidateRun(reason);
+   return(false);
+  }
+
+int TotalPending(void)
+  {
+   return(g_events.Pending()+g_raw.Pending()+g_callbacks.Pending()+g_features.Pending()+g_polls.Pending()+g_snapshot.Pending());
+  }
+
+void FlushQueues(const int max_lines)
+  {
+   DrainStream(g_events,max_lines);
+   DrainStream(g_raw,max_lines);
+   DrainStream(g_callbacks,max_lines);
+   DrainStream(g_features,max_lines);
+   DrainStream(g_polls,max_lines);
+   DrainStream(g_snapshot,max_lines);
+   ulong now_us=GetMicrosecondCount();
+   if(g_last_file_flush_us==0 || now_us-g_last_file_flush_us>=(ulong)InpFileFlushIntervalSeconds*1000000)
+     {
+      g_last_file_flush_us=now_us;
+      g_events.FlushFile();
+      g_raw.FlushFile();
+      g_callbacks.FlushFile();
+      g_features.FlushFile();
+      g_polls.FlushFile();
+      g_snapshot.FlushFile();
+     }
+  }
+
+// Drains every queue until empty or the time budget is spent. Returns true if empty.
+bool FlushAllWithin(const int budget_ms)
+  {
+   ulong t0=GetMicrosecondCount();
+   while(TotalPending()>0)
+     {
+      DrainStream(g_events,2000);
+      DrainStream(g_raw,2000);
+      DrainStream(g_callbacks,2000);
+      DrainStream(g_features,2000);
+      DrainStream(g_polls,2000);
+      DrainStream(g_snapshot,2000);
+      if(g_events.Failed() || g_raw.Failed() || g_callbacks.Failed() || g_features.Failed() || g_polls.Failed() || g_snapshot.Failed())
+         break;
+      if((GetMicrosecondCount()-t0)/1000>(ulong)budget_ms)
+         break;
+     }
+   return(TotalPending()==0);
+  }
+
+void InvalidateRun(const string reason)
+  {
+   if(g_run_invalid)
+      return;
+   g_run_invalid=true;
+   g_invalid_reason=reason;
+   g_state=STR1_STATE_INVALID;
+   PrintFormat("STR1 RUN_INVALID: %s | raw accepted=%I64u written=%I64u | callbacks accepted=%I64u written=%I64u | feature accepted=%I64u written=%I64u | polls=%I64u",
+               reason,g_raw.Accepted(),g_raw.Written(),g_callbacks.Accepted(),g_callbacks.Written(),
+               g_features.Accepted(),g_features.Written(),g_poll_id);
+   // Flush what was already queued if the files are still writable, then record the fault.
+   FlushAllWithin(1500);
+   // RUN_INVALID is written (and flushed) BEFORE removal is requested. ExpertRemove() only sets a
+   // stop flag; the terminal then stops delivering events and calls OnDeinit. It is never requested
+   // from OnInit (the init path returns a failure code instead).
+   bool persisted=WriteRunEvent("RUN_INVALID",reason);
+   if(!persisted)
+      Print("STR1 WARNING: RUN_INVALID could not be persisted; the absent stop/summary makes this run unusable.");
+   if(!g_in_init && !g_finalizing)
+      ExpertRemove();
+  }
+
+// ---------------------------------------------------------------------------
+// Quote admission (v0.2.1 continuity rule retained)
+// ---------------------------------------------------------------------------
+bool AddQuoteWithContinuity(const MqlTick &tick)
+  {
+   uint quote_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+   if((tick.flags & quote_flags)==0)
+     {
+      g_tick_buffer.Clear();
+      g_invalid_quote_seen=true;
+      return(false);
+     }
+   if(g_tick_buffer.Add(tick))
+     {
+      g_invalid_quote_seen=false;
+      return(true);
+     }
+   g_tick_buffer.Clear();
+   g_invalid_quote_seen=true;
+   return(false);
+  }
+
+// ---------------------------------------------------------------------------
+// Row writers
+// ---------------------------------------------------------------------------
+string PollOutcomeName(const ENUM_STR1_POLL result)
+  {
+   if(result==STR1_POLL_CLEAN) return("CLEAN");
+   if(result==STR1_POLL_HOLD)  return("HOLD");
+   return("FAULT");
+  }
+
+// One row per CopyTicks() invocation (warm-up latest-N, cursor seed, warm-up collection, armed polls).
+// For phases other than ARMED the record counts describe warm-up context, never canonical capture.
+bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,const ulong from_msc,
+                    const int requested,const int copied,const int api_error,const bool batch_full,
+                    const string status,const string outcome,const int skipped,const int new_records)
+  {
+   if(g_run_invalid || !g_polls.IsOpen())
+      return(false);
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+// ROW_BEGIN:polls
+   row.AddU(g_poll_id);
+   row.AddText(phase);
+   row.AddU(start_us);
+   row.AddU(end_us);
+   row.AddU(from_msc);
+   row.AddL((long)requested);
+   row.AddL((long)copied);
+   row.AddL((long)api_error);
+   row.AddB(batch_full);
+   row.AddText(status);
+   row.AddText(outcome);
+   row.AddL((long)skipped);
+   row.AddL((long)new_records);
+   row.AddB(g_backlog_pending);
+// ROW_END:polls
+   return(EnqueueChecked(g_polls,row.Line()));
+  }
+
+void BeginPollRequest(void)
+  {
+   g_poll_in_progress=true;
+   g_deferred_invalid_reason="";
+  }
+
+// Complete the current CopyTicks trace. A raw/callback/feature/poll queue failure
+// is promoted to RUN_INVALID only after the poll row has been enqueued. A poll-row
+// enqueue failure is itself terminal; the summary will expose the unlogged request.
+bool FinishPollRequest(const bool poll_row_logged)
+  {
+   g_poll_in_progress=false;
+   if(!poll_row_logged && g_deferred_invalid_reason=="")
+      g_deferred_invalid_reason="POLL_LOG_ROW_NOT_ACCEPTED";
+   if(g_deferred_invalid_reason!="")
+     {
+      string reason=g_deferred_invalid_reason;
+      g_deferred_invalid_reason="";
+      InvalidateRun(reason);
+      return(false);
+     }
+   return(poll_row_logged);
+  }
+
+bool RecordPollRequest(const string phase,const ulong start_us,const ulong end_us,const ulong from_msc,
+                       const int requested,const int copied,const int api_error,const bool batch_full,
+                       const string status,const string outcome,const int skipped,const int new_records)
+  {
+   bool logged=EnqueuePollRow(phase,start_us,end_us,from_msc,requested,copied,api_error,batch_full,
+                              status,outcome,skipped,new_records);
+   return(FinishPollRequest(logged));
+  }
+
+bool EnqueueRawQuote(const MqlTick &tick,const int batch_pos,const int ordinal,const string raw_status,
+                     const bool eligible,const string rejection,const ulong poll_start_us,const ulong poll_end_us)
+  {
+   if(g_run_invalid || !g_raw.IsOpen())
+      return(false);
+   bool prices_ok=(MathIsValidNumber(tick.bid) && MathIsValidNumber(tick.ask));
+   bool conv_ok=(prices_ok && g_point>0.0 && g_trade_tick_size>0.0);
+   double spread_price=(prices_ok ? tick.ask-tick.bid : 0.0);
+   g_quote_sequence++;
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+// ROW_BEGIN:raw
+   row.AddU(g_quote_sequence);
+   row.AddU(g_poll_id);
+   row.AddL((long)batch_pos);
+   row.AddL((long)ordinal);
+   row.AddText(TimeText((datetime)tick.time));
+   row.AddL(tick.time_msc);
+   row.AddU((ulong)tick.flags);
+   row.AddD(tick.bid,g_digits+1);
+   row.AddD(tick.ask,g_digits+1);
+   row.AddD(tick.last,g_digits+1);
+   row.AddU(tick.volume);
+   row.AddD(tick.volume_real,2);
+   row.AddRaw(prices_ok ? DoubleToString(spread_price,g_digits+1) : "NA");
+   row.AddRaw(conv_ok ? DoubleToString(spread_price/g_point,3) : "NA");
+   row.AddRaw(conv_ok ? DoubleToString(spread_price/g_trade_tick_size,3) : "NA");
+   row.AddText(raw_status);
+   row.AddB(eligible);
+   row.AddText(rejection);
+   row.AddU(poll_start_us);
+   row.AddU(poll_end_us);
+   row.AddU(poll_end_us);
+   row.AddText("CLEAN");
+// ROW_END:raw
+   return(EnqueueChecked(g_raw,row.Line()));
+  }
+
+bool EnqueueCallbackRow(const ulong entry_us,const bool snap_ok,const MqlTick &snap,const bool bidask_valid)
+  {
+   if(g_run_invalid || !g_callbacks.IsOpen())
+      return(false);
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+// ROW_BEGIN:callbacks
+   row.AddU(g_callback_seq);
+   row.AddU(entry_us);
+   row.AddText(TimeText(TimeLocal()));
+   row.AddB(snap_ok);
+   row.AddL(snap.time_msc);
+   row.AddU((ulong)snap.flags);
+   row.AddD(snap.bid,g_digits+1);
+   row.AddD(snap.ask,g_digits+1);
+   row.AddB(bidask_valid);
+   row.AddText(RunStateName());
+// ROW_END:callbacks
+   return(EnqueueChecked(g_callbacks,row.Line()));
+  }
+
+string DirectionName(void)
+  {
+   if(g_latest_decision.direction==STR1_BUY)  return("BUY_BIAS");
+   if(g_latest_decision.direction==STR1_SELL) return("SELL_BIAS");
+   return("FLAT");
+  }
+
+// The two ages are computed here, immediately before the row is built.
+bool WriteFeatureRow(const string record_type)
+  {
+   if(g_state!=STR1_STATE_ARMED || g_run_invalid || !g_features.IsOpen())
+      return(false);
+   ulong now_us=GetMicrosecondCount();
+   string ontick_age="";
+   string ontick_status="";
+   string collector_age="";
+   string collector_status="";
+   AgeFields(g_ontick_seen,g_last_live_callback_us,now_us,ontick_age,ontick_status);
+   AgeFields(g_collector_seen,g_last_collector_new_us,now_us,collector_age,collector_status);
+   g_sample_seq++;
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+// ROW_BEGIN:features
+   row.AddText(record_type);
+   row.AddU(g_sample_seq);
+   row.AddU(now_us);
+   row.AddText(TimeText(TimeLocal()));
+   row.AddText(TimeText(TimeCurrent()));
+   row.AddL(g_latest_features.latest_time_msc);
+   row.AddRaw(ontick_age);
+   row.AddText(ontick_status);
+   row.AddRaw(collector_age);
+   row.AddText(collector_status);
+   row.AddU(GateAgeMs());
+   row.AddD(g_latest_features.bid,g_digits+1);
+   row.AddD(g_latest_features.ask,g_digits+1);
+   row.AddD(g_latest_features.spread_ticks,3);
+   row.AddD(g_latest_features.displacement_ticks,3);
+   row.AddD(g_latest_features.directional_persistence,3);
+   row.AddD(g_latest_features.velocity_ticks_per_second,5);
+   row.AddD(g_latest_features.rms_mid_move_ticks,5);
+   row.AddL(g_latest_features.max_intertick_gap_ms);
+   row.AddL((long)(g_has_valid_features ? g_latest_features.sample_ticks : g_tick_buffer.Count()));
+   row.AddText(DirectionName());
+   row.AddB(g_latest_decision.quality_candidate);
+   row.AddText(g_latest_decision.reason);
+   row.AddD(g_latest_decision.raw_score,3);
+   row.AddL((long)g_copy_sync_error);
+   row.AddB(g_collector_integrity_fault);
+   row.AddB(g_invalid_quote_seen);
+   row.AddB(g_live_quote_seen);
+   row.AddB(g_backlog_pending);
+// ROW_END:features
+   return(EnqueueChecked(g_features,row.Line()));
+  }
+
+// ---------------------------------------------------------------------------
+// Feature evaluation (v0.2.1 logic; thresholds and gate order unchanged)
+// ---------------------------------------------------------------------------
+void SetDecisionBlocked(const string reason)
+  {
+   g_latest_decision.quality_candidate=false;
+   g_latest_decision.direction=STR1_FLAT;
+   g_latest_decision.reason=reason;
+   g_latest_decision.raw_score=0.0;
+  }
+
+void LogStateIfChanged(void)
+  {
+   string key=StringFormat("%s|%d|%s",DirectionName(),(g_latest_decision.quality_candidate ? 1 : 0),g_latest_decision.reason);
+   if(key==g_last_decision_key)
+      return;
+   g_last_decision_key=key;
+   PrintFormat("STR1 STATE: %s | quality_candidate=%s | reason=%s | displacement=%.2f ticks | persistence=%.3f | spread=%.2f ticks",
+               DirectionName(),(g_latest_decision.quality_candidate ? "true" : "false"),g_latest_decision.reason,
+               g_latest_features.displacement_ticks,g_latest_features.directional_persistence,g_latest_features.spread_ticks);
+   WriteFeatureRow("STATE_CHANGE");
+  }
+
+void EvaluateLatestFeatures(void)
+  {
+   g_has_valid_features=g_feature_engine.Calculate(g_tick_buffer,InpLookbackChanges,g_trade_tick_size,g_latest_features);
+   g_latest_decision.quality_candidate=false;
+   g_latest_decision.direction=STR1_FLAT;
+   g_latest_decision.raw_score=0.0;
+   g_latest_decision.reason=(g_has_valid_features ? "NO_SIGNAL" : g_latest_features.invalid_reason);
+
+   if(!g_has_valid_features)
+     {
+      LogStateIfChanged();
+      return;
+     }
+
+   if(!g_live_quote_seen)
+      SetDecisionBlocked("WAITING_FOR_LIVE_QUOTE_EVENT");
+   else if(GateAgeMs()>(ulong)InpStaleQuoteWarningMs)
+      SetDecisionBlocked("STALE_QUOTE_GATE");
+   else if(g_collector_integrity_fault)
+      SetDecisionBlocked("COLLECTOR_INTEGRITY_FAULT");
+   else if(!g_cursor_primed)
+      SetDecisionBlocked("CURSOR_NOT_PRIMED");
+   else if(g_cursor_prefix_incomplete)
+      SetDecisionBlocked("CURSOR_PREFIX_INCOMPLETE");
+   else if(g_copy_sync_error!=0)
+      SetDecisionBlocked("COPYTICKS_SYNC_INCOMPLETE");
+   else if(g_invalid_quote_seen)
+      SetDecisionBlocked("INVALID_QUOTE_UPDATE");
+   else if(g_state!=STR1_STATE_ARMED)
+      SetDecisionBlocked("NOT_ARMED");
+   else if(!InpEvaluateResearchSignals)
+      SetDecisionBlocked("SIGNAL_EVALUATION_DISABLED");
+   else
+     {
+      SSTR1Config config;
+      config.min_displacement_ticks=InpMinDisplacementTicks;
+      config.min_directional_persistence=InpMinDirectionalPersistence;
+      config.max_spread_ticks=InpMaxSpreadTicks;
+      config.max_intertick_gap_ms=InpMaxIntertickGapMs;
+      g_strategy.Evaluate(g_latest_features,config,g_latest_decision);
+     }
+   LogStateIfChanged();
+  }
+
+// ---------------------------------------------------------------------------
+// Arming
+// ---------------------------------------------------------------------------
+void TryArm(void)
+  {
+   if(g_state!=STR1_STATE_WARMING_UP || g_run_invalid)
+      return;
+   if(!g_cursor_primed || !g_last_poll_clean || g_backlog_pending || g_collector_integrity_fault)
+      return;
+   if(!g_snapshot_ok || !g_metadata_valid)
+      return;
+   if(!g_events.IsOpen() || !g_raw.IsOpen() || !g_callbacks.IsOpen() || !g_features.IsOpen() || !g_polls.IsOpen())
+      return;
+   g_state=STR1_STATE_ARMED;
+   g_armed_ever=true;
+   g_armed_us=GetMicrosecondCount();
+   g_quote_sequence=0;
+   g_last_decision_key="";
+   g_sample_started=false;
+   g_last_heartbeat_us=g_armed_us;
+   string detail="warmup_records="+(string)g_warmup_records+";callbacks_prearm="+(string)g_callbacks_prearm+";cursor_msc="+(string)g_cursor.TimeMsc()+";cursor_group="+IntegerToString(g_cursor.Count());
+   WriteRunEvent("CAPTURE_ARMED",detail);
+   PrintFormat("STR1 CAPTURE_ARMED run=%s warmup_records=%I64u cursor_group=%d",g_run_id,g_warmup_records,g_cursor.Count());
+   EvaluateLatestFeatures();
+  }
+
+// ---------------------------------------------------------------------------
+// Priming: warm-up context only. Nothing here is written to raw_quotes.csv.
+// ---------------------------------------------------------------------------
+bool TryPrime(void)
+  {
+   g_prime_attempts++;
+   if(ArrayResize(g_warm_ticks,InpWarmupTicks,InpWarmupTicks)!=InpWarmupTicks)
+     {
+      InvalidateRun("WARMUP_ARRAY_ALLOC_FAILED");
+      return(false);
+     }
+
+   // CopyTicks #1: latest N records (context only). The next request is forbidden
+   // unless this request's poll row was accepted successfully.
+   g_poll_id++;
+   BeginPollRequest();
+   ulong warm_start_us=GetMicrosecondCount();
+   ResetLastError();
+   int warm_count=CopyTicks(_Symbol,g_warm_ticks,COPY_TICKS_INFO,0,(uint)InpWarmupTicks);
+   int warm_error=GetLastError();
+   ulong warm_end_us=GetMicrosecondCount();
+   g_copy_sync_error=warm_error;
+   bool warm_full=(warm_count>=InpWarmupTicks);
+   if(warm_count<=0 || warm_error!=0)
+     {
+      g_last_poll_clean=false;
+      if(!RecordPollRequest("WARMUP_LATEST",warm_start_us,warm_end_us,0,InpWarmupTicks,warm_count,warm_error,warm_full,
+                            (warm_error==0 ? "WARMUP_LATEST_EMPTY" : "WARMUP_LATEST_UNCLEAN"),"HOLD",0,0))
+         return(false);
+      return(false);
+     }
+   long base_time=g_warm_ticks[warm_count-1].time_msc;
+   if(base_time<=0)
+     {
+      g_last_poll_clean=false;
+      if(!RecordPollRequest("WARMUP_LATEST",warm_start_us,warm_end_us,0,InpWarmupTicks,warm_count,warm_error,warm_full,
+                            "WARMUP_LATEST_BAD_TIME","HOLD",0,0))
+         return(false);
+      return(false);
+     }
+   if(!RecordPollRequest("WARMUP_LATEST",warm_start_us,warm_end_us,0,InpWarmupTicks,warm_count,warm_error,warm_full,
+                         "WARMUP_LATEST_CLEAN","CLEAN",0,0))
+      return(false);
+
+   if(ArrayResize(g_poll_ticks,InpCopyBatchSize,InpCopyBatchSize)!=InpCopyBatchSize)
+     {
+      InvalidateRun("POLL_ARRAY_ALLOC_FAILED");
+      return(false);
+     }
+
+   // CopyTicks #2: cursor seed. It is not attempted if the warm-up poll row failed.
+   g_poll_id++;
+   BeginPollRequest();
+   ulong start_us=GetMicrosecondCount();
+   ResetLastError();
+   int seed_count=CopyTicks(_Symbol,g_poll_ticks,COPY_TICKS_INFO,(ulong)base_time,(uint)InpCopyBatchSize);
+   int seed_error=GetLastError();
+   ulong end_us=GetMicrosecondCount();
+   g_copy_sync_error=seed_error;
+   bool full=(seed_count>=InpCopyBatchSize);
+   if(seed_count<=0 || seed_error!=0)
+     {
+      g_last_poll_clean=false;
+      if(!RecordPollRequest("WARMUP_SEED",start_us,end_us,(ulong)base_time,InpCopyBatchSize,seed_count,seed_error,full,
+                            "PRIME_SEED_UNCLEAN","HOLD",0,0))
+         return(false);
+      return(false);
+     }
+   int base_count=0;
+   while(base_count<seed_count && g_poll_ticks[base_count].time_msc==base_time)
+      base_count++;
+   if(base_count==0)
+     {
+      g_last_poll_clean=false;
+      if(!RecordPollRequest("WARMUP_SEED",start_us,end_us,(ulong)base_time,InpCopyBatchSize,seed_count,seed_error,full,
+                            "PRIME_BASE_GROUP_MISSING","HOLD",0,0))
+         return(false);
+      return(false);
+     }
+   if(full && base_count>=seed_count)
+     {
+      g_collector_integrity_fault=true;
+      RecordPollRequest("WARMUP_SEED",start_us,end_us,(ulong)base_time,InpCopyBatchSize,seed_count,seed_error,full,
+                        "PRIME_SAME_MS_GROUP_EXCEEDS_BATCH","FAULT",0,0);
+      InvalidateRun("PRIME_SAME_MS_GROUP_EXCEEDS_BATCH");
+      return(false);
+     }
+
+   g_tick_buffer.Clear();
+   g_cursor.Reset();
+   g_warmup_records=0;
+   for(int i=0;i<warm_count;i++)
+     {
+      if(g_warm_ticks[i].time_msc>=base_time)
+         break;
+      AddQuoteWithContinuity(g_warm_ticks[i]);
+      g_warmup_records++;
+     }
+   for(int j=0;j<seed_count;j++)
+     {
+      AddQuoteWithContinuity(g_poll_ticks[j]);
+      int ordinal=0;
+      if(!g_cursor.Append(g_poll_ticks[j],ordinal))
+        {
+         g_collector_integrity_fault=true;
+         RecordPollRequest("WARMUP_SEED",start_us,end_us,(ulong)base_time,InpCopyBatchSize,seed_count,seed_error,full,
+                           "CURSOR_APPEND_FAILED_AT_PRIME","FAULT",0,j);
+         InvalidateRun("CURSOR_APPEND_FAILED_AT_PRIME");
+         return(false);
+        }
+      g_warmup_records++;
+     }
+   g_cursor_primed=true;
+   g_cursor_prefix_incomplete=false;
+   g_last_poll_clean=true;
+   g_unclean_since_set=false;
+   if(full)
+     {
+      g_backlog_pending=true;
+      g_backlog_start_us=end_us;
+      g_backlog_events++;
+      g_full_batches++;
+     }
+   if(!RecordPollRequest("WARMUP_SEED",start_us,end_us,(ulong)base_time,InpCopyBatchSize,seed_count,seed_error,full,
+                         "PRIME_SEED_CLEAN","CLEAN",0,seed_count))
+      return(false);
+   PrintFormat("STR1 WARMUP: primed cursor at msc=%I64d group=%d warmup_records=%I64u backlog=%s",
+               base_time,g_cursor.Count(),g_warmup_records,(g_backlog_pending ? "yes" : "no"));
+   return(true);
+  }
+
+// ---------------------------------------------------------------------------
+// One CopyTicks poll. The cursor and the raw log only move on a CLEAN poll.
+// ---------------------------------------------------------------------------
+ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
+  {
+   batch_full=false;
+   new_records=0;
+   // Do not issue CopyTicks() with an undersized/stale array if allocation fails.
+   // No poll ID is consumed: no CopyTicks request has been made and therefore
+   // there is no request to represent in poll_log.csv.
+   if(ArrayResize(g_poll_ticks,InpCopyBatchSize,InpCopyBatchSize)!=InpCopyBatchSize)
+     {
+      g_collector_integrity_fault=true;
+      InvalidateRun("POLL_ARRAY_ALLOC_FAILED");
+      return(STR1_POLL_FAULT);
+     }
+   g_poll_id++;
+   BeginPollRequest();
+   bool armed=(g_state==STR1_STATE_ARMED);
+   ulong from_msc=(ulong)g_cursor.TimeMsc();
+   ulong start_us=GetMicrosecondCount();
+   ResetLastError();
+   int copied=CopyTicks(_Symbol,g_poll_ticks,COPY_TICKS_INFO,from_msc,(uint)InpCopyBatchSize);
+   int api_error=GetLastError();
+   ulong end_us=GetMicrosecondCount();
+   g_copy_sync_error=api_error;
+
+   string status="CLEAN";
+   ENUM_STR1_POLL result=STR1_POLL_CLEAN;
+   int skip=0;
+   int committed=0;
+   bool prefix_hold=false;
+
+   if(copied<0)
+     {
+      status="COPYTICKS_FAILED";
+      result=STR1_POLL_HOLD;
+     }
+   else if(api_error!=0)
+     {
+      status="HISTORY_SYNC_ERROR";
+      result=STR1_POLL_HOLD;
+     }
+   else if(copied==0)
+     {
+      status="NO_RECORDS_PREFIX_MISSING";
+      result=STR1_POLL_HOLD;
+      prefix_hold=true;
+     }
+   else
+     {
+      batch_full=(copied>=InpCopyBatchSize);
+      int matched=0;
+      ENUM_STR1_RECON recon=g_cursor.Reconcile(g_poll_ticks,copied,matched);
+      if(recon==STR1_RECON_PREFIX_CHANGED)
+        {
+         status="PREFIX_CHANGED";
+         result=STR1_POLL_FAULT;
+        }
+      else if(recon==STR1_RECON_PREFIX_INCOMPLETE)
+        {
+         prefix_hold=true;
+         if(batch_full)
+           {
+            status="PREFIX_EXCEEDS_BATCH";
+            result=STR1_POLL_FAULT;
+           }
+         else
+           {
+            status="PREFIX_INCOMPLETE";
+            result=STR1_POLL_HOLD;
+           }
+        }
+      else
+        {
+         skip=g_cursor.Count();
+         for(int i=skip;i<copied;i++)
+           {
+            string raw_status=Str1RawValidation(g_poll_ticks[i],g_tick_buffer.LatestTimeMsc());
+            string rejection="";
+            if(raw_status!="OK")
+               rejection=raw_status;
+            else if((g_poll_ticks[i].flags & (uint)(TICK_FLAG_BID|TICK_FLAG_ASK))==0)
+               rejection="NO_BIDASK_FLAG";
+            bool admitted=AddQuoteWithContinuity(g_poll_ticks[i]);
+            if(!admitted && rejection=="")
+               rejection="BUFFER_REJECTED";
+            int ordinal=0;
+            if(!g_cursor.Append(g_poll_ticks[i],ordinal))
+              {
+               status="CURSOR_APPEND_FAILED";
+               result=STR1_POLL_FAULT;
+               break;
+              }
+            committed++;
+            if(armed)
+              {
+               if(!EnqueueRawQuote(g_poll_ticks[i],i,ordinal,raw_status,admitted,rejection,start_us,end_us))
+                 {
+                  status="RAW_ENQUEUE_FAILED";
+                  result=STR1_POLL_FAULT;
+                  break;
+                 }
+              }
+            else
+               g_warmup_records++;
+           }
+         if(result==STR1_POLL_CLEAN && g_cursor.GroupFull())
+           {
+            status="SAME_MS_GROUP_LIMIT";
+            result=STR1_POLL_FAULT;
+           }
+        }
+     }
+
+   new_records=committed;
+   if(committed>0)
+     {
+      g_collector_seen=true;
+      g_last_collector_new_us=end_us;
+     }
+   g_cursor_prefix_incomplete=prefix_hold;
+   if(!RecordPollRequest(armed ? "ARMED" : "WARMUP_COLLECT",start_us,end_us,from_msc,InpCopyBatchSize,copied,api_error,batch_full,
+                         status,PollOutcomeName(result),skip,committed))
+      return(STR1_POLL_FAULT);
+
+   if(result==STR1_POLL_CLEAN)
+     {
+      g_last_poll_clean=true;
+      g_unclean_since_set=false;
+     }
+   else if(result==STR1_POLL_HOLD)
+     {
+      g_last_poll_clean=false;
+      if(!g_unclean_since_set)
+        {
+         g_unclean_since_set=true;
+         g_unclean_since_us=end_us;
+        }
+      else if((end_us-g_unclean_since_us)/1000000>(ulong)InpSyncGraceSeconds)
+        {
+         g_collector_integrity_fault=true;
+         InvalidateRun("SYNC_GRACE_EXCEEDED_"+status);
+        }
+     }
+   else
+     {
+      g_last_poll_clean=false;
+      g_collector_integrity_fault=true;
+      InvalidateRun("COLLECTOR_FAULT_"+status);
+     }
+   return(result);
+  }
+
+void CollectAvailableTicks(void)
+  {
+   if(g_run_invalid)
+      return;
+   if(g_state!=STR1_STATE_WARMING_UP && g_state!=STR1_STATE_ARMED)
+      return;
+   if(!g_cursor_primed)
+     {
+      if(TryPrime())
+         TryArm();
+      return;
+     }
+   int batches=0;
+   int total_new=0;
+   bool full=false;
+   ENUM_STR1_POLL result=STR1_POLL_CLEAN;
+   while(batches<InpMaxBatchesPerHandler)
+     {
+      int new_records=0;
+      result=PollOnce(full,new_records);
+      batches++;
+      total_new+=new_records;
+      if(full)
+         g_full_batches++;
+      if(result!=STR1_POLL_CLEAN || !full || g_run_invalid)
+         break;
+     }
+   if(g_run_invalid)
+      return;
+   if(result==STR1_POLL_CLEAN)
+     {
+      if(full)
+        {
+         // Batch limit reached with a full buffer: backlog may remain. Continue on a later event.
+         if(!g_backlog_pending)
+           {
+            g_backlog_pending=true;
+            g_backlog_start_us=GetMicrosecondCount();
+            g_backlog_events++;
+           }
+        }
+      else if(g_backlog_pending)
+        {
+         ulong duration_ms=(GetMicrosecondCount()-g_backlog_start_us)/1000;
+         if(duration_ms>g_backlog_max_ms)
+            g_backlog_max_ms=duration_ms;
+         g_backlog_pending=false;
+        }
+     }
+   if(total_new>0 || result!=STR1_POLL_CLEAN)
+      EvaluateLatestFeatures();
+   TryArm();
+  }
+
+// ---------------------------------------------------------------------------
+// Feed health display and periodic sampling
+// ---------------------------------------------------------------------------
+void UpdateFeedHealth(void)
+  {
+   if(g_run_invalid || g_finalized)
+      return;
+   ulong age_ms=GateAgeMs();
+   g_latest_features.quote_age_ms=age_ms;
+   if(age_ms>(ulong)InpStaleQuoteWarningMs)
+     {
+      SetDecisionBlocked(g_live_quote_seen ? "STALE_QUOTE_GATE" : "WAITING_FOR_LIVE_QUOTE_EVENT");
+      LogStateIfChanged();
+     }
+   Comment("STR-01 v0.3.0 OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
+           "\nrun=",g_run_id," | raw rows=",g_raw.Accepted()," | callbacks=",g_callbacks.Accepted(),
+           "\ndecision=",g_latest_decision.reason," | callback age ms=",age_ms,
+           "\nREAD-ONLY: no order placement. DEMO only.");
+  }
+
+void WritePeriodicSample(void)
+  {
+   if(g_state!=STR1_STATE_ARMED)
+      return;
+   ulong now_us=GetMicrosecondCount();
+   ulong interval_us=(ulong)InpSampleLogIntervalSeconds*1000000;
+   if(g_sample_started && now_us-g_last_sample_us<interval_us)
+      return;
+   g_sample_started=true;
+   g_last_sample_us=now_us;
+   WriteFeatureRow("FEATURE_SAMPLE");
+  }
+
+void HeartbeatIfDue(void)
+  {
+   if(g_state!=STR1_STATE_ARMED)
+      return;
+   ulong now_us=GetMicrosecondCount();
+   if(now_us-g_last_heartbeat_us<(ulong)InpHeartbeatSeconds*1000000)
+      return;
+   g_last_heartbeat_us=now_us;
+   WriteRunEvent("SESSION_HEARTBEAT","");
+  }
+
+// ---------------------------------------------------------------------------
+// Snapshot
+// ---------------------------------------------------------------------------
+// Snapshot row: section, property, value, availability, retrieval_error.
+// availability is OK, or UNAVAILABLE with value "NA". Zero is never used as an implicit fallback.
+bool SnapAdd(const string section,const string prop_name,const string value,const string availability,const int retrieval_error)
+  {
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+   row.AddText(section);
+   row.AddText(prop_name);
+   row.AddText(value,160);
+   row.AddText(availability);
+   row.AddL((long)retrieval_error);
+   return(g_snapshot.Enqueue(row.Line()));
+  }
+
+// Required item: always available by construction (identity, declared labels, clocks, validated metadata).
+bool SnapReq(const string section,const string prop_name,const string value)
+  {
+   return(SnapAdd(section,prop_name,value,"OK",0));
+  }
+
+// Optional items use the Boolean-returning overloads so failure is detected explicitly.
+bool SnapSymDouble(const string section,const string prop_name,const ENUM_SYMBOL_INFO_DOUBLE prop,const int digits)
+  {
+   double value=0.0;
+   ResetLastError();
+   bool got=SymbolInfoDouble(_Symbol,prop,value);
+   int err=GetLastError();
+   if(got && MathIsValidNumber(value))
+      return(SnapAdd(section,prop_name,DoubleToString(value,digits),"OK",0));
+   return(SnapAdd(section,prop_name,"NA","UNAVAILABLE",err));
+  }
+
+bool SnapSymInteger(const string section,const string prop_name,const ENUM_SYMBOL_INFO_INTEGER prop)
+  {
+   long value=0;
+   ResetLastError();
+   bool got=SymbolInfoInteger(_Symbol,prop,value);
+   int err=GetLastError();
+   if(got)
+      return(SnapAdd(section,prop_name,IntegerToString(value),"OK",0));
+   return(SnapAdd(section,prop_name,"NA","UNAVAILABLE",err));
+  }
+
+// AccountInfo* has no Boolean overload, so availability is judged from the terminal error code.
+bool SnapAccInteger(const string section,const string prop_name,const ENUM_ACCOUNT_INFO_INTEGER prop)
+  {
+   ResetLastError();
+   long value=AccountInfoInteger(prop);
+   int err=GetLastError();
+   if(err==0)
+      return(SnapAdd(section,prop_name,IntegerToString(value),"OK",0));
+   return(SnapAdd(section,prop_name,"NA","UNAVAILABLE",err));
+  }
+
+bool SnapAccString(const string section,const string prop_name,const ENUM_ACCOUNT_INFO_STRING prop)
+  {
+   ResetLastError();
+   string value=AccountInfoString(prop);
+   int err=GetLastError();
+   if(err==0 && value!="")
+      return(SnapAdd(section,prop_name,value,"OK",0));
+   return(SnapAdd(section,prop_name,"NA","UNAVAILABLE",err));
+  }
+
+string BoolText(const bool value)
+  {
+   return(value ? "true" : "false");
+  }
+
+bool WriteSymbolSnapshot(void)
+  {
+   bool ok=true;
+   // ---- required (validator rejects the run if any is missing) ----
+   ok=SnapReq("BUILD","build_id",STR1_BUILD_ID) && ok;
+   ok=SnapReq("BUILD","schema_version",STR1_SCHEMA_VERSION) && ok;
+   ok=SnapReq("BUILD","config_id",STR1_CONFIG_ID) && ok;
+   ok=SnapReq("BUILD","program_name",MQLInfoString(MQL_PROGRAM_NAME)) && ok;
+   ok=SnapReq("TERMINAL","terminal_build",IntegerToString(TerminalInfoInteger(TERMINAL_BUILD))) && ok;
+   ok=SnapReq("TERMINAL","terminal_connected",BoolText((bool)TerminalInfoInteger(TERMINAL_CONNECTED))) && ok;
+   ok=SnapReq("ACCOUNT","broker_profile",g_profile_name) && ok;
+   ok=SnapReq("ACCOUNT","company",g_company) && ok;
+   ok=SnapReq("ACCOUNT","server",g_server) && ok;
+   ok=SnapReq("ACCOUNT","account_mode",g_account_mode) && ok;
+   ok=SnapReq("TESTER","tester_id",g_tester_id) && ok;
+   ok=SnapReq("TESTER","account_type_label_declared",InpAccountTypeLabel) && ok;
+   ok=SnapReq("TESTER","session_label_declared",Str1SessionName(InpSessionLabel)) && ok;
+   ok=SnapReq("TESTER","pc_timezone_label_declared",InpPcTimezoneLabel) && ok;
+   ok=SnapReq("TESTER","os_time_sync_declared",Str1TimeSyncName(InpOsTimeSync)) && ok;
+   ok=SnapReq("TESTER","expected_server_input",InpExpectedServer) && ok;
+   ok=SnapReq("CLOCKS","time_current_last_known_server",TimeText(TimeCurrent())) && ok;
+   ok=SnapReq("CLOCKS","time_trade_server_calc",TimeText(TimeTradeServer())) && ok;
+   ok=SnapReq("CLOCKS","time_local_pc",TimeText(TimeLocal())) && ok;
+   ok=SnapReq("CLOCKS","time_gmt_pc_derived",TimeText(TimeGMT())) && ok;
+   ok=SnapReq("CLOCKS","gmt_offset_s_pc_derived",IntegerToString(TimeGMTOffset())) && ok;
+   ok=SnapReq("SYMBOL","symbol",_Symbol) && ok;
+   ok=SnapReq("SYMBOL","digits",IntegerToString(g_digits)) && ok;
+   ok=SnapReq("SYMBOL","point",DoubleToString(g_point,10)) && ok;
+   ok=SnapReq("SYMBOL","trade_tick_size",DoubleToString(g_trade_tick_size,10)) && ok;
+
+   // ---- optional (value or NA + UNAVAILABLE + retrieval error) ----
+   ok=SnapAccString("ACCOUNT","currency",ACCOUNT_CURRENCY) && ok;
+   ok=SnapAccInteger("ACCOUNT","leverage",ACCOUNT_LEVERAGE) && ok;
+   ok=SnapAccInteger("ACCOUNT","margin_mode",ACCOUNT_MARGIN_MODE) && ok;
+   ok=SnapSymDouble("SYMBOL","trade_tick_value",SYMBOL_TRADE_TICK_VALUE,8) && ok;
+   ok=SnapSymDouble("SYMBOL","trade_tick_value_profit",SYMBOL_TRADE_TICK_VALUE_PROFIT,8) && ok;
+   ok=SnapSymDouble("SYMBOL","trade_tick_value_loss",SYMBOL_TRADE_TICK_VALUE_LOSS,8) && ok;
+   ok=SnapSymDouble("SYMBOL","contract_size",SYMBOL_TRADE_CONTRACT_SIZE,4) && ok;
+   ok=SnapSymDouble("SYMBOL","volume_min",SYMBOL_VOLUME_MIN,4) && ok;
+   ok=SnapSymDouble("SYMBOL","volume_max",SYMBOL_VOLUME_MAX,4) && ok;
+   ok=SnapSymDouble("SYMBOL","volume_step",SYMBOL_VOLUME_STEP,4) && ok;
+   ok=SnapSymInteger("SYMBOL","spread_float_flag",SYMBOL_SPREAD_FLOAT) && ok;
+   ok=SnapSymInteger("SYMBOL","spread_reported_points",SYMBOL_SPREAD) && ok;
+   ok=SnapSymInteger("SYMBOL","trade_calc_mode",SYMBOL_TRADE_CALC_MODE) && ok;
+   ok=SnapSymInteger("SYMBOL","trade_mode",SYMBOL_TRADE_MODE) && ok;
+   ok=SnapSymInteger("SYMBOL","trade_exemode",SYMBOL_TRADE_EXEMODE) && ok;
+   ok=SnapSymInteger("SYMBOL","filling_flags",SYMBOL_FILLING_MODE) && ok;
+   ok=SnapSymInteger("SYMBOL","stops_level_points",SYMBOL_TRADE_STOPS_LEVEL) && ok;
+   ok=SnapSymInteger("SYMBOL","freeze_level_points",SYMBOL_TRADE_FREEZE_LEVEL) && ok;
+
+   MqlTick now_tick;
+   ZeroMemory(now_tick);
+   if(SymbolInfoTick(_Symbol,now_tick) && MathIsValidNumber(now_tick.bid) && MathIsValidNumber(now_tick.ask) &&
+      now_tick.bid>0.0 && now_tick.ask>=now_tick.bid)
+     {
+      double spread_price=now_tick.ask-now_tick.bid;
+      ok=SnapReq("OBSERVED","bid",DoubleToString(now_tick.bid,g_digits+1)) && ok;
+      ok=SnapReq("OBSERVED","ask",DoubleToString(now_tick.ask,g_digits+1)) && ok;
+      ok=SnapReq("OBSERVED","spread_price",DoubleToString(spread_price,g_digits+1)) && ok;
+      ok=SnapReq("OBSERVED","spread_points_from_point",DoubleToString(spread_price/g_point,3)) && ok;
+      ok=SnapReq("OBSERVED","spread_trade_ticks_from_tick_size",DoubleToString(spread_price/g_trade_tick_size,3)) && ok;
+     }
+   else
+      ok=SnapAdd("OBSERVED","spread_conversions","NA","UNAVAILABLE",GetLastError()) && ok;
+
+   // ---- configuration (informational) ----
+   ok=SnapReq("EA_INPUT","InpLookbackChanges",IntegerToString(InpLookbackChanges)) && ok;
+   ok=SnapReq("EA_INPUT","InpMinDisplacementTicks",DoubleToString(InpMinDisplacementTicks,4)) && ok;
+   ok=SnapReq("EA_INPUT","InpMinDirectionalPersistence",DoubleToString(InpMinDirectionalPersistence,4)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxSpreadTicks",DoubleToString(InpMaxSpreadTicks,4)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxIntertickGapMs",IntegerToString(InpMaxIntertickGapMs)) && ok;
+   ok=SnapReq("EA_INPUT","InpTickBufferCapacity",IntegerToString(InpTickBufferCapacity)) && ok;
+   ok=SnapReq("EA_INPUT","InpWarmupTicks",IntegerToString(InpWarmupTicks)) && ok;
+   ok=SnapReq("EA_INPUT","InpCopyBatchSize",IntegerToString(InpCopyBatchSize)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxBatchesPerHandler",IntegerToString(InpMaxBatchesPerHandler)) && ok;
+   ok=SnapReq("EA_INPUT","InpTimerSeconds",IntegerToString(InpTimerSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpSampleLogIntervalSeconds",IntegerToString(InpSampleLogIntervalSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpStaleQuoteWarningMs",IntegerToString(InpStaleQuoteWarningMs)) && ok;
+   ok=SnapReq("EA_INPUT","InpSyncGraceSeconds",IntegerToString(InpSyncGraceSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpWarmupTimeoutSeconds",IntegerToString(InpWarmupTimeoutSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpRawQueueCapacity",IntegerToString(InpRawQueueCapacity)) && ok;
+   ok=SnapReq("EA_INPUT","InpAuxQueueCapacity",IntegerToString(InpAuxQueueCapacity)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxLinesPerFlush",IntegerToString(InpMaxLinesPerFlush)) && ok;
+   ok=SnapReq("EA_INPUT","InpFileFlushIntervalSeconds",IntegerToString(InpFileFlushIntervalSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpHeartbeatSeconds",IntegerToString(InpHeartbeatSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpDeinitFlushBudgetMs",IntegerToString(InpDeinitFlushBudgetMs)) && ok;
+   ok=SnapReq("EA_INPUT","InpEvaluateResearchSignals",BoolText(InpEvaluateResearchSignals)) && ok;
+   ok=SnapReq("EA_INPUT","InpOutputFolder",InpOutputFolder) && ok;
+
+   if(!ok)
+      return(false);
+   g_snapshot.Drain(1000);
+   g_snapshot.FlushFile();
+   return(!g_snapshot.Failed());
+  }
+
+// ---------------------------------------------------------------------------
+// Initialisation helpers
+// ---------------------------------------------------------------------------
+bool ValidateNumericInputs(void)
+  {
+   if(InpLookbackChanges<2 || InpTickBufferCapacity<MathMax(32,InpLookbackChanges+1) || InpTickBufferCapacity>1000000 || InpLookbackChanges>100000 ||
+      InpWarmupTicks<InpLookbackChanges+1 || InpWarmupTicks>100000 ||
+      InpCopyBatchSize<InpWarmupTicks || InpCopyBatchSize>100000 ||
+      !MathIsValidNumber(InpMinDisplacementTicks) || InpMinDisplacementTicks<=0.0 ||
+      !MathIsValidNumber(InpMinDirectionalPersistence) || InpMinDirectionalPersistence<0.0 || InpMinDirectionalPersistence>1.0 ||
+      !MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 ||
+      InpMaxIntertickGapMs<=0 || InpTimerSeconds<1 ||
+      InpSampleLogIntervalSeconds<1 || InpStaleQuoteWarningMs<100 ||
+      InpMaxBatchesPerHandler<1 || InpMaxBatchesPerHandler>1000 ||
+      InpSyncGraceSeconds<1 || InpWarmupTimeoutSeconds<5 ||
+      InpRawQueueCapacity<1000 || InpAuxQueueCapacity<100 ||
+      InpMaxLinesPerFlush<100 || InpFileFlushIntervalSeconds<1 ||
+      InpHeartbeatSeconds<5 || InpDeinitFlushBudgetMs<100 ||
+      InpOutputFolder=="" || StringFind(InpOutputFolder,"..")>=0 || StringFind(InpOutputFolder,":")>=0)
+      return(false);
+   return(true);
+  }
+
+string GenerateRunId(void)
+  {
+   MathSrand((int)((GetTickCount64() ^ GetMicrosecondCount()) & 0x7FFFFFFF));
+   MqlDateTime dt;
+   TimeToStruct(TimeLocal(),dt);
+   string stamp=StringFormat("%04d%02d%02dT%02d%02d%02d",dt.year,dt.mon,dt.day,dt.hour,dt.min,dt.sec);
+   string suffix=StringFormat("%04X%04X",MathRand()%65536,MathRand()%65536);
+   return(stamp+"_"+suffix);
+  }
+
+string RunFilePath(const string kind)
+  {
+   string tester=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "NOID");
+   return(InpOutputFolder+"\\"+g_profile_name+"_"+tester+"_"+g_run_id+"_"+kind+".csv");
+  }
+
+// Essential price-unit metadata. Anything missing or non-positive fails closed.
+bool ReadSymbolMetadata(void)
+  {
+   double tick_size=0.0;
+   double point=0.0;
+   long   digits=0;
+   bool ok_tick=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE,tick_size);
+   bool ok_point=SymbolInfoDouble(_Symbol,SYMBOL_POINT,point);
+   bool ok_digits=SymbolInfoInteger(_Symbol,SYMBOL_DIGITS,digits);
+   g_trade_tick_size=tick_size;
+   g_point=point;
+   g_digits=(int)digits;
+   g_metadata_valid=(ok_tick && ok_point && ok_digits &&
+                     MathIsValidNumber(tick_size) && MathIsValidNumber(point) &&
+                     tick_size>0.0 && point>0.0 && digits>=0 && digits<=10);
+   return(g_metadata_valid);
+  }
+
+void CloseAllStreams(void)
+  {
+   g_events.Close();
+   g_raw.Close();
+   g_callbacks.Close();
+   g_features.Close();
+   g_polls.Close();
+   g_snapshot.Close();
+   g_summary.Close();
+  }
+
+void ReleaseLock(void)
+  {
+   if(g_lock_held)
+     {
+      GlobalVariableDel(g_lock_name);
+      g_lock_held=false;
+     }
+  }
+
+bool AllStreamsClean(void)
+  {
+   return(g_events.CountersClean() && g_raw.CountersClean() && g_callbacks.CountersClean() &&
+          g_features.CountersClean() && g_polls.CountersClean() && g_snapshot.CountersClean());
+  }
+
+string ComputeRunStatus(const bool drained)
+  {
+   if(!g_ids_ready)
+      return("NOT_STARTED");
+   if(g_run_invalid)
+      return("INVALID");
+   if(!g_armed_ever)
+      return("NEVER_ARMED");
+   if(!drained || !AllStreamsClean())
+      return("INCOMPLETE_FLUSH");
+   return("VALID_COMPLETE");
+  }
+
+bool WriteSummaryRow(const string stop_reason,const bool drained)
+  {
+   if(!g_summary.IsOpen())
+      return(false);
+   bool match=AllStreamsClean();
+   ulong overflow=g_raw.Overflow()+g_callbacks.Overflow()+g_features.Overflow()+g_polls.Overflow()+g_events.Overflow()+g_snapshot.Overflow();
+   ulong failures=g_raw.WriteFailures()+g_callbacks.WriteFailures()+g_features.WriteFailures()+g_polls.WriteFailures()+g_events.WriteFailures()+g_snapshot.WriteFailures();
+   ulong mismatches=g_raw.FieldMismatch()+g_callbacks.FieldMismatch()+g_features.FieldMismatch()+g_polls.FieldMismatch()+g_events.FieldMismatch()+g_snapshot.FieldMismatch();
+   CCsvRow row;
+   row.AddPrefix(g_id_prefix);
+// ROW_BEGIN:summary
+   row.AddText(RunStatusName());
+   row.AddText(g_invalid_reason,120);
+   row.AddB(g_armed_ever);
+   row.AddText(stop_reason);
+   row.AddU(g_start_set ? GetMicrosecondCount()-g_start_us : 0);
+   row.AddL((long)TerminalInfoInteger(TERMINAL_BUILD));
+   row.AddU(g_warmup_records);
+   row.AddU(g_raw.Accepted());
+   row.AddU(g_raw.Written());
+   row.AddU(g_callbacks.Accepted());
+   row.AddU(g_callbacks.Written());
+   row.AddU(g_features.Accepted());
+   row.AddU(g_features.Written());
+   row.AddU(g_polls.Accepted());
+   row.AddU(g_polls.Written());
+   row.AddU(g_events.Accepted());
+   row.AddU(g_events.Written());
+   row.AddU(overflow);
+   row.AddU(failures);
+   row.AddU(mismatches);
+   row.AddL((long)g_raw.Capacity());
+   row.AddL((long)g_raw.HighWater());
+   row.AddU(g_full_batches);
+   row.AddU(g_backlog_events);
+   row.AddU(g_backlog_max_ms);
+   row.AddU(g_quote_sequence);
+   row.AddB(match);
+   row.AddB(drained);
+// ROW_END:summary
+   if(!g_summary.Enqueue(row.Line()))
+      return(false);
+   g_summary.Drain(10);
+   g_summary.FlushFile();
+   return(!g_summary.Failed());
+  }
+
+// Idempotent. Called from OnDeinit, and directly when initialisation fails.
+// Lifecycle rules:
+//   armed, normal end            -> SESSION_STOP (status VALID_COMPLETE / INCOMPLETE_FLUSH) + summary
+//   armed, invalidated           -> RUN_INVALID (already written) + SESSION_STOP with status INVALID + summary INVALID
+//   never armed, no fault        -> SESSION_STOP with status NEVER_ARMED + summary NEVER_ARMED
+//   never armed, invalid/failed  -> RUN_INVALID only. No SESSION_STOP. Summary row (status INVALID,
+//                                   armed_ever=0) only if the summary stream had been opened.
+void FinalizeRun(const string stop_reason)
+  {
+   if(g_finalized)
+      return;
+   g_finalized=true;
+   g_finalizing=true;
+   EventKillTimer();
+   bool drained=true;
+   if(g_ids_ready)
+     {
+      drained=FlushAllWithin(InpDeinitFlushBudgetMs);
+      g_final_status=ComputeRunStatus(drained);
+      bool emit_stop=(g_armed_ever || !g_run_invalid);
+      if(emit_stop)
+        {
+         string detail=stop_reason+"|status="+g_final_status;
+         if(g_run_invalid)
+            detail+="|invalid="+g_invalid_reason;
+         WriteRunEvent("SESSION_STOP",detail);
+        }
+      WriteSummaryRow(stop_reason,drained);
+     }
+   CloseAllStreams();
+   ReleaseLock();
+   g_state=STR1_STATE_STOPPED;
+   Comment("");
+   PrintFormat("STR1 FINALIZED run=%s reason=%s status=%s armed=%s raw=%I64u/%I64u callbacks=%I64u/%I64u features=%I64u/%I64u",
+               g_run_id,stop_reason,g_final_status,(g_armed_ever ? "yes" : "no"),g_raw.Written(),g_raw.Accepted(),
+               g_callbacks.Written(),g_callbacks.Accepted(),g_features.Written(),g_features.Accepted());
+  }
+
+int InitFail(const string reason,const int code)
+  {
+   PrintFormat("STR1 INIT FAILED: %s",reason);
+   if(!g_run_invalid)
+     {
+      g_run_invalid=true;
+      g_invalid_reason=reason;
+      g_state=STR1_STATE_INVALID;
+      if(g_events.IsOpen())
+         WriteRunEvent("RUN_INVALID",reason);
+     }
+   FinalizeRun("INIT_FAILED");
+   return(code);
+  }
+
+// ---------------------------------------------------------------------------
+// Event handlers
+// ---------------------------------------------------------------------------
+int OnInit(void)
+  {
+   g_start_us=GetMicrosecondCount();
+   g_start_set=true;
+   g_in_init=true;
+   if(!ValidateNumericInputs())
+     {
+      Print("STR1 INIT FAILED: one or more numeric/path input values are invalid.");
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+
+   // Passive environment read (no side effects) so every row can carry actual strings.
+   g_company=AccountInfoString(ACCOUNT_COMPANY);
+   g_server=AccountInfoString(ACCOUNT_SERVER);
+   long account_mode=AccountInfoInteger(ACCOUNT_TRADE_MODE);
+   g_account_mode=Str1AccountModeName(account_mode);
+   g_profile_name=Str1ProfileName(InpBrokerProfile);
+   g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
+   g_run_id=GenerateRunId();
+   g_profile_id=g_profile_name+"_EURUSD_STR1_DATA_GATE_V0_3";
+   g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
+               Str1Sanitize(g_tester_id)+","+Str1Sanitize(g_profile_name)+","+Str1Sanitize(g_company)+","+
+               Str1Sanitize(g_server)+","+Str1Sanitize(g_account_mode)+","+Str1Sanitize(_Symbol)+","+
+               Str1Sanitize(g_profile_id)+","+Str1Sanitize(STR1_CONFIG_ID);
+
+   // One writer per symbol per terminal.
+   g_lock_name="STR1_OBSERVER_LOCK_"+_Symbol;
+   if(GlobalVariableCheck(g_lock_name))
+     {
+      PrintFormat("STR1 INIT FAILED: DUPLICATE_INSTANCE (lock %s exists). Remove the other observer or restart the terminal if it crashed.",g_lock_name);
+      return(INIT_FAILED);
+     }
+   if(!GlobalVariableTemp(g_lock_name))
+     {
+      PrintFormat("STR1 INIT FAILED: unable to create instance lock %s",g_lock_name);
+      return(INIT_FAILED);
+     }
+   g_lock_held=true;
+
+   // Collision check across every intended output before any file is created.
+   string kinds[7]={"run_events","raw_quotes","ontick_callbacks","feature_samples","symbol_snapshot","run_summary","poll_log"};
+   FolderCreate("TickScalper");
+   FolderCreate(InpOutputFolder);
+   for(int k=0;k<7;k++)
+      if(FileIsExist(RunFilePath(kinds[k])))
+        {
+         PrintFormat("STR1 INIT FAILED: FILE_EXISTS_COLLISION %s. Restart the EA to obtain a new run id.",RunFilePath(kinds[k]));
+         ReleaseLock();
+         return(INIT_FAILED);
+        }
+
+   string error="";
+   if(!g_events.Open("run_events",RunFilePath("run_events"),Str1HdrEvents(),InpAuxQueueCapacity,error))
+     {
+      PrintFormat("STR1 INIT FAILED: run_events open: %s",error);
+      ReleaseLock();
+      return(INIT_FAILED);
+     }
+   g_ids_ready=true;
+   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name);
+
+   string reason="";
+   if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
+      return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
+   if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpExpectedServer,_Symbol,reason))
+      return(InitFail(reason,INIT_FAILED));
+   if(!ReadSymbolMetadata())
+      return(InitFail("INVALID_SYMBOL_METADATA",INIT_FAILED));
+   if(!g_tick_buffer.Init(InpTickBufferCapacity))
+      return(InitFail("TICK_BUFFER_ALLOC_FAILED",INIT_FAILED));
+   g_cursor.Init(InpCopyBatchSize);
+
+   if(!g_raw.Open("raw_quotes",RunFilePath("raw_quotes"),Str1HdrRaw(),InpRawQueueCapacity,error) ||
+      !g_callbacks.Open("ontick_callbacks",RunFilePath("ontick_callbacks"),Str1HdrCallbacks(),InpAuxQueueCapacity,error) ||
+      !g_features.Open("feature_samples",RunFilePath("feature_samples"),Str1HdrFeatures(),InpAuxQueueCapacity,error) ||
+      !g_polls.Open("poll_log",RunFilePath("poll_log"),Str1HdrPolls(),InpAuxQueueCapacity,error) ||
+      !g_snapshot.Open("symbol_snapshot",RunFilePath("symbol_snapshot"),Str1HdrSnapshot(),1000,error) ||
+      !g_summary.Open("run_summary",RunFilePath("run_summary"),Str1HdrSummary(),10,error))
+      return(InitFail("OUTPUT_OPEN_FAILED_"+error,INIT_FAILED));
+
+   g_snapshot_ok=WriteSymbolSnapshot();
+   if(!g_snapshot_ok)
+      return(InitFail("SYMBOL_SNAPSHOT_WRITE_FAILED",INIT_FAILED));
+
+   g_state=STR1_STATE_WARMING_UP;
+   g_latest_decision.quality_candidate=false;
+   g_latest_decision.direction=STR1_FLAT;
+   g_latest_decision.reason="WARMING_UP";
+   g_latest_decision.raw_score=0.0;
+
+   if(!EventSetTimer(InpTimerSeconds))
+      return(InitFail("EVENT_SET_TIMER_FAILED_"+IntegerToString(GetLastError()),INIT_FAILED));
+
+   // First priming attempt now; the timer retries until clean or the warm-up timeout expires.
+   // g_in_init stays true here so a fault during priming never calls ExpertRemove() from OnInit.
+   if(TryPrime())
+      TryArm();
+   if(g_run_invalid)
+      return(InitFail(g_invalid_reason,INIT_FAILED));
+   g_in_init=false;
+
+   PrintFormat("STR1 v0.3.0 READY | READ-ONLY / NO ORDER PLACEMENT | build=%s schema=%s run=%s profile=%s company=%s server=%s mode=%s symbol=%s",
+               STR1_BUILD_ID,STR1_SCHEMA_VERSION,g_run_id,g_profile_name,g_company,g_server,g_account_mode,_Symbol);
+   Print("STR1 NOTE: COPY_TICKS_INFO quote updates only; thresholds remain provisional; no edge is modelled.");
+   return(INIT_SUCCEEDED);
+  }
+
+void OnDeinit(const int reason)
+  {
+   g_in_init=false;
+   FinalizeRun(DeinitReasonName(reason));
+  }
+
+void OnTick(void)
+  {
+   ulong entry_us=GetMicrosecondCount();   // first executable statement: handler-entry monotonic time
+   if(g_finalized || g_run_invalid)
+      return;
+   g_callback_seq++;
+   MqlTick snap;
+   ZeroMemory(snap);
+   // SymbolInfoTick() returns the latest known snapshot. It is not a payload attached to
+   // this callback, and the callback itself may have been coalesced by the terminal.
+   bool snap_ok=SymbolInfoTick(_Symbol,snap);
+   bool bidask_valid=false;
+   if(snap_ok)
+     {
+      uint quote_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+      bidask_valid=((snap.flags & quote_flags)!=0 &&
+                    snap.time_msc>0 &&
+                    MathIsValidNumber(snap.bid) && MathIsValidNumber(snap.ask) &&
+                    snap.bid>0.0 && snap.ask>=snap.bid);
+     }
+   if(bidask_valid)
+     {
+      g_live_quote_seen=true;
+      g_ontick_seen=true;
+      g_last_live_callback_us=entry_us;
+     }
+   if(g_state==STR1_STATE_ARMED)
+      EnqueueCallbackRow(entry_us,snap_ok,snap,bidask_valid);
+   else
+      g_callbacks_prearm++;
+   CollectAvailableTicks();
+   EvaluateLatestFeatures();
+   UpdateFeedHealth();
+  }
+
+void OnTimer(void)
+  {
+   if(g_finalized)
+      return;
+   if(!g_run_invalid)
+     {
+      if(g_state==STR1_STATE_WARMING_UP && g_start_set &&
+         (GetMicrosecondCount()-g_start_us)/1000000>(ulong)InpWarmupTimeoutSeconds)
+         InvalidateRun("WARMUP_TIMEOUT_NO_CLEAN_SYNC");
+      CollectAvailableTicks();
+      UpdateFeedHealth();
+      WritePeriodicSample();
+      HeartbeatIfDue();
+     }
+   FlushQueues(InpMaxLinesPerFlush);
+  }
