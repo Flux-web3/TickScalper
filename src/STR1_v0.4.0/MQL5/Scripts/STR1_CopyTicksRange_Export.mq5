@@ -426,7 +426,9 @@ void OnStart(void)
       long chunk_to=cursor+span_ms-1;
       if(chunk_to>InpToMsc)
          chunk_to=InpToMsc;
-      ProcessRange(cursor,chunk_to,0,0);
+      bool chunk_ok=ProcessRange(cursor,chunk_to,0,0);
+      if(!chunk_ok)
+         break;
       cursor=chunk_to+1;
      }
 
