@@ -142,6 +142,12 @@ string  g_recovery_state="IDLE";
 long    g_range_to_msc=0;
 ulong   g_poll_recovered_records=0;
 ulong   g_disconnect_events=0;
+ulong   g_reconnect_events=0;
+ulong   g_disconnected_duration_us=0;
+ulong   g_disconnect_started_us=0;
+ulong   g_symbol_unsync_events=0;
+ulong   g_symbol_sync_restored_events=0;
+ulong   g_history_timeout_count=0;
 ulong   g_recovery_attempts=0;
 ulong   g_recovery_failures=0;
 ulong   g_recovered_records_total=0;
@@ -291,6 +297,7 @@ void RefreshConnectionState(void)
   {
    bool connected=((bool)TerminalInfoInteger(TERMINAL_CONNECTED));
    bool synchronized=SymbolIsSynchronized(_Symbol);
+   ulong now_us=GetMicrosecondCount();
    string next_state="CONNECTED_SYNCED";
 
    if(!connected)
@@ -298,15 +305,45 @@ void RefreshConnectionState(void)
    else if(!synchronized)
       next_state="SYMBOL_UNSYNCED";
 
+   // Count physical connection transitions independently of the recovery state.
+   if(g_connection_state_set && g_terminal_connected && !connected)
+     {
+      g_disconnect_events++;
+      if(g_disconnect_started_us==0)
+         g_disconnect_started_us=now_us;
+      WriteRunEvent("TERMINAL_DISCONNECTED",
+                    "cursor_msc="+(string)g_cursor.TimeMsc()+
+                    ";symbol_synchronized="+(synchronized ? "true" : "false"));
+     }
+   if(g_connection_state_set && !g_terminal_connected && connected)
+     {
+      g_reconnect_events++;
+      if(g_disconnect_started_us>0)
+        {
+         g_disconnected_duration_us+=(now_us-g_disconnect_started_us);
+         g_disconnect_started_us=0;
+        }
+      WriteRunEvent("TERMINAL_RECONNECTED",
+                    "cursor_msc="+(string)g_cursor.TimeMsc()+
+                    ";symbol_synchronized="+(synchronized ? "true" : "false"));
+     }
+   if(g_connection_state_set && g_symbol_synchronized && !synchronized)
+     {
+      g_symbol_unsync_events++;
+      WriteRunEvent("SYMBOL_UNSYNCHRONIZED","cursor_msc="+(string)g_cursor.TimeMsc());
+     }
+   if(g_connection_state_set && !g_symbol_synchronized && synchronized)
+     {
+      g_symbol_sync_restored_events++;
+      WriteRunEvent("SYMBOL_SYNCHRONIZED","cursor_msc="+(string)g_cursor.TimeMsc());
+     }
+
    if(g_cursor_primed && (!connected || !synchronized))
      {
       if(!g_recovery_required)
         {
          g_recovery_required=true;
          g_recovery_state="REQUIRED";
-         g_range_to_msc=0;
-         if(!connected)
-            g_disconnect_events++;
          WriteRunEvent("RECOVERY_REQUIRED",
                        "terminal_connected="+(connected ? "true" : "false")+
                        ";symbol_synchronized="+(synchronized ? "true" : "false")+
@@ -328,6 +365,14 @@ void RefreshConnectionState(void)
    g_symbol_synchronized=synchronized;
    g_connection_state=next_state;
    g_connection_state_set=true;
+  }
+
+ulong DisconnectedDurationNowUs(void)
+  {
+   ulong total=g_disconnected_duration_us;
+   if(g_disconnect_started_us>0)
+      total+=(GetMicrosecondCount()-g_disconnect_started_us);
+   return(total);
   }
 
 string DataQualityStatus(void)
@@ -685,6 +730,9 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    ResetLastError();
    int copied=CopyTicksRange(_Symbol,g_range_ticks,COPY_TICKS_INFO,from_msc,(ulong)g_range_to_msc);
    int api_error=GetLastError();
+   g_copy_sync_error=api_error;
+   if(api_error==ERR_HISTORY_TIMEOUT)
+      g_history_timeout_count++;
    batch_full=(copied>=InpRangeMaxTicks || api_error==ERR_HISTORY_SMALL_BUFFER);
    ulong end_us=GetMicrosecondCount();
 
@@ -740,6 +788,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
         }
       else if(recon==STR1_RECON_PREFIX_INCOMPLETE)
         {
+         g_cursor_prefix_incomplete=true;
          status="RANGE_PREFIX_INCOMPLETE";
          result=STR1_POLL_HOLD;
         }
@@ -835,6 +884,8 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
 
    if(result==STR1_POLL_RECOVERY)
      {
+      g_last_poll_clean=true;
+      g_cursor_prefix_incomplete=false;
       g_recovery_required=false;
       g_recovery_state="COMPLETE";
       g_recovered_records_total+=(ulong)committed;
@@ -846,17 +897,21 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
      }
    else if(result==STR1_POLL_CLEAN)
      {
+      g_last_poll_clean=true;
+      g_cursor_prefix_incomplete=false;
       g_recovery_state="IDLE";
       g_unclean_since_set=false;
      }
    else if(result==STR1_POLL_HOLD)
      {
+      g_last_poll_clean=false;
       g_recovery_required=true;
       g_recovery_state="RETRY_PENDING";
       g_recovery_failures++;
      }
    else
      {
+      g_last_poll_clean=false;
       g_recovery_required=true;
       g_recovery_state="FAILED";
       g_recovery_failures++;
@@ -1003,6 +1058,8 @@ void EvaluateLatestFeatures(void)
       SetDecisionBlocked("STALE_QUOTE_GATE");
    else if(g_collector_integrity_fault)
       SetDecisionBlocked("COLLECTOR_INTEGRITY_FAULT");
+   else if(!g_last_poll_clean || g_recovery_required)
+      SetDecisionBlocked("COLLECTOR_HOLD_OR_RECOVERY");
    else if(!g_cursor_primed)
       SetDecisionBlocked("CURSOR_NOT_PRIMED");
    else if(g_cursor_prefix_incomplete)
@@ -1638,6 +1695,11 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
    row.AddU(g_recovery_attempts);
    row.AddU(g_recovery_failures);
    row.AddU(g_recovered_records_total);
+   row.AddU(g_reconnect_events);
+   row.AddU(DisconnectedDurationNowUs());
+   row.AddU(g_symbol_unsync_events);
+   row.AddU(g_symbol_sync_restored_events);
+   row.AddU(g_history_timeout_count);
 // ROW_END:summary
    if(!g_summary.Enqueue(row.Line()))
       return(false);
