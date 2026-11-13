@@ -48,6 +48,38 @@ int CsvFieldCount(const string header)
    return(count);
   }
 
+void TestRangeLeafClassification(void)
+  {
+   Check("range leaf: partial successful response is accepted",
+         Str1ClassifyRangeLeaf(100,0,150000,1000,2000)==STR1_RANGE_LEAF_ACCEPT);
+   Check("range leaf: empty child interval is accepted as empty",
+         Str1ClassifyRangeLeaf(0,0,150000,1000,2000)==STR1_RANGE_LEAF_EMPTY);
+   Check("range leaf: history timeout is retried, never accepted",
+         Str1ClassifyRangeLeaf(100,ERR_HISTORY_TIMEOUT,150000,1000,2000)==STR1_RANGE_LEAF_RETRY);
+   Check("range leaf: small buffer is split across multiple milliseconds",
+         Str1ClassifyRangeLeaf(150000,ERR_HISTORY_SMALL_BUFFER,150000,1000,2000)==STR1_RANGE_LEAF_SPLIT);
+   Check("range leaf: exact-capacity response is split conservatively",
+         Str1ClassifyRangeLeaf(150000,0,150000,1000,2000)==STR1_RANGE_LEAF_SPLIT);
+   Check("range leaf: indivisible one-millisecond overflow faults",
+         Str1ClassifyRangeLeaf(150000,ERR_HISTORY_SMALL_BUFFER,150000,1000,1000)==STR1_RANGE_LEAF_FAULT);
+   Check("range leaf: generic history error is retried",
+         Str1ClassifyRangeLeaf(-1,4401,150000,1000,2000)==STR1_RANGE_LEAF_RETRY);
+  }
+
+void TestRangeAggregateLimit(void)
+  {
+   Check("range aggregate: initial append within limit",
+         Str1RangeAggregateAllowed(0,100,500000));
+   Check("range aggregate: exact maximum accepted",
+         Str1RangeAggregateAllowed(499900,100,500000));
+   Check("range aggregate: one over maximum rejected",
+         !Str1RangeAggregateAllowed(499900,101,500000));
+   Check("range aggregate: existing count above maximum rejected",
+         !Str1RangeAggregateAllowed(500001,0,500000));
+   Check("range aggregate: negative count rejected",
+         !Str1RangeAggregateAllowed(-1,1,500000));
+  }
+
 void TestRangeRequestLimit(void)
   {
    Check("range requests: first request allowed",
@@ -324,6 +356,8 @@ void OnStart(void)
    PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
    TestProfiles();
    TestReleaseScope();
+   TestRangeLeafClassification();
+   TestRangeAggregateLimit();
    TestRangeRequestLimit();
    TestRangeSplitBoundaries();
    TestConnectionReadiness();
