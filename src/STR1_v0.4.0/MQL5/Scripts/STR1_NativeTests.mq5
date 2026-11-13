@@ -48,6 +48,20 @@ int CsvFieldCount(const string header)
    return(count);
   }
 
+void TestRangeRequestLimit(void)
+  {
+   Check("range requests: first request allowed",
+         Str1RangeRequestAllowed(0,256));
+   Check("range requests: final available slot allowed",
+         Str1RangeRequestAllowed(255,256));
+   Check("range requests: limit reached blocks next request",
+         !Str1RangeRequestAllowed(256,256));
+   Check("range requests: zero limit blocks all requests",
+         !Str1RangeRequestAllowed(0,0));
+   Check("range requests: negative usage is rejected",
+         !Str1RangeRequestAllowed(-1,256));
+  }
+
 void TestRangeSplitBoundaries(void)
   {
    ulong mid=0;
@@ -310,6 +324,7 @@ void OnStart(void)
    PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
    TestProfiles();
    TestReleaseScope();
+   TestRangeRequestLimit();
    TestRangeSplitBoundaries();
    TestConnectionReadiness();
    TestMetadata();
