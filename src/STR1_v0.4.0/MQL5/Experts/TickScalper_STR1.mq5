@@ -844,9 +844,10 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       return(STR1_POLL_FAULT);
      }
 
-   // Freeze the inclusive upper bound. A failed attempt retains this value for an
-   // exact retry; a new reconnect transition clears it and establishes a newer bound.
-   g_range_to_msc=latest.time_msc;
+   // Freeze the inclusive upper bound. A retry after a timeout/partial sync uses
+   // the same upper bound; a successful poll clears it after the poll row is recorded.
+   if(!is_recovery || g_range_to_msc<=0 || g_range_to_msc>latest.time_msc)
+      g_range_to_msc=latest.time_msc;
    if(ArrayResize(g_range_ticks,0)!=0)
      {
       g_recovery_failures++;
