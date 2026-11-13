@@ -61,12 +61,15 @@ struct SSTR1_FLAG_QUALITY
 
 ENUM_STR1_FLAG_VALUE_STATUS Str1FlagValueStatus(const uint flags,const uint flag_bit,
                                                  const double current_value,const double previous_value,
-                                                 const bool previous_known)
+                                                 const bool previous_known,const double tick_size)
   {
    if(!previous_known)
       return(STR1_FLAG_VALUE_NOT_COMPARABLE);
+   double tolerance=(MathIsValidNumber(tick_size) && tick_size>0.0 ? tick_size*0.5 : 1.0e-12);
    bool flag_set=((flags & flag_bit)!=0);
-   bool value_changed=(current_value!=previous_value);
+   // Ignore sub-half-tick floating-point noise; compare actual price movement
+   // against the captured symbol's trade tick size.
+   bool value_changed=(MathAbs(current_value-previous_value)>tolerance);
    if(flag_set && value_changed)
       return(STR1_FLAG_VALUE_MATCH_CHANGED);
    if(!flag_set && !value_changed)
@@ -77,12 +80,12 @@ ENUM_STR1_FLAG_VALUE_STATUS Str1FlagValueStatus(const uint flags,const uint flag
   }
 
 void Str1AssessTickFlagQuality(const MqlTick &tick,const MqlTick &previous_tick,
-                               const bool previous_known,SSTR1_FLAG_QUALITY &quality)
+                               const bool previous_known,const double tick_size,SSTR1_FLAG_QUALITY &quality)
   {
    quality.bid_status=Str1FlagValueStatus(tick.flags,(uint)TICK_FLAG_BID,
-                                          tick.bid,previous_tick.bid,previous_known);
+                                          tick.bid,previous_tick.bid,previous_known,tick_size);
    quality.ask_status=Str1FlagValueStatus(tick.flags,(uint)TICK_FLAG_ASK,
-                                          tick.ask,previous_tick.ask,previous_known);
+                                          tick.ask,previous_tick.ask,previous_known,tick_size);
    uint known_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK|TICK_FLAG_LAST|
                            TICK_FLAG_VOLUME|TICK_FLAG_BUY|TICK_FLAG_SELL);
    quality.unknown_flags=(tick.flags & (~known_flags));
