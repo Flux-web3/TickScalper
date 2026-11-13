@@ -802,9 +802,11 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    new_records=0;
    RefreshConnectionState();
 
+   // Recovery-pending is independent of readiness: a disconnected terminal can
+   // simultaneously be waiting for reconnection and have an uncommitted gap.
    ENUM_STR1_CONNECTION_READINESS readiness=
       Str1ConnectionReadiness(g_terminal_connected,g_symbol_synchronized,g_recovery_required);
-   bool is_recovery=(readiness==STR1_READINESS_RECOVERY_PENDING);
+   bool is_recovery=g_recovery_required;
    ulong start_us=GetMicrosecondCount();
    ulong from_msc=(ulong)g_cursor.TimeMsc();
 
