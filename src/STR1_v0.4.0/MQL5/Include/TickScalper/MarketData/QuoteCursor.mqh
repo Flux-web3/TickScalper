@@ -60,6 +60,11 @@ ENUM_STR1_RANGE_LEAF_ACTION Str1ClassifyRangeLeaf(const int copied,const int api
    return(STR1_RANGE_LEAF_ACCEPT);
   }
 
+bool Str1RangeBoundReached(const ulong latest_msc,const ulong frozen_to_msc)
+  {
+   return(frozen_to_msc==0 || latest_msc>=frozen_to_msc);
+  }
+
 bool Str1RangeAggregateAllowed(const int current_count,const int added_count,const int maximum_count)
   {
    if(current_count<0 || added_count<0 || maximum_count<0 || current_count>maximum_count)
