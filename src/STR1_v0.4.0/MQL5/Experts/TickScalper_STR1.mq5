@@ -590,6 +590,7 @@ bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,c
    row.AddU(g_poll_range_requests);
    row.AddU(g_poll_range_splits);
    row.AddU(g_poll_range_max_depth);
+   row.AddU(g_poll_connection_transitions);
 // ROW_END:polls
    return(EnqueueChecked(g_polls,row.Line()));
   }
