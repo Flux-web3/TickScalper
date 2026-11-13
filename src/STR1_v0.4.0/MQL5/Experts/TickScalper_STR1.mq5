@@ -844,14 +844,14 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       return(STR1_POLL_FAULT);
      }
 
-   // Freeze an inclusive upper bound for this complete uncommitted interval.
-   // A later poll will extend the bound after this one is accepted.
+   // Freeze the inclusive upper bound. A failed attempt retains this value for an
+   // exact retry; a new reconnect transition clears it and establishes a newer bound.
    g_range_to_msc=latest.time_msc;
-   if(ArrayResize(g_range_ticks,InpRangeMaxTicks,InpRangeMaxTicks)!=InpRangeMaxTicks)
+   if(ArrayResize(g_range_ticks,0)!=0)
      {
       g_recovery_failures++;
-      g_recovery_state="FAILED_ARRAY_ALLOC";
-      InvalidateRun("RANGE_ARRAY_ALLOC_FAILED");
+      g_recovery_state="FAILED_ARRAY_RESET";
+      InvalidateRun("RANGE_ARRAY_RESET_FAILED");
       return(STR1_POLL_FAULT);
      }
 
@@ -861,13 +861,12 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
 
    g_poll_id++;
    BeginPollRequest();
-   ResetLastError();
-   int copied=CopyTicksRange(_Symbol,g_range_ticks,COPY_TICKS_INFO,from_msc,(ulong)g_range_to_msc);
-   int api_error=GetLastError();
+   int copied=0;
+   string range_failure="";
+   bool range_ok=FetchRangeRecursive(from_msc,(ulong)g_range_to_msc,0,copied,range_failure);
+   int api_error=g_range_last_api_error;
    g_copy_sync_error=api_error;
-   if(api_error==ERR_HISTORY_TIMEOUT)
-      g_history_timeout_count++;
-   batch_full=(copied>=InpRangeMaxTicks || api_error==ERR_HISTORY_SMALL_BUFFER);
+   batch_full=(g_poll_range_splits>0);
    ulong end_us=GetMicrosecondCount();
 
    // Recheck connectivity and symbol synchronization after the range request.
@@ -885,27 +884,21 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
               (!g_symbol_synchronized ? "RANGE_SYMBOL_UNSYNCED" : "RANGE_RECOVERY_STATE_CHANGED"));
       result=STR1_POLL_HOLD;
      }
-   else if(copied<0)
+   else if(!range_ok)
      {
-      status="RANGE_COPY_FAILED";
-      result=STR1_POLL_HOLD;
-     }
-   else if(api_error==ERR_HISTORY_TIMEOUT)
-     {
-      // MQL5 can return the ticks currently available on timeout; do not commit a partial range.
-      status="RANGE_HISTORY_TIMEOUT";
-      result=STR1_POLL_HOLD;
-     }
-   else if(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=InpRangeMaxTicks)
-     {
-      // A full/saturated array means the requested time interval may be truncated.
-      status="RANGE_BUFFER_LIMIT_REACHED";
-      result=STR1_POLL_FAULT;
-     }
-   else if(api_error!=0)
-     {
-      status="RANGE_HISTORY_ERROR_"+IntegerToString(api_error);
-      result=STR1_POLL_HOLD;
+      status=range_failure;
+      g_range_failures_total++;
+      if(range_failure=="RANGE_SINGLE_MILLISECOND_GROUP_EXCEEDS_BUFFER" ||
+         range_failure=="RANGE_TOTAL_TICK_LIMIT" ||
+         range_failure=="RANGE_SPLIT_DEPTH_LIMIT" ||
+         range_failure=="RANGE_LEAF_BUFFER_ALLOC_FAILED" ||
+         range_failure=="RANGE_AGGREGATE_ALLOC_FAILED" ||
+         range_failure=="RANGE_CROSS_LEAF_ORDER_VIOLATION" ||
+         range_failure=="RANGE_LEAF_BOUNDS_OR_ORDER_VIOLATION" ||
+         range_failure=="RANGE_SPLIT_BOUNDARY_INVALID")
+         result=STR1_POLL_FAULT;
+      else
+         result=STR1_POLL_HOLD;
      }
    else if(copied<=0)
      {
@@ -1831,6 +1824,12 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
    row.AddU(g_recovery_attempts);
    row.AddU(g_recovery_failures);
    row.AddU(g_recovered_records_total);
+   row.AddU(g_range_requests_total);
+   row.AddU(g_range_splits_total);
+   row.AddU(g_range_failures_total);
+   row.AddU(g_range_max_depth_seen);
+   row.AddU(InpRangeMaxTicks);
+   row.AddU(InpRangeMaxTotalTicks);
    row.AddU(g_reconnect_events);
    row.AddU(DisconnectedDurationNowUs());
    row.AddU(g_symbol_unsync_events);
