@@ -56,7 +56,7 @@ ulong   g_export_seq=0;
 long    g_first_msc=-1;
 long    g_last_msc=-1;
 string  g_incomplete_reason="";
-MqlTick g_ticks[];
+MqlTick g_ticks[STR1_RANGE_BUFFER_CAPACITY]; // Fixed-size: dynamic destinations may grow to the full requested interval.
 
 // FILE_ANSI + ASCII-only text: FileWriteString returns bytes written, equal to the character count.
 // Zero (error) or any other count is a failure; a larger count is not tolerated.
@@ -368,7 +368,7 @@ void OnStart(void)
       Print("STR1 EXPORT: refused (OUTPUT_ID_INVALID). Use 1-40 letters, digits, underscore or hyphen.");
       return;
      }
-   if(InpFromMsc<=0 || InpToMsc<=InpFromMsc || InpInitialChunkSeconds<1 || InpMaxTicksPerChunk<1000 || InpMaxRetries<0 || InpRetrySleepMs<0 ||
+   if(InpFromMsc<=0 || InpToMsc<=InpFromMsc || InpInitialChunkSeconds<1 || InpMaxTicksPerChunk<1000 || !Str1RangeBufferLimitAllowed(InpMaxTicksPerChunk,STR1_RANGE_BUFFER_CAPACITY) || InpMaxRetries<0 || InpRetrySleepMs<0 ||
       InpMaxSplitDepth<1 || InpMaxSplitDepth>64 || InpMaxCopyCalls<1 || InpMaxCopyCalls>100000)
      {
       Print("STR1 EXPORT: refused (invalid interval or chunk settings; need 0 < from < to).");
