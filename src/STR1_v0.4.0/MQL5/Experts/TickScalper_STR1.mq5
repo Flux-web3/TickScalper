@@ -134,7 +134,7 @@ bool    g_sample_started=false;
 MqlTick g_warm_ticks[];
 MqlTick g_poll_ticks[];
 MqlTick g_range_ticks[];    // Fully assembled parent interval.
-MqlTick g_range_chunk[];    // Reused bounded leaf-request buffer.
+MqlTick g_range_chunk[STR1_RANGE_BUFFER_CAPACITY]; // Fixed buffer; CopyTicksRange cannot grow it.
 ulong   g_poll_range_requests=0;
 ulong   g_poll_range_splits=0;
 ulong   g_poll_range_max_depth=0;
@@ -709,12 +709,6 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       failure_reason="RANGE_REQUEST_LIMIT";
       return(false);
      }
-   if(ArrayResize(g_range_chunk,InpRangeMaxTicks,InpRangeMaxTicks)!=InpRangeMaxTicks)
-     {
-      failure_reason="RANGE_LEAF_BUFFER_ALLOC_FAILED";
-      return(false);
-     }
-
    ResetLastError();
    int copied=CopyTicksRange(_Symbol,g_range_chunk,COPY_TICKS_INFO,from_msc,to_msc);
    int api_error=GetLastError();
@@ -1717,7 +1711,7 @@ bool ValidateNumericInputs(void)
    if(InpLookbackChanges<2 || InpTickBufferCapacity<MathMax(32,InpLookbackChanges+1) || InpTickBufferCapacity>1000000 || InpLookbackChanges>100000 ||
       InpWarmupTicks<InpLookbackChanges+1 || InpWarmupTicks>100000 ||
       InpCopyBatchSize<InpWarmupTicks || InpCopyBatchSize>100000 ||
-      InpRangeMaxTicks<InpCopyBatchSize || InpRangeMaxTicks>500000 ||
+      InpRangeMaxTicks<InpCopyBatchSize || !Str1RangeBufferLimitAllowed(InpRangeMaxTicks,STR1_RANGE_BUFFER_CAPACITY) ||
       InpRangeMaxTotalTicks<InpRangeMaxTicks || InpRangeMaxTotalTicks>2000000 ||
       !MathIsValidNumber(InpMinDisplacementTicks) || InpMinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpMinDirectionalPersistence) || InpMinDirectionalPersistence<0.0 || InpMinDirectionalPersistence>1.0 ||
