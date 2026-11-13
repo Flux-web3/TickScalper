@@ -43,67 +43,6 @@ string Str1RawValidation(const MqlTick &tick,const long latest_msc)
    return("OK");
   }
 
-enum ENUM_STR1_FLAG_VALUE_STATUS
-  {
-   STR1_FLAG_VALUE_NOT_COMPARABLE=0,
-   STR1_FLAG_VALUE_MATCH_CHANGED=1,
-   STR1_FLAG_VALUE_MATCH_UNCHANGED=2,
-   STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE=3,
-   STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG=4
-  };
-
-struct SSTR1_FLAG_QUALITY
-  {
-   ENUM_STR1_FLAG_VALUE_STATUS bid_status;
-   ENUM_STR1_FLAG_VALUE_STATUS ask_status;
-   uint unknown_flags;
-  };
-
-ENUM_STR1_FLAG_VALUE_STATUS Str1FlagValueStatus(const uint flags,const uint flag_bit,
-                                                 const double current_value,const double previous_value,
-                                                 const bool previous_known,const double tick_size)
-  {
-   if(!previous_known || !MathIsValidNumber(current_value) || !MathIsValidNumber(previous_value))
-      return(STR1_FLAG_VALUE_NOT_COMPARABLE);
-   double tolerance=(MathIsValidNumber(tick_size) && tick_size>0.0 ? tick_size*0.5 : 1.0e-12);
-   bool flag_set=((flags & flag_bit)!=0);
-   // Ignore sub-half-tick floating-point noise; compare actual price movement
-   // against the captured symbol's trade tick size.
-   bool value_changed=(MathAbs(current_value-previous_value)>tolerance);
-   if(flag_set && value_changed)
-      return(STR1_FLAG_VALUE_MATCH_CHANGED);
-   if(!flag_set && !value_changed)
-      return(STR1_FLAG_VALUE_MATCH_UNCHANGED);
-   if(flag_set)
-      return(STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
-   return(STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG);
-  }
-
-void Str1AssessTickFlagQuality(const MqlTick &tick,const MqlTick &previous_tick,
-                               const bool previous_known,const double tick_size,SSTR1_FLAG_QUALITY &quality)
-  {
-   quality.bid_status=Str1FlagValueStatus(tick.flags,(uint)TICK_FLAG_BID,
-                                          tick.bid,previous_tick.bid,previous_known,tick_size);
-   quality.ask_status=Str1FlagValueStatus(tick.flags,(uint)TICK_FLAG_ASK,
-                                          tick.ask,previous_tick.ask,previous_known,tick_size);
-   uint known_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK|TICK_FLAG_LAST|
-                           TICK_FLAG_VOLUME|TICK_FLAG_BUY|TICK_FLAG_SELL);
-   quality.unknown_flags=(tick.flags & (~known_flags));
-  }
-
-string Str1FlagValueStatusName(const ENUM_STR1_FLAG_VALUE_STATUS status)
-  {
-   switch(status)
-     {
-      case STR1_FLAG_VALUE_NOT_COMPARABLE:    return("NOT_COMPARABLE");
-      case STR1_FLAG_VALUE_MATCH_CHANGED:     return("MATCH_CHANGED");
-      case STR1_FLAG_VALUE_MATCH_UNCHANGED:   return("MATCH_UNCHANGED");
-      case STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE:return("FLAG_WITHOUT_CHANGE");
-      case STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG:return("CHANGE_WITHOUT_FLAG");
-     }
-   return("UNKNOWN_STATUS");
-  }
-
 class CQuoteCursor
   {
 private:
@@ -128,13 +67,6 @@ public:
      }
    long              TimeMsc(void) const { return(m_time_msc); }
    int               Count(void) const { return(m_count); }
-   bool              LastTick(MqlTick &tick) const
-     {
-      if(m_count<=0)
-         return(false);
-      tick=m_group[m_count-1];
-      return(true);
-     }
    bool              GroupFull(void) const { return(m_limit>0 && m_count>=m_limit); }
 
    // Read-only check of the returned prefix against the stored active-ms group.
