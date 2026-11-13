@@ -135,8 +135,6 @@ MqlTick g_warm_ticks[];
 MqlTick g_poll_ticks[];
 MqlTick g_range_ticks[];    // Fully assembled parent interval.
 MqlTick g_range_chunk[];    // Reused bounded leaf-request buffer.
-int     g_range_last_api_error=0;
-int     g_range_last_copy_count=0;
 ulong   g_poll_range_requests=0;
 ulong   g_poll_range_splits=0;
 ulong   g_poll_range_max_depth=0;
@@ -599,8 +597,6 @@ void BeginPollRequest(void)
    g_poll_range_requests=0;
    g_poll_range_splits=0;
    g_poll_range_max_depth=0;
-   g_range_last_api_error=0;
-   g_range_last_copy_count=0;
   }
 
 // Complete the current tick-history request trace. A raw/callback/feature/poll queue failure
@@ -719,8 +715,6 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
    int api_error=GetLastError();
    g_poll_range_requests++;
    g_range_requests_total++;
-   g_range_last_api_error=api_error;
-   g_range_last_copy_count=copied;
    if((ulong)depth>g_poll_range_max_depth)
       g_poll_range_max_depth=(ulong)depth;
    if((ulong)depth>g_range_max_depth_seen)
@@ -749,13 +743,17 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
         }
       g_poll_range_splits++;
       g_range_splits_total++;
-      WriteRunEvent("RANGE_SPLIT",
-                    "from_msc="+(string)from_msc+
-                    ";mid_msc="+(string)mid+
-                    ";to_msc="+(string)to_msc+
-                    ";depth="+IntegerToString(depth)+
-                    ";leaf_copied="+IntegerToString(copied)+
-                    ";api_error="+IntegerToString(api_error));
+      if(!WriteRunEvent("RANGE_SPLIT",
+                       "from_msc="+(string)from_msc+
+                       ";mid_msc="+(string)mid+
+                       ";to_msc="+(string)to_msc+
+                       ";depth="+IntegerToString(depth)+
+                       ";leaf_copied="+IntegerToString(copied)+
+                       ";api_error="+IntegerToString(api_error)))
+        {
+         failure_reason="RANGE_SPLIT_EVENT_WRITE_FAILED";
+         return(false);
+        }
       if(!FetchRangeRecursive(from_msc,mid,depth+1,combined_count,failure_reason))
          return(false);
       if(!FetchRangeRecursive(mid+1,to_msc,depth+1,combined_count,failure_reason))
@@ -915,7 +913,8 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
          range_failure=="RANGE_AGGREGATE_ALLOC_FAILED" ||
          range_failure=="RANGE_CROSS_LEAF_ORDER_VIOLATION" ||
          range_failure=="RANGE_LEAF_BOUNDS_OR_ORDER_VIOLATION" ||
-         range_failure=="RANGE_SPLIT_BOUNDARY_INVALID")
+         range_failure=="RANGE_SPLIT_BOUNDARY_INVALID" ||
+         range_failure=="RANGE_SPLIT_EVENT_WRITE_FAILED")
          result=STR1_POLL_FAULT;
       else
          result=STR1_POLL_HOLD;
