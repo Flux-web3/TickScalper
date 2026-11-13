@@ -1,90 +1,82 @@
-# STR-01 v0.3.0 R2 — current testing protocol
+# STR-01 — Current testing and release protocol
 
-**Effective date:** 13 November 2026  
-**Round:** Exness DEMO only  
-**Instrument:** EURUSD  
+**Status date:** 13 November 2026  
+**Current iteration:** v0.3.0 evidence round archived; v0.4.0 planned  
+**Broker scope:** Exness Standard MT5 DEMO only  
+**Instrument:** EURUSD family (current symbol EURUSDm)  
 **Observer mode:** read-only
 
-## Current scope
+## 1. Current project decision
 
-Use an Exness Standard MT5 DEMO account and the guarded `EXNESS_DEMO` profile only. Tickmill is deferred. Do not select `TICKMILL_DEMO`, test a real account, switch instruments, place manual trades or enable automated trading.
+The v0.3.0 evidence-collection round is complete. All five original deliverables and the additional Run C CopyTicksRange export are present and reviewed. However, v0.3.0 is **not approved for community testing**. Preserve it as an internal evidence baseline; do not distribute its EA or ask external testers to run it.
 
-The EA must remain an observer. Keep the MT5 Algo Trading toolbar control OFF and leave “Allow Algo Trading” unchecked in the EA's Common tab.
+The next development target is STR-01 v0.4.0. Its detailed requirements are in [V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md](V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). This is a specification, not a compiled or released build.
 
-## Gate status
+## 2. v0.3.0 evidence-round outcome
 
-1. **Compile — screenshot verified.** Three MetaEditor screenshots in the owner evidence folder show 0 errors and 0 warnings for the EA, CopyTicksRange exporter and native-test script. Full native compiler transcripts and the MetaEditor/compiler build number are still missing.
-2. **Native tests — screenshot verified.** The MT5 Experts screenshot shows `STR1 NATIVE TESTS RESULT: passed=43 failed=0` and `ALL PASSED`. The full Experts log from the test is still missing.
-3. **Runtime duration subgate — PASS for Run A.** Run A (`20261113T050738_68A32D02`) reached `ARMED` for 50m 06.812s, stopped normally and produced all seven CSVs. Its schema, sequence, poll-to-raw counts, counters, queue and final-flush checks pass on the uploaded data.
-4. **Full raw-data integrity — PENDING.** The raw quote files contain **54 rows** where MQL5 tick flags do not reconcile to visible Bid/Ask changes at the exported six-decimal precision. Exact-interval `CopyTicksRange()` reconciliation and source/serialization verification are required before the raw logger is certified.
-5. **Supplementary Run B.** Run B (`20261113T083231_7C0A52F2`) reached `ARMED` for 19m 06.903s and ended `VALID_COMPLETE`. It is useful supplementary evidence but does not meet the 45–60-minute session duration target. Its 41 initial history-timeout attempts occurred during warm-up; all 1,503 ARMED polls were clean.
-6. **Community pilot — BLOCKED.** Do not distribute v0.3 to external testers until CopyTicksRange reconciliation, the 54-row flag/value issue, source/binary provenance and the remaining acceptance items are closed.
-7. **Aggregate collection target after approval:** at least five Exness DEMO sessions over at least three trading days and at least three declared market windows. This is a collective target, not five sessions per person.
+| Check | Evidence result | Decision |
+|---|---|---|
+| Tasks 1–5 evidence receipt | All original deliverables received | Complete |
+| Compile | EA, exporter and native-test source each recorded 0 errors / 0 warnings | Compile result verified; exact MetaEditor About build still open |
+| Native tests | 43 passed / 0 failed | Baseline passes |
+| Run A history reconciliation | 665 raw / 665 history; exact match | Pass |
+| Run B history reconciliation | 471 raw / 474 history; three extra ticks after connection losses | Continuity gate not passed |
+| Run C history reconciliation | 1,311 raw / 1,311 history; exact match | Pass for this uninterrupted interval |
+| Flag/value integrity | 42 Run A + 10 Run B + 34 Run C BID-flag/unchanged-Bid observations | Unresolved; must be explicit in next build |
+| EX5 provenance | Binaries uploaded; SHA-256 and exact run mapping incomplete | Open |
+| v0.3.0 community pilot | Not authorised | No-go |
 
-The 43/0 native-test result and 0/0 compile results are screenshot-supported, not full-log verified. The terminal build recorded by both runtime CSV sets is 6316; the MetaEditor/compiler build is not yet recorded.
+The full evidence reasoning is in [FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md).
 
-## Run B session-label clarification
+## 3. Scope and safety controls for the next iteration
 
-The project owner identifies Run B as the **intended London-window test**. Preserve both the original captured metadata (`session_label_declared=ASIA_QUIET`) and the owner correction (`owner_declared_session=LONDON`). Do not modify the original CSV. Correct the next preset/input to `LONDON` and record the session convention explicitly.
+For v0.4.0 internal testing:
+- Use Exness Standard MT5 DEMO only.
+- Use the EURUSD family only and record the exact terminal symbol, including broker suffix.
+- Do not use a real account or place manual trades.
+- Keep the MT5 Algo Trading toolbar switch OFF.
+- Leave “Allow Algo Trading” unchecked in the EA Common tab.
+- Do not select Tickmill or the TICKMILL_DEMO profile; that comparison is deferred.
+- Preserve original evidence and full raw tick flags. Do not edit v0.3.0 CSVs or logs.
 
-Run B's logged local interval is 08:32:31–08:52:21 Lagos/WAT, equivalent to 07:32:31–07:52:21 GMT on 13 November 2026. It falls inside the commonly used ICT London Kill Zone (02:00–05:00 New York time, or 07:00–10:00 GMT / 08:00–11:00 WAT on this date after U.S. daylight saving ended on 1 November). It is also before the conventional 08:00 UK/GMT London spot-FX open (09:00 WAT) and overlaps the late Tokyo trading window. Thus the owner-declared LONDON label is valid if the intended convention is the ICT London Kill Zone; the original EA input remains mismatched as `ASIA_QUIET`. Run B is still too short at 19m 06.903s after ARMED and cannot satisfy the 45–60-minute session target. For the next run, set `InpSessionLabel=LONDON`, record the chosen convention, and capture for 45–60 minutes after ARMED within it: 08:00–11:00 WAT for the ICT London Kill Zone, or from 09:00 WAT for conventional post-open London spot hours. References: [ICT Kill Zone times](https://www.ictkillzone.com/ict-kill-zones), [U.S. Naval Observatory 2026 DST dates](https://aa.usno.navy.mil/calculated/daylightsaving?submit=Get+Data&year=2026), and [IG UK forex session hours](https://www.ig.com/uk/trading-strategies/when-is-the-forex-market-open-and-when-should-you-trading-in-the-191106).
+STR-01 remains an observer. Order placement, modification, cancellation, position management and execution functionality are outside scope.
 
-## Per-tester requirements
+## 4. v0.4.0 release-candidate gates
 
-Each tester must use their own Exness Standard MT5 DEMO account and desktop MT5 installation. Assign a unique pseudonymous Tester ID and use it consistently across that tester's submissions. Each capture has its own EA-generated run ID.
+Do not prepare community distribution until all of the following pass:
 
-For every capture:
-- Broker profile: `EXNESS_DEMO`.
-- Instrument: EURUSD; record the exact chart symbol including suffix.
-- Capture duration: 45–60 minutes after the EA reaches `ARMED`.
-- Record exact server, owner-declared market-window label, local timezone label and whether Windows automatic clock synchronisation was confirmed ON.
-- Keep Algo Trading OFF and do not place manual trades.
-- Preserve all original files.
+1. Per-poll connection-state telemetry is implemented; disconnected and syncing intervals cannot be classified as CLEAN.
+2. Reconnect recovery performs bounded history backfill from the last accepted cursor and reconciles the full active-millisecond prefix before normal capture resumes.
+3. Same-millisecond sibling records, overlapping backfill windows, partial prefixes and retry/timeout behaviour pass deterministic native tests.
+4. Bid and Ask flag/value consistency is measured independently. Original tick values and full flag integers are preserved; anomalies receive explicit telemetry and are never silently dropped or rewritten.
+5. Existing regression tests remain covered and the expanded native MT5 suite reports zero failures.
+6. EA, exporter and test script compile with zero errors and zero warnings in a recorded MetaEditor/compiler build.
+7. MT5 terminal build, MetaEditor/compiler build, full compile transcripts and full Experts native-test output are archived.
+8. Exact source-tree and compiled EX5 SHA-256 values are recorded in a new immutable release manifest and mapped to each runtime run.
+9. A static source review confirms no trading APIs or position-management logic; manual configuration review confirms Algo Trading remains disabled.
+10. Internal Exness DEMO captures reach ARMED for 45–60 minutes, stop cleanly and pass schema, counters, queue, file-flush, connection-recovery and CopyTicksRange reconciliation gates.
 
-## Seven expected CSV files
+A summary labelled VALID_COMPLETE is not enough by itself. Missing evidence or unresolved recovery gaps are not PASS.
 
-Each run should produce these seven original files, sharing the same run ID:
+## 5. Community pilot — only for v0.4.0 after sign-off
 
-1. `_run_events.csv`
-2. `_raw_quotes.csv`
-3. `_ontick_callbacks.csv`
-4. `_feature_samples.csv`
-5. `_poll_log.csv`
-6. `_symbol_snapshot.csv`
-7. `_run_summary.csv`
+The community must not test v0.3.0. The cohort should receive a versioned v0.4.0 release candidate only after the project owner verifies every gate above and approves distribution.
 
-If any file is absent, upload the files that exist and state which expected file is missing. Never create a substitute or silently discard an invalid/interrupted session.
+The existing aggregate collection target remains:
+- at least five Exness DEMO sessions;
+- spread across at least three trading days;
+- covering at least three declared market windows;
+- each session targeting 45–60 minutes after ARMED.
 
-## Evidence required
+This is an aggregate evidence-collection floor, not a per-tester quota and not proof of strategy profitability. Each tester must use a unique pseudonymous Tester ID and submit the seven original CSVs, full Experts log and completed session metadata. Do not edit, merge, or rename original capture contents.
 
-Per tester/run:
-- Seven original CSVs.
-- Full MT5 Experts log covering the run and its normal stop or failure.
-- Completed [session metadata template](../evidence/_TEMPLATE/session-metadata.md).
-- Any relevant screenshots, with account numbers and personal information redacted.
+Before distribution, the tester pack must include the immutable ZIP, verified source/build and EX5 hashes, tested terminal build, preset, instructions, privacy checklist, upload destination, expected filenames, troubleshooting and stop conditions.
 
-Project-owner evidence:
-- Full MetaEditor compile transcripts for the EA, exporter and native test script.
-- MT5 and MetaEditor/compiler build numbers.
-- Full Experts output containing the 43-pass native test result.
-- Exact-interval CopyTicksRange exports and reconciliation reports for both valid runs.
-- Exact v0.3 source tree, the EX5 used for these runs and its SHA-256/build provenance.
-- Subsequent validator output, hashes and findings.
+## 6. v0.3.0 records retained for reference
 
-## Acceptance principles
+- Evidence folder: [STR1_v0.3.0 owner evidence](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/)
+- Historical exports: [Run A, Run B and Run C](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/export/)
+- Source and original compiled files: [Original build folder](../evidence/project-owner/runtime-smoke-test/STR1_Original_Build_2026-11-13/)
+- Final reconciliation: [Audit and version decision](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md)
 
-- A session is not accepted merely because files exist or its run summary says `VALID_COMPLETE`.
-- A qualifying session must reach `CAPTURE_ARMED`, capture for 45–60 minutes, end with a normal `SESSION_STOP`, and have internally consistent counters and file evidence.
-- Validation outcomes must distinguish PASS, INCOMPLETE and FAIL. Missing evidence is not PASS.
-- Raw tick flags must reconcile with the corresponding raw tick values and symbol precision. The current 54-row flag/visible-price discrepancy must be resolved before data-integrity approval.
-- Same-millisecond ordering and duplicate preservation were not exercised by the two current live captures because neither contains repeated `tick_time_msc` values. Keep that edge case open pending suitable history/native test coverage.
-- A CopyTicksRange reconciliation applies only to the selected symbol, time interval, mode and terminal history available during that check. It does not establish that the broker supplied every market event or constitute an independent exchange feed.
-- Exness and any future broker comparison must remain separate datasets. Tickmill requires a separate future decision and test round.
-
-## Evidence location
-
-The owner evidence review and exact CopyTicksRange ranges are in:
-- [AUDIT_REVIEW_2026-11-13.md](../evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md)
-- [INDEPENDENT_RECHECK_2026-11-13.md](../evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/INDEPENDENT_RECHECK_2026-11-13.md)
-
-Preserve all original evidence; add reconciliation outputs as separate files rather than overwriting capture CSVs.
+The original v0.3.0 release package and manifest are immutable. Any v0.4.0 candidate must have a separate release directory, manifest, hashes and evidence set.
