@@ -16,7 +16,7 @@ STR-01 is **not a trading bot or an automated trading strategy**. It must not pl
 
 **v0.3.0 is retained as an internal evidence baseline. Do not distribute it to the community.** All five original evidence deliverables and the additional Run C historical export have been received and reconciled. The investigation is complete, but the collector has unresolved data-integrity behaviour and is not a community-test release.
 
-The current development target is **STR-01 v0.4.0**. A versioned, source-only candidate now exists on branch `feature/str01-v0.4.0` under `src/STR1_v0.4.0/MQL5/`. Its requirements and implementation status are documented in [the v0.4.0 specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). It is **not compiled, not natively tested, has no EX5 binaries and is not approved for installation or distribution**.
+The current development target is **STR-01 v0.4.0**. A versioned, source-only candidate is being developed on branch [`feature/str01-v0.4.0`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0), under `src/STR1_v0.4.0/MQL5/`. The source has passed static structural/schema/safety checks, including fixed-size 150,000-tick receiving buffers, active-millisecond cursor-cap enforcement and parent-poll rejection after any observed between-leaf connection transition, but has **not** been compiled or natively tested. The native test source contains 115 assertions that have not yet run in MT5. Static checks also confirm the poll-level API error tracker resolves to a declaration and assignment; this is not compiler validation. It has no EX5 binaries and is not approved for installation or distribution.
 
 | Gate | v0.3.0 outcome |
 |---|---|
@@ -41,8 +41,8 @@ See the [final v0.3.0 reconciliation and iteration decision](evidence/project-ow
 
 ## Repository map
 
-- `docs/` — v0.3.0 archived testing protocol and v0.4.0 engineering specification/progress.
-- `src/STR1_v0.4.0/` — uncompiled v0.4.0 working source candidate.
+- `docs/` — v0.3.0 archived testing protocol and v0.4.0 engineering specification.
+- v0.4.0 working source is tracked separately on the `feature/str01-v0.4.0` branch.
 - `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and manifests.
 - `evidence/project-owner/` — owner-side compile, test, log and runtime evidence.
 - `evidence/<TESTER-ID>/<RUN-ID>/` — tester-owned original files for a single capture.
@@ -50,9 +50,8 @@ See the [final v0.3.0 reconciliation and iteration decision](evidence/project-ow
 - `audit/` — validation, reconciliation and review findings.
 
 Start with:
-1. [Current testing and release protocol](docs/TESTING_PROTOCOL.md)
-2. [v0.4.0 specification and implementation status](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
-3. [v0.4.0 source candidate README](src/STR1_v0.4.0/README.md)
+1. [Current testing protocol](docs/TESTING_PROTOCOL.md)
+2. [v0.4.0 next-iteration specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
 3. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
 4. [Security rules](SECURITY.md)
 
