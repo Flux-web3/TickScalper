@@ -1,7 +1,7 @@
 #ifndef TICKSCALPER_HEADERS_MQH
 #define TICKSCALPER_HEADERS_MQH
 
-// Single source of truth for the v0.4.0 candidate output schemas (STR1_SCHEMA_4.0).
+// Single source of truth for the v0.3.0 output schemas (STR1_SCHEMA_3.0).
 // Tools/validate_capture_bundle.py carries the same lists; a test fails if they diverge.
 // Every data row starts with the 11 identity fields below.
 #define STR1_ID_FIELDS "build_id,schema_version,run_id,tester_id,broker_profile,company,server,account_mode,symbol,profile_id,config_id"
@@ -13,7 +13,7 @@ string Str1HdrEvents(void)
 
 string Str1HdrRaw(void)
   {
-   return(STR1_ID_FIELDS+",quote_sequence,poll_id,batch_pos,ms_ordinal,tick_time,tick_time_msc,flags,bid,ask,last,volume,volume_real,spread_price,spread_points,spread_ticks,raw_validation,feature_eligible,feature_rejection_reason,bid_flag_value_status,ask_flag_value_status,unknown_flags_mask,poll_start_us,poll_end_us,batch_observed_us,poll_sync_status");
+   return(STR1_ID_FIELDS+",quote_sequence,poll_id,batch_pos,ms_ordinal,tick_time,tick_time_msc,flags,bid,ask,last,volume,volume_real,spread_price,spread_points,spread_ticks,raw_validation,feature_eligible,feature_rejection_reason,poll_start_us,poll_end_us,batch_observed_us,poll_sync_status");
   }
 
 string Str1HdrCallbacks(void)
@@ -28,7 +28,7 @@ string Str1HdrFeatures(void)
 
 string Str1HdrPolls(void)
   {
-   return(STR1_ID_FIELDS+",poll_id,phase,poll_start_us,poll_end_us,from_msc,requested_count,copied_count,api_error,batch_full,status,outcome,skipped_prefix,new_records,backlog_pending,terminal_connected,symbol_synchronized,connection_state,recovery_state,range_to_msc,recovered_records");
+   return(STR1_ID_FIELDS+",poll_id,phase,poll_start_us,poll_end_us,from_msc,requested_count,copied_count,api_error,batch_full,status,outcome,skipped_prefix,new_records,backlog_pending");
   }
 
 string Str1HdrSnapshot(void)
@@ -38,10 +38,10 @@ string Str1HdrSnapshot(void)
 
 string Str1HdrSummary(void)
   {
-   return(STR1_ID_FIELDS+",run_status,invalid_reason,armed_ever,stop_reason,elapsed_us,terminal_build,warmup_records,raw_accepted,raw_written,callbacks_accepted,callbacks_written,feature_rows_accepted,feature_rows_written,poll_rows_accepted,poll_rows_written,event_rows_accepted,event_rows_written,queue_overflow_total,write_failures_total,field_mismatch_total,raw_queue_capacity,raw_queue_high_water,full_batches,backlog_events,backlog_max_ms,quote_sequence_last,counters_match,final_flush_complete,bid_flag_without_change,bid_change_without_flag,ask_flag_without_change,ask_change_without_flag,unknown_flag_rows,flag_uncomparable_rows,data_quality_status,disconnect_events,recovery_attempts,recovery_failures,recovered_records_total");
+   return(STR1_ID_FIELDS+",run_status,invalid_reason,armed_ever,stop_reason,elapsed_us,terminal_build,warmup_records,raw_accepted,raw_written,callbacks_accepted,callbacks_written,feature_rows_accepted,feature_rows_written,poll_rows_accepted,poll_rows_written,event_rows_accepted,event_rows_written,queue_overflow_total,write_failures_total,field_mismatch_total,raw_queue_capacity,raw_queue_high_water,full_batches,backlog_events,backlog_max_ms,quote_sequence_last,counters_match,final_flush_complete");
   }
 
-// ---- CopyTicksRange exporter schemas (STR1_SCHEMA_4.0). Ten identity fields precede every row. ----
+// ---- CopyTicksRange exporter schemas (STR1_SCHEMA_3.0). Ten identity fields precede every row. ----
 #define STR1_EXPORT_ID_FIELDS "build_id,schema_version,export_id,source_run_id,tester_id,broker_profile,company,server,account_mode,symbol"
 
 string Str1HdrExportTicks(void)
