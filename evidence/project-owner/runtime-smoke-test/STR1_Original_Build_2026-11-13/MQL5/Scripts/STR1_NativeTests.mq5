@@ -72,6 +72,16 @@ void TestProfiles(void)
          !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","S","EURUSD",r) && r=="PROFILE_UNSELECTED");
   }
 
+void TestReleaseScope(void)
+  {
+   Check("v0.4 scope: Exness DEMO profile accepted",
+         Str1V040ProfileAllowed(STR1_PROFILE_EXNESS_DEMO));
+   Check("v0.4 scope: Tickmill profile is rejected for this release",
+         !Str1V040ProfileAllowed(STR1_PROFILE_TICKMILL_DEMO));
+   Check("v0.4 scope: UNSELECTED profile is rejected",
+         !Str1V040ProfileAllowed(STR1_PROFILE_UNSELECTED));
+  }
+
 void TestMetadata(void)
   {
    string r="";
@@ -235,6 +245,7 @@ void OnStart(void)
   {
    PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
    TestProfiles();
+   TestReleaseScope();
    TestMetadata();
    TestCursor();
    TestFlagQuality();
