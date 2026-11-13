@@ -1,55 +1,57 @@
 # TickScalper — STR-01 Observer
 
-**Current milestone:** STR-01 v0.3.0 R2 — Exness DEMO evidence round  
+**Current project status:** v0.3.0 evidence round archived; v0.4.0 planned engineering iteration  
 **Repository visibility:** Private  
-**Current instrument:** EURUSD  
-**Current broker scope:** Exness Standard MT5 DEMO only
+**Instrument:** EURUSD family (current test symbol EURUSDm)  
+**Broker scope:** Exness Standard MT5 DEMO only  
+**Program mode:** read-only observer
 
 ## What this repository contains
 
-This repository is the controlled source and evidence archive for the STR-01 MT5 tick-data observer. The current v0.3.0 deliverable is a **read-only EURUSD market-data observer**. It records tick, callback, polling, feature and run telemetry for research and validation.
+This repository preserves the STR-01 MT5 tick-data observer source, immutable release snapshots, owner-side evidence and engineering audits. The observer records quote, callback, polling, feature and run telemetry for market-data research.
 
-It is **not currently an HFT trading bot or an automated trading strategy**. It must not place, modify or close trades. Do not enable MT5 Algo Trading or the EA's Allow Algo Trading permission during any observer test.
+STR-01 is **not a trading bot or an automated trading strategy**. It must not place, modify or close orders or manage positions. Keep the MT5 Algo Trading toolbar switch OFF and the EA's “Allow Algo Trading” permission unchecked during every observer test.
 
-## Current test status — 13 November 2026
+## Current decision — 13 November 2026
 
-| Gate | Status | Evidence / note |
-|---|---|---|
-| MetaEditor compile of EA, exporter and native-test script | Screenshot verified | Three screenshots show 0 errors / 0 warnings. Full transcripts and MetaEditor/compiler build number are still missing. |
-| In-terminal native tests | Screenshot verified | MT5 Experts screenshot shows `passed=43 failed=0` and `ALL PASSED`. Full Experts log is still missing. |
-| Exness DEMO runtime — duration subgate | PASS for Run A | Run A reached `ARMED` for 50m 06.812s and has all seven CSVs. Basic schema, sequence, poll-to-raw, counter, queue and final-flush checks passed. |
-| Exness DEMO raw-data integrity | Pending | 54 tick-flag/visible-price discrepancies require exact-interval CopyTicksRange reconciliation and source/serialization review. Run B is supplementary at 19m 06.903s. |
-| Community pilot | BLOCKED | Do not start until raw-data reconciliation, source/binary provenance and outstanding evidence are closed. |
-| Tickmill comparison | Deferred | Do not create or use a Tickmill account for this round. |
+**v0.3.0 is retained as an internal evidence baseline. Do not distribute it to the community.** All five original evidence deliverables and the additional Run C historical export have been received and reconciled. The investigation is complete, but the collector has unresolved data-integrity behaviour and is not a community-test release.
 
-The compile and native-test evidence is screenshot-supported, not full-transcript verified. Run A passes the required runtime-duration and basic structural checks, but the raw quote logger is not yet certified because of the 54-row flag/value discrepancy. See [the detailed audit](evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md) and [the independent CSV recheck](evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/INDEPENDENT_RECHECK_2026-11-13.md).
+The next planned iteration is **STR-01 v0.4.0**. Its engineering requirements are documented in [the v0.4.0 next-iteration specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). v0.4.0 is planned work, not yet implemented, compiled or released.
 
-## Current release identity
+| Gate | v0.3.0 outcome |
+|---|---|
+| Evidence receipt — Tasks 1–5 plus Run C | Complete |
+| MetaEditor compile results | 0 errors / 0 warnings for EA, exporter and native-test script; explicit MetaEditor About build still unverified |
+| MT5 native tests | 43 passed / 0 failed |
+| Run A history reconciliation | PASS — 665/665 exact rows |
+| Run B history reconciliation | Three additional history records absent from live capture; likely reconnect/backfill gap |
+| Run C history reconciliation | PASS — 1,311/1,311 exact rows |
+| Tick flag/value consistency | Not certified — 86 records across Runs A/B/C require explicit quality handling |
+| Binary provenance | EX5 files received; SHA-256 and exact runtime source/binary mapping remain open |
+| v0.3.0 community pilot | **NO-GO** |
+| v0.4.0 community pilot | Not authorised; only after internal release gates pass |
 
-- Package: `TickScalper_STR1_v0.3.0_R2_ExnessRound.zip`
-- Build ID: `STR1_OBSERVER_0.3.0`
-- Schema: `STR1_SCHEMA_3.0`
-- ZIP SHA-256: `649bf367c308833d4f3db5d6d94bfea0cc00cb3896a509085a217ce3e7da9f64`
-- Source-tree SHA-256: `b5159ca0d86069bbbb163a6a74df821ec56227ef80e8c848964d26b3646f6e7a`
-- Package-tree SHA-256: `ce39ae48cc1386e779e5e65a175d9f965f148f9f5f124442fd8e370504fb9d79`
-- The R2 ZIP is a documentation-only reissue of the R2 source. Its archive contained 47 entries.
-- The ZIP did **not** contain compiled EX5 files.
+See the [final v0.3.0 reconciliation and iteration decision](evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md) for exact findings and [the v0.4.0 specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md) for engineering requirements.
 
-See [the release manifest](releases/v0.3.0/R2_ExnessRound/release-manifest.yml) and [release README](releases/v0.3.0/R2_ExnessRound/README.md).
+## Key findings that drive v0.4.0
+
+- Run B's later historical export contains three distinct quote records absent from the live raw CSV shortly after two logged terminal disconnect/reconnect events. The collector marked cursor-only polls CLEAN and did not explicitly backfill after reconnect.
+- After restoring those Run B intermediate ticks, 52 records across Runs A and B remain with the documented BID-change flag set while Bid is unchanged from the prior history record. Run C adds 34 similar cases. Its 1,311 raw rows match its range export exactly.
+- These findings are evidence of collector/history and flag/value handling gaps; they do not establish deliberate broker withholding or prove feed corruption. Preserve all original tick fields and investigate without altering historical files.
 
 ## Repository map
 
-- `docs/` — canonical scope, test workflow and upload instructions.
-- `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and release manifests.
-- `evidence/project-owner/` — owner-side compile and native-test evidence.
-- `evidence/<TESTER-ID>/<RUN-ID>/` — one tester's original files for one capture run.
+- `docs/` — current testing protocol and planned v0.4.0 requirements.
+- `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and manifests.
+- `evidence/project-owner/` — owner-side compile, test, log and runtime evidence.
+- `evidence/<TESTER-ID>/<RUN-ID>/` — tester-owned original files for a single capture.
 - `evidence/_TEMPLATE/` — session metadata template.
 - `audit/` — validation, reconciliation and review findings.
 
 Start with:
 1. [Current testing protocol](docs/TESTING_PROTOCOL.md)
-2. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
-3. [Evidence directory rules](evidence/README.md)
+2. [v0.4.0 next-iteration specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
+3. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
 4. [Security rules](SECURITY.md)
 
 ## Canonical project instructions
@@ -57,14 +59,15 @@ Start with:
 - [Notion — STR-01 MT5 Setup & First Validation](https://app.notion.com/p/4131ae148ede81ed87e5de61fc5811cd)
 - [Notion — STR-01 Stage 1 Data Reality Gate & v0.3 Observer Specification](https://app.notion.com/p/4141ae148ede818fab36d009d3f48c71)
 
-The Notion pages govern tester procedures and acceptance criteria. This repository preserves versioned files and evidence. If they appear to conflict, stop and ask the project owner rather than silently choosing one.
+The Notion pages govern tester procedures and acceptance criteria. The repository preserves versioned files and evidence. When they conflict, stop and reconcile the documents rather than silently choosing one.
 
 ## Safety and privacy
 
-- Use Exness Standard MT5 DEMO only for the current round.
-- Use EURUSD only and record the exact chart symbol, including any suffix.
-- Keep the MT5 Algo Trading switch OFF and “Allow Algo Trading” unchecked.
+- Use Exness Standard MT5 DEMO only; Tickmill comparison is deferred.
+- Use the EURUSD family only and record the exact chart symbol including any suffix.
+- Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked.
+- Do not place manual trades during observer testing.
 - Never upload passwords, investor passwords, account numbers, identity documents, email addresses or private account credentials.
-- Redact account login identifiers from screenshots before any external sharing. The owner’s NativeTest screenshot in this private repository visibly includes a demo-account login identifier; do not publish or forward the original.
-- Use a unique pseudonymous Tester ID, such as `TESTER-001`; do not use a person's name as the ID.
+- Redact account login identifiers from screenshots before external sharing. The private owner evidence contains screenshots with a demo-account login identifier.
+- Use a unique pseudonymous Tester ID; do not use a person's name as the ID.
 - Preserve original CSVs and logs unchanged. Do not merge sessions or fabricate missing files.
