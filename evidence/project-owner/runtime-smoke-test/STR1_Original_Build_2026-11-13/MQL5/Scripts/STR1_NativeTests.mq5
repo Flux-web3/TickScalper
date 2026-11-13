@@ -1,0 +1,201 @@
+//+------------------------------------------------------------------+
+//| STR1_NativeTests - v0.3.0 in-terminal test fixture               |
+//| Runs inside MetaTrader 5 (drag onto any chart). Tests the pure   |
+//| components with SYNTHETIC data only: broker profiles, metadata,  |
+//| cursor, raw validation, ages, CSV helpers, and the file queue.   |
+//| It writes only to MQL5/Files/TickScalper/NativeTest and cleans up.|
+//| Status of this script in this release: NOT RUN (no MetaEditor    |
+//| or terminal was available when the package was assembled).       |
+//+------------------------------------------------------------------+
+#property strict
+#property script_show_inputs
+#property copyright "Tick Scalper Project"
+
+#include <TickScalper/Core/BuildInfo.mqh>
+#include <TickScalper/Core/Str1Csv.mqh>
+#include <TickScalper/Core/Profiles.mqh>
+#include <TickScalper/Core/Ages.mqh>
+#include <TickScalper/MarketData/QuoteCursor.mqh>
+#include <TickScalper/Telemetry/RunStream.mqh>
+
+int g_pass=0;
+int g_fail=0;
+
+void Check(const string name,const bool condition)
+  {
+   if(condition)
+     {
+      g_pass++;
+      PrintFormat("PASS  %s",name);
+     }
+   else
+     {
+      g_fail++;
+      PrintFormat("FAIL  %s",name);
+     }
+  }
+
+MqlTick MakeTick(const long msc,const double bid,const double ask,const uint flags)
+  {
+   MqlTick t;
+   ZeroMemory(t);
+   t.time=(datetime)(msc/1000);
+   t.time_msc=msc;
+   t.bid=bid;
+   t.ask=ask;
+   t.flags=flags;
+   return(t);
+  }
+
+void TestProfiles(void)
+  {
+   string r="";
+   Check("profile: Exness demo accepted",
+         Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness Technologies Ltd","Exness-MT5Trial10","exness-mt5trial10","EURUSDm",r));
+   Check("profile: Tickmill demo accepted",
+         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
+   Check("profile: REAL rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_REAL,"Exness","S","S","EURUSD",r));
+   Check("profile: CONTEST rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Exness","S","S","EURUSD",r));
+   Check("profile: unknown company rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r));
+   Check("profile: Tickmill company under Exness profile rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","S","S","EURUSD",r));
+   Check("profile: empty server pin rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","","EURUSD",r) && r=="SERVER_NOT_PINNED");
+   Check("profile: wrong server rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
+   Check("profile: non-EURUSD rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
+   Check("profile: unselected rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","S","EURUSD",r) && r=="PROFILE_UNSELECTED");
+  }
+
+void TestMetadata(void)
+  {
+   string r="";
+   Check("metadata: complete set accepted",
+         Str1ValidateTesterMetadata("T01","Standard Demo",STR1_SESSION_LONDON,"UTC+1 Lagos",STR1_TIMESYNC_CONFIRMED_ON,r));
+   Check("metadata: empty tester id rejected",
+         !Str1ValidateTesterMetadata("","Standard Demo",STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
+   Check("metadata: email-like tester id rejected",
+         !Str1ValidateTesterMetadata("a@b.com","Standard Demo",STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
+   Check("metadata: session unset rejected",
+         !Str1ValidateTesterMetadata("T01","Standard Demo",STR1_SESSION_UNSET,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
+   Check("metadata: time sync unspecified rejected",
+         !Str1ValidateTesterMetadata("T01","Standard Demo",STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_UNSPECIFIED,r));
+  }
+
+void TestCursor(void)
+  {
+   uint f=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+   CQuoteCursor cursor;
+   cursor.Init(100);
+   int ord=-1;
+   MqlTick a=MakeTick(1000,1.10000,1.10008,f);
+   MqlTick b=MakeTick(1000,1.10000,1.10008,f);   // identical visible record, same ms
+   MqlTick c=MakeTick(1000,1.10001,1.10009,f);
+   Check("cursor: first append ordinal 0",cursor.Append(a,ord) && ord==0);
+   Check("cursor: identical same-ms record preserved, ordinal 1",cursor.Append(b,ord) && ord==1 && cursor.Count()==2);
+
+   MqlTick ticks[];
+   ArrayResize(ticks,4);
+   ticks[0]=a; ticks[1]=b; ticks[2]=c; ticks[3]=MakeTick(1001,1.10002,1.10010,f);
+   int matched=0;
+   Check("cursor: overlapping prefix reconciles",cursor.Reconcile(ticks,4,matched)==STR1_RECON_OK && matched==2);
+
+   MqlTick partial[];
+   ArrayResize(partial,1);
+   partial[0]=a;
+   Check("cursor: incomplete prefix is held",cursor.Reconcile(partial,1,matched)==STR1_RECON_PREFIX_INCOMPLETE);
+   Check("cursor: reconcile does not mutate the cursor",cursor.Count()==2);
+
+   MqlTick changed[];
+   ArrayResize(changed,2);
+   changed[0]=a;
+   changed[1]=MakeTick(1000,1.10005,1.10013,f);
+   Check("cursor: changed prefix is a fault",cursor.Reconcile(changed,2,matched)==STR1_RECON_PREFIX_CHANGED);
+
+   Check("cursor: new ms resets group",cursor.Append(ticks[3],ord) && ord==0 && cursor.Count()==1 && cursor.TimeMsc()==1001);
+   Check("cursor: older record refused",!cursor.Append(a,ord));
+  }
+
+void TestRawValidation(void)
+  {
+   uint f=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+   Check("raw: valid quote OK",Str1RawValidation(MakeTick(1000,1.1,1.1001,f),0)=="OK");
+   Check("raw: crossed quote reason",Str1RawValidation(MakeTick(1000,1.2,1.1,f),0)=="CROSSED_QUOTE");
+   Check("raw: zero bid reason",Str1RawValidation(MakeTick(1000,0.0,1.1,f),0)=="NON_POSITIVE_PRICE");
+   Check("raw: zero time reason",Str1RawValidation(MakeTick(0,1.1,1.1001,f),0)=="INVALID_TIME");
+   Check("raw: out-of-order reason",Str1RawValidation(MakeTick(900,1.1,1.1001,f),1000)=="OUT_OF_ORDER_TIME");
+  }
+
+void TestAges(void)
+  {
+   string v="",s="";
+   AgeFields(false,0,5000000,v,s);
+   Check("age: never observed is NA + explicit status, not zero",v=="NA" && s=="UNAVAILABLE_NEVER_OBSERVED");
+   AgeFields(true,1000000,3500000,v,s);
+   Check("age: 2.5 s elapsed => 2500.000 ms",v=="2500.000" && s=="OK");
+   AgeFields(true,0,0,v,s);
+   Check("age: observed at t=0 with zero elapsed is a real 0.000 (status OK)",v=="0.000" && s=="OK");
+   AgeFields(true,9000000,1000000,v,s);
+   Check("age: backwards clock is flagged, not zero",v=="NA" && s=="UNAVAILABLE_CLOCK_ANOMALY");
+  }
+
+void TestCsv(void)
+  {
+   Check("csv: sanitise removes commas and quotes",Str1Sanitize("a,b\"c\nd")=="a_b_c_d");
+   Check("csv: field count",Str1CountFields("a,b,c")==3);
+   CCsvRow row;
+   row.AddPrefix("x,y");
+   row.AddU(5);
+   row.AddText("t,t");
+   row.AddD(1.5,2);
+   Check("csv: row tracks field count",row.Fields()==5 && row.Line()=="x,y,5,t_t,1.50");
+  }
+
+void TestStream(void)
+  {
+   string folder="TickScalper\\NativeTest";
+   FolderCreate("TickScalper");
+   FolderCreate(folder);
+   string path=folder+"\\native_"+(string)GetMicrosecondCount()+".csv";
+   string err="";
+   CRunStream s;
+   Check("stream: opens a new file",s.Open("t",path,"a,b",3,err));
+   CRunStream dup;
+   Check("stream: refuses to reuse an existing file",!dup.Open("t2",path,"a,b",3,err) && err=="FILE_EXISTS_COLLISION");
+   Check("stream: wrong field count latches failure",!s.Enqueue("1,2,3") && s.Failed() && s.FailReason()=="FIELD_COUNT_MISMATCH");
+   s.Close();
+   FileDelete(path);
+
+   string path2=folder+"\\native_b_"+(string)GetMicrosecondCount()+".csv";
+   CRunStream q;
+   Check("stream: second file opens",q.Open("q",path2,"a,b",3,err));
+   Check("stream: enqueue 3 within capacity",q.Enqueue("1,2") && q.Enqueue("3,4") && q.Enqueue("5,6"));
+   Check("stream: overflow is explicit, never silent",!q.Enqueue("7,8") && q.Failed() && q.Overflow()==1 && q.FailReason()=="QUEUE_OVERFLOW");
+   Check("stream: accepted counter excludes the overflow row",q.Accepted()==3);
+   q.Drain(10);
+   Check("stream: written equals accepted after drain",q.Written()==3 && q.Pending()==0);
+   q.Close();
+   FileDelete(path2);
+  }
+
+void OnStart(void)
+  {
+   PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
+   TestProfiles();
+   TestMetadata();
+   TestCursor();
+   TestRawValidation();
+   TestAges();
+   TestCsv();
+   TestStream();
+   PrintFormat("STR1 NATIVE TESTS RESULT: passed=%d failed=%d",g_pass,g_fail);
+   if(g_fail>0)
+      Print("STR1 NATIVE TESTS: FAILED");
+   else
+      Print("STR1 NATIVE TESTS: ALL PASSED (this proves nothing about the live observer's runtime behaviour on its own)");
+  }
