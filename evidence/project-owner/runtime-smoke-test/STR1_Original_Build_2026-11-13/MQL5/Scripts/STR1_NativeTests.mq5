@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
-//| STR1_NativeTests - v0.3.0 in-terminal test fixture               |
+//| STR1_NativeTests - v0.4.0 in-terminal test fixture               |
 //| Runs inside MetaTrader 5 (drag onto any chart). Tests the pure   |
 //| components with SYNTHETIC data only: broker profiles, metadata,  |
 //| cursor, raw validation, ages, CSV helpers, and the file queue.   |
 //| It writes only to MQL5/Files/TickScalper/NativeTest and cleans up.|
-//| Status of this script in this release: NOT RUN (no MetaEditor    |
-//| or terminal was available when the package was assembled).       |
+//| v0.4.0 candidate: compile and execute in native MT5 before use.   |
+//| The Python/reference suite is supplemental, not a substitute.    |
 //+------------------------------------------------------------------+
 #property strict
 #property script_show_inputs
@@ -121,6 +121,47 @@ void TestCursor(void)
    Check("cursor: older record refused",!cursor.Append(a,ord));
   }
 
+void TestFlagQuality(void)
+  {
+   uint both=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+   MqlTick previous=MakeTick(1000,1.10000,1.10020,both);
+   SSTR1_FLAG_QUALITY q;
+
+   MqlTick bid_flag_same_values=MakeTick(1001,1.10000,1.10020,(uint)TICK_FLAG_BID);
+   Str1AssessTickFlagQuality(bid_flag_same_values,previous,true,q);
+   Check("flags: BID flag with unchanged Bid is preserved as mismatch",
+         q.bid_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
+   Check("flags: no ASK flag and unchanged Ask is consistent",
+         q.ask_status==STR1_FLAG_VALUE_MATCH_UNCHANGED);
+
+   MqlTick bid_changed=MakeTick(1002,1.10010,1.10020,(uint)TICK_FLAG_BID);
+   Str1AssessTickFlagQuality(bid_changed,previous,true,q);
+   Check("flags: BID flag with changed Bid is consistent",
+         q.bid_status==STR1_FLAG_VALUE_MATCH_CHANGED);
+   Check("flags: Ask remains unchanged without ASK flag",
+         q.ask_status==STR1_FLAG_VALUE_MATCH_UNCHANGED);
+
+   MqlTick ask_changed_without_flag=MakeTick(1003,1.10000,1.10030,0);
+   Str1AssessTickFlagQuality(ask_changed_without_flag,previous,true,q);
+   Check("flags: Ask change without ASK bit is detected",
+         q.ask_status==STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG);
+
+   MqlTick ask_flag_same=MakeTick(1004,1.10000,1.10020,(uint)TICK_FLAG_ASK);
+   Str1AssessTickFlagQuality(ask_flag_same,previous,true,q);
+   Check("flags: ASK flag with unchanged Ask is preserved as mismatch",
+         q.ask_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
+
+   MqlTick unknown_bit=MakeTick(1005,1.10010,1.10020,(uint)(TICK_FLAG_BID|128));
+   Str1AssessTickFlagQuality(unknown_bit,previous,true,q);
+   Check("flags: unknown bit 128 is preserved",
+         q.unknown_flags==128);
+
+   Str1AssessTickFlagQuality(bid_flag_same_values,previous,false,q);
+   Check("flags: first observation is not comparable without predecessor",
+         q.bid_status==STR1_FLAG_VALUE_NOT_COMPARABLE &&
+         q.ask_status==STR1_FLAG_VALUE_NOT_COMPARABLE);
+  }
+
 void TestRawValidation(void)
   {
    uint f=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
@@ -189,6 +230,7 @@ void OnStart(void)
    TestProfiles();
    TestMetadata();
    TestCursor();
+   TestFlagQuality();
    TestRawValidation();
    TestAges();
    TestCsv();
