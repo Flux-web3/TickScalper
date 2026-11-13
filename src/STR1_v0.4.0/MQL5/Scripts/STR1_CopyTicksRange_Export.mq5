@@ -3,7 +3,7 @@
 //| Non-trading, DEMO-only script. Exports MT5 terminal tick history  |
 //| for one EURUSD symbol and millisecond interval using              |
 //| COPY_TICKS_INFO, the same mode as the observer, with the same     |
-//| two explicit broker profiles and full provenance on every row.    |
+//| the approved Exness DEMO profile and full provenance on each row. |
 //| The result is INCOMPLETE unless every chunk was retrieved cleanly |
 //| and the summary was persisted. COMPLETE only means the export     |
 //| finished; reconciliation PASS is decided by                       |
