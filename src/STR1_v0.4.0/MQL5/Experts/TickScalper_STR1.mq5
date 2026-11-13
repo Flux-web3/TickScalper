@@ -554,6 +554,7 @@ bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,c
    row.AddU(end_us);
    row.AddU(from_msc);
    row.AddL((long)buffer_capacity);
+   row.AddL((long)InpRangeMaxTotalTicks);
    row.AddL((long)copied);
    row.AddL((long)api_error);
    row.AddB(batch_full);
@@ -609,7 +610,7 @@ bool RecordPollRequest(const string phase,const ulong start_us,const ulong end_u
                        const int buffer_capacity,const int copied,const int api_error,const bool batch_full,
                        const string status,const string outcome,const int skipped,const int new_records)
   {
-   bool logged=EnqueuePollRow(phase,start_us,end_us,from_msc,requested,copied,api_error,batch_full,
+   bool logged=EnqueuePollRow(phase,start_us,end_us,from_msc,buffer_capacity,copied,api_error,batch_full,
                               status,outcome,skipped,new_records);
    return(FinishPollRequest(logged));
   }
