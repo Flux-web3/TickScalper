@@ -30,14 +30,6 @@ enum ENUM_STR1_TIMESYNC
    STR1_TIMESYNC_NOT_CONFIRMED=2
   };
 
-// v0.4.0 release scope: Exness Standard MT5 DEMO only.
-// The generic profile validator remains available for historical/unit tests,
-// but this release candidate deliberately refuses all other profiles.
-bool Str1V040ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
-  {
-   return(profile==STR1_PROFILE_EXNESS_DEMO);
-  }
-
 string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
   {
    if(profile==STR1_PROFILE_EXNESS_DEMO)
