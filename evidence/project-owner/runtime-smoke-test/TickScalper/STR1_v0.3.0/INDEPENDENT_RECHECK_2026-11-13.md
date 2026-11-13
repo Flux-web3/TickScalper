@@ -1,0 +1,90 @@
+# STR-01 v0.3.0 — Independent CSV Recheck
+
+**Date:** 13 November 2026  
+**Repository:** `Flux-web3/TickScalper`  
+**Evidence directory:** `evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/`  
+**Purpose:** Independently recheck the uploaded CSV evidence and reconcile it with the existing `AUDIT_REVIEW_2026-11-13.md`. Original evidence files were not modified.
+
+## Recheck result
+
+The independent checks agree with the principal numerical findings in the existing audit review:
+
+| Check | Run A — `050738_68A32D02` | Run B — `083231_7C0A52F2` |
+|---|---:|---:|
+| Raw quote rows | 665 | 471 |
+| Raw validation = OK | 665 | 471 |
+| Feature eligible = 1 | 665 | 471 |
+| Poll sync status = CLEAN | 665 | 471 |
+| Quote sequence gaps | 0 | 0 |
+| Backwards tick timestamps | 0 | 0 |
+| Repeated tick timestamps | 0 | 0 |
+| Spread arithmetic discrepancies | 0 | 0 |
+| Flag 2 rows | 42 | 10 |
+| Flag 2 rows with Bid and Ask unchanged from preceding raw row | 42 | 10 |
+| Flag 6 rows with Bid and Ask unchanged from preceding raw row | 0 | 2 |
+
+The unresolved flag/price discrepancy therefore totals **55 rows** (42 + 10 + 2). This was independently recomputed from both raw quote CSVs using the exported six-decimal Bid/Ask fields and adjacent raw-row comparisons. It is not appropriate to certify raw tick fidelity until the exact source and a CopyTicksRange export for the same intervals are compared.
+
+The raw quote streams themselves are sequential and time-monotonic in both captures. Each row has `raw_validation=OK`, `feature_eligible=1` and `poll_sync_status=CLEAN`. The exported spread arithmetic is internally consistent. These are positive structural checks, but they do not resolve the flag discrepancy.
+
+## Runtime durations and completion
+
+Durations recomputed from the `CAPTURE_ARMED` and `SESSION_STOP` monotonic timestamps in the run-event CSVs:
+
+- **Run A:** 3,006.811857 seconds = **50m 06.812s**. Meets the 45–60-minute target.
+- **Run B:** 1,146.902562 seconds = **19m 06.903s**. Does not meet the duration target.
+
+Both summaries show `VALID_COMPLETE`, matching accepted/written counters, zero queue overflows, zero write failures, zero field mismatches and completed final flush. These are logger completion checks, not a substitute for full Stage 1 acceptance.
+
+## Run B — owner-declared session and clock reconciliation
+
+The owner explicitly identifies Run B as the intended **London-session** test, not an Asian-session test. Preserve that declaration in review metadata; do not silently relabel the user's intent.
+
+The original run data, however, records:
+- PC local start: 08:32:31 Lagos time (UTC+1)
+- ARMED: 08:33:14 Lagos time
+- PC local stop: 08:52:21 Lagos time
+- Derived GMT interval: 07:32:31–07:52:21
+- Original preset session input: `ASIA_QUIET`
+
+On 13 November 2026, the UK was on GMT (UTC+0). Under the conventional 08:00 UK/GMT London-session open, this interval is pre-open. The accurate evidence description is therefore: **owner-declared London test; captured during the European pre-London window according to the logged clock**. The CSV must remain unchanged. Correct the session input to `LONDON` in the next preset and obtain a full 45–60-minute post-open capture from 09:00 Lagos time / 08:00 GMT or later.
+
+If the project uses a different explicit operational definition of “London session” (for example, a pre-open liquidity window), document that definition in the protocol before classifying this run as a qualifying London sample.
+
+## Run B startup history synchronisation
+
+The Run B poll log contains **41** warm-up polls with API error `4403` and outcome `HOLD`. It then records one clean warm-up result, one clean prime-seed result and **1,503** clean ARMED polls. The event log shows ARMED at 08:33:14 Lagos time, followed by a normal capture period and a `VALID_COMPLETE` stop.
+
+Interpretation: a transient startup/history-synchronisation delay was recorded and the hold-until-clean path recovered. It is not evidence of a post-ARMED collector failure. The full Experts log is still needed to corroborate the terminal-side sequence.
+
+## Feature telemetry
+
+- Run A: 783 feature rows; zero quality-candidate rows.
+- Run B: 303 feature rows; four rows labelled `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`.
+- Those four rows are observer telemetry labels only. They are not executed trades, validated signals, or proof of a profitable edge.
+
+## Evidence inventory and limitations
+
+The folder inventory contains:
+- Three compilation screenshots.
+- One native-test screenshot.
+- Two seven-file valid runtime capture sets.
+- Four one-row invalid-attempt event files.
+- The existing detailed audit review.
+
+The previously reported screenshot results are 0 errors / 0 warnings for the EA, CopyTicksRange exporter and native test program, plus 43 native tests passed / 0 failed. Full compiler transcripts and the full MT5 Experts log are not in the evidence folder.
+
+The runtime evidence directory does **not** contain a CopyTicksRange export for either valid run, nor the MQL5 source files or compiled EX5. The repository's current main-branch file tree also does not contain the EA/exporter source. Therefore this recheck cannot independently inspect the implementation, reproduce the compile, verify the EX5 hash, or determine the exact cause of the flag anomaly.
+
+## Decision and next gate
+
+**Stage 1 remains PENDING. Do not begin community distribution.**
+
+Priority order:
+1. Supply both CopyTicksRange exports and reconcile the 55 flag/visible-price discrepancies.
+2. Supply the complete Experts log for both valid runs.
+3. Supply the exact EA/exporter/native-test source revision used and the compiled EX5 with SHA-256/build provenance.
+4. Correct the next preset's session input to `LONDON` and run a 45–60-minute post-open sample.
+5. Re-run the complete project-side validator and update the acceptance record only after all unresolved checks are closed.
+
+Keep the EA observer-only. MT5 Algo Trading must remain OFF and “Allow Algo Trading” unchecked.
