@@ -21,7 +21,7 @@
 #include <TickScalper/Telemetry/RunStream.mqh>
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Select EXNESS_DEMO or TICKMILL_DEMO deliberately.
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // v0.4.0 accepts EXNESS_DEMO only.
 input string                   InpExpectedServer     = "";                      // Exact ACCOUNT_SERVER, copied verbatim.
 input string                   InpTesterId           = "";                      // Pseudonymous ID assigned by the project owner.
 input string                   InpAccountTypeLabel   = "";                      // Declared label, e.g. Standard Demo. Metadata only.
@@ -350,9 +350,6 @@ void RefreshConnectionState(void)
                        ";cursor_msc="+(string)g_cursor.TimeMsc());
         }
      }
-
-   if(connected && synchronized && g_recovery_required)
-      next_state="RECOVERY_REQUIRED";
 
    if(g_connection_state_set && next_state!=g_connection_state)
       WriteRunEvent("CONNECTION_STATE",
