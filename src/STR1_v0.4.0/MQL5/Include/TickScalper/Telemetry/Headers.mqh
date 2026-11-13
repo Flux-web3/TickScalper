@@ -56,7 +56,7 @@ string Str1HdrExportChunks(void)
 
 string Str1HdrExportSummary(void)
   {
-   return(STR1_EXPORT_ID_FIELDS+",req_from_msc,req_to_msc,first_exported_msc,last_exported_msc,result,chunks_total,chunks_failed,rows_written,incomplete_reason,terminal_build");
+   return(STR1_EXPORT_ID_FIELDS+",req_from_msc,req_to_msc,first_exported_msc,last_exported_msc,result,chunks_total,chunks_failed,api_calls,max_api_calls,max_split_depth,rows_written,incomplete_reason,terminal_build");
   }
 
 #endif // TICKSCALPER_HEADERS_MQH
