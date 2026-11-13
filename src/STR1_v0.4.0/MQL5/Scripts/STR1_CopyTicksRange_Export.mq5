@@ -17,6 +17,7 @@
 #include <TickScalper/Core/BuildInfo.mqh>
 #include <TickScalper/Core/Str1Csv.mqh>
 #include <TickScalper/Core/Profiles.mqh>
+#include <TickScalper/MarketData/QuoteCursor.mqh>
 #include <TickScalper/Telemetry/Headers.mqh>
 
 input group "Broker binding (ALL REQUIRED)"
@@ -33,9 +34,11 @@ input string InpOutputId         = "";   // Letters, digits, underscore, hyphen.
 
 input group "Chunking"
 input int    InpInitialChunkSeconds = 300;     // Initial chunk span; chunks are split on whole-ms boundaries only.
-input int    InpMaxTicksPerChunk    = 150000;  // A chunk above this is split; an indivisible 1-ms group above it marks the export INCOMPLETE.
+input int    InpMaxTicksPerChunk    = 150000;  // A full buffer is split conservatively; indivisible 1-ms overflow is INCOMPLETE.
 input int    InpMaxRetries          = 3;
 input int    InpRetrySleepMs        = 300;
+input int    InpMaxSplitDepth       = 32;      // Hard recursion-depth bound.
+input int    InpMaxCopyCalls        = 10000;   // Hard total CopyTicksRange API-call bound per export.
 
 #define EXPORT_FOLDER "TickScalper\\STR1_v0.4.0\\export"
 
@@ -46,6 +49,7 @@ int     g_h_ticks=INVALID_HANDLE;
 int     g_h_chunks=INVALID_HANDLE;
 int     g_h_summary=INVALID_HANDLE;
 ulong   g_chunk_seq=0;
+ulong   g_copy_calls=0;
 ulong   g_chunks_failed=0;
 ulong   g_rows=0;
 ulong   g_export_seq=0;
@@ -119,9 +123,32 @@ bool ProcessRange(const long from_msc,const long to_msc,const ulong parent_id,co
    int copied=-1;
    int api_error=0;
    int attempts=0;
+
+   if(depth>InpMaxSplitDepth)
+     {
+      g_chunks_failed++;
+      WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,0,-1,0,"FAILED_SPLIT_DEPTH_LIMIT",0);
+      MarkIncomplete("SPLIT_DEPTH_LIMIT");
+      return(false);
+     }
+   if(!Str1RangeRequestAllowed((int)g_copy_calls,InpMaxCopyCalls))
+     {
+      g_chunks_failed++;
+      WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,0,-1,0,"FAILED_COPY_CALL_LIMIT",0);
+      MarkIncomplete("COPY_CALL_LIMIT_REACHED");
+      return(false);
+     }
+
+   bool request_limit=false;
    for(int a=0;a<=InpMaxRetries;a++)
      {
+      if(!Str1RangeRequestAllowed((int)g_copy_calls,InpMaxCopyCalls))
+        {
+         request_limit=true;
+         break;
+        }
       attempts++;
+      g_copy_calls++;
       ResetLastError();
       copied=CopyTicksRange(g_symbol,g_ticks,COPY_TICKS_INFO,(ulong)from_msc,(ulong)to_msc);
       api_error=GetLastError();
@@ -129,17 +156,34 @@ bool ProcessRange(const long from_msc,const long to_msc,const ulong parent_id,co
          break;
       Sleep(InpRetrySleepMs);
      }
+   if(request_limit)
+     {
+      g_chunks_failed++;
+      WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,attempts,copied,api_error,"FAILED_COPY_CALL_LIMIT",0);
+      MarkIncomplete("COPY_CALL_LIMIT_REACHED");
+      return(false);
+     }
 
    bool can_split=(to_msc>from_msc);
    if(copied<0 || api_error!=0)
      {
       if(can_split)
         {
-         WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,attempts,copied,api_error,"SPLIT_AFTER_ERROR",0);
-         long mid=from_msc+(to_msc-from_msc)/2;
+         if(!WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,attempts,copied,api_error,"SPLIT_AFTER_ERROR",0))
+            return(false);
+         ulong mid_msc=0;
+         if(!Str1SplitMillisecondRange((ulong)from_msc,(ulong)to_msc,mid_msc))
+           {
+            g_chunks_failed++;
+            MarkIncomplete("SPLIT_BOUNDARY_INVALID");
+            return(false);
+           }
+         long mid=(long)mid_msc;
          bool left=ProcessRange(from_msc,mid,chunk_id,depth+1);
+         if(!left)
+            return(false);
          bool right=ProcessRange(mid+1,to_msc,chunk_id,depth+1);
-         return(left && right);
+         return(right);
         }
       g_chunks_failed++;
       string why=(api_error==ERR_HISTORY_SMALL_BUFFER ? "ERR_HISTORY_SMALL_BUFFER" :
@@ -149,14 +193,24 @@ bool ProcessRange(const long from_msc,const long to_msc,const ulong parent_id,co
       return(false);
      }
 
-   bool oversize=(copied>InpMaxTicksPerChunk);
+   bool oversize=(copied>=InpMaxTicksPerChunk);
    if(oversize && can_split)
      {
-      WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,attempts,copied,api_error,"SPLIT_OVERSIZE",0);
-      long mid2=from_msc+(to_msc-from_msc)/2;
+      if(!WriteChunkRow(chunk_id,parent_id,depth,from_msc,to_msc,attempts,copied,api_error,"SPLIT_OVERSIZE",0))
+         return(false);
+      ulong mid2_msc=0;
+      if(!Str1SplitMillisecondRange((ulong)from_msc,(ulong)to_msc,mid2_msc))
+        {
+         g_chunks_failed++;
+         MarkIncomplete("SPLIT_BOUNDARY_INVALID");
+         return(false);
+        }
+      long mid2=(long)mid2_msc;
       bool l2=ProcessRange(from_msc,mid2,chunk_id,depth+1);
+      if(!l2)
+         return(false);
       bool r2=ProcessRange(mid2+1,to_msc,chunk_id,depth+1);
-      return(l2 && r2);
+      return(r2);
      }
 
    // Integrity of the returned block before anything is written.
@@ -245,6 +299,9 @@ bool WriteSummary(const string result)
    row.AddText(result);
    row.AddU(g_chunk_seq);
    row.AddU(g_chunks_failed);
+   row.AddU(g_copy_calls);
+   row.AddU(InpMaxCopyCalls);
+   row.AddL(InpMaxSplitDepth);
    row.AddU(g_rows);
    row.AddText(g_incomplete_reason);
    row.AddL((long)TerminalInfoInteger(TERMINAL_BUILD));
@@ -311,7 +368,8 @@ void OnStart(void)
       Print("STR1 EXPORT: refused (OUTPUT_ID_INVALID). Use 1-40 letters, digits, underscore or hyphen.");
       return;
      }
-   if(InpFromMsc<=0 || InpToMsc<=InpFromMsc || InpInitialChunkSeconds<1 || InpMaxTicksPerChunk<1000 || InpMaxRetries<0 || InpRetrySleepMs<0)
+   if(InpFromMsc<=0 || InpToMsc<=InpFromMsc || InpInitialChunkSeconds<1 || InpMaxTicksPerChunk<1000 || InpMaxRetries<0 || InpRetrySleepMs<0 ||
+      InpMaxSplitDepth<1 || InpMaxSplitDepth>64 || InpMaxCopyCalls<1 || InpMaxCopyCalls>100000)
      {
       Print("STR1 EXPORT: refused (invalid interval or chunk settings; need 0 < from < to).");
       return;
