@@ -131,38 +131,42 @@ void TestFlagQuality(void)
    SSTR1_FLAG_QUALITY q;
 
    MqlTick bid_flag_same_values=MakeTick(1001,1.10000,1.10020,(uint)TICK_FLAG_BID);
-   Str1AssessTickFlagQuality(bid_flag_same_values,previous,true,q);
+   Str1AssessTickFlagQuality(bid_flag_same_values,previous,true,0.00001,q);
    Check("flags: BID flag with unchanged Bid is preserved as mismatch",
          q.bid_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
    Check("flags: no ASK flag and unchanged Ask is consistent",
          q.ask_status==STR1_FLAG_VALUE_MATCH_UNCHANGED);
 
    MqlTick bid_changed=MakeTick(1002,1.10010,1.10020,(uint)TICK_FLAG_BID);
-   Str1AssessTickFlagQuality(bid_changed,previous,true,q);
+   Str1AssessTickFlagQuality(bid_changed,previous,true,0.00001,q);
    Check("flags: BID flag with changed Bid is consistent",
          q.bid_status==STR1_FLAG_VALUE_MATCH_CHANGED);
    Check("flags: Ask remains unchanged without ASK flag",
          q.ask_status==STR1_FLAG_VALUE_MATCH_UNCHANGED);
 
    MqlTick ask_changed_without_flag=MakeTick(1003,1.10000,1.10030,0);
-   Str1AssessTickFlagQuality(ask_changed_without_flag,previous,true,q);
+   Str1AssessTickFlagQuality(ask_changed_without_flag,previous,true,0.00001,q);
    Check("flags: Ask change without ASK bit is detected",
          q.ask_status==STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG);
 
    MqlTick ask_flag_same=MakeTick(1004,1.10000,1.10020,(uint)TICK_FLAG_ASK);
-   Str1AssessTickFlagQuality(ask_flag_same,previous,true,q);
+   Str1AssessTickFlagQuality(ask_flag_same,previous,true,0.00001,q);
    Check("flags: ASK flag with unchanged Ask is preserved as mismatch",
          q.ask_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
 
    MqlTick unknown_bit=MakeTick(1005,1.10010,1.10020,(uint)(TICK_FLAG_BID|128));
-   Str1AssessTickFlagQuality(unknown_bit,previous,true,q);
+   Str1AssessTickFlagQuality(unknown_bit,previous,true,0.00001,q);
    Check("flags: unknown bit 128 is preserved",
          q.unknown_flags==128);
 
-   Str1AssessTickFlagQuality(bid_flag_same_values,previous,false,q);
+   Str1AssessTickFlagQuality(bid_flag_same_values,previous,false,0.00001,q);
    Check("flags: first observation is not comparable without predecessor",
          q.bid_status==STR1_FLAG_VALUE_NOT_COMPARABLE &&
-         q.ask_status==STR1_FLAG_VALUE_NOT_COMPARABLE);
+         q.ask_status==STR1_FLAG_VALUE_NOT_COMPARABLE); 
+   MqlTick sub_tick_noise=MakeTick(1006,1.100001,1.10020,(uint)TICK_FLAG_BID);
+   Str1AssessTickFlagQuality(sub_tick_noise,previous,true,0.00001,q);
+   Check("flags: sub-half-tick floating noise is not treated as a real price move",
+         q.bid_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
   }
 
 void TestRawValidation(void)
