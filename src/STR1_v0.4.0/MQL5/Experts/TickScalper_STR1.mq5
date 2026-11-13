@@ -138,6 +138,7 @@ MqlTick g_range_chunk[STR1_RANGE_BUFFER_CAPACITY]; // Fixed buffer; CopyTicksRan
 ulong   g_poll_range_requests=0;
 ulong   g_poll_range_splits=0;
 ulong   g_poll_range_max_depth=0;
+ulong   g_poll_connection_transitions=0;
 ulong   g_range_requests_total=0;
 ulong   g_range_splits_total=0;
 ulong   g_range_failures_total=0;
@@ -320,6 +321,7 @@ void RefreshConnectionState(void)
    if(g_connection_state_set && g_terminal_connected && !connected)
      {
       g_disconnect_events++;
+      g_poll_connection_transitions++;
       g_disconnect_started_us=now_us;
       g_disconnect_in_progress=true;
       WriteRunEvent("TERMINAL_DISCONNECTED",
@@ -331,6 +333,7 @@ void RefreshConnectionState(void)
       if(g_terminal_ever_connected)
         {
          g_reconnect_events++;
+         g_poll_connection_transitions++;
          if(g_disconnect_in_progress)
            {
             g_disconnected_duration_us+=(now_us-g_disconnect_started_us);
@@ -352,11 +355,13 @@ void RefreshConnectionState(void)
    if(g_connection_state_set && g_symbol_synchronized && !synchronized)
      {
       g_symbol_unsync_events++;
+      g_poll_connection_transitions++;
       WriteRunEvent("SYMBOL_UNSYNCHRONIZED","cursor_msc="+(string)g_cursor.TimeMsc());
      }
    if(g_connection_state_set && !g_symbol_synchronized && synchronized)
      {
       g_symbol_sync_restored_events++;
+      g_poll_connection_transitions++;
       WriteRunEvent("SYMBOL_SYNCHRONIZED","cursor_msc="+(string)g_cursor.TimeMsc());
      }
 
@@ -597,6 +602,7 @@ void BeginPollRequest(void)
    g_poll_range_requests=0;
    g_poll_range_splits=0;
    g_poll_range_max_depth=0;
+   g_poll_connection_transitions=0;
   }
 
 // Complete the current tick-history request trace. A raw/callback/feature/poll queue failure
@@ -709,11 +715,27 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       failure_reason="RANGE_REQUEST_LIMIT";
       return(false);
      }
+   // Sample readiness immediately around each individual CopyTicksRange leaf.
+   // A transient disconnect/sync transition invalidates this parent attempt even if
+   // the terminal has already reconnected by the time the full split tree ends.
+   RefreshConnectionState();
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      failure_reason="RANGE_READINESS_LOST_BEFORE_LEAF";
+      return(false);
+     }
+   ulong transitions_before=g_poll_connection_transitions;
    ResetLastError();
    int copied=CopyTicksRange(_Symbol,g_range_chunk,COPY_TICKS_INFO,from_msc,to_msc);
    int api_error=GetLastError();
    g_poll_range_requests++;
    g_range_requests_total++;
+   RefreshConnectionState();
+   if(!Str1RangeConnectionStable(transitions_before,g_poll_connection_transitions))
+     {
+      failure_reason="RANGE_CONNECTION_TRANSITION_DURING_LEAF";
+      return(false);
+     }
    if((ulong)depth>g_poll_range_max_depth)
       g_poll_range_max_depth=(ulong)depth;
    if((ulong)depth>g_range_max_depth_seen)
