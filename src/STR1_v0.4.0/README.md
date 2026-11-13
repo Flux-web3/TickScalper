@@ -1,6 +1,6 @@
 # STR-01 v0.4.0 — Versioned source snapshot
 
-**Status:** Engineering candidate, not compiled or released  
+**Status:** Source candidate under development; not compiled, natively tested or released  
 **Scope:** Exness Standard MT5 DEMO only; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
 **Schema:** STR1_SCHEMA_4.0
@@ -18,10 +18,15 @@ This directory is the versioned v0.4.0 working source. It is kept separate from 
 
 - Per-poll `TERMINAL_CONNECTED` and `SymbolIsSynchronized()` checks.
 - Bounded `CopyTicksRange()` scans from the last accepted cursor to a frozen latest-tick upper bound; active-millisecond prefix is reconciled before any append.
+- Recursive, non-overlapping inclusive millisecond splitting when a leaf buffer saturates, with bounds for leaf capacity, aggregate ticks, requests per poll and depth.
+- A timed-out or failed attempt retains its upper bound for retry; the cursor does not advance until the entire interval is assembled and reconciled.
+- An unresolved recovery at removal produces `INCOMPLETE_DATA_RECOVERY`, never `VALID_COMPLETE`.
 - Temporary disconnection or history-sync errors hold the cursor; the same uncommitted interval is retried after readiness returns.
 - History timeout and buffer saturation cannot be accepted as a clean partial range.
 - Raw tick flags and Bid/Ask values are retained, with side-specific flag/value quality labels and unknown-bit mask.
-- Summary and poll schemas include quality, connection and recovery counters.
+- Summary and poll schemas include quality, connection, recovery and range-splitting counters.
+- Native test source contains 82 assertions and schema checks; the suite has not yet been run in MT5.
+- Static checks found balanced source delimiters, resolved local includes, matching writer/header field counts and no trading APIs; these are not compiler validation.
 - Exness-only runtime/exporter profile gate.
 
 ## Not yet verified
@@ -30,6 +35,7 @@ This directory is the versioned v0.4.0 working source. It is kept separate from 
 - No MT5 native tests have been executed against this candidate.
 - No v0.4.0 EX5 binaries exist in this folder.
 - Recovery behavior has not yet been exercised in Exness DEMO.
+- No MetaEditor compile has been performed; no warnings/errors outcome can be claimed.
 - SHA-256 and immutable release manifest remain outstanding.
 
 Do not install or distribute this source as a compiled EA. Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked.
