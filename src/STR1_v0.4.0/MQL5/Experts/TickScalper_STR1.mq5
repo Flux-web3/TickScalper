@@ -1847,6 +1847,7 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
    row.AddU(g_range_max_depth_seen);
    row.AddU(InpRangeMaxTicks);
    row.AddU(InpRangeMaxTotalTicks);
+   row.AddU(InpMaxRangeRequestsPerPoll);
 // ROW_END:summary
    if(!g_summary.Enqueue(row.Line()))
       return(false);
