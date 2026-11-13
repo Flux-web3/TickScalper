@@ -63,7 +63,7 @@ ENUM_STR1_FLAG_VALUE_STATUS Str1FlagValueStatus(const uint flags,const uint flag
                                                  const double current_value,const double previous_value,
                                                  const bool previous_known,const double tick_size)
   {
-   if(!previous_known)
+   if(!previous_known || !MathIsValidNumber(current_value) || !MathIsValidNumber(previous_value))
       return(STR1_FLAG_VALUE_NOT_COMPARABLE);
    double tolerance=(MathIsValidNumber(tick_size) && tick_size>0.0 ? tick_size*0.5 : 1.0e-12);
    bool flag_set=((flags & flag_bit)!=0);
