@@ -41,7 +41,7 @@ input group "03 - Quote collection"
 input int    InpTickBufferCapacity         = 2048;
 input int    InpWarmupTicks                = 512;
 input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.
-input int    InpRecoveryMaxTicks            = 150000; // Bounded history backfill buffer; saturation fails closed.
+input int    InpRangeMaxTicks            = 150000; // Bounded history backfill buffer; saturation fails closed.
 input int    InpMaxBatchesPerHandler       = 4;     // Bounded drain per OnTick/OnTimer call.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
@@ -132,14 +132,14 @@ bool    g_sample_started=false;
 // ---- collector state ----
 MqlTick g_warm_ticks[];
 MqlTick g_poll_ticks[];
-MqlTick g_recovery_ticks[];
+MqlTick g_range_ticks[];
 bool    g_terminal_connected=false;
 bool    g_symbol_synchronized=false;
 bool    g_connection_state_set=false;
 string  g_connection_state="UNKNOWN";
 bool    g_recovery_required=false;
 string  g_recovery_state="IDLE";
-long    g_recovery_to_msc=0;
+long    g_range_to_msc=0;
 ulong   g_poll_recovered_records=0;
 ulong   g_disconnect_events=0;
 ulong   g_recovery_attempts=0;
@@ -304,7 +304,7 @@ void RefreshConnectionState(void)
         {
          g_recovery_required=true;
          g_recovery_state="REQUIRED";
-         g_recovery_to_msc=0;
+         g_range_to_msc=0;
          if(!connected)
             g_disconnect_events++;
          WriteRunEvent("RECOVERY_REQUIRED",
@@ -513,7 +513,7 @@ bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,c
    row.AddB(g_symbol_synchronized);
    row.AddText(g_connection_state);
    row.AddText(g_recovery_state);
-   row.AddL(g_recovery_to_msc);
+   row.AddL(g_range_to_msc);
    row.AddU(g_poll_recovered_records);
 // ROW_END:polls
    return(EnqueueChecked(g_polls,row.Line()));
@@ -658,7 +658,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       BeginPollRequest();
       ulong end_us=GetMicrosecondCount();
       bool logged=RecordPollRequest(is_recovery ? "RECOVERY_BACKFILL" : "RANGE_SCAN",
-                                    start_us,end_us,from_msc,InpRecoveryMaxTicks,0,tick_error,false,
+                                    start_us,end_us,from_msc,InpRangeMaxTicks,0,tick_error,false,
                                     "RANGE_LATEST_TICK_UNAVAILABLE","FAULT",0,0);
       if(logged)
          InvalidateRun("RANGE_LATEST_TICK_UNAVAILABLE");
@@ -667,8 +667,8 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
 
    // Freeze an inclusive upper bound for this complete uncommitted interval.
    // A later poll will extend the bound after this one is accepted.
-   g_recovery_to_msc=latest.time_msc;
-   if(ArrayResize(g_recovery_ticks,InpRecoveryMaxTicks,InpRecoveryMaxTicks)!=InpRecoveryMaxTicks)
+   g_range_to_msc=latest.time_msc;
+   if(ArrayResize(g_range_ticks,InpRangeMaxTicks,InpRangeMaxTicks)!=InpRangeMaxTicks)
      {
       g_recovery_failures++;
       g_recovery_state="FAILED_ARRAY_ALLOC";
@@ -683,8 +683,9 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    g_poll_id++;
    BeginPollRequest();
    ResetLastError();
-   int copied=CopyTicksRange(_Symbol,g_recovery_ticks,COPY_TICKS_INFO,from_msc,(ulong)g_recovery_to_msc);
+   int copied=CopyTicksRange(_Symbol,g_range_ticks,COPY_TICKS_INFO,from_msc,(ulong)g_range_to_msc);
    int api_error=GetLastError();
+   batch_full=(copied>=InpRangeMaxTicks || api_error==ERR_HISTORY_SMALL_BUFFER);
    ulong end_us=GetMicrosecondCount();
 
    // Recheck connectivity and symbol synchronization after the range request.
@@ -713,7 +714,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       status="RANGE_HISTORY_TIMEOUT";
       result=STR1_POLL_HOLD;
      }
-   else if(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=InpRecoveryMaxTicks)
+   else if(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=InpRangeMaxTicks)
      {
       // A full/saturated array means the requested time interval may be truncated.
       status="RANGE_BUFFER_LIMIT_REACHED";
@@ -731,7 +732,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
      }
    else
      {
-      ENUM_STR1_RECON recon=g_cursor.Reconcile(g_recovery_ticks,copied,matched);
+      ENUM_STR1_RECON recon=g_cursor.Reconcile(g_range_ticks,copied,matched);
       if(recon==STR1_RECON_PREFIX_CHANGED)
         {
          status="RANGE_PREFIX_CHANGED";
@@ -748,8 +749,8 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
          long previous_msc=(long)from_msc;
          for(int i=0;i<copied;i++)
            {
-            long m=g_recovery_ticks[i].time_msc;
-            if(m<(long)from_msc || m>g_recovery_to_msc || m<previous_msc)
+            long m=g_range_ticks[i].time_msc;
+            if(m<(long)from_msc || m>g_range_to_msc || m<previous_msc)
               {
                status="RANGE_BOUNDS_OR_ORDER_VIOLATION";
                result=STR1_POLL_FAULT;
@@ -758,7 +759,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
             previous_msc=m;
             if(i>=matched)
               {
-               string validation=Str1RawValidation(g_recovery_ticks[i],0);
+               string validation=Str1RawValidation(g_range_ticks[i],0);
                if(validation!="OK")
                  {
                   status="RANGE_RAW_VALIDATION_"+validation;
@@ -776,24 +777,24 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       string raw_sync_status=(is_recovery ? "RECOVERED" : "RANGE_RECONCILED");
       for(int i=matched;i<copied;i++)
         {
-         string raw_status=Str1RawValidation(g_recovery_ticks[i],g_tick_buffer.LatestTimeMsc());
+         string raw_status=Str1RawValidation(g_range_ticks[i],g_tick_buffer.LatestTimeMsc());
          string rejection="";
          if(raw_status!="OK")
             rejection=raw_status;
-         else if((g_recovery_ticks[i].flags & (uint)(TICK_FLAG_BID|TICK_FLAG_ASK))==0)
+         else if((g_range_ticks[i].flags & (uint)(TICK_FLAG_BID|TICK_FLAG_ASK))==0)
             rejection="NO_BIDASK_FLAG";
 
          MqlTick previous_tick;
          bool previous_known=g_cursor.LastTick(previous_tick);
          SSTR1_FLAG_QUALITY quality;
-         Str1AssessTickFlagQuality(g_recovery_ticks[i],previous_tick,previous_known,g_trade_tick_size,quality);
+         Str1AssessTickFlagQuality(g_range_ticks[i],previous_tick,previous_known,g_trade_tick_size,quality);
 
-         bool admitted=AddQuoteWithContinuity(g_recovery_ticks[i]);
+         bool admitted=AddQuoteWithContinuity(g_range_ticks[i]);
          if(!admitted && rejection=="")
             rejection="BUFFER_REJECTED";
 
          int ordinal=0;
-         if(!g_cursor.Append(g_recovery_ticks[i],ordinal))
+         if(!g_cursor.Append(g_range_ticks[i],ordinal))
            {
             status="RANGE_CURSOR_APPEND_FAILED";
             result=STR1_POLL_FAULT;
@@ -802,7 +803,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
          committed++;
          if(armed)
            {
-            if(!EnqueueRawQuote(g_recovery_ticks[i],i,ordinal,raw_status,admitted,rejection,quality,
+            if(!EnqueueRawQuote(g_range_ticks[i],i,ordinal,raw_status,admitted,rejection,quality,
                                 start_us,end_us,raw_sync_status))
               {
                status="RANGE_RAW_ENQUEUE_FAILED";
@@ -863,14 +864,14 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
      }
 
    string phase=(is_recovery ? "RECOVERY_BACKFILL" : "RANGE_SCAN");
-   if(!RecordPollRequest(phase,start_us,end_us,from_msc,InpRecoveryMaxTicks,copied,api_error,
+   if(!RecordPollRequest(phase,start_us,end_us,from_msc,InpRangeMaxTicks,copied,api_error,
                          batch_full,status,PollOutcomeName(result),skipped,committed))
       return(STR1_POLL_FAULT);
 
    // Retain the frozen inclusive upper bound in poll_log.csv; clear it only after
    // the request and its corresponding telemetry row have both been accepted.
    if(result==STR1_POLL_CLEAN || result==STR1_POLL_RECOVERY)
-      g_recovery_to_msc=0;
+      g_range_to_msc=0;
 
    if(result==STR1_POLL_FAULT)
      {
@@ -1467,7 +1468,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpTickBufferCapacity",IntegerToString(InpTickBufferCapacity)) && ok;
    ok=SnapReq("EA_INPUT","InpWarmupTicks",IntegerToString(InpWarmupTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpCopyBatchSize",IntegerToString(InpCopyBatchSize)) && ok;
-   ok=SnapReq("EA_INPUT","InpRecoveryMaxTicks",IntegerToString(InpRecoveryMaxTicks)) && ok;
+   ok=SnapReq("EA_INPUT","InpRangeMaxTicks",IntegerToString(InpRangeMaxTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpMaxBatchesPerHandler",IntegerToString(InpMaxBatchesPerHandler)) && ok;
    ok=SnapReq("EA_INPUT","InpTimerSeconds",IntegerToString(InpTimerSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpSampleLogIntervalSeconds",IntegerToString(InpSampleLogIntervalSeconds)) && ok;
@@ -1498,7 +1499,7 @@ bool ValidateNumericInputs(void)
    if(InpLookbackChanges<2 || InpTickBufferCapacity<MathMax(32,InpLookbackChanges+1) || InpTickBufferCapacity>1000000 || InpLookbackChanges>100000 ||
       InpWarmupTicks<InpLookbackChanges+1 || InpWarmupTicks>100000 ||
       InpCopyBatchSize<InpWarmupTicks || InpCopyBatchSize>100000 ||
-      InpRecoveryMaxTicks<InpCopyBatchSize || InpRecoveryMaxTicks>500000 ||
+      InpRangeMaxTicks<InpCopyBatchSize || InpRangeMaxTicks>500000 ||
       !MathIsValidNumber(InpMinDisplacementTicks) || InpMinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpMinDirectionalPersistence) || InpMinDirectionalPersistence<0.0 || InpMinDirectionalPersistence>1.0 ||
       !MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 ||
