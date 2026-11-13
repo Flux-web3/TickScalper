@@ -1,3 +1,25 @@
+# Final reconciliation and supersession note — 13 November 2026
+
+**This addendum is the final status for this evidence round.** It supersedes the earlier statements below that the Task 5 historical export was pending.
+
+The extra Run C export is now uploaded and reconciled against the complete Task 5 London capture:
+
+- Run C CopyTicksRange summary: `COMPLETE`.
+- Chunks: 11/11 `OK`.
+- Historical rows: 1,311; live raw rows: 1,311.
+- Timestamp-only comparison: 1,311 exact matches, no missing records, no export-only records and no duplicate timestamps.
+- Field comparison: zero mismatches across flags, Bid, Ask, Last, Volume and VolumeReal.
+- All 1,311 live raw rows passed raw validation and carry CLEAN poll sync status.
+- The 34 BID-flag/unchanged-Bid observations are present identically in the live raw file and the range export. Both Bid and Ask equal the preceding historical record for each of those observations.
+
+Final cross-run count is **86 BID-flag/unchanged-Bid observations**: Run A 42, Run B 10 after restoring the three additional history records, and Run C 34. These observations must be preserved and explicitly classified; they are not explained by CSV serialization. The exact semantics/cause remain unresolved, and no broker fault is asserted.
+
+**Final decision:** all five requested deliverables and the extra Run C export are received and reviewed. The v0.3.0 evidence investigation is complete, but Stage 1 data-integrity acceptance remains PENDING. v0.3.0 is frozen as an internal evidence baseline and must not be distributed to community testers. The next engineering target is [STR-01 v0.4.0](../../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). The specification addresses per-poll connectivity, fail-closed reconnect/backfill, same-millisecond reconciliation, side-specific flag/value telemetry and source/binary provenance. Community testing is deferred to a v0.4.0-derived release candidate after its internal gates pass.
+
+See [the final reconciliation and iteration decision](FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md).
+
+---
+
 # STR-01 v0.3.0 — Post-upload evidence audit
 
 **Audit date:** 13 November 2026  
