@@ -66,6 +66,18 @@ void TestRangeLeafClassification(void)
          Str1ClassifyRangeLeaf(-1,4401,150000,1000,2000)==STR1_RANGE_LEAF_RETRY);
   }
 
+void TestRangeFrozenUpperBound(void)
+  {
+   Check("range retry: no prior upper bound is ready",
+         Str1RangeBoundReached(1000,0));
+   Check("range retry: latest tick exactly at frozen bound is ready",
+         Str1RangeBoundReached(1000,1000));
+   Check("range retry: latest tick beyond frozen bound is ready",
+         Str1RangeBoundReached(1001,1000));
+   Check("range retry: latest tick behind frozen bound must wait",
+         !Str1RangeBoundReached(999,1000));
+  }
+
 void TestRangeAggregateLimit(void)
   {
    Check("range aggregate: initial append within limit",
@@ -357,6 +369,7 @@ void OnStart(void)
    TestProfiles();
    TestReleaseScope();
    TestRangeLeafClassification();
+   TestRangeFrozenUpperBound();
    TestRangeAggregateLimit();
    TestRangeRequestLimit();
    TestRangeSplitBoundaries();
