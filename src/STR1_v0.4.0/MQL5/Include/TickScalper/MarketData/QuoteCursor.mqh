@@ -25,6 +25,17 @@ bool Str1SameTick(const MqlTick &a,const MqlTick &b)
           a.flags==b.flags);
   }
 
+// Produces disjoint inclusive millisecond ranges [from,mid] and [mid+1,to].
+// A timestamp group is never divided because both children use integer-ms bounds.
+bool Str1SplitMillisecondRange(const ulong from_msc,const ulong to_msc,ulong &mid_msc)
+  {
+   mid_msc=0;
+   if(to_msc<=from_msc)
+      return(false);
+   mid_msc=from_msc+(to_msc-from_msc)/2;
+   return(mid_msc>=from_msc && mid_msc<to_msc);
+  }
+
 enum ENUM_STR1_CONNECTION_READINESS
   {
    STR1_READINESS_READY=0,
