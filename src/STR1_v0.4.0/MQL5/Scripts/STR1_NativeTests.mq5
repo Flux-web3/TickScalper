@@ -66,9 +66,9 @@ void TestSchemaHeaders(void)
    Check("schema: raw header field count",CsvFieldCount(Str1HdrRaw())==36);
    Check("schema: callbacks header field count",CsvFieldCount(Str1HdrCallbacks())==21);
    Check("schema: features header field count",CsvFieldCount(Str1HdrFeatures())==40);
-   Check("schema: polls header field count",CsvFieldCount(Str1HdrPolls())==31);
+   Check("schema: polls header field count",CsvFieldCount(Str1HdrPolls())==34);
    Check("schema: snapshot header field count",CsvFieldCount(Str1HdrSnapshot())==16);
-   Check("schema: summary header field count",CsvFieldCount(Str1HdrSummary())==55);
+   Check("schema: summary header field count",CsvFieldCount(Str1HdrSummary())==61);
    Check("schema: export ticks header field count",CsvFieldCount(Str1HdrExportTicks())==23);
    Check("schema: export chunks header field count",CsvFieldCount(Str1HdrExportChunks())==20);
    Check("schema: export summary header field count",CsvFieldCount(Str1HdrExportSummary())==20);
