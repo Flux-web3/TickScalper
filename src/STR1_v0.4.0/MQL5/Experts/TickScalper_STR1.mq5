@@ -1187,6 +1187,10 @@ void EvaluateLatestFeatures(void)
       SetDecisionBlocked("COLLECTOR_INTEGRITY_FAULT");
    else if(!g_last_poll_clean || g_recovery_required)
       SetDecisionBlocked("COLLECTOR_HOLD_OR_RECOVERY");
+   else if(g_bid_flag_without_change>0 || g_bid_change_without_flag>0 ||
+           g_ask_flag_without_change>0 || g_ask_change_without_flag>0 ||
+           g_unknown_flag_rows>0)
+      SetDecisionBlocked("TICK_FLAG_VALUE_REVIEW_REQUIRED");
    else if(!g_cursor_primed)
       SetDecisionBlocked("CURSOR_NOT_PRIMED");
    else if(g_cursor_prefix_incomplete)
