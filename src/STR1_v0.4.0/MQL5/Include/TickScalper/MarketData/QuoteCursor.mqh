@@ -25,6 +25,27 @@ bool Str1SameTick(const MqlTick &a,const MqlTick &b)
           a.flags==b.flags);
   }
 
+enum ENUM_STR1_CONNECTION_READINESS
+  {
+   STR1_READINESS_READY=0,
+   STR1_READINESS_WAIT_CONNECTION=1,
+   STR1_READINESS_WAIT_SYMBOL_SYNC=2,
+   STR1_READINESS_RECOVERY_PENDING=3
+  };
+
+ENUM_STR1_CONNECTION_READINESS Str1ConnectionReadiness(const bool terminal_connected,
+                                                        const bool symbol_synchronized,
+                                                        const bool recovery_required)
+  {
+   if(!terminal_connected)
+      return(STR1_READINESS_WAIT_CONNECTION);
+   if(!symbol_synchronized)
+      return(STR1_READINESS_WAIT_SYMBOL_SYNC);
+   if(recovery_required)
+      return(STR1_READINESS_RECOVERY_PENDING);
+   return(STR1_READINESS_READY);
+  }
+
 // Structural validation of a raw quote record. Returns "OK" or a reason.
 // latest_msc is the newest time already admitted to the feature buffer (0 if none).
 string Str1RawValidation(const MqlTick &tick,const long latest_msc)
