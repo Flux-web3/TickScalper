@@ -26,7 +26,7 @@ Do not treat `VALID_COMPLETE` as a complete Stage 1 acceptance result: it confir
 3. Upload the unedited MT5 Experts logs covering startup, warm-up, ARMED transition, heartbeats and stop.
 4. Supply the exact v0.3 EA/exporter/native-test source revision and preserve the exact compiled EX5 used for these runs; record its SHA-256 against build ID `STR1_OBSERVER_0.3.0`.
 5. Record the MetaEditor/compiler build and retain full compile transcripts.
-6. Correct the next preset's session input to `LONDON`. A 45–60-minute post-open London run from 09:00 Lagos time (08:00 GMT) or later is recommended if strict post-open coverage is required.
+6. Correct the next preset's session input to `LONDON` and record the session convention. Capture 45–60 minutes after ARMED within the selected window: 08:00–11:00 WAT for the ICT London Kill Zone on this date, or from 09:00 WAT for conventional post-open London spot-session coverage.
 7. Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked. This remains an observer-only DEMO test.
 
 ## Privacy
