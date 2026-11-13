@@ -805,7 +805,7 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       return(false);
      }
    int new_total=combined_count+copied;
-   if(ArrayResize(g_range_ticks,new_total,InpRangeMaxTotalTicks)!=new_total)
+   if(ArrayResize(g_range_ticks,new_total,InpRangeMaxTotalTicks-new_total)!=new_total)
      {
       failure_reason="RANGE_AGGREGATE_ALLOC_FAILED";
       return(false);
