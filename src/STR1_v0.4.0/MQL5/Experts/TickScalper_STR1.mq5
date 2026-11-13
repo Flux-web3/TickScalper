@@ -725,8 +725,8 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
          failure_reason="RANGE_SINGLE_MILLISECOND_GROUP_EXCEEDS_BUFFER";
          return(false);
         }
-      ulong mid=from_msc+(to_msc-from_msc)/2;
-      if(mid<from_msc || mid>=to_msc)
+      ulong mid=0;
+      if(!Str1SplitMillisecondRange(from_msc,to_msc,mid))
         {
          failure_reason="RANGE_SPLIT_BOUNDARY_INVALID";
          return(false);
