@@ -10,10 +10,12 @@ release:
   reissue_type: documentation-only
   source_code_changed_in_reissue: false
   csv_schema_changed_in_reissue: false
+
 hashes:
   zip_sha256: 649bf367c308833d4f3db5d6d94bfea0cc00cb3896a509085a217ce3e7da9f64
   source_tree_sha256: b5159ca0d86069bbbb163a6a74df821ec56227ef80e8c848964d26b3646f6e7a
   package_tree_sha256: ce39ae48cc1386e779e5e65a175d9f965f148f9f5f124442fd8e370504fb9d79
+
 automated_checks:
   v0_3_total: 132
   reference_model: 58
@@ -24,20 +26,90 @@ automated_checks:
   deterministic_zip: PASS
   missing_includes: 0
   execution_api_scan_trade_operation_matches: 0
+
 native_platform_evidence:
   metaeditor_compilation:
-    status: reported_pass
+    status: screenshot_verified
     date: 2026-11-13
-    reported_result: "0 errors, 0 warnings for EA, exporter and native-test script"
-    raw_compile_logs_committed: false
-    platform_build_numbers_committed: false
+    screenshot_result: "0 errors, 0 warnings for EA, exporter and native-test script"
+    full_compile_transcripts_committed: false
+    metaeditor_compiler_build_number: unknown
+    runtime_terminal_build: 6316
   native_mt5_tests:
-    status: reported_pass
+    status: screenshot_verified
     date: 2026-11-13
-    reported_result: "passed=43 failed=0"
+    screenshot_result: "passed=43 failed=0; ALL PASSED"
     full_experts_log_committed: false
+
+source_and_binary_provenance:
+  v0_3_source_tree_uploaded_to_repository: false
+  exact_source_revision_linked_to_runtime_runs: false
+  compiled_ex5_present: false
+  ex5_sha256: not_supplied
+
 runtime:
-  exness_demo_smoke_test: pending
-  community_pilot: blocked_until_first_smoke_test_passes
+  exness_demo_smoke_test: duration_gate_passed_raw_data_integrity_pending
+  run_a:
+    run_id: 20261113T050738_68A32D02
+    status: VALID_COMPLETE
+    armed_duration_seconds: 3006.812
+    seven_csvs_present: true
+    raw_rows: 665
+    armed_polls: 3657
+    armed_new_records: 665
+    armed_poll_raw_count_mismatches: 0
+    queue_overflow: 0
+    write_failures: 0
+    field_mismatches: 0
+    final_flush_complete: true
+  run_b:
+    run_id: 20261113T083231_7C0A52F2
+    status: VALID_COMPLETE
+    armed_duration_seconds: 1146.903
+    qualifies_for_45_to_60_minute_session: false
+    raw_rows: 471
+    warmup_history_timeout_4403_rows: 41
+    armed_polls: 1503
+    armed_api_errors: 0
+    armed_new_records: 471
+    armed_poll_raw_count_mismatches: 0
+    queue_overflow: 0
+    write_failures: 0
+    field_mismatches: 0
+    final_flush_complete: true
+  raw_tick_flag_price_consistency:
+    status: unresolved
+    discrepancy_rows: 54
+    run_a_rows: 42
+    run_b_rows: 12
+    method: "Compare flags and visible Bid/Ask values to the preceding raw row, excluding the first raw row of each capture."
+  copyticksrange_reconciliation:
+    status: pending_for_both_runs
+    mode: COPY_TICKS_INFO
+    run_a:
+      from_gmt: "2026-11-13 04:07:38"
+      to_gmt: "2026-11-13 04:57:44"
+      from_msc: 1794542858000
+      to_msc: 1794545864000
+    run_b:
+      from_gmt: "2026-11-13 07:33:14"
+      to_gmt: "2026-11-13 07:52:21"
+      from_msc: 1794555194000
+      to_msc: 1794556341000
+  full_runtime_experts_logs: pending
+  same_millisecond_live_coverage: not_observed
+  run_b_session:
+    owner_declared_session: LONDON
+    captured_input_session: ASIA_QUIET
+    local_interval: "2026-11-13 08:32:31-08:52:21 UTC+1 Lagos"
+    gmt_interval: "2026-11-13 07:32:31-07:52:21"
+    time_note: "Owner-declared London test; pre-open/transition under the conventional 08:00 GMT London session boundary."
+  community_pilot: blocked_until_raw_data_integrity_and_provenance_close
   tickmill_demo: deferred
-evidence_note: "Reported results are user-provided project updates. Raw logs have not yet been independently reviewed in this repository."
+
+privacy:
+  repository_private: true
+  screenshot_exposure: "NativeTest screenshot includes a demo-account login identifier in the MT5 title bar."
+  external_redistribution: "Do not share the original screenshot; make a redacted copy first."
+
+evidence_note: "The runtime CSVs and four screenshots in the owner evidence folder were inspected. Compilation and native-test results are screenshot-supported, not full-log verified. Both runs pass basic file/schema/sequence/poll-to-raw/counter/queue checks, but the raw flag/value discrepancy remains unresolved. No CopyTicksRange export, full Experts logs, v0.3 source tree, compiled EX5 or EX5 hash is committed in this repository snapshot. Original CSVs were not modified."
