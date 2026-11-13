@@ -92,6 +92,20 @@ void TestRangeAggregateLimit(void)
          !Str1RangeAggregateAllowed(-1,1,500000));
   }
 
+void TestRangeBufferCapacity(void)
+  {
+   Check("range buffer: minimum positive leaf capacity accepted",
+         Str1RangeBufferLimitAllowed(1,STR1_RANGE_BUFFER_CAPACITY));
+   Check("range buffer: exact static capacity accepted",
+         Str1RangeBufferLimitAllowed(STR1_RANGE_BUFFER_CAPACITY,STR1_RANGE_BUFFER_CAPACITY));
+   Check("range buffer: capacity above fixed array rejected",
+         !Str1RangeBufferLimitAllowed(STR1_RANGE_BUFFER_CAPACITY+1,STR1_RANGE_BUFFER_CAPACITY));
+   Check("range buffer: zero leaf capacity rejected",
+         !Str1RangeBufferLimitAllowed(0,STR1_RANGE_BUFFER_CAPACITY));
+   Check("range buffer: non-positive static capacity rejected",
+         !Str1RangeBufferLimitAllowed(1,0));
+  }
+
 void TestRangeRequestLimit(void)
   {
    Check("range requests: first request allowed",
@@ -375,6 +389,7 @@ void OnStart(void)
    TestRangeLeafClassification();
    TestRangeFrozenUpperBound();
    TestRangeAggregateLimit();
+   TestRangeBufferCapacity();
    TestRangeRequestLimit();
    TestRangeSplitBoundaries();
    TestConnectionReadiness();
