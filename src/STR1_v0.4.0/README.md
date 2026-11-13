@@ -29,7 +29,7 @@ This directory is the versioned v0.4.0 working source. It is kept separate from 
 - History timeout and buffer saturation cannot be accepted as a clean partial range.
 - Raw tick flags and Bid/Ask values are retained, with side-specific flag/value quality labels and unknown-bit mask.
 - Summary and poll schemas include quality, connection, recovery and range-splitting counters.
-- Native test source contains 110 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
+- Native test source contains 113 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
 - Static checks found balanced source delimiters, resolved local includes, matching writer/header field counts and no trading APIs; these are not compiler validation.
 - Exness-only runtime/exporter profile gate.
 
