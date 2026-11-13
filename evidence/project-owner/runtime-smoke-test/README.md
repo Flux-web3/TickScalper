@@ -1,62 +1,54 @@
-# Controlled Exness DEMO runtime smoke test
+# STR-01 v0.3.0 — Runtime evidence status
 
-## Current evidence status — 13 November 2026
+**Evidence status — 13 November 2026:** all five requested deliverables are now present in this repository. The full audit and supporting files are linked below.
 
-The latest owner upload is commit [5738455](https://github.com/Flux-web3/TickScalper/commit/5738455ac91db6cddf0883fcf1fc45be42bea764).
+## Deliverables received
 
-### Existing runtime captures
+| Task | Evidence | Review result |
+|---|---|---|
+| 1 — Historical tick exports | Six CopyTicksRange CSVs for Runs A and B | Both exports COMPLETE; Run B history contains 3 additional ticks absent from its live raw CSV |
+| 2 — MT5 logs | Terminal/Journal log, Experts log and MetaEditor log | Received; logs show two connection losses during Run B around the three recovered ticks |
+| 3 — Compilation | MetaEditor compile log and screenshots | The EA, exporter and native tests show 0 errors / 0 warnings; 43 native tests passed / 0 failed |
+| 4 — Source and binaries | Three MQ5 sources, three EX5 binaries and complete Include tree | Received and source-reviewed; EX5 SHA-256 values not yet independently recorded |
+| 5 — New London capture | Run `20261113T120202_12526840` and seven CSVs | `LONDON`, 50m 33.581s in ARMED, `VALID_COMPLETE` |
 
-- **Run A — `20261113T050738_68A32D02`:** reached `ARMED`, captured for **50m 06.812s**, stopped normally with `VALID_COMPLETE`, and includes all seven expected CSVs. Duration and basic logger/counter checks pass.
-- **Run B — `20261113T083231_7C0A52F2`:** reached `ARMED`, captured for **19m 06.903s**, and ended `VALID_COMPLETE`. It is supplementary and does not meet the 45–60-minute duration target.
-- The owner identifies Run B as the intended London-window test, not an Asian-session test. Its captured input still says `ASIA_QUIET`; preserve the original CSV. The timestamp falls in the ICT London Kill Zone but before the conventional 08:00 GMT London spot open. Keep the session convention explicit.
-- The raw-quote review found **54 flag/visible-price discrepancies**: 42 in Run A and 12 in Run B, excluding each run's first row. Exact CopyTicksRange reconciliation remains required.
-- Run B recorded 41 startup `ERR_HISTORY_TIMEOUT (4403)` warm-up polls marked HOLD, then recovered and recorded 1,503 clean ARMED polls.
+## Critical findings
 
-### New files received in the latest upload
+1. **Run A history comparison:** 665 original raw rows and 665 CopyTicksRange rows. All rows match by timestamp and price/volume fields; no extra or missing records were found.
+2. **Run B history comparison:** 471 original raw rows versus 474 CopyTicksRange rows. All original rows are present in the export, plus three extra quote records at 08:47:19.719, 08:47:20.935 and 08:48:33.442 Lagos time.
+3. **Connection-loss correlation:** the MT5 Journal records server connection losses at 08:47:09.406 and 08:48:29.982, followed by re-authorization and synchronization. Around those intervals, the EA poll log repeatedly records only the prior cursor tick (`copied_count=1`, `new_records=0`, `api_error=0`, `CLEAN`). The three ticks appear in the later history export but not the live raw file. This strongly suggests the observer failed to backfill ticks after transient disconnects.
+4. **Flag/price consistency:** after inserting the three recovered Run B ticks, 52 historical rows remain where the documented Bid-change flag is set but Bid does not differ from the preceding exported record (42 Run A, 10 Run B). The new Task 5 raw capture has 34 more such cases; its range export is not yet available.
+5. **Task 5 result:** the new run started at 12:02:03 Lagos / 11:02:03 GMT, ended at 12:52:36 Lagos / 11:52:36 GMT, and remained ARMED for 50m 33.581s. Its `InpSessionLabel` is `LONDON`. It is a valid broader London-session sample, not a London-open sample.
+6. **Run B startup snapshot:** the terminal was disconnected when the startup snapshot was written. The platform log later records Exness DEMO authorization and hedging mode. The zero margin-mode value in that disconnected snapshot should not be treated as evidence of a second account.
 
-- `Screenshot (248).png` shows the CopyTicksRange exporter Inputs screen. The broker profile and server are correct. The tester ID shown needs to be entered as the exact captured value `TESTER-001` (uppercase); the run ID, symbol, interval and output ID are still to be supplied for each export.
-- `Screenshot (249).png`, `Screenshot (250).png` and `Screenshot (251).png` show 0 errors and 0 warnings for the EA, exporter and native-test source.
-- `STR1_Original_Build_2026-11-13/` now contains the EA source and EX5, exporter source and EX5, native-test source and EX5, and the complete Include support tree. Binary SHA-256 verification is still pending.
-- The complete MT5 Experts/Journal logs are not yet uploaded. The owner plans to collect these after the currently running one-hour session.
-- A qualifying new 45–60-minute London capture is not yet uploaded.
+The exporter files all report `COMPLETE`; every chunk is `OK`, with no chunk API errors. COMPLETE means the export process completed, not that data reconciliation passed.
 
-### Task 1 — CopyTicksRange exports now in progress
+## Next closure actions
 
-The exporter source was reviewed. It uses `COPY_TICKS_INFO`, writes three files per run, and does not contain trade-execution calls. It can run alongside the one EA on the same chart; do not change the chart symbol/timeframe or close MT5 during export.
-
-Use `EURUSDm`, Exness DEMO, server `Exness-MT5Trial10`, tester ID `TESTER-001`. Keep chunking inputs at their defaults: 300 seconds, 150000 ticks, 3 retries, 300 ms retry sleep.
-
-**Run A**
-- Source run ID: `20261113T050738_68A32D02`
-- `InpFromMsc=1794542858000`
-- `InpToMsc=1794545864000`
-- Output ID: `RUN_A_20261113`
-
-**Run B**
-- Source run ID: `20261113T083231_7C0A52F2`
-- `InpFromMsc=1794555194000`
-- `InpToMsc=1794556341000`
-- Output ID: `RUN_B_20261113`
-
-Each run creates `_ticks.csv`, `_chunks.csv` and `_summary.csv` under `MQL5/Files/TickScalper/STR1_v0.3.0/export`. Expect six CSVs across both runs. An exporter status of `COMPLETE` means only that file export finished; the reconciliation result is decided separately.
-
-### Remaining acceptance work
-
-1. Finish both Task 1 exports and upload all six original CSVs. Review the exporter summary and chunk logs; stop if an export is `INCOMPLETE` or an error is shown.
-2. After the current one-hour observer session finishes, copy and upload the complete Experts and Journal log files for 13 November 2026.
-3. Preserve and hash the exact source/EX5 set; record the MetaEditor/compiler build number and retain full compiler transcripts. The new 0/0 screenshots are evidence, but not full transcripts/build provenance.
-4. Reconcile timestamps, ordering, flags, duplicates and missing records against both raw quote CSVs. Specifically resolve the **54** flag/visible-price discrepancies.
-5. Only after the export reconciliation and source review, run a 45–60-minute London capture using the approved build and `InpSessionLabel=LONDON`. Keep the agreed London convention explicit.
-6. Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked. STR-01 remains an observer-only DEMO test.
+- Review and correct the collector's reconnect handling. The current source records `TERMINAL_CONNECTED` only in the startup snapshot; it does not record connection state on each poll or perform explicit gap backfill after reconnect.
+- Investigate the 52 historical flag/price cases; do not silently remove or rewrite them.
+- Export the new Task 5 interval as a third historical range check:
+  - Source run ID: `20261113T120202_12526840`
+  - Symbol: `EURUSDm`
+  - `InpFromMsc=1794567723000`
+  - `InpToMsc=1794570756000`
+  - Output ID: `RUN_C_20261113`
+- Compare the third export with the 1,311 Task 5 raw quote rows, particularly its 34 apparent flag/price cases.
+- Record EX5 SHA-256 hashes and the explicit MetaEditor About/build value as release provenance.
 
 ## Gate decision
 
-**Stage 1 remains PENDING. Community distribution remains on hold.**
+**All five evidence tasks are submitted. Stage 1 acceptance remains PENDING. Community distribution is on hold.**
 
-A run summary of `VALID_COMPLETE` or an exporter summary of `COMPLETE` is not the final data-integrity PASS.
+Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked. STR-01 remains a read-only Exness DEMO observer.
+
+## Evidence links
+
+- [Post-upload evidence audit](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/POST_UPLOAD_EVIDENCE_AUDIT_2026-11-13.md)
+- [Task 1 exports](https://github.com/Flux-web3/TickScalper/tree/main/evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/export)
+- [Source and compiled files](https://github.com/Flux-web3/TickScalper/tree/main/evidence/project-owner/runtime-smoke-test/STR1_Original_Build_2026-11-13)
+- [Runtime CSVs and logs](https://github.com/Flux-web3/TickScalper/tree/main/evidence/project-owner/runtime-smoke-test/STR1_v0.3.0)
 
 ## Privacy
 
-Screenshots 247 and 248 visibly show the MT5 demo-account login identifier in the terminal title bar. Keep the repository private and do not share these originals externally. Make redacted copies before any wider distribution. Never upload passwords or other account credentials.
-
-See `TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md`, `INDEPENDENT_RECHECK_2026-11-13.md` and [SOURCE_AND_RUNTIME_FOLLOWUP_2026-11-13.md](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/SOURCE_AND_RUNTIME_FOLLOWUP_2026-11-13.md) for detailed analysis.
+Keep this private repository restricted. The original native-test screenshot and some terminal screenshots expose the demo-account login identifier. Redact those images before any external sharing. Never upload passwords or credentials.
