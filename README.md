@@ -15,13 +15,14 @@ It is **not currently an HFT trading bot or an automated trading strategy**. It 
 
 | Gate | Status | Evidence / note |
 |---|---|---|
-| MetaEditor compile of EA, exporter and native-test script | Reported passed | Project owner reports 0 errors and 0 warnings for all three programs. Full transcripts and build numbers are still to be committed. |
-| In-terminal native tests | Reported passed | Project owner reports `passed=43 failed=0`. Full Experts log is still to be committed. |
-| Exness DEMO runtime smoke test | Pending | Must reach `ARMED`, run a 45–60 minute capture, stop normally and produce the seven original CSVs. |
-| Community pilot | Not started | Begin with 2–3 trusted testers only after the first controlled Exness capture passes. |
+| MetaEditor compile of EA, exporter and native-test script | Screenshot verified | Three screenshots show 0 errors / 0 warnings. Full transcripts and MetaEditor/compiler build number are still missing. |
+| In-terminal native tests | Screenshot verified | MT5 Experts screenshot shows `passed=43 failed=0` and `ALL PASSED`. Full Experts log is still missing. |
+| Exness DEMO runtime — duration subgate | PASS for Run A | Run A reached `ARMED` for 50m 06.812s and has all seven CSVs. Basic schema, sequence, poll-to-raw, counter, queue and final-flush checks passed. |
+| Exness DEMO raw-data integrity | Pending | 54 tick-flag/visible-price discrepancies require exact-interval CopyTicksRange reconciliation and source/serialization review. Run B is supplementary at 19m 06.903s. |
+| Community pilot | BLOCKED | Do not start until raw-data reconciliation, source/binary provenance and outstanding evidence are closed. |
 | Tickmill comparison | Deferred | Do not create or use a Tickmill account for this round. |
 
-“Reported passed” means the result was supplied by the project owner in the project conversation; it does not mean the raw logs have already been independently audited in this repository.
+The compile and native-test evidence is screenshot-supported, not full-transcript verified. Run A passes the required runtime-duration and basic structural checks, but the raw quote logger is not yet certified because of the 54-row flag/value discrepancy. See [the detailed audit](evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md) and [the independent CSV recheck](evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/INDEPENDENT_RECHECK_2026-11-13.md).
 
 ## Current release identity
 
@@ -64,5 +65,6 @@ The Notion pages govern tester procedures and acceptance criteria. This reposito
 - Use EURUSD only and record the exact chart symbol, including any suffix.
 - Keep the MT5 Algo Trading switch OFF and “Allow Algo Trading” unchecked.
 - Never upload passwords, investor passwords, account numbers, identity documents, email addresses or private account credentials.
+- Redact account login identifiers from screenshots before any external sharing. The owner’s NativeTest screenshot in this private repository visibly includes a demo-account login identifier; do not publish or forward the original.
 - Use a unique pseudonymous Tester ID, such as `TESTER-001`; do not use a person's name as the ID.
 - Preserve original CSVs and logs unchanged. Do not merge sessions or fabricate missing files.
