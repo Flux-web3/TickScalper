@@ -72,6 +72,11 @@ bool Str1RangeAggregateAllowed(const int current_count,const int added_count,con
    return(added_count<=maximum_count-current_count);
   }
 
+bool Str1RangeConnectionStable(const ulong transitions_before,const ulong transitions_after)
+  {
+   return(transitions_before==transitions_after);
+  }
+
 bool Str1SplitMillisecondRange(const ulong from_msc,const ulong to_msc,ulong &mid_msc)
   {
    mid_msc=0;
