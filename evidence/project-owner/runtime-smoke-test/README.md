@@ -1,54 +1,73 @@
 # STR-01 v0.3.0 — Runtime evidence status
 
-**Evidence status — 13 November 2026:** all five requested deliverables are now present in this repository. The full audit and supporting files are linked below.
+**Evidence status — 13 November 2026:** all five original deliverables and the additional Run C historical export are present and reconciled. v0.3.0 is archived as an internal evidence baseline and is **not approved for community testing**.
 
 ## Deliverables received
 
 | Task | Evidence | Review result |
 |---|---|---|
-| 1 — Historical tick exports | Six CopyTicksRange CSVs for Runs A and B | Both exports COMPLETE; Run B history contains 3 additional ticks absent from its live raw CSV |
-| 2 — MT5 logs | Terminal/Journal log, Experts log and MetaEditor log | Received; logs show two connection losses during Run B around the three recovered ticks |
-| 3 — Compilation | MetaEditor compile log and screenshots | The EA, exporter and native tests show 0 errors / 0 warnings; 43 native tests passed / 0 failed |
-| 4 — Source and binaries | Three MQ5 sources, three EX5 binaries and complete Include tree | Received and source-reviewed; EX5 SHA-256 values not yet independently recorded |
-| 5 — New London capture | Run `20261113T120202_12526840` and seven CSVs | `LONDON`, 50m 33.581s in ARMED, `VALID_COMPLETE` |
+| 1 — Historical tick exports | Run A, Run B and Run C: ticks/chunks/summary CSVs | COMPLETE exports; all chunks OK; row-level comparisons completed |
+| 2 — MT5 logs | Terminal/Journal log, Experts log and MetaEditor log | Reviewed; Run B connection losses correlate with three missing live-capture records |
+| 3 — Compilation | MetaEditor compile log and screenshots | EA, exporter and native tests show 0 errors / 0 warnings |
+| 4 — Source and binaries | Three MQ5 sources, three EX5 binaries and complete Include tree | Received and source-reviewed; EX5 SHA-256 and exact run provenance remain open |
+| 5 — New London capture | Run `20261113T120202_12526840` and seven CSVs | LONDON; 50m 33.581s ARMED; VALID_COMPLETE |
 
-## Critical findings
+Native tests reported 43 passed / 0 failed. The terminal build is 6316. The exact MetaEditor About/compiler build value has not yet been independently recorded.
 
-1. **Run A history comparison:** 665 original raw rows and 665 CopyTicksRange rows. All rows match by timestamp and price/volume fields; no extra or missing records were found.
-2. **Run B history comparison:** 471 original raw rows versus 474 CopyTicksRange rows. All original rows are present in the export, plus three extra quote records at 08:47:19.719, 08:47:20.935 and 08:48:33.442 Lagos time.
-3. **Connection-loss correlation:** the MT5 Journal records server connection losses at 08:47:09.406 and 08:48:29.982, followed by re-authorization and synchronization. Around those intervals, the EA poll log repeatedly records only the prior cursor tick (`copied_count=1`, `new_records=0`, `api_error=0`, `CLEAN`). The three ticks appear in the later history export but not the live raw file. This strongly suggests the observer failed to backfill ticks after transient disconnects.
-4. **Flag/price consistency:** after inserting the three recovered Run B ticks, 52 historical rows remain where the documented Bid-change flag is set but Bid does not differ from the preceding exported record (42 Run A, 10 Run B). The new Task 5 raw capture has 34 more such cases; its range export is not yet available.
-5. **Task 5 result:** the new run started at 12:02:03 Lagos / 11:02:03 GMT, ended at 12:52:36 Lagos / 11:52:36 GMT, and remained ARMED for 50m 33.581s. Its `InpSessionLabel` is `LONDON`. It is a valid broader London-session sample, not a London-open sample.
-6. **Run B startup snapshot:** the terminal was disconnected when the startup snapshot was written. The platform log later records Exness DEMO authorization and hedging mode. The zero margin-mode value in that disconnected snapshot should not be treated as evidence of a second account.
+## Final reconciliation findings
 
-The exporter files all report `COMPLETE`; every chunk is `OK`, with no chunk API errors. COMPLETE means the export process completed, not that data reconciliation passed.
+### Run A
 
-## Next closure actions
+665 raw rows and 665 historical rows. All timestamps and checked fields match exactly. No missing or additional records.
 
-- Review and correct the collector's reconnect handling. The current source records `TERMINAL_CONNECTED` only in the startup snapshot; it does not record connection state on each poll or perform explicit gap backfill after reconnect.
-- Investigate the 52 historical flag/price cases; do not silently remove or rewrite them.
-- Export the new Task 5 interval as a third historical range check:
-  - Source run ID: `20261113T120202_12526840`
-  - Symbol: `EURUSDm`
-  - `InpFromMsc=1794567723000`
-  - `InpToMsc=1794570756000`
-  - Output ID: `RUN_C_20261113`
-- Compare the third export with the 1,311 Task 5 raw quote rows, particularly its 34 apparent flag/price cases.
-- Record EX5 SHA-256 hashes and the explicit MetaEditor About/build value as release provenance.
+### Run B
 
-## Gate decision
+471 raw rows and 474 historical rows. All live raw rows are present, plus three additional historical records at 08:47:19.719, 08:47:20.935 and 08:48:33.442 Lagos time. The terminal Journal records two disconnect/reconnect events shortly before these records. Polls around the periods repeatedly report only the existing cursor row, zero new records, no API error and CLEAN.
 
-**All five evidence tasks are submitted. Stage 1 acceptance remains PENDING. Community distribution is on hold.**
+This strongly suggests that v0.3.0 did not backfill historical ticks after reconnect. It does not prove deliberate broker withholding.
 
-Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked. STR-01 remains a read-only Exness DEMO observer.
+### Run C — Task 5 verification
+
+The 1,311-row historical export reconciles exactly with the 1,311-row Task 5 raw capture:
+- 11/11 chunks OK; summary COMPLETE.
+- 0 missing timestamps; 0 export-only timestamps.
+- 0 mismatches across flags, Bid, Ask, Last, Volume and VolumeReal.
+- 1,311/1,311 raw rows validation OK.
+- No repeated timestamps in this capture.
+
+The Run B history-only tick discrepancy did not recur in this uninterrupted Run C session.
+
+### Flag/value consistency
+
+Across full historical sequences, there are 86 records where the documented BID-change flag is present although Bid is unchanged from the immediately preceding record: 42 in Run A, 10 in Run B after inserting the three additional ticks, and 34 in Run C. The 34 Run C records are present identically in live raw and history exports; they are not a CSV mismatch. The Ask value is also unchanged in these 34 Run C cases.
+
+The exporter adds a uniform bit 128 to historical flags in Runs A and B, while Run C's exported flags exactly match its live capture. MQL5 documentation does not define bit 128. The full original integer flags are preserved; no meaning is assigned to that bit. All documented Bid/Ask bits are compared independently.
+
+These observations need explicit quality telemetry in v0.4.0. Do not rewrite, drop or normalize the historical tick records, and do not infer a broker feed fault without independent corroboration.
+
+## Source-level engineering findings
+
+- The EA is read-only and source review found no trade-placement/position-management calls.
+- `TERMINAL_CONNECTED` is recorded at startup, not checked in each poll.
+- A poll containing only the current cursor record, with no API error and a matching prefix, can be marked CLEAN.
+- There is no explicit post-reconnect historical backfill in the current live collector.
+- Raw validation checks valid prices/order and the presence of at least one Bid/Ask flag, but does not independently compare each flagged side with its prior price.
+- Same-millisecond duplicate/prefix behaviour is not fully exercised by the live captures.
+
+## Iteration decision
+
+**v0.3.0 is preserved as an internal baseline; no community distribution.** The next target is [STR-01 v0.4.0](../../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md), which must implement and test connection-state tracking, bounded reconnect backfill, same-millisecond prefix reconciliation and explicit flag/value quality telemetry.
+
+Community testing should use a v0.4.0 release candidate only after compile, native-test, provenance, read-only safety and internal Exness DEMO runtime/reconciliation gates all pass and the project owner approves distribution.
 
 ## Evidence links
 
-- [Post-upload evidence audit](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/POST_UPLOAD_EVIDENCE_AUDIT_2026-11-13.md)
-- [Task 1 exports](https://github.com/Flux-web3/TickScalper/tree/main/evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/export)
-- [Source and compiled files](https://github.com/Flux-web3/TickScalper/tree/main/evidence/project-owner/runtime-smoke-test/STR1_Original_Build_2026-11-13)
-- [Runtime CSVs and logs](https://github.com/Flux-web3/TickScalper/tree/main/evidence/project-owner/runtime-smoke-test/STR1_v0.3.0)
+- [Final reconciliation and iteration decision](STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md)
+- [Task 1 Run A, B and C exports](STR1_v0.3.0/export/)
+- [v0.3.0 runtime CSVs and logs](STR1_v0.3.0/)
+- [Original source and compiled files](STR1_Original_Build_2026-11-13/)
+- [v0.4.0 next-iteration specification](../../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
 
-## Privacy
+## Safety and privacy
 
-Keep this private repository restricted. The original native-test screenshot and some terminal screenshots expose the demo-account login identifier. Redact those images before any external sharing. Never upload passwords or credentials.
+Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked. Use Exness DEMO only and do not place manual trades. Keep this repository private. Redact demo-account login identifiers from screenshots before external sharing, and never upload passwords or credentials.
