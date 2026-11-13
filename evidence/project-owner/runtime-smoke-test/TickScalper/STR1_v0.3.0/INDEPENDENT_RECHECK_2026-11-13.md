@@ -23,7 +23,7 @@ The independent checks agree with the principal numerical findings in the existi
 | Flag 2 rows with Bid and Ask unchanged from preceding raw row | 42 | 10 |
 | Flag 6 rows with Bid and Ask unchanged from preceding raw row | 0 | 2 |
 
-The unresolved flag/price discrepancy therefore totals **55 rows** (42 + 10 + 2). This was independently recomputed from both raw quote CSVs using the exported six-decimal Bid/Ask fields and adjacent raw-row comparisons. It is not appropriate to certify raw tick fidelity until the exact source and a CopyTicksRange export for the same intervals are compared.
+The unresolved flag/price discrepancy therefore totals **54 rows** (42 + 10 + 2). The first raw row of each capture is excluded because it has no preceding in-capture row. This was independently recomputed from both raw quote CSVs using the exported six-decimal Bid/Ask fields and adjacent raw-row comparisons. It is not appropriate to certify raw tick fidelity until the exact source and a CopyTicksRange export for the same intervals are compared.
 
 The raw quote streams themselves are sequential and time-monotonic in both captures. Each row has `raw_validation=OK`, `feature_eligible=1` and `poll_sync_status=CLEAN`. The exported spread arithmetic is internally consistent. These are positive structural checks, but they do not resolve the flag discrepancy.
 
@@ -47,7 +47,7 @@ The original run data, however, records:
 - Derived GMT interval: 07:32:31–07:52:21
 - Original preset session input: `ASIA_QUIET`
 
-On 13 November 2026, the UK was on GMT (UTC+0). Under the conventional 08:00 UK/GMT London-session open, this interval is pre-open. The accurate evidence description is therefore: **owner-declared London test; captured during the European pre-London window according to the logged clock**. The CSV must remain unchanged. Correct the session input to `LONDON` in the next preset and obtain a full 45–60-minute post-open capture from 09:00 Lagos time / 08:00 GMT or later.
+On 13 November 2026, the UK was on GMT (UTC+0). Under the conventional 08:00 UK/GMT London-session open, this interval is pre-open. The accurate evidence description is therefore: **owner-declared London test; logged during the European pre-open/transition window according to the conventional 08:00 GMT boundary**. The CSV must remain unchanged. Correct the session input to `LONDON` in the next preset. For a stricter post-open capture, obtain a full 45–60-minute run from 09:00 Lagos time / 08:00 GMT or later.
 
 If the project uses a different explicit operational definition of “London session” (for example, a pre-open liquidity window), document that definition in the protocol before classifying this run as a qualifying London sample.
 
@@ -74,14 +74,35 @@ The folder inventory contains:
 
 The previously reported screenshot results are 0 errors / 0 warnings for the EA, CopyTicksRange exporter and native test program, plus 43 native tests passed / 0 failed. Full compiler transcripts and the full MT5 Experts log are not in the evidence folder.
 
-The runtime evidence directory does **not** contain a CopyTicksRange export for either valid run, nor the MQL5 source files or compiled EX5. The repository's current main-branch file tree also does not contain the EA/exporter source. Therefore this recheck cannot independently inspect the implementation, reproduce the compile, verify the EX5 hash, or determine the exact cause of the flag anomaly.
+The runtime evidence directory does **not** contain a CopyTicksRange export for either valid run, nor the MQL5 source files or compiled EX5. The repository's current main-branch file tree also does not contain the EA/exporter source. Therefore this recheck cannot independently inspect the implementation, reproduce the compile, verify the EX5 hash, or determine the exact cause of the flag anomaly. The full compiler transcripts, MetaEditor build number and unedited MT5 Experts logs are also not included.
+
+## Exact CopyTicksRange windows
+
+Use `COPY_TICKS_INFO` with symbol `EURUSDm` and preserve all returned rows oldest-to-newest.
+
+| Run | From (GMT) | To (GMT) | `from_msc` | `to_msc` |
+|---|---|---|---:|---:|
+| A | 2026-11-13 04:07:38 | 2026-11-13 04:57:44 | 1794542858000 | 1794545864000 |
+| B | 2026-11-13 07:33:14 | 2026-11-13 07:52:21 | 1794555194000 | 1794556341000 |
+
+These boundaries use the CAPTURE_ARMED and SESSION_STOP server/GMT event times. Compare `tick_time_msc`, flags, Bid/Ask, same-millisecond ordinals, exact counts and duplicates. Any incomplete range or unresolved error is INCOMPLETE, not PASS. This is reconciliation against MT5's available terminal history, not an independent exchange feed.
+
+## Quote-age telemetry recheck
+
+Run A contains 783 feature rows; the first state-change and first feature-sample rows explicitly use `NA / UNAVAILABLE_NEVER_OBSERVED`, and the remaining 781 rows have status OK with non-zero ages. Run B contains 303 rows; the first three rows explicitly use the unavailable status, and the remaining 300 have status OK with non-zero ages. This supports the correction to the old zero-age state-change defect; it is not a network-latency measurement.
+
+## Privacy and source provenance
+
+The NativeTest screenshot displays the demo-account login identifier in the MT5 title bar. Keep the original screenshot in this private repository only; make a redacted copy before sharing it outside the project. The reviewed CSV symbol snapshots do not include account login, passwords, investor passwords, email or phone fields.
+
+The actual v0.3 source tree, exporter source, EX5 binary and EX5 SHA-256 are not present in the submitted folder/repository snapshot. The screenshots evidence the compile and native-test outcomes but do not identify the exact source revision or binary used to generate the data.
 
 ## Decision and next gate
 
 **Stage 1 remains PENDING. Do not begin community distribution.**
 
 Priority order:
-1. Supply both CopyTicksRange exports and reconcile the 55 flag/visible-price discrepancies.
+1. Supply both CopyTicksRange exports and reconcile the 54 flag/visible-price discrepancies.
 2. Supply the complete Experts log for both valid runs.
 3. Supply the exact EA/exporter/native-test source revision used and the compiled EX5 with SHA-256/build provenance.
 4. Correct the next preset's session input to `LONDON` and run a 45–60-minute post-open sample.
