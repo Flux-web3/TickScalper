@@ -40,7 +40,8 @@ input bool   InpEvaluateResearchSignals    = true;
 input group "03 - Quote collection"
 input int    InpTickBufferCapacity         = 2048;
 input int    InpWarmupTicks                = 512;
-input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.\ninput int    InpRecoveryMaxTicks            = 150000; // Bounded history backfill buffer; saturation fails closed.
+input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.
+input int    InpRecoveryMaxTicks            = 150000; // Bounded history backfill buffer; saturation fails closed.
 input int    InpMaxBatchesPerHandler       = 4;     // Bounded drain per OnTick/OnTimer call.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
