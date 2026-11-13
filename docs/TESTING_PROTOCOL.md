@@ -1,7 +1,7 @@
 # STR-01 — Current testing and release protocol
 
 **Status date:** 13 November 2026  
-**Current iteration:** v0.3.0 evidence round archived; v0.4.0 planned  
+**Current iteration:** v0.3.0 evidence round archived; v0.4.0 source candidate under development (not compiled)  
 **Broker scope:** Exness Standard MT5 DEMO only  
 **Instrument:** EURUSD family (current symbol EURUSDm)  
 **Observer mode:** read-only
@@ -10,9 +10,17 @@
 
 The v0.3.0 evidence-collection round is complete. All five original deliverables and the additional Run C CopyTicksRange export are present and reviewed. However, v0.3.0 is **not approved for community testing**. Preserve it as an internal evidence baseline; do not distribute its EA or ask external testers to run it.
 
-The next development target is STR-01 v0.4.0. Its detailed requirements are in [V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md](V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). This is a specification, not a compiled or released build.
+The current development target is STR-01 v0.4.0. A source-only candidate is under development on [feature/str01-v0.4.0](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0). The engineering requirements and latest source status are in [V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md](V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). This candidate has not been compiled or run in MT5 and must not be installed or distributed.
 
-## 2. v0.3.0 evidence-round outcome
+## 2. v0.4.0 implementation status (source only)
+
+The feature branch contains a separate source tree with connection-aware CopyTicksRange collection, frozen-range recovery, millisecond-safe recursive splitting, fixed 150,000-element static receiving arrays, leaf/aggregate/request/depth bounds, active-millisecond cursor-cap enforcement, Bid/Ask flag-quality telemetry and a bounded Exness-DEMO-only exporter.
+
+Static review has checked 13 source/include files for balanced delimiters and terminated lexical constructs, resolved all project-local includes, aligned all ten CSV row-writers with their headers and confirmed the 115 native-test assertions are invoked. No trading/position execution APIs were found. The source-only static review does not certify MQL5 compilation.
+
+**Still open:** MetaEditor compilation, native test execution, Exness DEMO runtime/recovery validation, exact source/EX5/ZIP SHA-256 provenance, immutable package generation and project-owner release approval. The v0.4.0 source must not be installed or distributed yet.
+
+## 3. v0.3.0 evidence-round outcome
 
 | Check | Evidence result | Decision |
 |---|---|---|
