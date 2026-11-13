@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper STR-01 v0.3.0 - Stage 1 Data Reality Gate observer   |
+//| TickScalper STR-01 v0.4.0 - Stage 1 Data Reality Gate observer   |
 //| READ-ONLY market-data validation observer. It contains no code   |
 //| that can send, modify or cancel orders or manage positions.      |
 //+------------------------------------------------------------------+
 #property strict
-#property description "STR-01 EURUSD quote-data validation observer (DEMO only, read-only)."
+#property description "STR-01 v0.4.0 EURUSD quote-data validation observer (DEMO only, read-only)."
 #property copyright "Tick Scalper Project"
 // No #property version is declared on purpose. Build identity lives in
 // BuildInfo.mqh (STR1_BUILD_ID) and in RELEASE_MANIFEST.md.
@@ -40,7 +40,7 @@ input bool   InpEvaluateResearchSignals    = true;
 input group "03 - Quote collection"
 input int    InpTickBufferCapacity         = 2048;
 input int    InpWarmupTicks                = 512;
-input int    InpCopyBatchSize              = 10000; // Must be >= warmup; hard cap 100,000.
+input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.\ninput int    InpRecoveryMaxTicks            = 150000; // Bounded history backfill buffer; saturation fails closed.
 input int    InpMaxBatchesPerHandler       = 4;     // Bounded drain per OnTick/OnTimer call.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
@@ -49,7 +49,7 @@ input int    InpSyncGraceSeconds           = 30;    // Max continuous unclean po
 input int    InpWarmupTimeoutSeconds       = 180;   // Max time to reach a clean primed cursor.
 
 input group "04 - Telemetry queues and files"
-input string InpOutputFolder               = "TickScalper\\STR1_v0.3.0";
+input string InpOutputFolder               = "TickScalper\\STR1_v0.4.0";
 input int    InpRawQueueCapacity           = 50000;
 input int    InpAuxQueueCapacity           = 10000;
 input int    InpMaxLinesPerFlush           = 5000;
@@ -70,7 +70,8 @@ enum ENUM_STR1_POLL
   {
    STR1_POLL_CLEAN=0,
    STR1_POLL_HOLD=1,
-   STR1_POLL_FAULT=2
+   STR1_POLL_FAULT=2,
+   STR1_POLL_RECOVERY=3
   };
 
 // ---- feature pipeline (unchanged v0.2.1 modules) ----
@@ -130,6 +131,27 @@ bool    g_sample_started=false;
 // ---- collector state ----
 MqlTick g_warm_ticks[];
 MqlTick g_poll_ticks[];
+MqlTick g_recovery_ticks[];
+bool    g_terminal_connected=false;
+bool    g_symbol_synchronized=false;
+bool    g_connection_state_set=false;
+string  g_connection_state="UNKNOWN";
+bool    g_recovery_required=false;
+string  g_recovery_state="IDLE";
+long    g_recovery_to_msc=0;
+ulong   g_poll_recovered_records=0;
+ulong   g_disconnect_events=0;
+ulong   g_recovery_attempts=0;
+ulong   g_recovery_failures=0;
+ulong   g_recovered_records_total=0;
+
+// Side-specific quality counters; original MqlTick fields are never changed.
+ulong   g_bid_flag_without_change=0;
+ulong   g_bid_change_without_flag=0;
+ulong   g_ask_flag_without_change=0;
+ulong   g_ask_change_without_flag=0;
+ulong   g_unknown_flag_rows=0;
+ulong   g_flag_uncomparable_rows=0;
 bool    g_cursor_primed=false;
 bool    g_cursor_prefix_incomplete=false;
 bool    g_collector_integrity_fault=false;
@@ -387,8 +409,9 @@ bool AddQuoteWithContinuity(const MqlTick &tick)
 // ---------------------------------------------------------------------------
 string PollOutcomeName(const ENUM_STR1_POLL result)
   {
-   if(result==STR1_POLL_CLEAN) return("CLEAN");
-   if(result==STR1_POLL_HOLD)  return("HOLD");
+   if(result==STR1_POLL_CLEAN)    return("CLEAN");
+   if(result==STR1_POLL_HOLD)     return("HOLD");
+   if(result==STR1_POLL_RECOVERY) return("RECOVERY");
    return("FAULT");
   }
 
@@ -417,6 +440,12 @@ bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,c
    row.AddL((long)skipped);
    row.AddL((long)new_records);
    row.AddB(g_backlog_pending);
+   row.AddB(g_terminal_connected);
+   row.AddB(g_symbol_synchronized);
+   row.AddText(g_connection_state);
+   row.AddText(g_recovery_state);
+   row.AddL(g_recovery_to_msc);
+   row.AddU(g_poll_recovered_records);
 // ROW_END:polls
    return(EnqueueChecked(g_polls,row.Line()));
   }
@@ -425,6 +454,7 @@ void BeginPollRequest(void)
   {
    g_poll_in_progress=true;
    g_deferred_invalid_reason="";
+   g_poll_recovered_records=0;
   }
 
 // Complete the current CopyTicks trace. A raw/callback/feature/poll queue failure
@@ -455,7 +485,8 @@ bool RecordPollRequest(const string phase,const ulong start_us,const ulong end_u
   }
 
 bool EnqueueRawQuote(const MqlTick &tick,const int batch_pos,const int ordinal,const string raw_status,
-                     const bool eligible,const string rejection,const ulong poll_start_us,const ulong poll_end_us)
+                     const bool eligible,const string rejection,const SSTR1_FLAG_QUALITY &quality,
+                     const ulong poll_start_us,const ulong poll_end_us,const string poll_sync_status)
   {
    if(g_run_invalid || !g_raw.IsOpen())
       return(false);
@@ -484,12 +515,27 @@ bool EnqueueRawQuote(const MqlTick &tick,const int batch_pos,const int ordinal,c
    row.AddText(raw_status);
    row.AddB(eligible);
    row.AddText(rejection);
+   row.AddText(Str1FlagValueStatusName(quality.bid_status));
+   row.AddText(Str1FlagValueStatusName(quality.ask_status));
+   row.AddU(quality.unknown_flags);
    row.AddU(poll_start_us);
    row.AddU(poll_end_us);
    row.AddU(poll_end_us);
-   row.AddText("CLEAN");
+   row.AddText(poll_sync_status);
 // ROW_END:raw
-   return(EnqueueChecked(g_raw,row.Line()));
+   bool queued=EnqueueChecked(g_raw,row.Line());
+   if(queued)
+     {
+      if(quality.bid_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE) g_bid_flag_without_change++;
+      if(quality.bid_status==STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG) g_bid_change_without_flag++;
+      if(quality.ask_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE) g_ask_flag_without_change++;
+      if(quality.ask_status==STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG) g_ask_change_without_flag++;
+      if(quality.unknown_flags!=0) g_unknown_flag_rows++;
+      if(quality.bid_status==STR1_FLAG_VALUE_NOT_COMPARABLE ||
+         quality.ask_status==STR1_FLAG_VALUE_NOT_COMPARABLE)
+         g_flag_uncomparable_rows++;
+     }
+   return(queued);
   }
 
 bool EnqueueCallbackRow(const ulong entry_us,const bool snap_ok,const MqlTick &snap,const bool bidask_valid)
