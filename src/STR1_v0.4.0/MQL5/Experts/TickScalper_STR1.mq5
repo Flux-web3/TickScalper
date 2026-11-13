@@ -726,6 +726,13 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       failure_reason="RANGE_READINESS_LOST_BEFORE_LEAF";
       return(false);
      }
+   // A connection/symbol transition observed anywhere since BeginPollRequest
+   // invalidates the entire parent interval, including earlier successful leaves.
+   if(!Str1RangeConnectionStable(0,g_poll_connection_transitions))
+     {
+      failure_reason="RANGE_CONNECTION_TRANSITION_BETWEEN_LEAVES";
+      return(false);
+     }
    ulong transitions_before=g_poll_connection_transitions;
    ResetLastError();
    int copied=CopyTicksRange(_Symbol,g_range_chunk,COPY_TICKS_INFO,from_msc,to_msc);
