@@ -19,6 +19,7 @@ This directory is the versioned v0.4.0 working source. It is kept separate from 
 - Per-poll `TERMINAL_CONNECTED` and `SymbolIsSynchronized()` checks.
 - Bounded `CopyTicksRange()` scans from the last accepted cursor to a frozen latest-tick upper bound; active-millisecond prefix is reconciled before any append.
 - Recursive, non-overlapping inclusive millisecond splitting when a leaf buffer saturates, with bounds for leaf capacity, aggregate ticks, requests per poll and depth.
+- The complete parent interval uses a separate dynamic aggregate whose logical size and reserved capacity are both bounded by `InpRangeMaxTotalTicks`.
 - Fixed-size 150,000-element `MqlTick` receiving arrays in both the EA and historical exporter; configured leaf limits above the fixed capacity are rejected, preventing CopyTicksRange from expanding the receiving arrays to an unbounded range.
 - The historical exporter applies separate maximum split-depth and total CopyTicksRange-call limits, treats an exactly-full leaf as potentially truncated, and reports actual API calls in its summary.
 - A timed-out or failed attempt retains its upper bound for retry; the cursor does not advance until the entire interval is assembled and reconciled.
