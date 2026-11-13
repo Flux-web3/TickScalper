@@ -114,7 +114,7 @@ Priority order:
 1. Supply both CopyTicksRange exports and reconcile the 54 flag/visible-price discrepancies.
 2. Supply the complete Experts log for both valid runs.
 3. Supply the exact EA/exporter/native-test source revision used and the compiled EX5 with SHA-256/build provenance.
-4. Correct the next preset's session input to `LONDON` and run a 45–60-minute post-open sample.
+4. Correct the next preset's session input to `LONDON`, explicitly record the chosen convention (ICT London Kill Zone or conventional London spot-session hours), and run a full 45–60-minute sample after ARMED within that window.
 5. Re-run the complete project-side validator and update the acceptance record only after all unresolved checks are closed.
 
 Keep the EA observer-only. MT5 Algo Trading must remain OFF and “Allow Algo Trading” unchecked.
