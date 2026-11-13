@@ -120,6 +120,13 @@ string Str1RawValidation(const MqlTick &tick,const long latest_msc)
    return("OK");
   }
 
+#define STR1_RANGE_BUFFER_CAPACITY 150000
+
+bool Str1RangeBufferLimitAllowed(const int requested_capacity,const int static_capacity)
+  {
+   return(requested_capacity>0 && static_capacity>0 && requested_capacity<=static_capacity);
+  }
+
 enum ENUM_STR1_FLAG_VALUE_STATUS
   {
    STR1_FLAG_VALUE_NOT_COMPARABLE=0,
