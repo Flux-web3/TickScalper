@@ -1,6 +1,6 @@
 # TickScalper — STR-01 Observer
 
-**Current project status:** v0.3.0 evidence round archived; v0.4.0 planned engineering iteration  
+**Current project status:** v0.3.0 evidence round archived; v0.4.0 source candidate under development (not compiled)  
 **Repository visibility:** Private  
 **Instrument:** EURUSD family (current test symbol EURUSDm)  
 **Broker scope:** Exness Standard MT5 DEMO only  
@@ -16,7 +16,7 @@ STR-01 is **not a trading bot or an automated trading strategy**. It must not pl
 
 **v0.3.0 is retained as an internal evidence baseline. Do not distribute it to the community.** All five original evidence deliverables and the additional Run C historical export have been received and reconciled. The investigation is complete, but the collector has unresolved data-integrity behaviour and is not a community-test release.
 
-The next planned iteration is **STR-01 v0.4.0**. Its engineering requirements are documented in [the v0.4.0 next-iteration specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). v0.4.0 is planned work, not yet implemented, compiled or released.
+The current development target is **STR-01 v0.4.0**. A versioned, source-only candidate is being developed on branch [`feature/str01-v0.4.0`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0), under `src/STR1_v0.4.0/MQL5/`. The source has passed static structural/schema/safety checks but has **not** been compiled or natively tested. It has no EX5 binaries and is not approved for installation or distribution.
 
 | Gate | v0.3.0 outcome |
 |---|---|
@@ -41,7 +41,8 @@ See the [final v0.3.0 reconciliation and iteration decision](evidence/project-ow
 
 ## Repository map
 
-- `docs/` — current testing protocol and planned v0.4.0 requirements.
+- `docs/` — v0.3.0 archived testing protocol and v0.4.0 engineering specification.
+- v0.4.0 working source is tracked separately on the `feature/str01-v0.4.0` branch.
 - `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and manifests.
 - `evidence/project-owner/` — owner-side compile, test, log and runtime evidence.
 - `evidence/<TESTER-ID>/<RUN-ID>/` — tester-owned original files for a single capture.
