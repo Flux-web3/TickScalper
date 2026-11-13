@@ -56,7 +56,7 @@ These observations need explicit quality telemetry in v0.4.0. Do not rewrite, dr
 
 ## Iteration decision
 
-**v0.3.0 is preserved as an internal baseline; no community distribution.** The next target is [STR-01 v0.4.0](../../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md), which must implement and test connection-state tracking, bounded reconnect backfill, same-millisecond prefix reconciliation and explicit flag/value quality telemetry.
+**v0.3.0 is preserved as an internal baseline; no community distribution.** The next target is [STR-01 v0.4.0](../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md), which must implement and test connection-state tracking, bounded reconnect backfill, same-millisecond prefix reconciliation and explicit flag/value quality telemetry.
 
 Community testing should use a v0.4.0 release candidate only after compile, native-test, provenance, read-only safety and internal Exness DEMO runtime/reconciliation gates all pass and the project owner approves distribution.
 
@@ -66,7 +66,7 @@ Community testing should use a v0.4.0 release candidate only after compile, nati
 - [Task 1 Run A, B and C exports](STR1_v0.3.0/export/)
 - [v0.3.0 runtime CSVs and logs](STR1_v0.3.0/)
 - [Original source and compiled files](STR1_Original_Build_2026-11-13/)
-- [v0.4.0 next-iteration specification](../../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
+- [v0.4.0 next-iteration specification](../../../docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
 
 ## Safety and privacy
 
