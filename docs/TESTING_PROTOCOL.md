@@ -1,7 +1,7 @@
 # STR-01 — Current testing and release protocol
 
 **Status date:** 13 November 2026  
-**Current iteration:** v0.3.0 evidence round archived; v0.4.0 planned  
+**Current iteration:** v0.3.0 evidence round archived; v0.4.0 source candidate under development (not compiled)  
 **Broker scope:** Exness Standard MT5 DEMO only  
 **Instrument:** EURUSD family (current symbol EURUSDm)  
 **Observer mode:** read-only
@@ -10,7 +10,7 @@
 
 The v0.3.0 evidence-collection round is complete. All five original deliverables and the additional Run C CopyTicksRange export are present and reviewed. However, v0.3.0 is **not approved for community testing**. Preserve it as an internal evidence baseline; do not distribute its EA or ask external testers to run it.
 
-The next development target is STR-01 v0.4.0. Its detailed requirements are in [V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md](V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). This is a specification, not a compiled or released build.
+The current development target is STR-01 v0.4.0. A versioned, source-only candidate exists on branch `feature/str01-v0.4.0` under `src/STR1_v0.4.0/MQL5/`. The engineering requirements and actual progress are in [V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md](V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md). This candidate has not been compiled or run in MT5; it must not be installed or distributed.
 
 ## 2. v0.3.0 evidence-round outcome
 
