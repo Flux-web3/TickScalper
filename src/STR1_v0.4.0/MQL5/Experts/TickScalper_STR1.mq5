@@ -529,7 +529,7 @@ string PollOutcomeName(const ENUM_STR1_POLL result)
 // One row per tick-history request (CopyTicks warm-up/seed and CopyTicksRange scans/recovery).
 // For phases other than ARMED the record counts describe warm-up context, never canonical capture.
 bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,const ulong from_msc,
-                    const int requested,const int copied,const int api_error,const bool batch_full,
+                    const int buffer_capacity,const int copied,const int api_error,const bool batch_full,
                     const string status,const string outcome,const int skipped,const int new_records)
   {
    if(g_run_invalid || !g_polls.IsOpen())
@@ -542,7 +542,7 @@ bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,c
    row.AddU(start_us);
    row.AddU(end_us);
    row.AddU(from_msc);
-   row.AddL((long)requested);
+   row.AddL((long)buffer_capacity);
    row.AddL((long)copied);
    row.AddL((long)api_error);
    row.AddB(batch_full);
@@ -587,7 +587,7 @@ bool FinishPollRequest(const bool poll_row_logged)
   }
 
 bool RecordPollRequest(const string phase,const ulong start_us,const ulong end_us,const ulong from_msc,
-                       const int requested,const int copied,const int api_error,const bool batch_full,
+                       const int buffer_capacity,const int copied,const int api_error,const bool batch_full,
                        const string status,const string outcome,const int skipped,const int new_records)
   {
    bool logged=EnqueuePollRow(phase,start_us,end_us,from_msc,requested,copied,api_error,batch_full,
