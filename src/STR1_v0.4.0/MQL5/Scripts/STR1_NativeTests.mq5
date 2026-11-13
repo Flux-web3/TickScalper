@@ -16,6 +16,7 @@
 #include <TickScalper/Core/Profiles.mqh>
 #include <TickScalper/Core/Ages.mqh>
 #include <TickScalper/MarketData/QuoteCursor.mqh>
+#include <TickScalper/Telemetry/Headers.mqh>
 #include <TickScalper/Telemetry/RunStream.mqh>
 
 int g_pass=0;
@@ -33,6 +34,44 @@ void Check(const string name,const bool condition)
       g_fail++;
       PrintFormat("FAIL  %s",name);
      }
+  }
+
+int CsvFieldCount(const string header)
+  {
+   if(StringLen(header)==0)
+      return(0);
+   int count=1;
+   ushort comma=StringGetCharacter(",",0);
+   for(int i=0;i<StringLen(header);i++)
+      if(StringGetCharacter(header,i)==comma)
+         count++;
+   return(count);
+  }
+
+void TestConnectionReadiness(void)
+  {
+   Check("readiness: disconnected terminal always waits",
+         Str1ConnectionReadiness(false,true,false)==STR1_READINESS_WAIT_CONNECTION);
+   Check("readiness: symbol synchronization is a separate gate",
+         Str1ConnectionReadiness(true,false,false)==STR1_READINESS_WAIT_SYMBOL_SYNC);
+   Check("readiness: connected and synchronized still waits for recovery",
+         Str1ConnectionReadiness(true,true,true)==STR1_READINESS_RECOVERY_PENDING);
+   Check("readiness: normal polling requires all three gates",
+         Str1ConnectionReadiness(true,true,false)==STR1_READINESS_READY);
+  }
+
+void TestSchemaHeaders(void)
+  {
+   Check("schema: events header field count",CsvFieldCount(Str1HdrEvents())==34);
+   Check("schema: raw header field count",CsvFieldCount(Str1HdrRaw())==36);
+   Check("schema: callbacks header field count",CsvFieldCount(Str1HdrCallbacks())==21);
+   Check("schema: features header field count",CsvFieldCount(Str1HdrFeatures())==40);
+   Check("schema: polls header field count",CsvFieldCount(Str1HdrPolls())==31);
+   Check("schema: snapshot header field count",CsvFieldCount(Str1HdrSnapshot())==16);
+   Check("schema: summary header field count",CsvFieldCount(Str1HdrSummary())==55);
+   Check("schema: export ticks header field count",CsvFieldCount(Str1HdrExportTicks())==23);
+   Check("schema: export chunks header field count",CsvFieldCount(Str1HdrExportChunks())==20);
+   Check("schema: export summary header field count",CsvFieldCount(Str1HdrExportSummary())==20);
   }
 
 MqlTick MakeTick(const long msc,const double bid,const double ask,const uint flags)
@@ -177,6 +216,16 @@ void TestFlagQuality(void)
    Str1AssessTickFlagQuality(sub_tick_noise,previous,true,0.00001,q);
    Check("flags: sub-half-tick floating noise is not treated as a real price move",
          q.bid_status==STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
+   
+   MqlTick bid_changed_without_flag=MakeTick(1007,1.10010,1.10020,0);
+   Str1AssessTickFlagQuality(bid_changed_without_flag,previous,true,0.00001,q);
+   Check("flags: Bid change without BID bit is detected",
+         q.bid_status==STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG);
+
+   MqlTick ask_changed_with_flag=MakeTick(1008,1.10000,1.10030,(uint)TICK_FLAG_ASK);
+   Str1AssessTickFlagQuality(ask_changed_with_flag,previous,true,0.00001,q);
+   Check("flags: ASK bit with changed Ask is consistent",
+         q.ask_status==STR1_FLAG_VALUE_MATCH_CHANGED);
   }
 
 void TestRawValidation(void)
@@ -246,9 +295,11 @@ void OnStart(void)
    PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
    TestProfiles();
    TestReleaseScope();
+   TestConnectionReadiness();
    TestMetadata();
    TestCursor();
    TestFlagQuality();
+   TestSchemaHeaders();
    TestRawValidation();
    TestAges();
    TestCsv();
