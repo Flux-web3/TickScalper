@@ -1,0 +1,43 @@
+release:
+  name: STR-01 v0.3.0 R2 Exness Round
+  package_filename: TickScalper_STR1_v0.3.0_R2_ExnessRound.zip
+  build_id: STR1_OBSERVER_0.3.0
+  schema_version: STR1_SCHEMA_3.0
+  broker_scope: EXNESS_DEMO only
+  instrument_scope: EURUSD only
+  archive_entries: 47
+  contains_compiled_ex5: false
+  reissue_type: documentation-only
+  source_code_changed_in_reissue: false
+  csv_schema_changed_in_reissue: false
+hashes:
+  zip_sha256: 649bf367c308833d4f3db5d6d94bfea0cc00cb3896a509085a217ce3e7da9f64
+  source_tree_sha256: b5159ca0d86069bbbb163a6a74df821ec56227ef80e8c848964d26b3646f6e7a
+  package_tree_sha256: ce39ae48cc1386e779e5e65a175d9f965f148f9f5f124442fd8e370504fb9d79
+automated_checks:
+  v0_3_total: 132
+  reference_model: 58
+  static_source: 33
+  validator_fixtures: 41
+  pinned_v0_2_1_regression: 35
+  manifest_verification: PASS
+  deterministic_zip: PASS
+  missing_includes: 0
+  execution_api_scan_trade_operation_matches: 0
+native_platform_evidence:
+  metaeditor_compilation:
+    status: reported_pass
+    date: 2026-11-13
+    reported_result: "0 errors, 0 warnings for EA, exporter and native-test script"
+    raw_compile_logs_committed: false
+    platform_build_numbers_committed: false
+  native_mt5_tests:
+    status: reported_pass
+    date: 2026-11-13
+    reported_result: "passed=43 failed=0"
+    full_experts_log_committed: false
+runtime:
+  exness_demo_smoke_test: pending
+  community_pilot: blocked_until_first_smoke_test_passes
+  tickmill_demo: deferred
+evidence_note: "Reported results are user-provided project updates. Raw logs have not yet been independently reviewed in this repository."
