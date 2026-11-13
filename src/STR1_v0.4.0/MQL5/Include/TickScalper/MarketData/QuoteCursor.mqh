@@ -250,6 +250,10 @@ public:
          m_count=0;
          m_time_msc=tick.time_msc;
         }
+      // Never let one active-millisecond prefix grow beyond the configured cap.
+      // A full group is a fail-closed condition until a later millisecond arrives.
+      if(m_limit>0 && m_count>=m_limit)
+         return(false);
       int reserve=(m_limit>0 ? m_limit : 16);
       if(ArrayResize(m_group,m_count+1,reserve)!=m_count+1)
          return(false);
