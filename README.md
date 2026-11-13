@@ -16,7 +16,7 @@ STR-01 is **not a trading bot or an automated trading strategy**. It must not pl
 
 **v0.3.0 is retained as an internal evidence baseline. Do not distribute it to the community.** All five original evidence deliverables and the additional Run C historical export have been received and reconciled. The investigation is complete, but the collector has unresolved data-integrity behaviour and is not a community-test release.
 
-The current development target is **STR-01 v0.4.0**. A versioned, source-only candidate is being developed on branch [`feature/str01-v0.4.0`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0), under `src/STR1_v0.4.0/MQL5/`. The source has passed static structural/schema/safety checks, including fixed-size 150,000-tick receiving buffers, but has **not** been compiled or natively tested. The native test source contains 110 assertions that have not yet run in MT5. It has no EX5 binaries and is not approved for installation or distribution.
+The current development target is **STR-01 v0.4.0**. A versioned, source-only candidate is being developed on branch [`feature/str01-v0.4.0`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0), under `src/STR1_v0.4.0/MQL5/`. The source has passed static structural/schema/safety checks, including fixed-size 150,000-tick receiving buffers, but has **not** been compiled or natively tested. The native test source contains 113 assertions that have not yet run in MT5. It has no EX5 binaries and is not approved for installation or distribution.
 
 | Gate | v0.3.0 outcome |
 |---|---|
