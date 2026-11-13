@@ -139,6 +139,10 @@ void TestRangeSplitBoundaries(void)
          mid+1==1005);
    Check("range split: one-millisecond interval is indivisible",
          !Str1SplitMillisecondRange(1000,1000,mid));
+   Check("range poll: parent with no observed connection transitions stays stable",
+         Str1RangeConnectionStable(0,0));
+   Check("range poll: transition between child leaves invalidates parent interval",
+         !Str1RangeConnectionStable(0,1));
    Check("range split: two adjacent milliseconds split without a gap",
          Str1SplitMillisecondRange(1000,1001,mid) && mid==1000);
    Check("range split: one-sided boundary starts at zero safely",
