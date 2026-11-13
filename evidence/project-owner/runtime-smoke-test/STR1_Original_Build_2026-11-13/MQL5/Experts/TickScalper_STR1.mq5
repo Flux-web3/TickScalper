@@ -337,6 +337,8 @@ string DataQualityStatus(void)
    return(mismatch ? "REVIEW_REQUIRED" : "NO_FLAG_VALUE_ANOMALIES_OBSERVED");
   }
 
+void InvalidateRun(const string reason);
+
 void NoteUncleanPoll(const ulong end_us,const string status)
   {
    g_last_poll_clean=false;
@@ -447,8 +449,6 @@ void InvalidateRun(const string reason)
    if(!g_in_init && !g_finalizing)
       ExpertRemove();
   }
-
-void InvalidateRun(const string reason);
 
 // ---------------------------------------------------------------------------
 // Quote admission (v0.2.1 continuity rule retained)
