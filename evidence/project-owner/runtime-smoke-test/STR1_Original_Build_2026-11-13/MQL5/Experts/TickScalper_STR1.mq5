@@ -484,7 +484,7 @@ string PollOutcomeName(const ENUM_STR1_POLL result)
    return("FAULT");
   }
 
-// One row per CopyTicks() invocation (warm-up latest-N, cursor seed, warm-up collection, armed polls).
+// One row per tick-history request (CopyTicks warm-up/seed and CopyTicksRange scans/recovery).
 // For phases other than ARMED the record counts describe warm-up context, never canonical capture.
 bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,const ulong from_msc,
                     const int requested,const int copied,const int api_error,const bool batch_full,
@@ -526,7 +526,7 @@ void BeginPollRequest(void)
    g_poll_recovered_records=0;
   }
 
-// Complete the current CopyTicks trace. A raw/callback/feature/poll queue failure
+// Complete the current tick-history request trace. A raw/callback/feature/poll queue failure
 // is promoted to RUN_INVALID only after the poll row has been enqueued. A poll-row
 // enqueue failure is itself terminal; the summary will expose the unlogged request.
 bool FinishPollRequest(const bool poll_row_logged)
@@ -837,7 +837,6 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       g_recovery_required=false;
       g_recovery_state="COMPLETE";
       g_recovered_records_total+=(ulong)committed;
-      g_recovery_to_msc=0;
       g_unclean_since_set=false;
       WriteRunEvent("RECOVERY_COMPLETED",
                     "from_msc="+(string)from_msc+
@@ -847,7 +846,6 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    else if(result==STR1_POLL_CLEAN)
      {
       g_recovery_state="IDLE";
-      g_recovery_to_msc=0;
       g_unclean_since_set=false;
      }
    else if(result==STR1_POLL_HOLD)
@@ -868,6 +866,11 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    if(!RecordPollRequest(phase,start_us,end_us,from_msc,InpRecoveryMaxTicks,copied,api_error,
                          batch_full,status,PollOutcomeName(result),skipped,committed))
       return(STR1_POLL_FAULT);
+
+   // Retain the frozen inclusive upper bound in poll_log.csv; clear it only after
+   // the request and its corresponding telemetry row have both been accepted.
+   if(result==STR1_POLL_CLEAN || result==STR1_POLL_RECOVERY)
+      g_recovery_to_msc=0;
 
    if(result==STR1_POLL_FAULT)
      {
