@@ -1,0 +1,27 @@
+# Operating-system and editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*.swo
+*~
+*.tmp
+*.bak
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.*
+secrets.*
+*_password*
+*_token*
+
+# Local MT5 caches / transient tester outputs
+*.log.old
+*.dmp
+*.cache
