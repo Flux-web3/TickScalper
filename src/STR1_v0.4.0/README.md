@@ -22,13 +22,14 @@ This directory is the versioned v0.4.0 working source. It is kept separate from 
 - The complete parent interval uses a separate dynamic aggregate whose logical size and reserved capacity are both bounded by `InpRangeMaxTotalTicks`.
 - Fixed-size 150,000-element `MqlTick` receiving arrays in both the EA and historical exporter; configured leaf limits above the fixed capacity are rejected, preventing CopyTicksRange from expanding the receiving arrays to an unbounded range.
 - The historical exporter applies separate maximum split-depth and total CopyTicksRange-call limits, treats an exactly-full leaf as potentially truncated, and reports actual API calls in its summary.
+- The cursor refuses active-millisecond appends after the configured group cap; a later millisecond resets the group.
 - A timed-out or failed attempt retains its upper bound for retry; the cursor does not advance until the entire interval is assembled and reconciled.
 - An unresolved recovery at removal produces `INCOMPLETE_DATA_RECOVERY`, never `VALID_COMPLETE`.
 - Temporary disconnection or history-sync errors hold the cursor; the same uncommitted interval is retried after readiness returns.
 - History timeout and buffer saturation cannot be accepted as a clean partial range.
 - Raw tick flags and Bid/Ask values are retained, with side-specific flag/value quality labels and unknown-bit mask.
 - Summary and poll schemas include quality, connection, recovery and range-splitting counters.
-- Native test source contains 106 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
+- Native test source contains 110 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
 - Static checks found balanced source delimiters, resolved local includes, matching writer/header field counts and no trading APIs; these are not compiler validation.
 - Exness-only runtime/exporter profile gate.
 
