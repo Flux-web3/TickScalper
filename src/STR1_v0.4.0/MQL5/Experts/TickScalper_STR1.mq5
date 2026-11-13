@@ -156,6 +156,8 @@ ulong   g_disconnect_events=0;
 ulong   g_reconnect_events=0;
 ulong   g_disconnected_duration_us=0;
 ulong   g_disconnect_started_us=0;
+bool    g_disconnect_in_progress=false;
+bool    g_terminal_ever_connected=false;
 ulong   g_symbol_unsync_events=0;
 ulong   g_symbol_sync_restored_events=0;
 ulong   g_history_timeout_count=0;
@@ -320,23 +322,34 @@ void RefreshConnectionState(void)
    if(g_connection_state_set && g_terminal_connected && !connected)
      {
       g_disconnect_events++;
-      if(g_disconnect_started_us==0)
-         g_disconnect_started_us=now_us;
+      g_disconnect_started_us=now_us;
+      g_disconnect_in_progress=true;
       WriteRunEvent("TERMINAL_DISCONNECTED",
                     "cursor_msc="+(string)g_cursor.TimeMsc()+
                     ";symbol_synchronized="+(synchronized ? "true" : "false"));
      }
    if(g_connection_state_set && !g_terminal_connected && connected)
      {
-      g_reconnect_events++;
-      if(g_disconnect_started_us>0)
+      if(g_terminal_ever_connected)
         {
-         g_disconnected_duration_us+=(now_us-g_disconnect_started_us);
-         g_disconnect_started_us=0;
+         g_reconnect_events++;
+         if(g_disconnect_in_progress)
+           {
+            g_disconnected_duration_us+=(now_us-g_disconnect_started_us);
+            g_disconnect_started_us=0;
+            g_disconnect_in_progress=false;
+           }
+         WriteRunEvent("TERMINAL_RECONNECTED",
+                       "cursor_msc="+(string)g_cursor.TimeMsc()+
+                       ";symbol_synchronized="+(synchronized ? "true" : "false"));
         }
-      WriteRunEvent("TERMINAL_RECONNECTED",
-                    "cursor_msc="+(string)g_cursor.TimeMsc()+
-                    ";symbol_synchronized="+(synchronized ? "true" : "false"));
+      else
+        {
+         // Starting the observer while offline is not a reconnect.
+         WriteRunEvent("TERMINAL_CONNECTED",
+                       "cursor_msc="+(string)g_cursor.TimeMsc()+
+                       ";symbol_synchronized="+(synchronized ? "true" : "false"));
+        }
      }
    if(g_connection_state_set && g_symbol_synchronized && !synchronized)
      {
@@ -369,6 +382,8 @@ void RefreshConnectionState(void)
                     ";symbol_synchronized="+(synchronized ? "true" : "false")+
                     ";cursor_msc="+(string)g_cursor.TimeMsc());
 
+   if(connected)
+      g_terminal_ever_connected=true;
    g_terminal_connected=connected;
    g_symbol_synchronized=synchronized;
    g_connection_state=next_state;
@@ -378,7 +393,7 @@ void RefreshConnectionState(void)
 ulong DisconnectedDurationNowUs(void)
   {
    ulong total=g_disconnected_duration_us;
-   if(g_disconnect_started_us>0)
+   if(g_disconnect_in_progress)
       total+=(GetMicrosecondCount()-g_disconnect_started_us);
    return(total);
   }
