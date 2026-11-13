@@ -871,6 +871,22 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       return(STR1_POLL_FAULT);
      }
 
+   // A retry may not shorten the range that failed previously. Wait until the
+   // terminal's current latest quote has caught up to the frozen requested bound.
+   if(is_recovery && !Str1RangeBoundReached(latest.time_msc,(ulong)g_range_to_msc))
+     {
+      g_recovery_state="WAITING_FROZEN_BOUND";
+      g_poll_id++;
+      BeginPollRequest();
+      ulong wait_end_us=GetMicrosecondCount();
+      if(!RecordPollRequest("RECOVERY_WAIT",start_us,wait_end_us,from_msc,InpRangeMaxTicks,0,0,false,
+                            "RANGE_LATEST_BEHIND_FROZEN_BOUND","HOLD",0,0))
+         return(STR1_POLL_FAULT);
+      g_recovery_failures++;
+      NoteUncleanPoll(wait_end_us,"RANGE_LATEST_BEHIND_FROZEN_BOUND");
+      return(STR1_POLL_HOLD);
+     }
+
    // Freeze the inclusive upper bound. A retry after a timeout/partial sync uses
    // the same upper bound; a successful poll clears it after the poll row is recorded.
    if(!is_recovery || g_range_to_msc<=0)
