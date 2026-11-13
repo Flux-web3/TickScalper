@@ -41,7 +41,8 @@ input group "03 - Quote collection"
 input int    InpTickBufferCapacity         = 2048;
 input int    InpWarmupTicks                = 512;
 input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.
-input int    InpRangeMaxTicks            = 150000; // Bounded history backfill buffer; saturation fails closed.
+input int    InpRangeMaxTicks            = 150000; // Maximum ticks per CopyTicksRange leaf request.
+input int    InpRangeMaxTotalTicks       = 500000; // Hard cap for one complete, uncommitted interval.
 input int    InpMaxBatchesPerHandler       = 4;     // Bounded drain per OnTick/OnTimer call.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
@@ -132,7 +133,17 @@ bool    g_sample_started=false;
 // ---- collector state ----
 MqlTick g_warm_ticks[];
 MqlTick g_poll_ticks[];
-MqlTick g_range_ticks[];
+MqlTick g_range_ticks[];    // Fully assembled parent interval.
+MqlTick g_range_chunk[];    // Reused bounded leaf-request buffer.
+int     g_range_last_api_error=0;
+int     g_range_last_copy_count=0;
+ulong   g_poll_range_requests=0;
+ulong   g_poll_range_splits=0;
+ulong   g_poll_range_max_depth=0;
+ulong   g_range_requests_total=0;
+ulong   g_range_splits_total=0;
+ulong   g_range_failures_total=0;
+ulong   g_range_max_depth_seen=0;
 bool    g_terminal_connected=false;
 bool    g_symbol_synchronized=false;
 bool    g_connection_state_set=false;
@@ -557,6 +568,9 @@ bool EnqueuePollRow(const string phase,const ulong start_us,const ulong end_us,c
    row.AddText(g_recovery_state);
    row.AddL(g_range_to_msc);
    row.AddU(g_poll_recovered_records);
+   row.AddU(g_poll_range_requests);
+   row.AddU(g_poll_range_splits);
+   row.AddU(g_poll_range_max_depth);
 // ROW_END:polls
    return(EnqueueChecked(g_polls,row.Line()));
   }
@@ -566,6 +580,11 @@ void BeginPollRequest(void)
    g_poll_in_progress=true;
    g_deferred_invalid_reason="";
    g_poll_recovered_records=0;
+   g_poll_range_requests=0;
+   g_poll_range_splits=0;
+   g_poll_range_max_depth=0;
+   g_range_last_api_error=0;
+   g_range_last_copy_count=0;
   }
 
 // Complete the current tick-history request trace. A raw/callback/feature/poll queue failure
@@ -661,6 +680,122 @@ ENUM_STR1_POLL RecordReadinessHold(const string phase,const string status,const 
    return(STR1_POLL_HOLD);
   }
 
+
+// Recursively fetch an inclusive range. If a leaf buffer saturates, split at
+// millisecond boundaries. All leaf data are assembled and validated before the
+// caller is allowed to reconcile or append anything to the canonical cursor.
+bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth,
+                         int &combined_count,string &failure_reason)
+  {
+   if(depth>64)
+     {
+      failure_reason="RANGE_SPLIT_DEPTH_LIMIT";
+      return(false);
+     }
+   if(ArrayResize(g_range_chunk,InpRangeMaxTicks,InpRangeMaxTicks)!=InpRangeMaxTicks)
+     {
+      failure_reason="RANGE_LEAF_BUFFER_ALLOC_FAILED";
+      return(false);
+     }
+
+   ResetLastError();
+   int copied=CopyTicksRange(_Symbol,g_range_chunk,COPY_TICKS_INFO,from_msc,to_msc);
+   int api_error=GetLastError();
+   g_poll_range_requests++;
+   g_range_requests_total++;
+   g_range_last_api_error=api_error;
+   g_range_last_copy_count=copied;
+   if((ulong)depth>g_poll_range_max_depth)
+      g_poll_range_max_depth=(ulong)depth;
+   if((ulong)depth>g_range_max_depth_seen)
+      g_range_max_depth_seen=(ulong)depth;
+
+   if(api_error==ERR_HISTORY_TIMEOUT)
+     {
+      g_history_timeout_count++;
+      failure_reason="RANGE_HISTORY_TIMEOUT";
+      return(false);
+     }
+
+   bool saturated=(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=InpRangeMaxTicks);
+   if(saturated)
+     {
+      if(from_msc>=to_msc)
+        {
+         failure_reason="RANGE_SINGLE_MILLISECOND_GROUP_EXCEEDS_BUFFER";
+         return(false);
+        }
+      ulong mid=from_msc+(to_msc-from_msc)/2;
+      if(mid<from_msc || mid>=to_msc)
+        {
+         failure_reason="RANGE_SPLIT_BOUNDARY_INVALID";
+         return(false);
+        }
+      g_poll_range_splits++;
+      g_range_splits_total++;
+      WriteRunEvent("RANGE_SPLIT",
+                    "from_msc="+(string)from_msc+
+                    ";mid_msc="+(string)mid+
+                    ";to_msc="+(string)to_msc+
+                    ";depth="+IntegerToString(depth)+
+                    ";leaf_copied="+IntegerToString(copied)+
+                    ";api_error="+IntegerToString(api_error));
+      if(!FetchRangeRecursive(from_msc,mid,depth+1,combined_count,failure_reason))
+         return(false);
+      if(!FetchRangeRecursive(mid+1,to_msc,depth+1,combined_count,failure_reason))
+         return(false);
+      return(true);
+     }
+
+   if(copied<0)
+     {
+      failure_reason="RANGE_COPY_FAILED_"+IntegerToString(api_error);
+      return(false);
+     }
+   if(api_error!=0)
+     {
+      failure_reason="RANGE_HISTORY_ERROR_"+IntegerToString(api_error);
+      return(false);
+     }
+   if(copied<=0)
+     {
+      failure_reason="RANGE_EMPTY_LEAF";
+      return(false);
+     }
+
+   long previous_msc=(long)from_msc;
+   for(int i=0;i<copied;i++)
+     {
+      long tick_msc=g_range_chunk[i].time_msc;
+      if(tick_msc<(long)from_msc || tick_msc>(long)to_msc || tick_msc<previous_msc)
+        {
+         failure_reason="RANGE_LEAF_BOUNDS_OR_ORDER_VIOLATION";
+         return(false);
+        }
+      previous_msc=tick_msc;
+      if(combined_count>0 && i==0 && g_range_ticks[combined_count-1].time_msc>tick_msc)
+        {
+         failure_reason="RANGE_CROSS_LEAF_ORDER_VIOLATION";
+         return(false);
+        }
+     }
+
+   if(combined_count>InpRangeMaxTotalTicks-copied)
+     {
+      failure_reason="RANGE_TOTAL_TICK_LIMIT";
+      return(false);
+     }
+   int new_total=combined_count+copied;
+   if(ArrayResize(g_range_ticks,new_total)!=new_total)
+     {
+      failure_reason="RANGE_AGGREGATE_ALLOC_FAILED";
+      return(false);
+     }
+   for(int j=0;j<copied;j++)
+      g_range_ticks[combined_count+j]=g_range_chunk[j];
+   combined_count=new_total;
+   return(true);
+  }
 
 ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
   {
@@ -1525,6 +1660,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpWarmupTicks",IntegerToString(InpWarmupTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpCopyBatchSize",IntegerToString(InpCopyBatchSize)) && ok;
    ok=SnapReq("EA_INPUT","InpRangeMaxTicks",IntegerToString(InpRangeMaxTicks)) && ok;
+   ok=SnapReq("EA_INPUT","InpRangeMaxTotalTicks",IntegerToString(InpRangeMaxTotalTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpMaxBatchesPerHandler",IntegerToString(InpMaxBatchesPerHandler)) && ok;
    ok=SnapReq("EA_INPUT","InpTimerSeconds",IntegerToString(InpTimerSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpSampleLogIntervalSeconds",IntegerToString(InpSampleLogIntervalSeconds)) && ok;
@@ -1556,6 +1692,7 @@ bool ValidateNumericInputs(void)
       InpWarmupTicks<InpLookbackChanges+1 || InpWarmupTicks>100000 ||
       InpCopyBatchSize<InpWarmupTicks || InpCopyBatchSize>100000 ||
       InpRangeMaxTicks<InpCopyBatchSize || InpRangeMaxTicks>500000 ||
+      InpRangeMaxTotalTicks<InpRangeMaxTicks || InpRangeMaxTotalTicks>2000000 ||
       !MathIsValidNumber(InpMinDisplacementTicks) || InpMinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpMinDirectionalPersistence) || InpMinDirectionalPersistence<0.0 || InpMinDirectionalPersistence>1.0 ||
       !MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 ||
