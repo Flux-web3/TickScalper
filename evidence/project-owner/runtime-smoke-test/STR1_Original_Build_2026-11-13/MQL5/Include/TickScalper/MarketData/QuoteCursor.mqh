@@ -43,6 +43,64 @@ string Str1RawValidation(const MqlTick &tick,const long latest_msc)
    return("OK");
   }
 
+enum ENUM_STR1_FLAG_VALUE_STATUS
+  {
+   STR1_FLAG_VALUE_NOT_COMPARABLE=0,
+   STR1_FLAG_VALUE_MATCH_CHANGED=1,
+   STR1_FLAG_VALUE_MATCH_UNCHANGED=2,
+   STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE=3,
+   STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG=4
+  };
+
+struct SSTR1_FLAG_QUALITY
+  {
+   ENUM_STR1_FLAG_VALUE_STATUS bid_status;
+   ENUM_STR1_FLAG_VALUE_STATUS ask_status;
+   uint unknown_flags;
+  };
+
+ENUM_STR1_FLAG_VALUE_STATUS Str1FlagValueStatus(const uint flags,const uint flag_bit,
+                                                 const double current_value,const double previous_value,
+                                                 const bool previous_known)
+  {
+   if(!previous_known)
+      return(STR1_FLAG_VALUE_NOT_COMPARABLE);
+   bool flag_set=((flags & flag_bit)!=0);
+   bool value_changed=(current_value!=previous_value);
+   if(flag_set && value_changed)
+      return(STR1_FLAG_VALUE_MATCH_CHANGED);
+   if(!flag_set && !value_changed)
+      return(STR1_FLAG_VALUE_MATCH_UNCHANGED);
+   if(flag_set)
+      return(STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE);
+   return(STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG);
+  }
+
+void Str1AssessTickFlagQuality(const MqlTick &tick,const MqlTick &previous_tick,
+                               const bool previous_known,SSTR1_FLAG_QUALITY &quality)
+  {
+   quality.bid_status=Str1FlagValueStatus(tick.flags,(uint)TICK_FLAG_BID,
+                                          tick.bid,previous_tick.bid,previous_known);
+   quality.ask_status=Str1FlagValueStatus(tick.flags,(uint)TICK_FLAG_ASK,
+                                          tick.ask,previous_tick.ask,previous_known);
+   uint known_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK|TICK_FLAG_LAST|
+                           TICK_FLAG_VOLUME|TICK_FLAG_BUY|TICK_FLAG_SELL);
+   quality.unknown_flags=(tick.flags & (~known_flags));
+  }
+
+string Str1FlagValueStatusName(const ENUM_STR1_FLAG_VALUE_STATUS status)
+  {
+   switch(status)
+     {
+      case STR1_FLAG_VALUE_NOT_COMPARABLE:    return("NOT_COMPARABLE");
+      case STR1_FLAG_VALUE_MATCH_CHANGED:     return("MATCH_CHANGED");
+      case STR1_FLAG_VALUE_MATCH_UNCHANGED:   return("MATCH_UNCHANGED");
+      case STR1_FLAG_VALUE_FLAG_WITHOUT_CHANGE:return("FLAG_WITHOUT_CHANGE");
+      case STR1_FLAG_VALUE_CHANGE_WITHOUT_FLAG:return("CHANGE_WITHOUT_FLAG");
+     }
+   return("UNKNOWN_STATUS");
+  }
+
 class CQuoteCursor
   {
 private:
