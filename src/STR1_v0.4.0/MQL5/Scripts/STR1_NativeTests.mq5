@@ -48,6 +48,21 @@ int CsvFieldCount(const string header)
    return(count);
   }
 
+void TestRangeSplitBoundaries(void)
+  {
+   ulong mid=0;
+   Check("range split: nontrivial millisecond interval is splittable",
+         Str1SplitMillisecondRange(1000,1009,mid) && mid==1004);
+   Check("range split: adjacent child ranges are non-overlapping",
+         mid+1==1005);
+   Check("range split: one-millisecond interval is indivisible",
+         !Str1SplitMillisecondRange(1000,1000,mid));
+   Check("range split: two adjacent milliseconds split without a gap",
+         Str1SplitMillisecondRange(1000,1001,mid) && mid==1000);
+   Check("range split: one-sided boundary starts at zero safely",
+         Str1SplitMillisecondRange(0,1,mid) && mid==0);
+  }
+
 void TestConnectionReadiness(void)
   {
    Check("readiness: disconnected terminal always waits",
@@ -295,6 +310,7 @@ void OnStart(void)
    PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
    TestProfiles();
    TestReleaseScope();
+   TestRangeSplitBoundaries();
    TestConnectionReadiness();
    TestMetadata();
    TestCursor();
