@@ -32,6 +32,41 @@ bool Str1RangeRequestAllowed(const int requests_used,const int requests_limit)
    return(requests_used>=0 && requests_limit>0 && requests_used<requests_limit);
   }
 
+enum ENUM_STR1_RANGE_LEAF_ACTION
+  {
+   STR1_RANGE_LEAF_ACCEPT=0,
+   STR1_RANGE_LEAF_EMPTY=1,
+   STR1_RANGE_LEAF_SPLIT=2,
+   STR1_RANGE_LEAF_RETRY=3,
+   STR1_RANGE_LEAF_FAULT=4
+  };
+
+ENUM_STR1_RANGE_LEAF_ACTION Str1ClassifyRangeLeaf(const int copied,const int api_error,
+                                                   const int buffer_capacity,
+                                                   const ulong from_msc,const ulong to_msc)
+  {
+   if(api_error==ERR_HISTORY_TIMEOUT)
+      return(STR1_RANGE_LEAF_RETRY);
+   if(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=buffer_capacity)
+     {
+      if(to_msc>from_msc)
+         return(STR1_RANGE_LEAF_SPLIT);
+      return(STR1_RANGE_LEAF_FAULT);
+     }
+   if(copied<0 || api_error!=0)
+      return(STR1_RANGE_LEAF_RETRY);
+   if(copied==0)
+      return(STR1_RANGE_LEAF_EMPTY);
+   return(STR1_RANGE_LEAF_ACCEPT);
+  }
+
+bool Str1RangeAggregateAllowed(const int current_count,const int added_count,const int maximum_count)
+  {
+   if(current_count<0 || added_count<0 || maximum_count<0 || current_count>maximum_count)
+      return(false);
+   return(added_count<=maximum_count-current_count);
+  }
+
 bool Str1SplitMillisecondRange(const ulong from_msc,const ulong to_msc,ulong &mid_msc)
   {
    mid_msc=0;
