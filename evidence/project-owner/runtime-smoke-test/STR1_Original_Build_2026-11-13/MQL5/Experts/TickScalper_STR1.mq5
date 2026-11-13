@@ -762,7 +762,7 @@ ENUM_STR1_POLL RecoverGap(bool &batch_full,int &new_records)
          MqlTick previous_tick;
          bool previous_known=g_cursor.LastTick(previous_tick);
          SSTR1_FLAG_QUALITY quality;
-         Str1AssessTickFlagQuality(g_recovery_ticks[i],previous_tick,previous_known,quality);
+         Str1AssessTickFlagQuality(g_recovery_ticks[i],previous_tick,previous_known,g_trade_tick_size,quality);
 
          int ordinal=0;
          if(!g_cursor.Append(g_recovery_ticks[i],ordinal))
@@ -1278,7 +1278,7 @@ ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
             MqlTick previous_tick;
             bool previous_known=g_cursor.LastTick(previous_tick);
             SSTR1_FLAG_QUALITY quality;
-            Str1AssessTickFlagQuality(g_poll_ticks[i],previous_tick,previous_known,quality);
+            Str1AssessTickFlagQuality(g_poll_ticks[i],previous_tick,previous_known,g_trade_tick_size,quality);
 
             bool admitted=AddQuoteWithContinuity(g_poll_ticks[i]);
             if(!admitted && rejection=="")
