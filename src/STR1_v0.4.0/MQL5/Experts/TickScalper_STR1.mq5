@@ -671,13 +671,15 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    new_records=0;
    RefreshConnectionState();
 
-   bool is_recovery=g_recovery_required;
+   ENUM_STR1_CONNECTION_READINESS readiness=
+      Str1ConnectionReadiness(g_terminal_connected,g_symbol_synchronized,g_recovery_required);
+   bool is_recovery=(readiness==STR1_READINESS_RECOVERY_PENDING);
    ulong start_us=GetMicrosecondCount();
    ulong from_msc=(ulong)g_cursor.TimeMsc();
 
-   if(!g_terminal_connected || !g_symbol_synchronized)
+   if(readiness==STR1_READINESS_WAIT_CONNECTION || readiness==STR1_READINESS_WAIT_SYMBOL_SYNC)
      {
-      string wait_status=(!g_terminal_connected ? "RANGE_WAIT_DISCONNECTED" : "RANGE_WAIT_SYMBOL_SYNC");
+      string wait_status=(readiness==STR1_READINESS_WAIT_CONNECTION ? "RANGE_WAIT_DISCONNECTED" : "RANGE_WAIT_SYMBOL_SYNC");
       g_recovery_state=(is_recovery ? "WAITING_READINESS" : "IDLE");
       g_poll_id++;
       BeginPollRequest();
