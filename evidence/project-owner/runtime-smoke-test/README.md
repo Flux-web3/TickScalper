@@ -59,4 +59,4 @@ A run summary of `VALID_COMPLETE` or an exporter summary of `COMPLETE` is not th
 
 Screenshots 247 and 248 visibly show the MT5 demo-account login identifier in the terminal title bar. Keep the repository private and do not share these originals externally. Make redacted copies before any wider distribution. Never upload passwords or other account credentials.
 
-See `TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md` and `INDEPENDENT_RECHECK_2026-11-13.md` for detailed analysis.
+See `TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md`, `INDEPENDENT_RECHECK_2026-11-13.md` and [SOURCE_AND_RUNTIME_FOLLOWUP_2026-11-13.md](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/SOURCE_AND_RUNTIME_FOLLOWUP_2026-11-13.md) for detailed analysis.
