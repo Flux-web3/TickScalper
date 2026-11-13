@@ -1795,6 +1795,8 @@ string ComputeRunStatus(const bool drained)
       return("NEVER_ARMED");
    if(!drained || !AllStreamsClean())
       return("INCOMPLETE_FLUSH");
+   if(g_recovery_required || !g_last_poll_clean || g_cursor_prefix_incomplete)
+      return("INCOMPLETE_DATA_RECOVERY");
    return("VALID_COMPLETE");
   }
 
@@ -1869,7 +1871,7 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
 
 // Idempotent. Called from OnDeinit, and directly when initialisation fails.
 // Lifecycle rules:
-//   armed, normal end            -> SESSION_STOP (status VALID_COMPLETE / INCOMPLETE_FLUSH) + summary
+//   armed, normal end            -> SESSION_STOP (VALID_COMPLETE / INCOMPLETE_FLUSH / INCOMPLETE_DATA_RECOVERY) + summary
 //   armed, invalidated           -> RUN_INVALID (already written) + SESSION_STOP with status INVALID + summary INVALID
 //   never armed, no fault        -> SESSION_STOP with status NEVER_ARMED + summary NEVER_ARMED
 //   never armed, invalid/failed  -> RUN_INVALID only. No SESSION_STOP. Summary row (status INVALID,
@@ -1886,6 +1888,16 @@ void FinalizeRun(const string stop_reason)
      {
       drained=FlushAllWithin(InpDeinitFlushBudgetMs);
       g_final_status=ComputeRunStatus(drained);
+      if(g_final_status=="INCOMPLETE_DATA_RECOVERY")
+        {
+         string recovery_detail="recovery_state="+g_recovery_state+
+                                ";recovery_required="+(g_recovery_required ? "true" : "false")+
+                                ";last_poll_clean="+(g_last_poll_clean ? "true" : "false")+
+                                ";cursor_prefix_incomplete="+(g_cursor_prefix_incomplete ? "true" : "false")+
+                                ";cursor_msc="+(string)g_cursor.TimeMsc()+
+                                ";range_to_msc="+(string)g_range_to_msc;
+         WriteRunEvent("RECOVERY_INCOMPLETE_AT_STOP",recovery_detail);
+        }
       bool emit_stop=(g_armed_ever || !g_run_invalid);
       if(emit_stop)
         {
