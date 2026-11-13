@@ -98,6 +98,9 @@ void TestCursor(void)
    MqlTick c=MakeTick(1000,1.10001,1.10009,f);
    Check("cursor: first append ordinal 0",cursor.Append(a,ord) && ord==0);
    Check("cursor: identical same-ms record preserved, ordinal 1",cursor.Append(b,ord) && ord==1 && cursor.Count()==2);
+   MqlTick last_tick;
+   Check("cursor: last accepted tick is available as quality predecessor",
+         cursor.LastTick(last_tick) && Str1SameTick(last_tick,b));
 
    MqlTick ticks[];
    ArrayResize(ticks,4);
