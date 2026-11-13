@@ -38,7 +38,7 @@ string Str1HdrSnapshot(void)
 
 string Str1HdrSummary(void)
   {
-   return(STR1_ID_FIELDS+",run_status,invalid_reason,armed_ever,stop_reason,elapsed_us,terminal_build,warmup_records,raw_accepted,raw_written,callbacks_accepted,callbacks_written,feature_rows_accepted,feature_rows_written,poll_rows_accepted,poll_rows_written,event_rows_accepted,event_rows_written,queue_overflow_total,write_failures_total,field_mismatch_total,raw_queue_capacity,raw_queue_high_water,full_batches,backlog_events,backlog_max_ms,quote_sequence_last,counters_match,final_flush_complete,bid_flag_without_change,bid_change_without_flag,ask_flag_without_change,ask_change_without_flag,unknown_flag_rows,flag_uncomparable_rows,data_quality_status");
+   return(STR1_ID_FIELDS+",run_status,invalid_reason,armed_ever,stop_reason,elapsed_us,terminal_build,warmup_records,raw_accepted,raw_written,callbacks_accepted,callbacks_written,feature_rows_accepted,feature_rows_written,poll_rows_accepted,poll_rows_written,event_rows_accepted,event_rows_written,queue_overflow_total,write_failures_total,field_mismatch_total,raw_queue_capacity,raw_queue_high_water,full_batches,backlog_events,backlog_max_ms,quote_sequence_last,counters_match,final_flush_complete,bid_flag_without_change,bid_change_without_flag,ask_flag_without_change,ask_change_without_flag,unknown_flag_rows,flag_uncomparable_rows,data_quality_status,disconnect_events,recovery_attempts,recovery_failures,recovered_records_total");
   }
 
 // ---- CopyTicksRange exporter schemas (STR1_SCHEMA_4.0). Ten identity fields precede every row. ----
