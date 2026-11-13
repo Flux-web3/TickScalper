@@ -24,15 +24,21 @@ Complete one copy for each capture run. Save it beside that run's original CSV f
 
 Do not enter the MT5 login number, account number, account holder name or any password.
 
-## Capture window
+## Capture window and session classification
 
-- Market session label (Asia quiet / London / London–New York overlap / late New York / rollover):
+- Owner/tester-declared intended session (Asia quiet / London / London–New York overlap / late New York / rollover):
+- EA-captured session input from the original symbol snapshot (copy exactly; for example `ASIA_QUIET` or `LONDON`):
+- Session convention used to classify the window (include market timezone and opening boundary; for example London 08:00–17:00 UK local time):
+- Classification at capture time (pre-open / open / overlap / post-session / other):
 - Start timestamp with timezone:
+- ARMED timestamp with timezone:
 - End timestamp with timezone:
-- Approximate duration in minutes:
+- Approximate ARMED duration in minutes:
 - Did the EA reach `ARMED`? `Yes / No`
 - Did the session end with normal `SESSION_STOP`? `Yes / No / Unknown`
 - Any interruption, warning or refusal message:
+
+Keep the original CSV and snapshot values unchanged. If the owner-declared session differs from the EA-captured input or the timestamp-based convention, record both values here and explain the discrepancy; never edit the original evidence to force the labels to match.
 
 ## Compile and native-test evidence
 
