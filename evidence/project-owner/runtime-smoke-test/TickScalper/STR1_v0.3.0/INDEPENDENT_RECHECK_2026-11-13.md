@@ -27,6 +27,17 @@ The unresolved flag/price discrepancy therefore totals **54 rows** (42 + 10 + 2)
 
 The raw quote streams themselves are sequential and time-monotonic in both captures. Each row has `raw_validation=OK`, `feature_eligible=1` and `poll_sync_status=CLEAN`. The exported spread arithmetic is internally consistent. These are positive structural checks, but they do not resolve the flag discrepancy.
 
+### Additional bitwise flag-to-price cross-check
+
+A second field-level pass compared each row's `TICK_FLAG_BID` bit (2) with whether Bid changed from the preceding raw row, and its `TICK_FLAG_ASK` bit (4) with whether Ask changed. This confirms the row-level discrepancy count rather than finding additional affected rows:
+
+- Run A: 42 distinct rows have `flags=2` while Bid is unchanged; Ask remains unchanged as expected. No other field-level mismatch was found.
+- Run B: 10 distinct rows have `flags=2` while Bid is unchanged, plus 2 distinct `flags=6` rows where both Bid and Ask are unchanged. Those two rows produce four field-level bit/value mismatches (two Bid and two Ask), but count as two affected rows.
+- Combined: **54 affected rows and 56 field-level bit/value mismatches** (54 Bid-flag mismatches and 2 Ask-flag mismatches).
+- The first raw record in each capture was separately checked against its logged pre-arm state sample; Bid and Ask both changed and its `flags=6` value is consistent. It is not included in the 54-row discrepancy count.
+
+This remains an unresolved logger/history consistency finding. It does not establish whether the defect is in the source capture logic, tick formatting, cursor/reconciliation logic, or the available terminal history. The exact CopyTicksRange export and source revision are still required.
+
 ## Runtime durations and completion
 
 Durations recomputed from the `CAPTURE_ARMED` and `SESSION_STOP` monotonic timestamps in the run-event CSVs:
