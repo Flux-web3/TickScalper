@@ -25,13 +25,15 @@ This directory is the versioned v0.4.0 working source. It is kept separate from 
 - The cursor refuses active-millisecond appends after the configured group cap; a later millisecond resets the group.
 - A timed-out or failed attempt retains its upper bound for retry; the cursor does not advance until the entire interval is assembled and reconciled.
 - Any observed connection/symbol transition between recursive child requests invalidates the whole parent range attempt.
+- The parent-poll API error field is explicitly reset and tracked across all recursive leaf requests.
 - An unresolved recovery at removal produces `INCOMPLETE_DATA_RECOVERY`, never `VALID_COMPLETE`.
 - Temporary disconnection or history-sync errors hold the cursor; the same uncommitted interval is retried after readiness returns.
 - History timeout and buffer saturation cannot be accepted as a clean partial range.
 - Raw tick flags and Bid/Ask values are retained, with side-specific flag/value quality labels and unknown-bit mask.
 - Summary and poll schemas include quality, connection, recovery and range-splitting counters.
-- Native test source contains 113 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
-- Static checks found balanced source delimiters, resolved local includes, matching writer/header field counts and no trading APIs; these are not compiler validation.
+- Native test source contains 115 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
+- Static checks found balanced source delimiters, resolved local includes, matching writer/header field counts, all custom function/global references resolved and no trading APIs; these are not compiler validation.
+- [Dated static source audit](STATIC_SOURCE_AUDIT_2026-11-13.md) records the checks, limits, corrected defects and release gates.
 - Exness-only runtime/exporter profile gate.
 
 ## Not yet verified
