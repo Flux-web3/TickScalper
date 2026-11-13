@@ -6,9 +6,9 @@
 
 ## Executive decision
 
-**The first controlled Exness DEMO smoke run passes the runtime-duration and logger-integrity checks on the evidence reviewed. Stage 1 as a whole is not yet accepted.**
+**The first controlled Exness DEMO smoke run passes the required 45–60-minute duration check and the basic capture/queue/counter checks. Full logger integrity is NOT YET CERTIFIED because a deeper comparison found raw tick-flag values that do not reconcile to the displayed Bid/Ask changes. Stage 1 as a whole remains PENDING.**
 
-The first run remained ARMED for **50m 06.812s**, stopped normally, and has all seven expected CSVs. Its file counters reconcile, and the reviewed data contains no malformed rows, invalid quotes, sequence gaps, backwards tick timestamps, queue overflow, or write failures.
+The first run remained ARMED for **50m 06.812s**, stopped normally, and has all seven expected CSVs. Its file counters reconcile, and the reviewed data contains no malformed rows, invalid quotes, sequence gaps, backwards tick timestamps, queue overflow, or write failures. However, the `flags` column needs independent verification against `CopyTicksRange()` and source formatting before we certify the raw stream.
 
 The second run is a useful supplementary capture, but it remained ARMED for only **19m 06.903s**, below the 45–60-minute session target. It also records a startup history-synchronisation delay. The EA recovered, armed, recorded cleanly, and ended with `VALID_COMPLETE`.
 
@@ -90,11 +90,9 @@ The 4403 code is MetaQuotes' history-synchronisation timeout; the CopyTicksRange
 
 ### Session-label correction and timing nuance
 
-The submitted snapshot records `session_label_declared=ASIA_QUIET`. The project owner clarifies that this second run was intended to represent the London-window test; that clarification is recorded here without altering the original CSV.
+The user clarifies that this was intended as the **London-session test**, not an Asia session. Record the owner's session declaration as `LONDON`; do not alter the original CSV, whose `session_label_declared` input still says `ASIA_QUIET`. This is a preset/metadata mismatch that should be corrected in the next test preset.
 
-There is a timing distinction worth preserving: on **13 November 2026**, conventional London forex hours were 08:00–17:00 UK/GMT, which converts to **09:00–18:00 Lagos/WAT** in the UK winter period. This run began at 08:32 WAT and stopped at 08:52 WAT, so it ended before the conventional 09:00 WAT London open. It is therefore safer to annotate this particular sample as **pre-London / late-Asia transition** rather than count it as a post-open London session. Sources: [IG UK session hours](https://www.ig.com/uk/trading-strategies/when-is-the-forex-market-open-and-when-should-you-trading-in-the-191106) and [Nigeria/WAT session conversion](https://lhfx.com/learn/forex-trading-sessions-nigeria-wat-times).
-
-The captured input value remains `ASIA_QUIET`; do not edit the original snapshot. Any corrected interpretation must be an external metadata annotation.
+There is also an objective time-boundary caveat. The run records PC local time 08:32:31–08:52:21 (UTC+1 Lagos), which corresponds to 07:32:31–07:52:21 GMT. On 13 November 2026 the UK had returned to GMT on 25 October, and the conventional London forex session opens at 08:00 UK/GMT (09:00 Lagos/WAT). Thus the logged capture is the **European pre-London window**, ending eight minutes before that conventional London open. This supports the user's correction that it was not an Asia-quiet sample, but it should not be counted as a post-open London session under the conventional 08:00 GMT boundary. For a qualifying post-open London sample, collect a full 45–60 minutes from 09:00 WAT or later. Sources: [IG UK forex session hours](https://www.ig.com/uk/trading-strategies/when-is-the-forex-market-open-and-when-should-you-trading-in-the-191106) and [UK clock changes in 2026](https://www.gov.uk/when-do-the-clocks-change).
 
 ### Startup observation
 
@@ -104,17 +102,19 @@ At `SESSION_START`, the symbol snapshot records `terminal_connected=false`; `Tim
 
 - Both runs identify the same Exness DEMO server, EURUSDm symbol, tester ID, build ID, schema version and terminal build.
 - The captured spread is **8.000 trade ticks (0.00008 price units)** in all 1,136 accepted raw rows. The symbol snapshot reports `spread_float_flag=1` and 8 reported spread points. This proves only what was observed in these rows; it does not prove the broker spread is fixed.
-- The observed raw-record rates are approximately 13.3 records/minute in Run A and 24.6 records/minute in Run B. This is sparse enough to warrant the planned history reconciliation and further session sampling; it is not, by itself, proof of a broker-feed defect or synthetic pricing.
+- The observed raw-record rates are approximately 13.3 records/minute in Run A and 24.6 records/minute in Run B. Median raw inter-record gaps are 2.676 seconds in Run A and 1.379 seconds in Run B; maximum gaps are 33.348 seconds and 16.472 seconds respectively. This is sparse enough to warrant the planned history reconciliation and further session sampling; it is not, by itself, proof of a broker-feed defect or synthetic pricing.
+- **Tick-flag versus displayed-price anomaly:** the MQL5 `MqlTick` contract defines `TICK_FLAG_BID=2` and `TICK_FLAG_ASK=4`; therefore a raw `flags=6` row denotes both Bid and Ask changed, while `flags=2` denotes Bid changed only. Run A has 623 rows with flag 6 and 42 with flag 2; Run B has 461 with flag 6 and 10 with flag 2. All 52 flag-2 rows show Bid and Ask unchanged from the previous raw row at the CSV's six-decimal precision. Run B has a further three flag-6 rows where both displayed prices are unchanged from the prior row. The symbol snapshot reports five digits, point 0.00001 and trade tick size 0.00001; the six-decimal CSV representation should normally expose a tick-size movement. This is an **unresolved integrity anomaly**, not yet proof of a source defect: verify the exact `MqlTick` flags and price formatting using the CopyTicksRange export and source code before accepting the raw feed. References: [MQL5 MqlTick flag meanings](https://www.mql5.com/en/docs/constants/structures/mqltick) and [MQL5 tick flag values](https://www.mql5.com/files/book/mql5book.pdf).
+- No repeated `tick_time_msc` values appear in either raw capture. Consequently, the captures do not exercise same-millisecond ordering or identical-same-millisecond-record preservation; that deterministic edge case still needs a native test or historical interval that actually contains such a group.
 - Run B contains four rows marked `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`. These are observer telemetry labels, **not trades, validated signals, or evidence of a trading edge**.
 - The earlier `RUN_INVALID` attempts are properly separate: two were rejected for `SERVER_NOT_PINNED`, one for `SERVER_MISMATCH`, and one for `TESTER_ID_MISSING_OR_INVALID`. Preserve them as guard-test evidence; do not combine them with the valid run files.
 
 ## Remaining acceptance work
 
-1. **CopyTicksRange reconciliation — pending.** The exporter compiled cleanly, but no exporter output is present in this evidence folder. Export the exact armed intervals for the two run IDs and compare timestamps, same-millisecond ordering, flags, duplicates and missing records against each raw quote file. This compares against MT5's available history; it is not an independent exchange feed.
+1. **CopyTicksRange reconciliation — pending and now priority 1.** The exporter compiled cleanly, but no exporter output is present in this evidence folder. Export the exact armed intervals for both run IDs and compare timestamps, same-millisecond ordering, flags, duplicates and missing records against each raw quote file. Specifically investigate the 55 flag/visible-price discrepancies described above. This compares against MT5's available history; it is not an independent exchange feed. No same-millisecond groups occurred in these captures, so that edge case remains untested by this live evidence.
 2. **Full MT5 Experts log — pending.** Upload the unedited Experts log covering each runtime start, ARMED transition, heartbeats and normal stop. The event CSVs are useful structured evidence but are not the complete terminal log.
 3. **Compiler/build provenance — partial.** The three compile screenshots show 0/0; the runtime records MT5 build 6316. Record the MetaEditor/compiler build and retain full compile transcripts.
 4. **Binary provenance — pending.** The compiled EX5 and its SHA-256 are absent. Preserve the exact compiled file and record its hash against build ID `STR1_OBSERVER_0.3.0`; do not substitute another build's EX5.
-5. **Market-window coverage — pending.** Run B is under length and pre-London by the conventional clock. A 45–60-minute capture that actually crosses/occurs after the London open is still needed to count a London sample.
+5. **Market-window coverage — pending.** Run B is under length and was the owner's intended London-window test, but its logged time is 07:32–07:52 GMT, before the conventional 08:00 GMT London open. A 45–60-minute capture starting at 09:00 WAT or later is still needed to count a post-open London sample.
 
 Until these are closed and the project-side validator/history reconciliation report no unresolved failures, the overall Stage 1 data-reality gate remains **PENDING** and community distribution remains on hold.
 
