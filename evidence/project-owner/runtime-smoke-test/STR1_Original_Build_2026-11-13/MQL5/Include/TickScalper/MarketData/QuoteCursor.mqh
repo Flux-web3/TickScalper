@@ -125,6 +125,13 @@ public:
      }
    long              TimeMsc(void) const { return(m_time_msc); }
    int               Count(void) const { return(m_count); }
+   bool              LastTick(MqlTick &tick) const
+     {
+      if(m_count<=0)
+         return(false);
+      tick=m_group[m_count-1];
+      return(true);
+     }
    bool              GroupFull(void) const { return(m_limit>0 && m_count>=m_limit); }
 
    // Read-only check of the returned prefix against the stored active-ms group.
