@@ -786,7 +786,7 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       return(false);
      }
    int new_total=combined_count+copied;
-   if(ArrayResize(g_range_ticks,new_total)!=new_total)
+   if(ArrayResize(g_range_ticks,new_total,InpRangeMaxTotalTicks)!=new_total)
      {
       failure_reason="RANGE_AGGREGATE_ALLOC_FAILED";
       return(false);
@@ -848,7 +848,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
 
    // Freeze the inclusive upper bound. A retry after a timeout/partial sync uses
    // the same upper bound; a successful poll clears it after the poll row is recorded.
-   if(!is_recovery || g_range_to_msc<=0 || g_range_to_msc>latest.time_msc)
+   if(!is_recovery || g_range_to_msc<=0)
       g_range_to_msc=latest.time_msc;
    if(ArrayResize(g_range_ticks,0)!=0)
      {
@@ -869,7 +869,9 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
    bool range_ok=FetchRangeRecursive(from_msc,(ulong)g_range_to_msc,0,copied,range_failure);
    int api_error=g_range_last_api_error;
    g_copy_sync_error=api_error;
-   batch_full=(g_poll_range_splits>0);
+   // Every split leaf has completed into one assembled interval; this is not
+   // an outstanding backlog. Split counts are recorded independently.
+   batch_full=false;
    ulong end_us=GetMicrosecondCount();
 
    // Recheck connectivity and symbol synchronization after the range request.
