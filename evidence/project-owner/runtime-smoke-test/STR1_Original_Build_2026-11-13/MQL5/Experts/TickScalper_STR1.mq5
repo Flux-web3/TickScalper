@@ -1765,6 +1765,8 @@ int OnInit(void)
    string reason="";
    if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
+   if(!Str1V040ProfileAllowed(InpBrokerProfile))
+      return(InitFail("BROKER_PROFILE_OUT_OF_SCOPE_V040_EXNESS_DEMO_ONLY",INIT_FAILED));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpExpectedServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
    if(!ReadSymbolMetadata())
