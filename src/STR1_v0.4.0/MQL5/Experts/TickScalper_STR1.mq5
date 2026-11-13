@@ -43,7 +43,7 @@ input int    InpWarmupTicks                = 512;
 input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.
 input int    InpRangeMaxTicks            = 150000; // Maximum ticks per CopyTicksRange leaf request.
 input int    InpRangeMaxTotalTicks       = 500000; // Hard cap for one complete, uncommitted interval.
-input int    InpMaxBatchesPerHandler       = 4;     // Bounded drain per OnTick/OnTimer call.
+input int    InpMaxRangeRequestsPerPoll     = 256;   // Hard cap on recursive leaf/parent CopyTicksRange requests per poll.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
 input int    InpStaleQuoteWarningMs        = 10000; // v0.2.1 stale gate, callback-based, unchanged.
@@ -704,6 +704,11 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
       failure_reason="RANGE_SPLIT_DEPTH_LIMIT";
       return(false);
      }
+   if(!Str1RangeRequestAllowed((int)g_poll_range_requests,InpMaxRangeRequestsPerPoll))
+     {
+      failure_reason="RANGE_REQUEST_LIMIT";
+      return(false);
+     }
    if(ArrayResize(g_range_chunk,InpRangeMaxTicks,InpRangeMaxTicks)!=InpRangeMaxTicks)
      {
       failure_reason="RANGE_LEAF_BUFFER_ALLOC_FAILED";
@@ -914,7 +919,8 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
          range_failure=="RANGE_CROSS_LEAF_ORDER_VIOLATION" ||
          range_failure=="RANGE_LEAF_BOUNDS_OR_ORDER_VIOLATION" ||
          range_failure=="RANGE_SPLIT_BOUNDARY_INVALID" ||
-         range_failure=="RANGE_SPLIT_EVENT_WRITE_FAILED")
+         range_failure=="RANGE_SPLIT_EVENT_WRITE_FAILED" ||
+         range_failure=="RANGE_REQUEST_LIMIT")
          result=STR1_POLL_FAULT;
       else
          result=STR1_POLL_HOLD;
@@ -1442,44 +1448,25 @@ void CollectAvailableTicks(void)
          TryArm();
       return;
      }
-   int batches=0;
-   int total_new=0;
-   bool full=false;
-   ENUM_STR1_POLL result=STR1_POLL_CLEAN;
-   while(batches<InpMaxBatchesPerHandler)
-     {
-      int new_records=0;
-      result=PollOnce(full,new_records);
-      batches++;
-      total_new+=new_records;
-      if(full)
-         g_full_batches++;
-      if(result!=STR1_POLL_CLEAN || !full || g_run_invalid)
-         break;
-     }
+
+   // A parent range scan either reconciles the complete uncommitted interval or
+   // returns HOLD/FAULT. Recursive subranges are assembled inside this one poll,
+   // so a multi-batch drain loop would only repeat the same already-complete range.
+   bool batch_full=false;
+   int new_records=0;
+   ENUM_STR1_POLL result=PollOnce(batch_full,new_records);
    if(g_run_invalid)
       return;
-   if(result==STR1_POLL_CLEAN)
+
+   if(result==STR1_POLL_CLEAN && g_backlog_pending)
      {
-      if(full)
-        {
-         // Batch limit reached with a full buffer: backlog may remain. Continue on a later event.
-         if(!g_backlog_pending)
-           {
-            g_backlog_pending=true;
-            g_backlog_start_us=GetMicrosecondCount();
-            g_backlog_events++;
-           }
-        }
-      else if(g_backlog_pending)
-        {
-         ulong duration_ms=(GetMicrosecondCount()-g_backlog_start_us)/1000;
-         if(duration_ms>g_backlog_max_ms)
-            g_backlog_max_ms=duration_ms;
-         g_backlog_pending=false;
-        }
+      ulong duration_ms=(GetMicrosecondCount()-g_backlog_start_us)/1000;
+      if(duration_ms>g_backlog_max_ms)
+         g_backlog_max_ms=duration_ms;
+      g_backlog_pending=false;
      }
-   if(total_new>0 || result!=STR1_POLL_CLEAN)
+
+   if(new_records>0 || result!=STR1_POLL_CLEAN)
       EvaluateLatestFeatures();
    TryArm();
   }
@@ -1677,7 +1664,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpCopyBatchSize",IntegerToString(InpCopyBatchSize)) && ok;
    ok=SnapReq("EA_INPUT","InpRangeMaxTicks",IntegerToString(InpRangeMaxTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpRangeMaxTotalTicks",IntegerToString(InpRangeMaxTotalTicks)) && ok;
-   ok=SnapReq("EA_INPUT","InpMaxBatchesPerHandler",IntegerToString(InpMaxBatchesPerHandler)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxRangeRequestsPerPoll",IntegerToString(InpMaxRangeRequestsPerPoll)) && ok;
    ok=SnapReq("EA_INPUT","InpTimerSeconds",IntegerToString(InpTimerSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpSampleLogIntervalSeconds",IntegerToString(InpSampleLogIntervalSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpStaleQuoteWarningMs",IntegerToString(InpStaleQuoteWarningMs)) && ok;
@@ -1714,7 +1701,7 @@ bool ValidateNumericInputs(void)
       !MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 ||
       InpMaxIntertickGapMs<=0 || InpTimerSeconds<1 ||
       InpSampleLogIntervalSeconds<1 || InpStaleQuoteWarningMs<100 ||
-      InpMaxBatchesPerHandler<1 || InpMaxBatchesPerHandler>1000 ||
+      InpMaxRangeRequestsPerPoll<1 || InpMaxRangeRequestsPerPoll>10000 ||
       InpSyncGraceSeconds<1 || InpWarmupTimeoutSeconds<5 ||
       InpRawQueueCapacity<1000 || InpAuxQueueCapacity<100 ||
       InpMaxLinesPerFlush<100 || InpFileFlushIntervalSeconds<1 ||
