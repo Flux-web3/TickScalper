@@ -13,13 +13,21 @@ The EA must remain an observer. Keep the MT5 Algo Trading toolbar control OFF an
 
 ## Gate status
 
-1. **Compile:** project owner reports all three programs compiled with 0 errors and 0 warnings.
-2. **Native tests:** project owner reports `STR1 NATIVE TESTS RESULT: passed=43 failed=0`.
-3. **Runtime smoke test:** still pending. The observer must reach `ARMED`, capture for 45–60 minutes, stop normally and produce all seven original CSV files.
-4. **Community pilot:** only after the first controlled Exness runtime capture passes, invite 2–3 trusted testers.
-5. **Aggregate collection target:** at least five Exness DEMO sessions across at least three trading days and at least three declared market windows. This is a collective target, not five sessions per person.
+1. **Compile — screenshot verified.** Three MetaEditor screenshots in the owner evidence folder show 0 errors and 0 warnings for the EA, CopyTicksRange exporter and native-test script. Full native compiler transcripts and the MetaEditor/compiler build number are still missing.
+2. **Native tests — screenshot verified.** The MT5 Experts screenshot shows `STR1 NATIVE TESTS RESULT: passed=43 failed=0` and `ALL PASSED`. The full Experts log from the test is still missing.
+3. **Runtime duration subgate — PASS for Run A.** Run A (`20261113T050738_68A32D02`) reached `ARMED` for 50m 06.812s, stopped normally and produced all seven CSVs. Its schema, sequence, poll-to-raw counts, counters, queue and final-flush checks pass on the uploaded data.
+4. **Full raw-data integrity — PENDING.** The raw quote files contain **54 rows** where MQL5 tick flags do not reconcile to visible Bid/Ask changes at the exported six-decimal precision. Exact-interval `CopyTicksRange()` reconciliation and source/serialization verification are required before the raw logger is certified.
+5. **Supplementary Run B.** Run B (`20261113T083231_7C0A52F2`) reached `ARMED` for 19m 06.903s and ended `VALID_COMPLETE`. It is useful supplementary evidence but does not meet the 45–60-minute session duration target. Its 41 initial history-timeout attempts occurred during warm-up; all 1,503 ARMED polls were clean.
+6. **Community pilot — BLOCKED.** Do not distribute v0.3 to external testers until CopyTicksRange reconciliation, the 54-row flag/value issue, source/binary provenance and the remaining acceptance items are closed.
+7. **Aggregate collection target after approval:** at least five Exness DEMO sessions over at least three trading days and at least three declared market windows. This is a collective target, not five sessions per person.
 
-The compile and native-test results remain “reported” until their complete logs and platform build numbers are committed and reviewed.
+The 43/0 native-test result and 0/0 compile results are screenshot-supported, not full-log verified. The terminal build recorded by both runtime CSV sets is 6316; the MetaEditor/compiler build is not yet recorded.
+
+## Run B session-label clarification
+
+The project owner identifies Run B as the **intended London-session test**, not an Asian/quiet-hours session. Preserve both the original captured metadata (`session_label_declared=ASIA_QUIET`) and the owner correction (`owner_declared_session=LONDON`). Do not modify the original CSV. Correct the next preset/input to `LONDON`.
+
+Run B's logged local interval is 08:32:31–08:52:21 Lagos/WAT, equivalent to 07:32:31–07:52:21 GMT on 13 November 2026. Under the conventional 08:00 UK/GMT London forex open, this is a European pre-open/transition interval. That timing caveat does not override the owner's declared intent and must not be used to relabel it as an Asian session. For a strict post-open sample, collect 45–60 minutes from 09:00 WAT or later.
 
 ## Per-tester requirements
 
@@ -29,7 +37,7 @@ For every capture:
 - Broker profile: `EXNESS_DEMO`.
 - Instrument: EURUSD; record the exact chart symbol including suffix.
 - Capture duration: 45–60 minutes after the EA reaches `ARMED`.
-- Record exact server, market-window label, local timezone label and whether Windows automatic clock synchronisation was confirmed ON.
+- Record exact server, owner-declared market-window label, local timezone label and whether Windows automatic clock synchronisation was confirmed ON.
 - Keep Algo Trading OFF and do not place manual trades.
 - Preserve all original files.
 
@@ -57,14 +65,26 @@ Per tester/run:
 
 Project-owner evidence:
 - Full MetaEditor compile transcripts for the EA, exporter and native test script.
-- MT5 and MetaEditor build numbers.
+- MT5 and MetaEditor/compiler build numbers.
 - Full Experts output containing the 43-pass native test result.
-- Subsequent smoke-test logs, validator output, reconciliation output, hashes and findings.
+- Exact-interval CopyTicksRange exports and reconciliation reports for both valid runs.
+- Exact v0.3 source tree, the EX5 used for these runs and its SHA-256/build provenance.
+- Subsequent validator output, hashes and findings.
 
 ## Acceptance principles
 
-- A session is not accepted merely because files exist.
-- A valid run must start after `CAPTURE_ARMED`, end with a normal `SESSION_STOP`, and have internally consistent counters and file evidence.
+- A session is not accepted merely because files exist or its run summary says `VALID_COMPLETE`.
+- A qualifying session must reach `CAPTURE_ARMED`, capture for 45–60 minutes, end with a normal `SESSION_STOP`, and have internally consistent counters and file evidence.
 - Validation outcomes must distinguish PASS, INCOMPLETE and FAIL. Missing evidence is not PASS.
+- Raw tick flags must reconcile with the corresponding raw tick values and symbol precision. The current 54-row flag/visible-price discrepancy must be resolved before data-integrity approval.
+- Same-millisecond ordering and duplicate preservation were not exercised by the two current live captures because neither contains repeated `tick_time_msc` values. Keep that edge case open pending suitable history/native test coverage.
 - A CopyTicksRange reconciliation applies only to the selected symbol, time interval, mode and terminal history available during that check. It does not establish that the broker supplied every market event or constitute an independent exchange feed.
 - Exness and any future broker comparison must remain separate datasets. Tickmill requires a separate future decision and test round.
+
+## Evidence location
+
+The owner evidence review and exact CopyTicksRange ranges are in:
+- [AUDIT_REVIEW_2026-11-13.md](../evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md)
+- [INDEPENDENT_RECHECK_2026-11-13.md](../evidence/project-owner/runtime-smoke-test/TickScalper/STR1_v0.3.0/INDEPENDENT_RECHECK_2026-11-13.md)
+
+Preserve all original evidence; add reconciliation outputs as separate files rather than overwriting capture CSVs.
