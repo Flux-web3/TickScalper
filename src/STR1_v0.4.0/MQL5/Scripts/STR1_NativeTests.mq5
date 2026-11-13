@@ -106,6 +106,16 @@ void TestRangeBufferCapacity(void)
          !Str1RangeBufferLimitAllowed(1,0));
   }
 
+void TestRangeConnectionStability(void)
+  {
+   Check("range readiness: no state transition is stable",
+         Str1RangeConnectionStable(0,0));
+   Check("range readiness: a disconnect/reconnect transition rejects leaf",
+         !Str1RangeConnectionStable(0,2));
+   Check("range readiness: a single symbol-sync transition rejects leaf",
+         !Str1RangeConnectionStable(4,5));
+  }
+
 void TestRangeRequestLimit(void)
   {
    Check("range requests: first request allowed",
@@ -402,6 +412,7 @@ void OnStart(void)
    TestRangeFrozenUpperBound();
    TestRangeAggregateLimit();
    TestRangeBufferCapacity();
+   TestRangeConnectionStability();
    TestRangeRequestLimit();
    TestRangeSplitBoundaries();
    TestConnectionReadiness();
