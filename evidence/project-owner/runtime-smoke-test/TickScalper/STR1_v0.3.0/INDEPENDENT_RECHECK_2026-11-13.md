@@ -38,6 +38,27 @@ A second field-level pass compared each row's `TICK_FLAG_BID` bit (2) with wheth
 
 This remains an unresolved logger/history consistency finding. It does not establish whether the defect is in the source capture logic, tick formatting, cursor/reconciliation logic, or the available terminal history. The exact CopyTicksRange export and source revision are still required.
 
+## OnTick-to-raw cross-stream linkage
+
+A separate timestamp-keyed comparison matched every uploaded `ontick_callbacks.csv` record to a raw quote row with the same `snap_time_msc` / `tick_time_msc`. For all matched records, the callback's `snap_flags`, `snap_bid` and `snap_ask` exactly equal the raw quote's `flags`, `bid` and `ask`:
+
+| Check | Run A | Run B |
+|---|---:|---:|
+| Raw quote rows | 665 | 471 |
+| OnTick callbacks | 650 | 358 |
+| Callbacks with exact raw timestamp match | 650 | 358 |
+| Matched callback rows with identical flags/Bid/Ask | 650 | 358 |
+| Raw rows with no same-timestamp OnTick callback | 15 | 113 |
+
+All 54 raw flag/price discrepancy rows were also checked against callback output. **53 of 54** have an exact-time OnTick counterpart that repeats the same flags and visible Bid/Ask values: 41 of the 42 Run A rows and all 12 Run B rows. The remaining Run A discrepancy is raw quote sequence 283, which has no exact-time callback row. Each of the 53 matching anomaly callbacks carries `bidask_change_valid=1`; without the source definition of that field, this value must not be interpreted as proof that the flagged side's price numerically changed. It did not reject these rows.
+
+Interpretation:
+- The same timestamped flag/price values appear in both output streams, so the finding is not isolated to the `raw_quotes.csv` file. This cross-stream agreement is not an independent market-feed check: both streams come from the same MT5 terminal and may expose the same underlying tick state.
+- The 15 and 113 raw rows without a same-timestamp callback are not automatically missing data. MetaQuotes documents that `OnTick()` is not a one-to-one handler for every incoming tick; several changes may be coalesced into one notification. The raw CopyTicks stream and callback stream must remain separate, as the specification requires.
+- The callback match does not resolve the flag/value anomaly. Exact-interval CopyTicksRange output and the exact MQL5 source are still needed to distinguish terminal-history semantics, source cursor handling and any shared serialization/validation behaviour.
+
+Reference: [MetaQuotes CopyTicks documentation — OnTick event coalescing](https://www.mql5.com/en/docs/series/copyticks).
+
 ## Runtime durations and completion
 
 Durations recomputed from the `CAPTURE_ARMED` and `SESSION_STOP` monotonic timestamps in the run-event CSVs:
