@@ -135,6 +135,7 @@ MqlTick g_warm_ticks[];
 MqlTick g_poll_ticks[];
 MqlTick g_range_ticks[];    // Fully assembled parent interval.
 MqlTick g_range_chunk[STR1_RANGE_BUFFER_CAPACITY]; // Fixed buffer; CopyTicksRange cannot grow it.
+int     g_range_last_api_error=0; // Error status from the latest leaf request in the current parent interval.
 ulong   g_poll_range_requests=0;
 ulong   g_poll_range_splits=0;
 ulong   g_poll_range_max_depth=0;
@@ -729,6 +730,7 @@ bool FetchRangeRecursive(const ulong from_msc,const ulong to_msc,const int depth
    ResetLastError();
    int copied=CopyTicksRange(_Symbol,g_range_chunk,COPY_TICKS_INFO,from_msc,to_msc);
    int api_error=GetLastError();
+   g_range_last_api_error=api_error;
    g_poll_range_requests++;
    g_range_requests_total++;
    RefreshConnectionState();
@@ -920,6 +922,7 @@ ENUM_STR1_POLL CollectSynchronizedRange(bool &batch_full,int &new_records)
       g_recovery_attempts++;
    g_recovery_state=(is_recovery ? "BACKFILL_RUNNING" : "RANGE_VERIFYING");
 
+   g_range_last_api_error=0;
    g_poll_id++;
    BeginPollRequest();
    int copied=0;
