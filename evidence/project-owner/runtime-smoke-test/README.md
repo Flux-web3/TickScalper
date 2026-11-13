@@ -4,27 +4,33 @@
 
 Two valid Exness DEMO runtime capture sets have been uploaded under `TickScalper/STR1_v0.3.0/`.
 
-- **Run A — `20261113T050738_68A32D02`:** reached `ARMED`, captured for **50m 06.812s**, stopped normally with `VALID_COMPLETE`, and includes all seven expected CSVs. The duration and basic logger/counter checks pass.
-- **Run B — `20261113T083231_7C0A52F2`:** reached `ARMED`, captured for **19m 06.903s**, and stopped with `VALID_COMPLETE`. It is a supplementary run; it does not meet the 45–60-minute duration target.
-- The owner identifies Run B as the **intended London-session test**, not an Asian-session test. Its preset metadata still says `ASIA_QUIET`; do not rewrite the original CSV. The logged interval is 07:32–07:52 GMT on 13 November 2026, before the conventional 08:00 GMT London open, so it is best described as a European pre-London sample for market-window analysis.
-- Three compilation screenshots and one native-test screenshot are present. The reported results are 0 errors/0 warnings for all three programs and 43 native tests passed / 0 failed. Full compiler transcripts and the full MT5 Experts log are not present.
-- A raw-quote flag/price consistency anomaly remains unresolved: **55 rows** across the two valid captures have flag values that do not reconcile with visible Bid/Ask changes at the exported precision. Independent `CopyTicksRange()` reconciliation is required before logger integrity can be certified.
-- The second run also contains 41 startup warm-up polls with `ERR_HISTORY_TIMEOUT (4403)`; the EA held during warm-up, recovered, reached `ARMED`, and then recorded cleanly.
+- **Run A — `20261113T050738_68A32D02`:** reached `ARMED`, captured for **50m 06.812s**, stopped normally with `VALID_COMPLETE`, and includes all seven expected CSVs. Runtime duration, schema, raw sequence, poll-to-raw mapping, counters, queue and final-flush checks pass on the uploaded data.
+- **Run B — `20261113T083231_7C0A52F2`:** reached `ARMED`, captured for **19m 06.903s**, and stopped with `VALID_COMPLETE`. It is supplementary and does not meet the 45–60-minute duration target.
+- The owner identifies Run B as the **intended London-session test**, not an Asian-session test. Its preset metadata still says `ASIA_QUIET`; do not rewrite the original CSV. Keep `owner_declared_session=LONDON` separately from `captured_input_session=ASIA_QUIET`. The logged interval is 07:32–07:52 GMT; under the conventional 08:00 GMT London open it is a European pre-open/transition interval. That clock note does not override the owner's declared intent.
+- Three compilation screenshots and one native-test screenshot are present. They show 0 errors/0 warnings for all three programs and 43 native tests passed / 0 failed. Full compiler transcripts, MetaEditor build number and the full MT5 Experts logs are not present.
+- The deeper raw-quote audit found **54 flag/visible-price discrepancies** across the two captures: 42 in Run A and 12 in Run B after excluding the first row of each capture, which has no preceding in-capture row. Exact `CopyTicksRange()` reconciliation and source/serialization verification are required before logger integrity can be certified.
+- Run B contains 41 startup warm-up polls with `ERR_HISTORY_TIMEOUT (4403)`; the EA held during warm-up, recovered, reached `ARMED`, and then recorded 1,503 clean ARMED polls.
 
 ## Gate decision
 
-**Stage 1 remains PENDING. Community distribution is on hold.**
+**Run A passes the runtime-duration subgate. Stage 1 remains PENDING because full raw-data integrity and provenance are not yet closed. Community distribution is on hold.**
 
 Do not treat `VALID_COMPLETE` as a complete Stage 1 acceptance result: it confirms the logger's run-level completion status, not the outstanding independent data-integrity checks.
 
 ## Required closure items
 
-1. Export the exact ARMED intervals for both valid run IDs with the CopyTicksRange exporter.
-2. Reconcile timestamps, ordering, flags, duplicates and missing records against each raw quote CSV; specifically resolve the 55 flag/visible-price discrepancies.
-3. Upload the unedited MT5 Experts log covering startup, warm-up, ARMED transition, heartbeats and stop.
-4. Preserve the exact compiled EX5 and record its SHA-256 against build ID `STR1_OBSERVER_0.3.0`.
+1. Export both exact ARMED intervals using the CopyTicksRange exporter and `COPY_TICKS_INFO`:
+   - Run A: `from_msc=1794542858000`, `to_msc=1794545864000` (13 Nov 2026 04:07:38–04:57:44 GMT).
+   - Run B: `from_msc=1794555194000`, `to_msc=1794556341000` (13 Nov 2026 07:33:14–07:52:21 GMT).
+2. Reconcile timestamps, ordering, flags, duplicates and missing records against each raw quote CSV; specifically resolve the **54** flag/visible-price discrepancies.
+3. Upload the unedited MT5 Experts logs covering startup, warm-up, ARMED transition, heartbeats and stop.
+4. Supply the exact v0.3 EA/exporter/native-test source revision and preserve the exact compiled EX5 used for these runs; record its SHA-256 against build ID `STR1_OBSERVER_0.3.0`.
 5. Record the MetaEditor/compiler build and retain full compile transcripts.
-6. Run a new **45–60-minute post-open London sample**, beginning at or after 09:00 Lagos time (08:00 GMT), with the session input set to `LONDON`.
+6. Correct the next preset's session input to `LONDON`. A 45–60-minute post-open London run from 09:00 Lagos time (08:00 GMT) or later is recommended if strict post-open coverage is required.
 7. Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked. This remains an observer-only DEMO test.
 
-See `AUDIT_REVIEW_2026-11-13.md` and `INDEPENDENT_RECHECK_2026-11-13.md` for the detailed evidence review.
+## Privacy
+
+The NativeTest screenshot in this folder visibly includes the demo-account login identifier in the MT5 title bar. Keep this repository private and do not share the original screenshot externally. Create a redacted copy first if wider distribution is necessary. The reviewed CSV snapshots do not contain account-login or credential fields.
+
+See `TickScalper/STR1_v0.3.0/AUDIT_REVIEW_2026-11-13.md` and `INDEPENDENT_RECHECK_2026-11-13.md` for detailed analysis.
