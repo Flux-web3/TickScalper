@@ -28,7 +28,7 @@ string Str1HdrFeatures(void)
 
 string Str1HdrPolls(void)
   {
-   return(STR1_ID_FIELDS+",poll_id,phase,poll_start_us,poll_end_us,from_msc,buffer_capacity,copied_count,api_error,batch_full,status,outcome,skipped_prefix,new_records,backlog_pending,terminal_connected,symbol_synchronized,connection_state,recovery_state,range_to_msc,recovered_records,range_calls,range_splits,range_max_depth");
+   return(STR1_ID_FIELDS+",poll_id,phase,poll_start_us,poll_end_us,from_msc,request_capacity,aggregate_tick_limit,copied_count,api_error,batch_full,status,outcome,skipped_prefix,new_records,backlog_pending,terminal_connected,symbol_synchronized,connection_state,recovery_state,range_to_msc,recovered_records,range_calls,range_splits,range_max_depth");
   }
 
 string Str1HdrSnapshot(void)
