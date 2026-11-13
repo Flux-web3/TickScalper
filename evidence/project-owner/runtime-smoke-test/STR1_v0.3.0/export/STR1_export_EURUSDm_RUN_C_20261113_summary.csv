@@ -1,0 +1,2 @@
+build_id,schema_version,export_id,source_run_id,tester_id,broker_profile,company,server,account_mode,symbol,req_from_msc,req_to_msc,first_exported_msc,last_exported_msc,result,chunks_total,chunks_failed,rows_written,incomplete_reason,terminal_build
+STR1_OBSERVER_0.3.0,STR1_SCHEMA_3.0,RUN_C_20261113,20261113T120202_12526840,TESTER-001,EXNESS_DEMO,Exness Technologies Ltd,Exness-MT5Trial10,DEMO,EURUSDm,1794567723000,1794570756000,1794567723272,1794570755628,COMPLETE,11,0,1311,,6316
