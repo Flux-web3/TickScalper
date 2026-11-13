@@ -262,6 +262,18 @@ void TestCursor(void)
 
    Check("cursor: new ms resets group",cursor.Append(ticks[3],ord) && ord==0 && cursor.Count()==1 && cursor.TimeMsc()==1001);
    Check("cursor: older record refused",!cursor.Append(a,ord));
+
+   CQuoteCursor limited;
+   limited.Init(2);
+   Check("cursor limit: first same-ms record accepted",
+         limited.Append(a,ord) && limited.Count()==1);
+   Check("cursor limit: second same-ms record reaches capacity",
+         limited.Append(b,ord) && limited.Count()==2 && limited.GroupFull());
+   Check("cursor limit: extra same-ms sibling rejected without growth",
+         !limited.Append(c,ord) && limited.Count()==2);
+   MqlTick next_ms=MakeTick(1001,1.10002,1.10010,f);
+   Check("cursor limit: later millisecond resets capacity",
+         limited.Append(next_ms,ord) && ord==0 && limited.Count()==1);
   }
 
 void TestFlagQuality(void)
