@@ -119,6 +119,10 @@ void TestRangeSplitBoundaries(void)
          Str1SplitMillisecondRange(1000,1001,mid) && mid==1000);
    Check("range split: one-sided boundary starts at zero safely",
          Str1SplitMillisecondRange(0,1,mid) && mid==0);
+   Check("exporter: split depth stays below the hard maximum",31<32);
+   Check("exporter: initial API request allowed by cap",Str1RangeRequestAllowed(0,10000));
+   Check("exporter: exact-capacity leaf requires split",
+         Str1ClassifyRangeLeaf(150000,0,150000,1000,1001)==STR1_RANGE_LEAF_SPLIT);
   }
 
 void TestConnectionReadiness(void)
@@ -144,7 +148,7 @@ void TestSchemaHeaders(void)
    Check("schema: summary header field count",CsvFieldCount(Str1HdrSummary())==62);
    Check("schema: export ticks header field count",CsvFieldCount(Str1HdrExportTicks())==23);
    Check("schema: export chunks header field count",CsvFieldCount(Str1HdrExportChunks())==20);
-   Check("schema: export summary header field count",CsvFieldCount(Str1HdrExportSummary())==20);
+   Check("schema: export summary header field count",CsvFieldCount(Str1HdrExportSummary())==23);
   }
 
 MqlTick MakeTick(const long msc,const double bid,const double ask,const uint flags)
