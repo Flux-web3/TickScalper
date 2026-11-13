@@ -355,7 +355,6 @@ void NoteUncleanPoll(const ulong end_us,const string status)
 // ---------------------------------------------------------------------------
 // Flushing and invalidation
 // ---------------------------------------------------------------------------
-void InvalidateRun(const string reason);
 
 void DrainStream(CRunStream &stream,const int max_lines)
   {
@@ -448,6 +447,8 @@ void InvalidateRun(const string reason)
    if(!g_in_init && !g_finalizing)
       ExpertRemove();
   }
+
+void InvalidateRun(const string reason);
 
 // ---------------------------------------------------------------------------
 // Quote admission (v0.2.1 continuity rule retained)
@@ -1013,6 +1014,14 @@ void TryArm(void)
 bool TryPrime(void)
   {
    g_prime_attempts++;
+   RefreshConnectionState();
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      string wait_status=(!g_terminal_connected ? "WARMUP_TERMINAL_DISCONNECTED" : "WARMUP_SYMBOL_UNSYNCED");
+      RecordReadinessHold("WARMUP_WAIT_SYNC",wait_status,GetMicrosecondCount());
+      g_last_poll_clean=false;
+      return(false);
+     }
    if(ArrayResize(g_warm_ticks,InpWarmupTicks,InpWarmupTicks)!=InpWarmupTicks)
      {
       InvalidateRun("WARMUP_ARRAY_ALLOC_FAILED");
@@ -1027,6 +1036,16 @@ bool TryPrime(void)
    ResetLastError();
    int warm_count=CopyTicks(_Symbol,g_warm_ticks,COPY_TICKS_INFO,0,(uint)InpWarmupTicks);
    int warm_error=GetLastError();
+   RefreshConnectionState();
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      ulong warm_end_us=GetMicrosecondCount();
+      g_last_poll_clean=false;
+      if(!RecordPollRequest("WARMUP_LATEST",warm_start_us,warm_end_us,0,InpWarmupTicks,warm_count,warm_error,false,
+                            "WARMUP_SYNC_LOST_DURING_REQUEST","HOLD",0,0))
+         return(false);
+      return(false);
+     }
    ulong warm_end_us=GetMicrosecondCount();
    g_copy_sync_error=warm_error;
    bool warm_full=(warm_count>=InpWarmupTicks);
@@ -1064,6 +1083,16 @@ bool TryPrime(void)
    ResetLastError();
    int seed_count=CopyTicks(_Symbol,g_poll_ticks,COPY_TICKS_INFO,(ulong)base_time,(uint)InpCopyBatchSize);
    int seed_error=GetLastError();
+   RefreshConnectionState();
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      ulong seed_end_us=GetMicrosecondCount();
+      g_last_poll_clean=false;
+      if(!RecordPollRequest("WARMUP_SEED",start_us,seed_end_us,(ulong)base_time,InpCopyBatchSize,seed_count,seed_error,false,
+                            "PRIME_SYNC_LOST_DURING_REQUEST","HOLD",0,0))
+         return(false);
+      return(false);
+     }
    ulong end_us=GetMicrosecondCount();
    g_copy_sync_error=seed_error;
    bool full=(seed_count>=InpCopyBatchSize);
@@ -1141,19 +1170,33 @@ bool TryPrime(void)
 // ---------------------------------------------------------------------------
 // One CopyTicks poll. The cursor and the raw log only move on a CLEAN poll.
 // ---------------------------------------------------------------------------
+
 ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
   {
    batch_full=false;
    new_records=0;
-   // Do not issue CopyTicks() with an undersized/stale array if allocation fails.
-   // No poll ID is consumed: no CopyTicks request has been made and therefore
-   // there is no request to represent in poll_log.csv.
+   RefreshConnectionState();
+
+   ulong readiness_start_us=GetMicrosecondCount();
+   if(!g_terminal_connected || !g_symbol_synchronized)
+     {
+      string wait_status=(!g_terminal_connected ? "TERMINAL_DISCONNECTED" : "SYMBOL_UNSYNCED");
+      ENUM_STR1_POLL hold_result=RecordReadinessHold("ARMED_WAIT_SYNC",wait_status,readiness_start_us);
+      if(hold_result==STR1_POLL_HOLD)
+         NoteUncleanPoll(GetMicrosecondCount(),wait_status);
+      return(hold_result);
+     }
+
+   if(g_recovery_required)
+      return(RecoverGap(batch_full,new_records));
+
    if(ArrayResize(g_poll_ticks,InpCopyBatchSize,InpCopyBatchSize)!=InpCopyBatchSize)
      {
       g_collector_integrity_fault=true;
       InvalidateRun("POLL_ARRAY_ALLOC_FAILED");
       return(STR1_POLL_FAULT);
      }
+
    g_poll_id++;
    BeginPollRequest();
    bool armed=(g_state==STR1_STATE_ARMED);
@@ -1165,13 +1208,22 @@ ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
    ulong end_us=GetMicrosecondCount();
    g_copy_sync_error=api_error;
 
+   // A connection or symbol-sync change during the request must prevent cursor advancement.
+   RefreshConnectionState();
+
    string status="CLEAN";
    ENUM_STR1_POLL result=STR1_POLL_CLEAN;
    int skip=0;
    int committed=0;
    bool prefix_hold=false;
 
-   if(copied<0)
+   if(!g_terminal_connected || !g_symbol_synchronized || g_recovery_required)
+     {
+      status=(!g_terminal_connected ? "CONNECTION_LOST_DURING_POLL" :
+              (!g_symbol_synchronized ? "SYMBOL_UNSYNCED_DURING_POLL" : "RECOVERY_REQUIRED_DURING_POLL"));
+      result=STR1_POLL_HOLD;
+     }
+   else if(copied<0)
      {
       status="COPYTICKS_FAILED";
       result=STR1_POLL_HOLD;
@@ -1222,6 +1274,12 @@ ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
                rejection=raw_status;
             else if((g_poll_ticks[i].flags & (uint)(TICK_FLAG_BID|TICK_FLAG_ASK))==0)
                rejection="NO_BIDASK_FLAG";
+
+            MqlTick previous_tick;
+            bool previous_known=g_cursor.LastTick(previous_tick);
+            SSTR1_FLAG_QUALITY quality;
+            Str1AssessTickFlagQuality(g_poll_ticks[i],previous_tick,previous_known,quality);
+
             bool admitted=AddQuoteWithContinuity(g_poll_ticks[i]);
             if(!admitted && rejection=="")
                rejection="BUFFER_REJECTED";
@@ -1235,7 +1293,8 @@ ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
             committed++;
             if(armed)
               {
-               if(!EnqueueRawQuote(g_poll_ticks[i],i,ordinal,raw_status,admitted,rejection,start_us,end_us))
+               if(!EnqueueRawQuote(g_poll_ticks[i],i,ordinal,raw_status,admitted,rejection,quality,
+                                   start_us,end_us,"CLEAN"))
                  {
                   status="RAW_ENQUEUE_FAILED";
                   result=STR1_POLL_FAULT;
@@ -1269,19 +1328,14 @@ ENUM_STR1_POLL PollOnce(bool &batch_full,int &new_records)
       g_last_poll_clean=true;
       g_unclean_since_set=false;
      }
-   else if(result==STR1_POLL_HOLD)
+   else if(result==STR1_POLL_RECOVERY)
      {
       g_last_poll_clean=false;
-      if(!g_unclean_since_set)
-        {
-         g_unclean_since_set=true;
-         g_unclean_since_us=end_us;
-        }
-      else if((end_us-g_unclean_since_us)/1000000>(ulong)InpSyncGraceSeconds)
-        {
-         g_collector_integrity_fault=true;
-         InvalidateRun("SYNC_GRACE_EXCEEDED_"+status);
-        }
+      g_unclean_since_set=false;
+     }
+   else if(result==STR1_POLL_HOLD)
+     {
+      NoteUncleanPoll(end_us,status);
      }
    else
      {
@@ -1360,7 +1414,7 @@ void UpdateFeedHealth(void)
       SetDecisionBlocked(g_live_quote_seen ? "STALE_QUOTE_GATE" : "WAITING_FOR_LIVE_QUOTE_EVENT");
       LogStateIfChanged();
      }
-   Comment("STR-01 v0.3.0 OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
+   Comment("STR-01 v0.4.0 OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
            "\nrun=",g_run_id," | raw rows=",g_raw.Accepted()," | callbacks=",g_callbacks.Accepted(),
            "\ndecision=",g_latest_decision.reason," | callback age ms=",age_ms,
            "\nREAD-ONLY: no order placement. DEMO only.");
@@ -1472,6 +1526,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("BUILD","program_name",MQLInfoString(MQL_PROGRAM_NAME)) && ok;
    ok=SnapReq("TERMINAL","terminal_build",IntegerToString(TerminalInfoInteger(TERMINAL_BUILD))) && ok;
    ok=SnapReq("TERMINAL","terminal_connected",BoolText((bool)TerminalInfoInteger(TERMINAL_CONNECTED))) && ok;
+   ok=SnapReq("TERMINAL","symbol_synchronized",BoolText(SymbolIsSynchronized(_Symbol))) && ok;
    ok=SnapReq("ACCOUNT","broker_profile",g_profile_name) && ok;
    ok=SnapReq("ACCOUNT","company",g_company) && ok;
    ok=SnapReq("ACCOUNT","server",g_server) && ok;
@@ -1536,6 +1591,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpTickBufferCapacity",IntegerToString(InpTickBufferCapacity)) && ok;
    ok=SnapReq("EA_INPUT","InpWarmupTicks",IntegerToString(InpWarmupTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpCopyBatchSize",IntegerToString(InpCopyBatchSize)) && ok;
+   ok=SnapReq("EA_INPUT","InpRecoveryMaxTicks",IntegerToString(InpRecoveryMaxTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpMaxBatchesPerHandler",IntegerToString(InpMaxBatchesPerHandler)) && ok;
    ok=SnapReq("EA_INPUT","InpTimerSeconds",IntegerToString(InpTimerSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpSampleLogIntervalSeconds",IntegerToString(InpSampleLogIntervalSeconds)) && ok;
@@ -1566,6 +1622,7 @@ bool ValidateNumericInputs(void)
    if(InpLookbackChanges<2 || InpTickBufferCapacity<MathMax(32,InpLookbackChanges+1) || InpTickBufferCapacity>1000000 || InpLookbackChanges>100000 ||
       InpWarmupTicks<InpLookbackChanges+1 || InpWarmupTicks>100000 ||
       InpCopyBatchSize<InpWarmupTicks || InpCopyBatchSize>100000 ||
+      InpRecoveryMaxTicks<InpCopyBatchSize || InpRecoveryMaxTicks>500000 ||
       !MathIsValidNumber(InpMinDisplacementTicks) || InpMinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpMinDirectionalPersistence) || InpMinDirectionalPersistence<0.0 || InpMinDirectionalPersistence>1.0 ||
       !MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 ||
@@ -1693,6 +1750,17 @@ bool WriteSummaryRow(const string stop_reason,const bool drained)
    row.AddU(g_quote_sequence);
    row.AddB(match);
    row.AddB(drained);
+   row.AddU(g_bid_flag_without_change);
+   row.AddU(g_bid_change_without_flag);
+   row.AddU(g_ask_flag_without_change);
+   row.AddU(g_ask_change_without_flag);
+   row.AddU(g_unknown_flag_rows);
+   row.AddU(g_flag_uncomparable_rows);
+   row.AddText(DataQualityStatus());
+   row.AddU(g_disconnect_events);
+   row.AddU(g_recovery_attempts);
+   row.AddU(g_recovery_failures);
+   row.AddU(g_recovered_records_total);
 // ROW_END:summary
    if(!g_summary.Enqueue(row.Line()))
       return(false);
@@ -1776,7 +1844,7 @@ int OnInit(void)
    g_profile_name=Str1ProfileName(InpBrokerProfile);
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
-   g_profile_id=g_profile_name+"_EURUSD_STR1_DATA_GATE_V0_3";
+   g_profile_id=g_profile_name+"_EURUSD_STR1_DATA_GATE_V0_4";
    g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
                Str1Sanitize(g_tester_id)+","+Str1Sanitize(g_profile_name)+","+Str1Sanitize(g_company)+","+
                Str1Sanitize(g_server)+","+Str1Sanitize(g_account_mode)+","+Str1Sanitize(_Symbol)+","+
@@ -1858,7 +1926,7 @@ int OnInit(void)
       return(InitFail(g_invalid_reason,INIT_FAILED));
    g_in_init=false;
 
-   PrintFormat("STR1 v0.3.0 READY | READ-ONLY / NO ORDER PLACEMENT | build=%s schema=%s run=%s profile=%s company=%s server=%s mode=%s symbol=%s",
+   PrintFormat("STR1 v0.4.0 READY | READ-ONLY / NO ORDER PLACEMENT | build=%s schema=%s run=%s profile=%s company=%s server=%s mode=%s symbol=%s",
                STR1_BUILD_ID,STR1_SCHEMA_VERSION,g_run_id,g_profile_name,g_company,g_server,g_account_mode,_Symbol);
    Print("STR1 NOTE: COPY_TICKS_INFO quote updates only; thresholds remain provisional; no edge is modelled.");
    return(INIT_SUCCEEDED);
