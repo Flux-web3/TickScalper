@@ -1,6 +1,7 @@
 # STR-01 — Current testing and release protocol
 
 **Status date:** 15 November 2026  
+**Schema:** `STR1_SCHEMA_4.1`  
 **Active observer candidate:** Tickmill DEMO successor `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
 **Branch:** [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo)  
 **Broker scope:** Tickmill MT5 DEMO only  
@@ -50,7 +51,7 @@ Compile individually in MetaEditor:
 
 Required result: **zero errors and zero warnings for all three**. Archive full compile transcripts and the exact MetaEditor About/compiler build.
 
-Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. The strategy module must fail closed on invalid config/features and return FLAT for rejected setups. All 156 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
+Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. The strategy module must fail closed on invalid config/features, enforce the separate total lookback-window horizon, and return FLAT for rejected setups. `InpMaxFeatureHorizonMs=0` means uncalibrated; research-signal evaluation defaults OFF. All 160 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
 
 ## 5. Tickmill DEMO runtime gates
 
