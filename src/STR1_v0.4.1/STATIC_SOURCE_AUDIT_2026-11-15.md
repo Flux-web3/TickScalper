@@ -82,7 +82,7 @@ Static scans of the observer EA and exporter found no references to:
 
 The EA and exporter remain read-only. This audit does not prove runtime safety or MetaEditor acceptance.
 
-The current `CTickMomentumStrategy` validates configuration and feature inputs, and only returns BUY/SELL when every provisional gate passes; rejected setups are FLAT. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
+The current `CTickMomentumStrategy` validates configuration and feature inputs, and only returns BUY/SELL when every provisional gate passes; rejected setups are FLAT. `InpMaxFeatureHorizonMs` defaults to 0 (UNCALIBRATED), which blocks provisional candidates with `LOOKBACK_HORIZON_UNCALIBRATED`; `InpEvaluateResearchSignals` defaults false. Read-only collection remains enabled. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
 
 ## 6. Hard gates still open
 
