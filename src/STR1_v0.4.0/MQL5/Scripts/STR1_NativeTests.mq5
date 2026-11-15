@@ -202,6 +202,8 @@ void TestProfiles(void)
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill","S","S","EURUSD",r));
    Check("profile: unknown company rejected",
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r));
+   Check("profile: company identity must match even with the expected server",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
    Check("profile: unsupported broker profile rejected",
          !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)2,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
    Check("profile: empty server pin rejected",
