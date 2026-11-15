@@ -172,7 +172,7 @@ void TestSchemaHeaders(void)
    Check("schema: events header field count",CsvFieldCount(Str1HdrEvents())==34);
    Check("schema: raw header field count",CsvFieldCount(Str1HdrRaw())==36);
    Check("schema: callbacks header field count",CsvFieldCount(Str1HdrCallbacks())==21);
-   Check("schema: features header field count",CsvFieldCount(Str1HdrFeatures())==40);
+   Check("schema: features header field count",CsvFieldCount(Str1HdrFeatures())==41);
    Check("schema: polls header field count",CsvFieldCount(Str1HdrPolls())==36);
    Check("schema: snapshot header field count",CsvFieldCount(Str1HdrSnapshot())==16);
    Check("schema: summary header field count",CsvFieldCount(Str1HdrSummary())==62);
@@ -217,6 +217,7 @@ void TestFeatureEngine(void)
    Check("features: complete window calculates",calculated && feature.valid);
    Check("features: lookback sample count is N+1",feature.sample_ticks==4);
    Check("features: latest broker timestamp is retained",feature.latest_time_msc==2000);
+   Check("features: total lookback horizon is logged as 1000 ms",feature.lookback_elapsed_ms==1000);
    Check("features: displacement is six trade ticks",MathAbs(feature.displacement_ticks-6.0)<0.000001);
    Check("features: monotonic move persistence is one",MathAbs(feature.directional_persistence-1.0)<0.000001);
    Check("features: spread is eight trade ticks",MathAbs(feature.spread_ticks-8.0)<0.000001);
@@ -256,6 +257,7 @@ void TestTickMomentumStrategy(void)
    config.min_directional_persistence=0.65;
    config.max_spread_ticks=3.0;
    config.max_intertick_gap_ms=500;
+   config.max_lookback_elapsed_ms=1000;
 
    SFeatureSnapshot feature;
    feature.valid=true;
@@ -264,6 +266,7 @@ void TestTickMomentumStrategy(void)
    feature.directional_persistence=0.80;
    feature.spread_ticks=3.0;
    feature.max_intertick_gap_ms=500;
+   feature.lookback_elapsed_ms=1000;
    SSTR1Decision decision;
 
    strategy.Evaluate(feature,config,decision);
@@ -322,6 +325,12 @@ void TestTickMomentumStrategy(void)
    Check("strategy: equality at all configured boundaries is accepted",
          decision.quality_candidate && decision.direction==STR1_BUY);
 
+   feature.lookback_elapsed_ms=1001;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: total feature horizon above maximum is rejected FLAT",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="LOOKBACK_HORIZON_GATE");
+   feature.lookback_elapsed_ms=1000;
+
    SSTR1Config bad_config=config;
    bad_config.min_displacement_ticks=0.0;
    strategy.Evaluate(feature,bad_config,decision);
@@ -346,12 +355,24 @@ void TestTickMomentumStrategy(void)
    Check("strategy: zero max gap config fails closed",
          !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
 
+   bad_config=config;
+   bad_config.max_lookback_elapsed_ms=0;
+   strategy.Evaluate(feature,bad_config,decision);
+   Check("strategy: zero max feature horizon config fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+
    feature.directional_persistence=1.01;
    strategy.Evaluate(feature,config,decision);
    Check("strategy: malformed persistence feature fails closed",
          !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_FEATURE_VALUE");
 
    feature.directional_persistence=0.65;
+   feature.lookback_elapsed_ms=0;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: zero feature-window horizon fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_FEATURE_VALUE");
+
+   feature.lookback_elapsed_ms=1000;
    feature.spread_ticks=-0.01;
    strategy.Evaluate(feature,config,decision);
    Check("strategy: negative spread feature fails closed",
