@@ -7,7 +7,7 @@
 **Mode:** Read-only observer; no trade execution or position management  
 **Schema:** `STR1_SCHEMA_4.0` (CSV field structure unchanged)
 
-The source files remain under the inherited `src/STR1_v0.4.1/` path because this successor is derived from that observer/recovery implementation. The branch and build ID, not the directory suffix, identify the active Tickmill candidate.
+The active source files are stored under `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tree remains a separate, historical, unrun source snapshot.
 
 ## Scope and profile safety
 
