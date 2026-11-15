@@ -79,7 +79,7 @@ These are synthetic-data test fixtures in source. They have NOT been compiled or
 Static scans of the observer EA and exporter found no references to:
 `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult`.
 
-The EA and exporter remain read-only. A LIVE profile enables only market-data observation and local file output; it does not enable any trade operation. This audit does not prove runtime safety or MetaEditor acceptance.
+The EA and exporter remain read-only. A LIVE profile enables only market-data observation and local file output; it does not enable any trade operation. The symbol snapshot records account trade permission, account EA-trading permission, terminal AutoTrading state and the EA's own `MQL_TRADE_ALLOWED` checkbox state as metadata; these values do not gate read-only collection. Keep all AutoTrading permissions OFF for defence in depth. This audit does not prove runtime safety or MetaEditor acceptance.
 
 The current `CTickMomentumStrategy` validates configuration and feature inputs, and only returns BUY/SELL when every provisional gate passes; rejected setups are FLAT. `InpMaxFeatureHorizonMs` defaults to 0 (UNCALIBRATED), which blocks provisional candidates with `LOOKBACK_HORIZON_UNCALIBRATED`; `InpEvaluateResearchSignals` defaults false. Read-only collection remains enabled. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
 
