@@ -2,7 +2,7 @@
 
 **Specification:** STR-01 Strategy Specification v0.1.0  
 **Status:** Research draft — deterministic framework defined; numeric calibration and profitability validation open  
-**Instrument priority:** Tickmill DEMO EURUSD first; XAUUSD requires a separate instrument profile and calibration  
+**Instrument priority:** Tickmill EURUSD quote research using separately labelled DEMO and LIVE captures; XAUUSD requires a separate instrument profile and calibration  
 **Execution:** No order execution in this document or the observer source  
 **Canonical research baseline:** Short-horizon tick momentum / directional continuation
 
@@ -10,7 +10,7 @@
 
 This document converts the existing STR-01 research hypothesis into an explicit, testable trading-rule framework. It defines the inputs, feature formulas, signal direction, entry gates, executable-price conventions, proposed protective-stop and exit framework, cost model, parameter registry, and acceptance tests.
 
-It does **not** claim that STR-01 is profitable, and it does not authorize live trading. The numeric parameters are intentionally uncalibrated until Tickmill DEMO data and a frozen research method are available. A parameter with no approved value must block a production or live-enabled configuration; developers must not invent a convenient default.
+It does **not** claim that STR-01 is profitable, and it does not authorize live trading. The numeric parameters are intentionally uncalibrated until Tickmill DEMO and/or LIVE quote datasets have been captured, reconciled and evaluated under a frozen research method. DEMO and LIVE datasets must retain their distinct profile identities and must not be silently merged. A parameter with no approved value must block a production or live-enabled configuration; developers must not invent a convenient default.
 
 STR-01 is a strategy module. It must not own broker order-routing code. In the eventual multi-strategy system, it emits a versioned trade intent to the central execution and portfolio-risk layer.
 
@@ -87,7 +87,7 @@ A directional candidate is not yet an order request. It must pass every gate in 
 
 All gates are conjunctive. Failure of any mandatory gate rejects the candidate with a machine-readable reason.
 
-1. **Environment gate:** the active runtime profile exactly matches the approved Tickmill DEMO profile; live mode is disabled in this research build.
+1. **Environment gate:** any trade-capable STR-01 test build is restricted to the explicitly selected Tickmill DEMO profile until the strategy, execution and risk gates pass. The separate read-only observer may collect Tickmill LIVE quote data, but that LIVE observer profile is not a trade-enabled strategy environment.
 2. **Instrument gate:** exact symbol matches the approved instrument profile and its contract metadata is complete and current.
 3. **Connection gate:** terminal is connected and the symbol is synchronized; no unresolved reconnect recovery or collector-integrity fault exists.
 4. **Quote gate:** latest Bid/Ask are positive, non-crossed, timestamp-valid and within the calibrated quote-age limit.
@@ -184,12 +184,12 @@ The strategy module returns an intent only. It does not call `OrderSend()`, `Ord
 
 ## 11. Research, calibration and falsification protocol
 
-1. Build a Tickmill DEMO data set with raw accepted quote records, separate callback records, symbol metadata, server/account identity, session labels, collector health and source/build provenance.
+1. Build distinct Tickmill DEMO and LIVE quote datasets with raw accepted quote records, separate callback records, symbol metadata, exact server/account/profile identity, session labels, collector health and source/build provenance. Reconcile each dataset only against history from the same selected account environment.
 2. Reconcile observer records against available MT5 historical ticks. Mark incomplete intervals; never silently fill or discard missing records.
 3. Segment chronologically into training, validation and an untouched final holdout. Do not randomly shuffle tick time series.
 4. Estimate candidate parameters only on training/validation windows. Register every attempted parameter family and failed experiment.
 5. Apply walk-forward evaluation and parameter-neighbourhood sensitivity checks. A narrow isolated optimum is a warning.
-6. Use the exact Tickmill DEMO spread/commission schedule and conservative slippage stress. Report demo simulated fills separately from live execution.
+6. Record the applicable Tickmill DEMO and LIVE spread/commission conditions with exact account type and server metadata. Tickmill states that trading conditions are the same but demo price updates may differ and demo does not reproduce slippage; therefore report quote distributions separately by environment and apply conservative slippage stress. A read-only LIVE capture still does not provide fill or slippage observations.
 7. Compare STR-01 against a no-trade baseline and simple reference baselines. Report signal coverage and rejection reasons.
 8. Report net expectancy, confidence intervals using dependence-aware methods, average win/loss, tail loss, drawdown, holding time, turnover and results by session, volatility and spread regime.
 9. Correct for multiple testing and preserve the untouched holdout until the strategy and parameter set are frozen.
@@ -198,20 +198,21 @@ The strategy module returns an intent only. It does not call `OrderSend()`, `Ord
 
 ## 12. Broker-specific validation and live promotion
 
-- Tickmill DEMO is the primary broker-specific research and compatibility environment.
+- The read-only observer may collect Tickmill DEMO and LIVE quote data. Preserve these as distinct, profile-tagged datasets; the LIVE stream can provide market-data observations from the account environment intended for eventual deployment.
+- Tickmill DEMO remains the primary broker-specific environment for strategy order simulation, order-state testing, protective-order testing and early execution integration.
 - Confirm the account's exact Tickmill legal entity, server, account type, currency, margin mode, leverage, symbol names, contract metadata, commission and order permissions before creating the profile.
-- Run the demo under the same account type intended for live, where available.
+- Where possible, compare DEMO and LIVE captures over matching sessions and symbols, with the exact account product/type recorded. Do not assume the tick sequence is identical.
 - Validate order/fill modes, protective stops, stop/freeze levels, minimum/step volume, restart recovery, unknown-order handling, duplicate prevention and risk controls in DEMO.
-- Tickmill states that DEMO is simulated and does not reproduce live slippage; therefore DEMO cannot close the live execution-quality gate.
-- A controlled minimum-size Tickmill LIVE pilot is required after all strategy, broker, execution and risk gates pass. It is an execution-validation stage, not a promise of profitability.
+- Tickmill states that DEMO is simulated, price updates may differ from LIVE, and demo does not reproduce slippage. A read-only LIVE feed is useful for live quote research, but it cannot close the execution-quality gate because this observer submits no orders.
+- A controlled minimum-size Tickmill LIVE order-execution pilot is required only after all strategy, broker, execution and risk gates pass. It is separate from the LIVE read-only data observer and is an execution-validation stage, not a promise of profitability.
 - Start with EURUSD only. Qualify XAUUSD separately. Do not activate both instruments simultaneously until shared-risk and contention tests pass.
-- No live entry can be enabled merely because a compile, demo test, backtest, or paper P&L is positive.
+- No live entry can be enabled merely because a compile, demo test, backtest, LIVE quote capture, or paper P&L is positive.
 
 ## 13. Current status and next required outputs
 
 **Completed in this draft:** strategy identity, hypothesis, data definitions, directional framework, entry gates, executable-price rules, cost model, candidate exits, parameter registry, signal-intent contract, research controls and broker-promotion gates.
 
-**Still open:** deterministic numeric calibration, conditional expected-move estimator, finalized stop formula, exit decay/holding-time parameters, Tickmill DEMO data, strategy replay, out-of-sample profitability evidence, central execution implementation, native MT5 compile/tests and broker permission confirmation.
+**Still open:** deterministic numeric calibration, conditional expected-move estimator, finalized stop formula, exit decay/holding-time parameters, Tickmill DEMO/LIVE quote datasets, strategy replay, out-of-sample profitability evidence, central execution implementation, native MT5 compile/tests and broker permission confirmation.
 
 **Current decision:** STR-01 remains the sole V1 research baseline. It is not yet production-approved, not yet a frozen executable rule set, and not proven profitable.
 
