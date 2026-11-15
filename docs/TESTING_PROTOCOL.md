@@ -1,3 +1,13 @@
+# Historical protocol notice — v0.4.0 plan superseded on 15 November 2026
+
+The project owner confirms STR-01 v0.4.0 was never run on Exness DEMO. No v0.4 Exness runtime dataset exists. The Exness-only runtime plan described in this historical branch protocol is cancelled.
+
+**Do not use the Exness v0.4.0 steps below.** The active observer is STR-01 v0.4.1 Tickmill DEMO-only, with source in `src/STR1_v0.4.1/MQL5/` on [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo). It is not compiled, natively tested or run on Tickmill yet.
+
+Current instructions: [Tickmill DEMO testing protocol](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/TESTING_PROTOCOL.md). The original v0.4.0 source branch is retained as unrun historical source lineage. The completed v0.3.0 Exness records remain immutable historical evidence.
+
+---
+
 # STR-01 — Current testing and release protocol
 
 **Status date:** 13 November 2026  
