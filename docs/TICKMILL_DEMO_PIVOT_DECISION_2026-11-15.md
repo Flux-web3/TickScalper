@@ -7,6 +7,14 @@
 **Read-only data environments:** Tickmill MT5 DEMO or LIVE, explicitly selected  
 **Live trading:** Not approved; a capped Tickmill LIVE micro-execution pilot remains mandatory after all prior gates pass.
 
+## Owner clarification — LIVE-first data collection; DEMO remains supported
+
+The owner clarifies that **Tickmill LIVE is the primary environment for the current read-only observer's project data collection**. Both explicit account profiles remain active in the v0.4.1 source: `TICKMILL_LIVE` must match `ACCOUNT_TRADE_MODE_REAL`, and `TICKMILL_DEMO` must match `ACCOUNT_TRADE_MODE_DEMO`.
+
+DEMO is not removed or disabled. It remains optional for separately labelled community captures where LIVE access is inappropriate and for future demo order-execution tests with a separate trade-capable build. LIVE/DEMO quote datasets must remain distinct. This operational priority does not change the observer's read-only boundary or approve live trading.
+
+The earlier DEMO-primary wording in this decision remains part of the historical strategy-order-testing route, not the current read-only data-collection priority. For current tester steps, follow [the LIVE-first testing protocol](TESTING_PROTOCOL.md).
+
 ## 1. Corrected factual record
 
 The project owner confirms that the STR-01 v0.4.0 observer was **never run on Exness DEMO**. No v0.4.0 Exness runtime capture, session, export, or broker-execution result exists. Any old document wording that presented Exness DEMO runtime testing as an actual v0.4.0 activity is incorrect and must be corrected.
