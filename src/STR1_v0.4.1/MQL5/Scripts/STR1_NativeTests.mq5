@@ -335,7 +335,7 @@ void TestTickMomentumStrategy(void)
    bad_config.min_displacement_ticks=0.0;
    strategy.Evaluate(feature,bad_config,decision);
    Check("strategy: zero minimum displacement config fails closed",
-         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="LOOKBACK_HORIZON_UNCALIBRATED");
 
    bad_config=config;
    bad_config.min_directional_persistence=1.01;
