@@ -29,8 +29,8 @@ enum ENUM_STR1_TIMESYNC
    STR1_TIMESYNC_NOT_CONFIRMED=2
   };
 
-// The Tickmill profile must be explicitly selected and the exact
-// ACCOUNT_SERVER must be pinned by the operator before capture.
+// Tickmill DEMO profile requires an explicit pin of the exact company
+// and server values returned by ACCOUNT_COMPANY and ACCOUNT_SERVER.
 bool Str1V041ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
   {
    return(profile==STR1_PROFILE_TICKMILL_DEMO);
@@ -89,6 +89,7 @@ string Str1AccountModeName(const long mode)
 bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
                                const long account_trade_mode,
                                const string company,
+                               const string expected_company,
                                const string server,
                                const string expected_server,
                                const string symbol,
@@ -105,18 +106,29 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
       reason="NOT_DEMO_ACCOUNT_"+Str1AccountModeName(account_trade_mode);
       return(false);
      }
-   if(!Str1ContainsIgnoreCase(company,Str1ProfileCompanyToken(profile)))
+   string company_pin=Str1Trim(expected_company);
+   if(company_pin=="")
      {
-      reason="COMPANY_MISMATCH_FOR_"+Str1ProfileName(profile);
+      reason="COMPANY_NOT_PINNED";
       return(false);
      }
-   string pinned=Str1Trim(expected_server);
-   if(pinned=="")
+   if(!Str1EqualsIgnoreCase(company_pin,Str1Trim(company)))
+     {
+      reason="COMPANY_MISMATCH";
+      return(false);
+     }
+   if(!Str1ContainsIgnoreCase(company,Str1ProfileCompanyToken(profile)))
+     {
+      reason="COMPANY_NOT_TICKMILL";
+      return(false);
+     }
+   string server_pin=Str1Trim(expected_server);
+   if(server_pin=="")
      {
       reason="SERVER_NOT_PINNED";
       return(false);
      }
-   if(!Str1EqualsIgnoreCase(pinned,Str1Trim(server)))
+   if(!Str1EqualsIgnoreCase(server_pin,Str1Trim(server)))
      {
       reason="SERVER_MISMATCH";
       return(false);
