@@ -41,4 +41,4 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 - EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
 - Community/live approval: NOT APPROVED.
 
-The full implementation and test plan is [here](../../docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading setting unchecked.
+The full implementation and test plan is [here](../../docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). The full static source/schema audit is [here](STATIC_SOURCE_AUDIT_2026-11-15.md). Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading setting unchecked.
