@@ -22,6 +22,7 @@
 
 input group "Broker binding (ALL REQUIRED)"
 input ENUM_STR1_BROKER_PROFILE InpBrokerProfile = STR1_PROFILE_UNSELECTED; // Must be TICKMILL_DEMO and match the source capture.
+input string InpExpectedCompany  = "";   // Exact ACCOUNT_COMPANY from the source capture.
 input string InpExpectedServer   = "";   // Exact ACCOUNT_SERVER, same value used for the capture.
 input string InpTesterId         = "";   // Same pseudonymous tester ID as the capture.
 input string InpSourceRunId      = "";   // run_id of the capture being reconciled (from its file names).
@@ -348,9 +349,9 @@ void OnStart(void)
       Print("STR1 EXPORT: refused (v0.4.1 is scoped to TICKMILL_DEMO only).");
       return;
      }
-   if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,company,server,InpExpectedServer,g_symbol,reason))
+   if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,company,InpExpectedCompany,server,InpExpectedServer,g_symbol,reason))
      {
-      PrintFormat("STR1 EXPORT: refused (%s). Select TICKMILL_DEMO, a DEMO account, the exact server and an EURUSD symbol.",reason);
+      PrintFormat("STR1 EXPORT: refused (%s). Select TICKMILL_DEMO, a DEMO account, exact ACCOUNT_COMPANY and ACCOUNT_SERVER pins, and an EURUSD symbol.",reason);
       return;
      }
    if(!Str1IsValidTesterId(Str1Trim(InpTesterId)))
