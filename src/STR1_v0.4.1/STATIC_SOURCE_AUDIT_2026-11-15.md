@@ -66,9 +66,10 @@ New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMom
 - synthetic quote-buffer input and deterministic feature calculation;
 - displacement, directional persistence, spread, elapsed-time velocity, RMS per-change movement and maximum inter-tick gap;
 - invalid tick size, insufficient lookback and zero elapsed-time rejection;
-- provisional BUY, SELL and FLAT candidate outcomes;
+- BUY/SELL only after all provisional gates pass; rejected gap, spread, displacement and persistence gates return FLAT;
 - invalid-feature rejection;
-- maximum gap, maximum spread, minimum displacement and minimum persistence gates;
+- invalid strategy configuration (zero displacement/spread/gap limits and persistence threshold outside [0,1]) fails closed;
+- malformed feature values (persistence outside [0,1], negative spread) fail closed;
 - inclusive equality at the configured provisional boundaries;
 - explicit `QUALITY_CANDIDATE_EDGE_NOT_MODELLED` outcome.
 
