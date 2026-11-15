@@ -1542,7 +1542,7 @@ void UpdateFeedHealth(void)
    Comment("STR-01 v0.4.1 TICKMILL READ-ONLY OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
            "\nrun=",g_run_id," | raw rows=",g_raw.Accepted()," | callbacks=",g_callbacks.Accepted(),
            "\ndecision=",g_latest_decision.reason," | callback age ms=",age_ms,
-           "\nREAD-ONLY: no order placement. selected profile only.");
+           "\nREAD-ONLY: no order/position operations. selected profile="+g_profile_name+".");
   }
 
 void WritePeriodicSample(void)
@@ -2049,6 +2049,10 @@ int OnInit(void)
       return(InitFail("BROKER_PROFILE_UNSELECTED_OR_UNSUPPORTED_V041",INIT_FAILED));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,InpExpectedCompany,g_server,InpExpectedServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
+   if(InpBrokerProfile==STR1_PROFILE_TICKMILL_LIVE)
+      Print("STR1 LIVE PROFILE: READ-ONLY market-data observation only. No order or position operations are present.");
+   else
+      Print("STR1 DEMO PROFILE: READ-ONLY market-data observation only. No order or position operations are present.");
    if(!ReadSymbolMetadata())
       return(InitFail("INVALID_SYMBOL_METADATA",INIT_FAILED));
    if(!g_tick_buffer.Init(InpTickBufferCapacity))
