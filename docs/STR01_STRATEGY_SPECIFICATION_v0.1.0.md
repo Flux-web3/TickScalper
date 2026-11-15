@@ -239,7 +239,7 @@ The current source tree includes a provisional `CFeatureEngine` and `CTickMoment
 - minimum absolute displacement;
 - minimum directional persistence.
 
-The module emits only `quality_candidate`, a BUY/SELL/FLAT direction label, a reason and a raw score. The raw score is:
+The module emits only `quality_candidate`, a BUY/SELL/FLAT direction label, a reason and a raw score. It validates config/feature inputs and only exposes BUY/SELL when all provisional gates pass; rejected setups return FLAT. The raw score is:
 
 `abs(displacement_ticks) × directional_persistence`
 
@@ -261,6 +261,6 @@ These are explicit development gaps, not features implied by the observer teleme
 
 ### Native regression fixtures
 
-The v0.4.1 native MT5 test source now imports the actual feature and strategy modules. Synthetic fixtures cover monotonic feature calculations, movement persistence, spread, velocity, RMS change, maximum inter-tick gap, incomplete/zero-elapsed windows, BUY/SELL/FLAT outcomes, invalid features, each current strategy threshold gate, and inclusive threshold boundaries.
+The v0.4.1 native MT5 test source now imports the actual feature and strategy modules. Synthetic fixtures cover monotonic feature calculations, movement persistence, spread, velocity, RMS change, maximum inter-tick gap, incomplete/zero-elapsed windows, BUY/SELL/FLAT outcomes, invalid features, each current strategy threshold gate, invalid config values, rejected-direction FLAT semantics, and inclusive threshold boundaries.
 
-The native-test source currently contains 150 assertion calls across 20 test functions. These are source-authored tests only. They have not been compiled or executed in MetaTrader 5; the next verification gate is still a clean MetaEditor compile followed by the in-terminal synthetic test run.
+The native-test source currently contains 156 assertion calls across 20 test functions. These are source-authored tests only. They have not been compiled or executed in MetaTrader 5; the next verification gate is still a clean MetaEditor compile followed by the in-terminal synthetic test run.
