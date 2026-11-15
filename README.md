@@ -37,7 +37,7 @@ See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/
 
 ## Key findings that drive v0.4.0
 
-- Run B's later historical export contains three distinct quote records absent from the live raw CSV shortly after two logged terminal disconnect/reconnect events. The collector marked cursor-only polls CLEAN and did not explicitly backfill after reconnect.
+- Run B's later historical export contains three distinct quote records absent from the original on-session raw CSV shortly after two logged terminal disconnect/reconnect events. The collector marked cursor-only polls CLEAN and did not explicitly backfill after reconnect.
 - After restoring those Run B intermediate ticks, 52 records across Runs A and B remain with the documented BID-change flag set while Bid is unchanged from the prior history record. Run C adds 34 similar cases. Its 1,311 raw rows match its range export exactly.
 - These findings are evidence of collector/history and flag/value handling gaps; they do not establish deliberate broker withholding or prove feed corruption. Preserve all original tick fields and investigate without altering historical files.
 
