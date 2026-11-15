@@ -64,7 +64,7 @@ This is a conservative environment guard, not a substitute for recording the exa
 
 The EA and historical exporter contain no `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult` references.
 
-Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. The LIVE profile is permitted for read-only quote observation after compile/native gates; it does not permit trading. Do not distribute this source as a release.
+Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. The snapshot records account trade permission, account EA-trading permission, terminal AutoTrading state and the per-program `MQL_TRADE_ALLOWED` state. The LIVE profile is permitted for read-only quote observation after compile/native gates; it does not permit trading. Do not distribute this source as a release.
 
 ## 6. STR-01 strategy module audit boundary
 
