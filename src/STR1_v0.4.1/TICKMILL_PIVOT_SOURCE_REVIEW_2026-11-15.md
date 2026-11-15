@@ -1,60 +1,106 @@
-# STR-01 v0.4.1 Tickmill DEMO successor — source pivot review
+# STR-01 v0.4.1 Tickmill DEMO successor — second-pass source and documentation audit
 
 **Review date:** 15 November 2026  
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
+**Source tree:** `src/STR1_v0.4.1/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
-**Disposition:** Full static source/schema audit PASS for the checks listed in the linked audit report; MetaEditor, native MT5 and Tickmill runtime gates NOT RUN. This is not a release approval.
+**Schema:** `STR1_SCHEMA_4.0`  
+**Disposition:** Static source and schema audit PASS; MetaEditor compile, native MT5 execution and Tickmill DEMO runtime NOT RUN. This is not a release approval.
 
-**Detailed audit:** [STATIC_SOURCE_AUDIT_2026-11-15.md](STATIC_SOURCE_AUDIT_2026-11-15.md).
+## 1. Historical boundary and scope
 
-## 1. Corrected v0.4 history
+The owner confirms STR-01 v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness runtime capture, exporter output or test result exists. The prior Exness-only v0.4 runtime plan is superseded.
 
-The owner confirms that the v0.4.0 observer was never run on Exness DEMO. No v0.4 Exness runtime evidence exists. The old Exness-only runtime plan has been superseded. v0.3.0 Exness DEMO evidence remains a separate immutable historical data set.
+The original `src/STR1_v0.4.0/` tree and source branch remain preserved as historical, unrun source lineage. Completed v0.3.0 Exness DEMO Runs A/B/C remain separate, immutable historical evidence. They have not been deleted, rewritten or relabelled as Tickmill data.
 
-This successor reuses the reviewed connection-aware collector, frozen-range recovery, bounded CopyTicksRange arrays, millisecond-safe splitting, cursor-prefix reconciliation and side-specific flag/value telemetry from the v0.4.0 source lineage.
+The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the reviewed v0.4 collector/recovery implementation and changes broker identity/profile scope to Tickmill DEMO only.
 
-## 2. Source review results
+## 2. Static source checks
 
 | Check | Result |
 |---|---:|
 | MQL5 source/include files scanned | 13 |
-| Unbalanced delimiters / unterminated strings or comments | 0 |
-| Project-local include references | 27 |
+| Delimiter, unterminated string/comment lexical issues | 0 |
+| Project-local include references | 29 |
 | Unresolved project-local includes | 0 |
 | Distinct custom `Str1*` call names | 40 |
 | Missing custom `Str1*` definitions | 0 |
-| EA `g_*` references | 113 |
-| Matching EA `g_*` declarations | 113 |
-| Native `Check()` assertions | 150 |
+| EA global `g_*` references | 113 |
+| Matching EA global declarations | 113 |
+| Native `Check()` assertion invocations | 147 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
-| Exness-specific strings in the 13 active source/include files | 0 |
-| Forbidden order/position API matches in observer EA/exporter | 0 |
+| Exness-specific broker identifiers in active source/include tree | 0 |
+| Order/position execution API references in EA/exporter | 0 |
 
-The profile gate accepts only `TICKMILL_DEMO`. REAL, CONTEST, unselected and unsupported profile values fail closed. Exact `InpExpectedCompany` and `InpExpectedServer` inputs are mandatory and compared with the terminal's `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` values (case-insensitive after trimming). The company must also pass the Tickmill brand-token check; the account must be DEMO; the EURUSD-family symbol prefix is validated.
+The 147 assertions include the inherited observer support-component fixtures plus new tests importing the actual feature engine and provisional STR-01 momentum strategy. They remain source-authored: none has been compiled or executed in MetaTrader 5.
 
-The EA and exporter remain read-only. The scan found no `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult` references in those files.
+## 3. CSV writer/header and schema-width reconciliation
 
-## 3. Version and scope identity
+The second pass independently counted all row append calls, identity-prefix fields, header columns and in-terminal schema-width assertions.
 
-- Build ID: `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`.
-- CSV schema: `STR1_SCHEMA_4.0`; field structure remains unchanged.
-- Broker: Tickmill DEMO only.
-- Initial symbol family: EURUSD; exact suffix must be pinned in the terminal and recorded.
-- Output folder: `TickScalper/STR1_v0.4.1_Tickmill`.
-- Exporter folder: `TickScalper/STR1_v0.4.1_Tickmill/export`.
+| Stream | Writer fields | Header fields | Native schema assertion | Result |
+|---|---:|---:|---:|---|
+| Events | 34 | 34 | 34 | PASS |
+| Raw quotes | 36 | 36 | 36 | PASS |
+| OnTick callbacks | 21 | 21 | 21 | PASS |
+| Feature samples | 40 | 40 | 40 | PASS |
+| Poll log | 36 | 36 | 36 | PASS |
+| Symbol snapshot | 16 | 16 | 16 | PASS |
+| Run summary | 62 | 62 | 62 | PASS |
+| Export ticks | 23 | 23 | 23 | PASS |
+| Export chunks | 20 | 20 | 20 | PASS |
+| Export summary | 23 | 23 | 23 | PASS |
 
-The active source path is `src/STR1_v0.4.1/`; the original v0.4.0 tree remains preserved as historical source lineage. No v0.4.0 Exness runtime occurred.
+**All ten row-writer/header pairs match, and all ten native schema-width assertions match.** This is static counting only; the writer paths and file APIs still require native runtime tests.
 
-## 4. Outstanding gates
+## 4. Tickmill profile gate and provenance
 
-- MetaEditor compile of the EA, exporter and native-test script: NOT RUN.
-- Native execution of all 150 assertions: NOT RUN.
-- Tickmill DEMO initialization/profile capture: NOT RUN.
-- 45–60 minute capture and historical CopyTicksRange reconciliation: NOT RUN.
-- Controlled DEMO recovery, disconnect/reconnect, split and retry validation: NOT RUN.
-- EX5 binary, source/EX5 SHA-256 provenance and immutable release package: NOT AVAILABLE.
-- Full row-writer/header schema audit: independently rechecked in the follow-on audit; all ten writer/header widths and schema-width assertions match.
-- Community and live approval: NOT APPROVED.
+The source accepts only `TICKMILL_DEMO`. It requires:
 
-Static checks do not establish that MetaEditor accepts the source or that the observer behaves correctly at runtime. Do not install, distribute or run on a live account. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading setting unchecked.
+- `ACCOUNT_TRADE_MODE_DEMO`;
+- a non-empty `InpExpectedCompany` matching `ACCOUNT_COMPANY` after trimming and case-insensitive comparison;
+- the matched company also contains the Tickmill brand token;
+- a non-empty `InpExpectedServer` matching `ACCOUNT_SERVER` after trimming and case-insensitive comparison;
+- a chart/export symbol beginning with the configured `EURUSD` prefix.
+
+REAL, CONTEST, unselected, unknown and unsupported profiles fail closed. The observer logs both declared pins at session start; the validated actual account company/server are included in the run identity fields and snapshot. The exporter requires the same exact company/server inputs and broker profile.
+
+This is a conservative environment guard, not a substitute for recording the exact contracting legal entity and checking account eligibility/strategy permissions with Tickmill.
+
+## 5. Read-only observer boundary
+
+The EA and historical exporter contain no `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult` references.
+
+Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. Do not install the observer on a live account or distribute this source as a release.
+
+## 6. STR-01 strategy module audit boundary
+
+The current feature engine calculates displacement, directional persistence, elapsed-time velocity, RMS move, spread, maximum inter-tick gap and sample size; it fails closed for invalid tick size, incomplete/invalid time windows and non-finite features.
+
+The current strategy module emits only a provisional BUY/SELL/FLAT quality-candidate result after validity, direction, gap, spread, displacement and persistence gates. It does not implement the complete expected-net-edge, commission/slippage, stop/exit, position/cooldown, portfolio-risk or execution contract. A positive result is explicitly labelled `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`; it is not a trade instruction.
+
+The native fixture source includes these actual modules and tests their deterministic behaviour with synthetic data. This does not establish strategy profitability or live performance.
+
+## 7. Outstanding release gates
+
+| Gate | Status | Required evidence |
+|---|---|---|
+| Static source/include resolution | PASS | This source audit |
+| CSV writer/header widths and native schema assertions | PASS | Ten matching stream widths |
+| Broker/profile source hardening | PASS (static) | Exact company/server pin checks and regression fixtures |
+| MetaEditor compile | NOT RUN | EA, exporter and test script each compile with 0 errors / 0 warnings |
+| Native MT5 synthetic tests | NOT RUN | 147 passed, 0 failed, complete Experts output |
+| Tickmill DEMO profile preflight | NOT RUN | Exact company, server, account type and symbol/contract metadata |
+| Tickmill DEMO short smoke run | NOT RUN | Profile pinning, file creation, schemas and clean shutdown |
+| Tickmill DEMO uninterrupted capture | NOT RUN | 45–60 minutes after ARMED, complete streams and independent historical reconciliation |
+| Controlled DEMO recovery/fault tests | NOT RUN | Frozen-bound recovery, reconnect, split/retry and cursor-prefix evidence |
+| Binary provenance | NOT AVAILABLE | EX5 SHA-256, source revision, config hash and terminal/compiler builds |
+| Strategy calibration/OOS | NOT RUN | Tickmill data, frozen parameter protocol, chronological untouched holdout and realistic cost stress |
+| Community/live approval | NOT APPROVED | Separate release and live safety review |
+
+## 8. Audit conclusion
+
+The dedicated v0.4.1 tree is statically coherent at the include, custom-function, EA-global, CSV-width, schema-assertion and broker-scope levels. It is ready for the next **operator-side MetaEditor compile and native-test gate**, not for runtime use or release.
+
+The 147 assertions are not yet test results. No Tickmill DEMO observer run, strategy profitability result, EX5 build or live execution evidence exists. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
