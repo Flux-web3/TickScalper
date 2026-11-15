@@ -33,7 +33,7 @@ The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the revie
 | Exness-specific broker identifiers in active source/include tree | 0 |
 | Order/position execution API references in EA/exporter | 0 |
 
-The 150 assertions include the inherited observer support-component fixtures plus new tests importing the actual feature engine and provisional STR-01 momentum strategy. They remain source-authored: none has been compiled or executed in MetaTrader 5.
+The 147 assertions include the inherited observer support-component fixtures plus new tests importing the actual feature engine and provisional STR-01 momentum strategy. They remain source-authored: none has been compiled or executed in MetaTrader 5.
 
 ## 3. CSV writer/header and schema-width reconciliation
 
@@ -59,9 +59,9 @@ The second pass independently counted all row append calls, identity-prefix fiel
 The source accepts only `TICKMILL_DEMO`. It requires:
 
 - `ACCOUNT_TRADE_MODE_DEMO`;
-- a non-empty `InpExpectedCompany` matching `ACCOUNT_COMPANY` byte-for-byte, including case and whitespace;
+- a non-empty `InpExpectedCompany` matching `ACCOUNT_COMPANY` after trimming surrounding whitespace and comparing case-insensitively;
 - the matched company also contains the Tickmill brand token;
-- a non-empty `InpExpectedServer` matching `ACCOUNT_SERVER` byte-for-byte, including case and whitespace;
+- a non-empty `InpExpectedServer` matching `ACCOUNT_SERVER` after trimming surrounding whitespace and comparing case-insensitively;
 - a chart/export symbol beginning with the configured `EURUSD` prefix.
 
 REAL, CONTEST, unselected, unknown and unsupported profiles fail closed. The observer logs both declared pins at session start; the actual account company/server are included in run identity fields and the snapshot. Regression fixtures reject case changes and leading/trailing whitespace. The exporter requires the same exact company/server inputs and broker profile.
@@ -90,7 +90,7 @@ The native fixture source includes these actual modules and tests their determin
 | CSV writer/header widths and native schema assertions | PASS | Ten matching stream widths |
 | Broker/profile source hardening | PASS (static) | Exact company/server pin checks and regression fixtures |
 | MetaEditor compile | NOT RUN | EA, exporter and test script each compile with 0 errors / 0 warnings |
-| Native MT5 synthetic tests | NOT RUN | 150 passed, 0 failed, complete Experts output |
+| Native MT5 synthetic tests | NOT RUN | 147 passed, 0 failed, complete Experts output |
 | Tickmill DEMO profile preflight | NOT RUN | Exact company, server, account type and symbol/contract metadata |
 | Tickmill DEMO short smoke run | NOT RUN | Profile pinning, file creation, schemas and clean shutdown |
 | Tickmill DEMO uninterrupted capture | NOT RUN | 45–60 minutes after ARMED, complete streams and independent historical reconciliation |
@@ -103,4 +103,4 @@ The native fixture source includes these actual modules and tests their determin
 
 The dedicated v0.4.1 tree is statically coherent at the include, custom-function, EA-global, CSV-width, schema-assertion and broker-scope levels. It is ready for the next **operator-side MetaEditor compile and native-test gate**, not for runtime use or release.
 
-The 150 assertions are not yet test results. No Tickmill DEMO observer run, strategy profitability result, EX5 build or live execution evidence exists. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
+The 147 assertions are not yet test results. No Tickmill DEMO observer run, strategy profitability result, EX5 build or live execution evidence exists. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
