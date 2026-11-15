@@ -2,9 +2,9 @@
 
 **Status date:** 15 November 2026  
 **Schema:** `STR1_SCHEMA_4.1`  
-**Active observer candidate:** Tickmill DEMO successor `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
+**Active observer candidate:** Tickmill DEMO successor `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Branch:** [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo)  
-**Broker scope:** Tickmill MT5 DEMO only  
+**Broker scope:** Tickmill MT5 DEMO or LIVE; explicit profile selection mandatory  
 **Initial instrument:** EURUSD family; exact symbol suffix must be recorded  
 **Mode:** Read-only observer
 
@@ -14,7 +14,7 @@ The owner confirms the v0.4.0 observer was **never run on Exness DEMO**. No v0.4
 
 The v0.3.0 Exness DEMO evidence round is complete and remains preserved as historical evidence. Do not edit those files or relabel them as Tickmill data.
 
-The active development pivot is Tickmill DEMO. The source successor reuses reviewed v0.4.0 collector/recovery engineering but has a separate Tickmill-only profile and build identity. It is not compiled, natively tested or run in MT5 yet.
+The active observer supports two explicit Tickmill account profiles for read-only data collection: `TICKMILL_DEMO` and `TICKMILL_LIVE`. It reuses reviewed v0.4.0 collector/recovery engineering. The selected profile must match the actual terminal account mode; both profiles are pinned to exact company/server strings. It is not compiled, natively tested or run in MT5 yet.
 
 ## 2. Active workstreams
 
@@ -22,17 +22,17 @@ The active development pivot is Tickmill DEMO. The source successor reuses revie
 
 See [STR-01 Strategy Specification v0.1.0](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md). It defines the momentum-continuation hypothesis, quote features, BUY/SELL/FLAT framework, mandatory gates, executable-price cost model, candidate protective-stop and exit model, parameter registry, deterministic replay and out-of-sample acceptance. Numeric parameters remain uncalibrated and block execution.
 
-### Workstream B — Tickmill DEMO observer
+### Workstream B — Tickmill DEMO/LIVE read-only observer
 
-See [v0.4.1 Tickmill DEMO observer specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). The observer remains read-only. It must pin the exact Tickmill company/server/account profile and EURUSD symbol, capture raw ticks and callback events separately, perform bounded recovery, and export/reconcile exact historical intervals.
+See [v0.4.1 Tickmill DEMO/LIVE observer specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). The observer remains read-only. It supports separately selected Tickmill DEMO and LIVE account profiles, pins exact Tickmill company/server/account mode and EURUSD symbol, captures raw ticks and callback events separately, performs bounded recovery, and exports/reconciles intervals only against the matching account profile.
 
 ## 3. Tickmill profile preflight
 
-Before attaching the observer, capture the following from the Tickmill DEMO terminal:
+Choose the `InpBrokerProfile` explicitly. `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`; `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`. The default `UNSELECTED` is intentionally rejected. Before attaching the observer, capture the following from the selected Tickmill terminal:
 
 - `ACCOUNT_COMPANY` exactly as returned by MT5; copy it verbatim into `InpExpectedCompany`. The validator compares byte-for-byte; do not alter case or add whitespace.
 - `ACCOUNT_SERVER` exactly as returned by MT5; copy it verbatim into `InpExpectedServer`. The validator compares byte-for-byte; do not alter case or add whitespace.
-- Account type (the demo type intended to match the future live account).
+- Account type (record the actual account product/type label; e.g. Raw Demo, Raw Live, Classic Demo or Classic Live).
 - Account currency, margin mode, leverage and trade mode.
 - Exact EURUSD Market Watch symbol, including suffix/prefix.
 - Point, digits, trade tick size/value, contract size, volume min/max/step/limit, stop/freeze levels, execution and filling modes, session schedule and spread mode.
@@ -51,20 +51,22 @@ Compile individually in MetaEditor:
 
 Required result: **zero errors and zero warnings for all three**. Archive full compile transcripts and the exact MetaEditor About/compiler build.
 
-Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. The strategy module must fail closed on invalid config/features, enforce the separate total lookback-window horizon, and return FLAT for rejected setups. `InpMaxFeatureHorizonMs=0` means uncalibrated; research-signal evaluation defaults OFF. All 160 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
+Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. The strategy module must fail closed on invalid config/features, enforce the separate total lookback-window horizon, and return FLAT for rejected setups. `InpMaxFeatureHorizonMs=0` means uncalibrated; research-signal evaluation defaults OFF. All 165 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
 
-## 5. Tickmill DEMO runtime gates
+## 5. Tickmill DEMO/LIVE data-collection gates
 
 After compile and native acceptance:
 
-1. Short smoke run: validate initialization, exact profile/server pin, symbol metadata, schemas, file creation and shutdown.
-2. Uninterrupted capture: 45–60 minutes after ARMED.
-3. Export the exact Tickmill CopyTicksRange interval and independently reconcile every raw quote record.
+1. Run a short smoke capture on the explicitly selected account profile. Validate profile/account-mode matching, exact company/server pins, symbol metadata, schemas, file creation and shutdown.
+2. Capture 45–60 minutes after ARMED on DEMO and/or LIVE. A LIVE capture is permitted because the EA only reads market data and writes local files; it has no order/position operations.
+3. Export the exact CopyTicksRange interval from the same selected account environment and independently reconcile every raw quote record. Do not cross-export between DEMO and LIVE.
 4. Test normal recursive splits, exact-full buffers, empty child intervals, request/depth/aggregate limits, timeout/retry and active-millisecond prefix reconciliation.
-5. Test connection-loss/reconnect recovery only on Tickmill DEMO. The observer must retain the frozen upper bound, block cursor advancement until full recovery and fail closed if recovery is unresolved.
+5. Perform forced connection-loss/reconnect recovery only on DEMO. Do not deliberately interrupt a LIVE terminal for fault injection; capture naturally occurring LIVE interruptions separately.
 6. Review raw flags/Bid/Ask values without rewriting them; record all quality anomalies.
 7. Verify row counts, first/last timestamps, duplicates, gaps, field equality, queue counters, write failures, flush outcome and final run status.
-8. Bind every run to exact source revision, build ID, schema, config hash, EX5 SHA-256, terminal build and compiler build.
+8. Bind every run to exact source revision, build ID, schema, config hash, EX5 SHA-256, terminal build, compiler build, selected profile and actual account mode.
+
+Keep DEMO and LIVE runs separate. Tickmill reports demo price updates may differ from LIVE and demo does not reproduce slippage, so do not treat one as a substitute for the other.
 
 A run is not PASS merely because the UI says ARMED or the summary says VALID_COMPLETE. Independent reconciliation and all stream-integrity gates must pass.
 
@@ -72,7 +74,7 @@ A run is not PASS merely because the UI says ARMED or the summary says VALID_COM
 
 The observer does not place trades. STR-01 numeric strategy calibration, deterministic historical replay, chronological out-of-sample evaluation and the central execution engine are separate work. No trading APIs should be added to this observer.
 
-Tickmill DEMO fills are simulated and do not establish live slippage. A controlled minimum-size Tickmill LIVE execution pilot is mandatory after strategy, broker-permission, execution and risk gates are approved. It is an execution-quality test, not a profitability guarantee.
+Tickmill DEMO fills are simulated and do not establish live slippage. The read-only LIVE observer collects actual live-account quote updates but does not place orders and therefore does not measure fill quality or slippage. A controlled minimum-size Tickmill LIVE execution pilot remains a separate, future gate only after strategy, broker-permission, execution and risk gates are approved.
 
 ## 7. Preserved historical evidence
 
