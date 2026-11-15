@@ -1,0 +1,103 @@
+# STR-01 v0.4.1 Tickmill DEMO — static source audit
+
+**Audit date:** 15 November 2026  
+**Branch:** `feature/str01-v0.4.1-tickmill-demo`  
+**Source tree:** `src/STR1_v0.4.1/MQL5/`  
+**Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
+**Schema:** `STR1_SCHEMA_4.0`  
+**Disposition:** Static source checks PASS for the checks listed below. MetaEditor compilation, native MT5 execution and Tickmill DEMO runtime remain NOT RUN. This is not a release approval.
+
+## 1. Version and broker scope
+
+The active candidate is a dedicated v0.4.1 source tree. The original `src/STR1_v0.4.0/` source is preserved separately as historical source lineage. The owner confirms v0.4.0 was never run on Exness DEMO; no v0.4.0 Exness runtime capture or export exists. The completed v0.3.0 Exness DEMO evidence remains a separate, immutable historical dataset.
+
+The v0.4.1 profile accepts Tickmill MT5 DEMO only. It requires:
+- account trade mode DEMO;
+- exact company pin via `InpExpectedCompany`, compared byte-for-byte with the terminal's `ACCOUNT_COMPANY` value, including case and whitespace, plus a Tickmill brand-token check;
+- exact server pin via `InpExpectedServer`, compared byte-for-byte with `ACCOUNT_SERVER`, including case and whitespace;
+- the EURUSD symbol family, retaining the exact broker suffix.
+
+Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURUSD profiles fail closed. The observer and exporter both use the same broker-profile validator. The EA initial session event records the operator-supplied company/server pins; successful symbol snapshots also include the observed and expected values.
+
+## 2. Static source results
+
+| Check | Result |
+|---|---:|
+| MQL5 source/include files scanned | 13 |
+| Lexical delimiter/string/comment issues | 0 |
+| Project-local include references | 29 |
+| Unresolved project-local includes | 0 |
+| Distinct custom `Str1*` call names | 40 |
+| Missing custom `Str1*` definitions | 0 |
+| EA `g_*` references | 113 |
+| Matching EA `g_*` declarations | 113 |
+| Native assertion calls | 150 |
+| Native test functions | 20 |
+| Test functions not invoked by `OnStart()` | 0 |
+| Exness-specific broker identifiers in active source | 0 |
+| Order/position execution API references in EA/exporter | 0 |
+
+The single `v0.4.0` string remaining in the active include tree is a source-lineage comment in `BuildInfo.mqh`, not a broker profile or runtime identifier.
+
+## 3. CSV writer/header reconciliation
+
+Each EA row begins with the 11-field `STR1_ID_FIELDS` prefix; each exporter row begins with the 10-field `STR1_EXPORT_ID_FIELDS` prefix.
+
+| Stream | Header fields | Writer fields | Result |
+|---|---:|---:|---|
+| Events | 34 | 34 | PASS |
+| Raw quotes | 36 | 36 | PASS |
+| OnTick callbacks | 21 | 21 | PASS |
+| Feature samples | 40 | 40 | PASS |
+| Poll log | 36 | 36 | PASS |
+| Symbol snapshot | 16 | 16 | PASS |
+| Run summary | 62 | 62 | PASS |
+| Export ticks | 23 | 23 | PASS |
+| Export chunks | 20 | 20 | PASS |
+| Export summary | 23 | 23 | PASS |
+
+All ten native `TestSchemaHeaders()` expected-width assertions also match the corresponding actual headers.
+
+## 4. Native test coverage added
+
+The native test source contains 150 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
+
+New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMomentum.mqh` modules and cover:
+- synthetic quote-buffer input and deterministic feature calculation;
+- displacement, directional persistence, spread, elapsed-time velocity, RMS per-change movement and maximum inter-tick gap;
+- invalid tick size, insufficient lookback and zero elapsed-time rejection;
+- provisional BUY, SELL and FLAT candidate outcomes;
+- invalid-feature rejection;
+- maximum gap, maximum spread, minimum displacement and minimum persistence gates;
+- inclusive equality at the configured provisional boundaries;
+- explicit `QUALITY_CANDIDATE_EDGE_NOT_MODELLED` outcome.
+
+These are synthetic-data test fixtures in source. They have NOT been compiled or executed in MetaTrader 5.
+
+## 5. Read-only and implementation boundaries
+
+Static scans of the observer EA and exporter found no references to:
+`OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult`.
+
+The EA and exporter remain read-only. This audit does not prove runtime safety or MetaEditor acceptance.
+
+The current `CTickMomentumStrategy` remains a provisional directional quality-candidate module. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
+
+## 6. Hard gates still open
+
+| Gate | Status |
+|---|---|
+| MetaEditor compile of observer EA | NOT RUN |
+| MetaEditor compile of CopyTicksRange exporter | NOT RUN |
+| MetaEditor compile of native-test script | NOT RUN |
+| Native execution of all 150 assertions | NOT RUN |
+| Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
+| Tickmill DEMO initialization/profile smoke test | NOT RUN |
+| 45–60 minute ARMED capture | NOT RUN |
+| Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
+| Controlled DEMO retry/split/disconnect recovery tests | NOT RUN |
+| EX5/source/config SHA-256 provenance package | NOT AVAILABLE |
+| Strategy calibration, chronological OOS and profitability evidence | NOT AVAILABLE |
+| Community distribution / live approval | NOT APPROVED |
+
+Until these gates are completed and reviewed, do not install or distribute the candidate. Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading permission unchecked. Do not run this observer on a live account.
