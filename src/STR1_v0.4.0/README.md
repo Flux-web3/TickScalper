@@ -1,21 +1,26 @@
-# STR-01 v0.4.0 — historical source lineage (never run)
+# STR-01 v0.4.0 — historical, unrun source snapshot
 
-**Disposition:** Preserved historical source snapshot. Not the active observer.  
-**Corrected owner statement:** STR-01 v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness runtime capture, export or test dataset exists. The old Exness-only runtime plan is cancelled.
+**Disposition:** Preserved source lineage only. Not the active observer.  
+**Scope encoded in this source:** Exness Standard MT5 DEMO only; EURUSD family.  
+**Owner correction:** This observer was **never run on Exness DEMO**. No v0.4.0 Exness runtime dataset, session or exporter output exists.
 
-This directory preserves the original v0.4.0 source and its static review history. It must not be installed or used as the current Tickmill observer.
+This directory was merged as source on 13 November 2026. That merge did not constitute an MT5 compile or runtime test. Its broker gate remains Exness-specific and it must not be used on Tickmill.
 
-## Current successor
+## Active successor
 
-The active Tickmill DEMO observer is **STR-01 v0.4.1**, stored in:
+The current owner direction is Tickmill MT5 DEMO. Use the separate STR-01 v0.4.1 source tree:
 
 - `src/STR1_v0.4.1/MQL5/Experts/TickScalper_STR1.mq5`
 - `src/STR1_v0.4.1/MQL5/Scripts/STR1_CopyTicksRange_Export.mq5`
 - `src/STR1_v0.4.1/MQL5/Scripts/STR1_NativeTests.mq5`
 - `src/STR1_v0.4.1/MQL5/Include/TickScalper/`
 
-Build ID: `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`. Broker profile: Tickmill DEMO only. Exact `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` pins are required. The source has not been compiled, natively tested or run on Tickmill.
+Branch: [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo)  
+Draft PR: [#7](https://github.com/Flux-web3/TickScalper/pull/7)  
+Build ID: `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`.
 
-See [v0.4.1 README](../STR1_v0.4.1/README.md), [Tickmill observer specification](../../docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md), and [testing protocol](../../docs/TESTING_PROTOCOL.md).
+The successor is read-only and source-only. Static source/schema review passed; MetaEditor compile, native MT5 tests and Tickmill DEMO runtime are NOT RUN. Do not install or distribute it until all gates pass.
 
-The v0.3.0 Exness DEMO evidence remains a separate, immutable historical dataset. Do not rewrite or relabel it.
+Completed v0.3.0 Exness DEMO evidence remains separate and immutable. Preserve it without edits or relabelling.
+
+Keep MT5 Algo Trading OFF and leave “Allow Algo Trading” unchecked for all observer tests.
