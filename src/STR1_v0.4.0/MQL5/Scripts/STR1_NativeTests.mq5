@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| STR1_NativeTests - v0.4.0 in-terminal test fixture               |
+//| STR1_NativeTests - v0.4.1 in-terminal test fixture               |
 //| Runs inside MetaTrader 5 (drag onto any chart). Tests the pure   |
 //| components with SYNTHETIC data only: broker profiles, metadata,  |
 //| cursor, raw validation, ages, CSV helpers, and the file queue.   |
 //| It writes only to MQL5/Files/TickScalper/NativeTest and cleans up.|
-//| v0.4.0 candidate: compile and execute in native MT5 before use.   |
+//| v0.4.1 candidate: compile and execute in native MT5 before use.   |
 //| The Python/reference suite is supplemental, not a substitute.    |
 //+------------------------------------------------------------------+
 #property strict
@@ -194,36 +194,34 @@ MqlTick MakeTick(const long msc,const double bid,const double ask,const uint fla
 void TestProfiles(void)
   {
    string r="";
-   Check("profile: Exness demo accepted",
-         Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness Technologies Ltd","Exness-MT5Trial10","exness-mt5trial10","EURUSDm",r));
    Check("profile: Tickmill demo accepted",
          Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
    Check("profile: REAL rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_REAL,"Exness","S","S","EURUSD",r));
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_REAL,"Tickmill","S","S","EURUSD",r));
    Check("profile: CONTEST rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Exness","S","S","EURUSD",r));
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill","S","S","EURUSD",r));
    Check("profile: unknown company rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r));
-   Check("profile: Tickmill company under Exness profile rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","S","S","EURUSD",r));
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r));
+   Check("profile: unsupported broker profile rejected",
+         !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)2,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
    Check("profile: empty server pin rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","","EURUSD",r) && r=="SERVER_NOT_PINNED");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S","","EURUSD",r) && r=="SERVER_NOT_PINNED");
    Check("profile: wrong server rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
    Check("profile: non-EURUSD rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_EXNESS_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
    Check("profile: unselected rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Exness","S","S","EURUSD",r) && r=="PROFILE_UNSELECTED");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
   }
 
 void TestReleaseScope(void)
   {
-   Check("v0.4 scope: Exness DEMO profile accepted",
-         Str1V040ProfileAllowed(STR1_PROFILE_EXNESS_DEMO));
-   Check("v0.4 scope: Tickmill profile is rejected for this release",
-         !Str1V040ProfileAllowed(STR1_PROFILE_TICKMILL_DEMO));
-   Check("v0.4 scope: UNSELECTED profile is rejected",
-         !Str1V040ProfileAllowed(STR1_PROFILE_UNSELECTED));
+   Check("v0.4.1 scope: Tickmill DEMO profile accepted",
+         Str1V041ProfileAllowed(STR1_PROFILE_TICKMILL_DEMO));
+   Check("v0.4.1 scope: unselected profile rejected",
+         !Str1V041ProfileAllowed(STR1_PROFILE_UNSELECTED));
+   Check("v0.4.1 scope: unknown profile rejected",
+         !Str1V041ProfileAllowed((ENUM_STR1_BROKER_PROFILE)2));
   }
 
 void TestMetadata(void)
