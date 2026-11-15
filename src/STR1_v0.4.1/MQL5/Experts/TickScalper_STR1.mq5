@@ -35,8 +35,9 @@ input int    InpLookbackChanges            = 20;
 input double InpMinDisplacementTicks       = 10.0;
 input double InpMinDirectionalPersistence  = 0.65;
 input double InpMaxSpreadTicks             = 25.0;
-input long   InpMaxIntertickGapMs          = 15000;
-input bool   InpEvaluateResearchSignals    = true;
+input long   InpMaxIntertickGapMs          = 15000; // Historical placeholder; not calibrated.
+input long   InpMaxFeatureHorizonMs         = 0;     // 0 = UNCALIBRATED; blocks quality candidates when signal evaluation is enabled.
+input bool   InpEvaluateResearchSignals    = false; // OFF until the Tickmill parameter registry is approved.
 
 input group "03 - Quote collection"
 input int    InpTickBufferCapacity         = 2048;
@@ -1202,6 +1203,7 @@ bool WriteFeatureRow(const string record_type)
    row.AddD(g_latest_features.displacement_ticks,3);
    row.AddD(g_latest_features.directional_persistence,3);
    row.AddD(g_latest_features.velocity_ticks_per_second,5);
+   row.AddL(g_latest_features.lookback_elapsed_ms);
    row.AddD(g_latest_features.rms_mid_move_ticks,5);
    row.AddL(g_latest_features.max_intertick_gap_ms);
    row.AddL((long)(g_has_valid_features ? g_latest_features.sample_ticks : g_tick_buffer.Count()));
@@ -1286,6 +1288,7 @@ void EvaluateLatestFeatures(void)
       config.min_directional_persistence=InpMinDirectionalPersistence;
       config.max_spread_ticks=InpMaxSpreadTicks;
       config.max_intertick_gap_ms=InpMaxIntertickGapMs;
+      config.max_lookback_elapsed_ms=InpMaxFeatureHorizonMs;
       g_strategy.Evaluate(g_latest_features,config,g_latest_decision);
      }
    LogStateIfChanged();
@@ -1711,6 +1714,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpMinDirectionalPersistence",DoubleToString(InpMinDirectionalPersistence,4)) && ok;
    ok=SnapReq("EA_INPUT","InpMaxSpreadTicks",DoubleToString(InpMaxSpreadTicks,4)) && ok;
    ok=SnapReq("EA_INPUT","InpMaxIntertickGapMs",IntegerToString(InpMaxIntertickGapMs)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxFeatureHorizonMs",IntegerToString(InpMaxFeatureHorizonMs)) && ok;
    ok=SnapReq("EA_INPUT","InpTickBufferCapacity",IntegerToString(InpTickBufferCapacity)) && ok;
    ok=SnapReq("EA_INPUT","InpWarmupTicks",IntegerToString(InpWarmupTicks)) && ok;
    ok=SnapReq("EA_INPUT","InpCopyBatchSize",IntegerToString(InpCopyBatchSize)) && ok;
@@ -1751,7 +1755,7 @@ bool ValidateNumericInputs(void)
       !MathIsValidNumber(InpMinDisplacementTicks) || InpMinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpMinDirectionalPersistence) || InpMinDirectionalPersistence<0.0 || InpMinDirectionalPersistence>1.0 ||
       !MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 ||
-      InpMaxIntertickGapMs<=0 || InpTimerSeconds<1 ||
+      InpMaxIntertickGapMs<=0 || InpMaxFeatureHorizonMs<0 || InpTimerSeconds<1 ||
       InpSampleLogIntervalSeconds<1 || InpStaleQuoteWarningMs<100 ||
       InpMaxRangeRequestsPerPoll<1 || InpMaxRangeRequestsPerPoll>10000 ||
       InpSyncGraceSeconds<1 || InpWarmupTimeoutSeconds<5 ||
