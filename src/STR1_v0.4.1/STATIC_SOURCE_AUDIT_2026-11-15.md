@@ -25,12 +25,12 @@ Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins ma
 | Lexical delimiter/string/comment issues | 0 |
 | Project-local include references | 29 |
 | Unresolved project-local includes | 0 |
-| Distinct custom `Str1*` call names | 40 |
+| Distinct custom `Str1*` call names | 41 |
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
 | Native assertion calls | 170 |
-| Native test functions | 20 |
+| Native test functions | 21 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source | 0 |
 | Order/position execution API references in EA/exporter | 0 |
@@ -92,7 +92,7 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | MetaEditor compile of native-test script | NOT RUN |
 | Native execution of all 170 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
-| Tickmill DEMO profile smoke test | NOT RUN |
+| Tickmill DEMO/LIVE profile smoke tests | NOT RUN |
 | Tickmill LIVE profile smoke test | NOT RUN |
 | 45–60 minute ARMED DEMO/LIVE captures | NOT RUN |
 | Profile- and source-run-matched Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
