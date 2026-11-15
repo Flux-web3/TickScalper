@@ -38,7 +38,7 @@ The active source tree is `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tr
 - [Current testing protocol](TESTING_PROTOCOL.md)
 - [Tickmill pivot decision](TICKMILL_DEMO_PIVOT_DECISION_2026-11-15.md)
 - [v0.3.0 final reconciliation](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md)
-- [v0.4.1 Tickmill source pivot review](src/STR1_v0.4.1/TICKMILL_PIVOT_SOURCE_REVIEW_2026-11-15.md) · [Original v0.4.0 static audit (historical source snapshot only)](src/STR1_v0.4.0/STATIC_SOURCE_AUDIT_2026-11-13.md)
+- [v0.4.1 full static source/schema audit](src/STR1_v0.4.1/STATIC_SOURCE_AUDIT_2026-11-15.md) · [v0.4.1 pivot review](src/STR1_v0.4.1/TICKMILL_PIVOT_SOURCE_REVIEW_2026-11-15.md) · [Original v0.4.0 static audit (historical source snapshot only)](src/STR1_v0.4.0/STATIC_SOURCE_AUDIT_2026-11-13.md)
 
 ## Safety and release policy
 
