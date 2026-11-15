@@ -106,13 +106,12 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
       reason="NOT_DEMO_ACCOUNT_"+Str1AccountModeName(account_trade_mode);
       return(false);
      }
-   string company_pin=Str1Trim(expected_company);
-   if(company_pin=="")
+   if(expected_company=="")
      {
       reason="COMPANY_NOT_PINNED";
       return(false);
      }
-   if(!Str1EqualsIgnoreCase(company_pin,Str1Trim(company)))
+   if(expected_company!=company)
      {
       reason="COMPANY_MISMATCH";
       return(false);
@@ -122,13 +121,12 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
       reason="COMPANY_NOT_TICKMILL";
       return(false);
      }
-   string server_pin=Str1Trim(expected_server);
-   if(server_pin=="")
+   if(expected_server=="")
      {
       reason="SERVER_NOT_PINNED";
       return(false);
      }
-   if(!Str1EqualsIgnoreCase(server_pin,Str1Trim(server)))
+   if(expected_server!=server)
      {
       reason="SERVER_MISMATCH";
       return(false);
