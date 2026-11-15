@@ -4,7 +4,7 @@
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
 **Source tree:** `src/STR1_v0.4.1/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
-**Schema:** `STR1_SCHEMA_4.0`  
+**Schema:** `STR1_SCHEMA_4.1`  
 **Disposition:** Static source and schema audit PASS; MetaEditor compile, native MT5 execution and Tickmill DEMO runtime NOT RUN. This is not a release approval.
 
 ## 1. Historical boundary and scope
@@ -27,13 +27,13 @@ The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the revie
 | Missing custom `Str1*` definitions | 0 |
 | EA global `g_*` references | 113 |
 | Matching EA global declarations | 113 |
-| Native `Check()` assertion invocations | 156 |
+| Native `Check()` assertion invocations | 160 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source/include tree | 0 |
 | Order/position execution API references in EA/exporter | 0 |
 
-The 156 assertions include the inherited observer support-component fixtures plus new tests importing the actual feature engine and provisional STR-01 momentum strategy. They remain source-authored: none has been compiled or executed in MetaTrader 5.
+The 160 assertions include the inherited observer support-component fixtures plus tests for the actual feature engine, provisional STR-01 momentum strategy, total-window horizon gate and uncalibrated-horizon rejection. They remain source-authored: none has been compiled or executed in MetaTrader 5.
 
 ## 3. CSV writer/header and schema-width reconciliation
 
@@ -44,7 +44,7 @@ The second pass independently counted all row append calls, identity-prefix fiel
 | Events | 34 | 34 | 34 | PASS |
 | Raw quotes | 36 | 36 | 36 | PASS |
 | OnTick callbacks | 21 | 21 | 21 | PASS |
-| Feature samples | 40 | 40 | 40 | PASS |
+| Feature samples | 41 | 41 | 41 | PASS |
 | Poll log | 36 | 36 | 36 | PASS |
 | Symbol snapshot | 16 | 16 | 16 | PASS |
 | Run summary | 62 | 62 | 62 | PASS |
@@ -76,7 +76,7 @@ Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. 
 
 ## 6. STR-01 strategy module audit boundary
 
-The current feature engine calculates displacement, directional persistence, elapsed-time velocity, RMS move, spread, maximum inter-tick gap and sample size; it fails closed for invalid tick size, incomplete/invalid time windows and non-finite features.
+The current feature engine calculates displacement, directional persistence, elapsed-time velocity, total feature-window duration, RMS move, spread, maximum inter-tick gap and sample size; it fails closed for invalid tick size, incomplete/invalid time windows and non-finite features.
 
 The current strategy module validates its configuration and feature values, then emits BUY/SELL only when all provisional validity, gap, spread, displacement and persistence gates pass; every rejected setup reports FLAT with a machine-readable reason. Its positive result is explicitly labelled `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`; it is not a trade instruction. The module still does not implement expected net edge, commission/slippage, stop/exit, position/cooldown, portfolio-risk or execution.
 
@@ -103,4 +103,4 @@ The native fixture source includes these actual modules and tests their determin
 
 The dedicated v0.4.1 tree is statically coherent at the include, custom-function, EA-global, CSV-width, schema-assertion and broker-scope levels. It is ready for the next **operator-side MetaEditor compile and native-test gate**, not for runtime use or release.
 
-The 156 assertions are not yet test results. No Tickmill DEMO observer run, strategy profitability result, EX5 build or live execution evidence exists. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
+The 160 assertions are not yet test results. No Tickmill DEMO observer run, strategy profitability result, EX5 build or live execution evidence exists. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
