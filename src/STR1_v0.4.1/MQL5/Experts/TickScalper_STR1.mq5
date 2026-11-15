@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper STR-01 v0.4.1 - Tickmill DEMO data observer   |
+//| TickScalper STR-01 v0.4.1 - Tickmill DEMO/LIVE read-only data observer   |
 //| READ-ONLY market-data validation observer. It contains no code   |
 //| that can send, modify or cancel orders or manage positions.      |
 //+------------------------------------------------------------------+
 #property strict
-#property description "STR-01 v0.4.1 Tickmill DEMO EURUSD quote-data observer (read-only)."
+#property description "STR-01 v0.4.1 Tickmill DEMO/LIVE EURUSD quote-data observer (read-only; no order execution)."
 #property copyright "Tick Scalper Project"
 // No #property version is declared on purpose. Build identity lives in
 // BuildInfo.mqh (STR1_BUILD_ID) and in RELEASE_MANIFEST.md.
@@ -21,11 +21,11 @@
 #include <TickScalper/Telemetry/RunStream.mqh>
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // v0.4.1 accepts TICKMILL_DEMO only.
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Select TICKMILL_DEMO or TICKMILL_LIVE; selected profile must match the connected account mode.
 input string                   InpExpectedCompany    = "";                      // Exact ACCOUNT_COMPANY, copied verbatim.
 input string                   InpExpectedServer     = "";                      // Exact ACCOUNT_SERVER, copied verbatim.
 input string                   InpTesterId           = "";                      // Pseudonymous ID assigned by the project owner.
-input string                   InpAccountTypeLabel   = "";                      // Declared label, e.g. Standard Demo. Metadata only.
+input string                   InpAccountTypeLabel   = "";                      // Declared account label, e.g. Raw Demo or Raw Live. Metadata only.
 input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Declared session window.
 input string                   InpPcTimezoneLabel    = "";                      // e.g. UTC+1 Lagos. Declared by the tester.
 input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // OS automatic time sync confirmed?
@@ -53,7 +53,7 @@ input int    InpSyncGraceSeconds           = 30;    // Max continuous unclean po
 input int    InpWarmupTimeoutSeconds       = 180;   // Max time to reach a clean primed cursor.
 
 input group "04 - Telemetry queues and files"
-input string InpOutputFolder               = "TickScalper\\STR1_v0.4.1_Tickmill";
+input string InpOutputFolder               = "TickScalper\\STR1_v0.4.1_Tickmill_ReadOnly";
 input int    InpRawQueueCapacity           = 50000;
 input int    InpAuxQueueCapacity           = 10000;
 input int    InpMaxLinesPerFlush           = 5000;
@@ -1539,10 +1539,10 @@ void UpdateFeedHealth(void)
       SetDecisionBlocked(g_live_quote_seen ? "STALE_QUOTE_GATE" : "WAITING_FOR_LIVE_QUOTE_EVENT");
       LogStateIfChanged();
      }
-   Comment("STR-01 v0.4.1 TICKMILL DEMO OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
+   Comment("STR-01 v0.4.1 TICKMILL READ-ONLY OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
            "\nrun=",g_run_id," | raw rows=",g_raw.Accepted()," | callbacks=",g_callbacks.Accepted(),
            "\ndecision=",g_latest_decision.reason," | callback age ms=",age_ms,
-           "\nREAD-ONLY: no order placement. DEMO only.");
+           "\nREAD-ONLY: no order placement. selected profile only.");
   }
 
 void WritePeriodicSample(void)
@@ -1656,6 +1656,9 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("ACCOUNT","company",g_company) && ok;
    ok=SnapReq("ACCOUNT","server",g_server) && ok;
    ok=SnapReq("ACCOUNT","account_mode",g_account_mode) && ok;
+   ok=SnapAccInteger("ACCOUNT","account_trade_allowed",ACCOUNT_TRADE_ALLOWED) && ok;
+   ok=SnapAccInteger("ACCOUNT","account_trade_expert_allowed",ACCOUNT_TRADE_EXPERT) && ok;
+   ok=SnapReq("TERMINAL","terminal_auto_trading_allowed",BoolText((bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))) && ok;
    ok=SnapReq("TESTER","tester_id",g_tester_id) && ok;
    ok=SnapReq("TESTER","account_type_label_declared",InpAccountTypeLabel) && ok;
    ok=SnapReq("TESTER","session_label_declared",Str1SessionName(InpSessionLabel)) && ok;
@@ -2043,7 +2046,7 @@ int OnInit(void)
    if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
    if(!Str1V041ProfileAllowed(InpBrokerProfile))
-      return(InitFail("BROKER_PROFILE_OUT_OF_SCOPE_V041_TICKMILL_DEMO_ONLY",INIT_FAILED));
+      return(InitFail("BROKER_PROFILE_UNSELECTED_OR_UNSUPPORTED_V041",INIT_FAILED));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,InpExpectedCompany,g_server,InpExpectedServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
    if(!ReadSymbolMetadata())
