@@ -15,7 +15,7 @@ The v0.4.1 profile supports two explicitly selected Tickmill MT5 account environ
 - `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`;
 - `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`.
 
-Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins matching `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace. The company must also pass the Tickmill brand-token check, and the symbol must be in the EURUSD family with its exact suffix recorded. The default is `UNSELECTED`; mismatched DEMO/REAL mode, CONTEST, unknown profiles, wrong company/server and non-EURUSD symbols fail closed. The EA and exporter use the same validator. Each CSV row carries the selected profile, observed company/server and actual account mode; run filenames also include the profile name.
+Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins matching `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace. The company must also pass the Tickmill brand-token check, and the symbol must be in the EURUSD family with its exact suffix recorded. The default is `UNSELECTED`; mismatched DEMO/REAL mode, CONTEST, unknown profiles, wrong company/server and non-EURUSD symbols fail closed. The EA and exporter use the same validator. Each CSV row carries the selected profile, observed company/server and actual account mode. Observer filenames include the selected profile; exporter filenames include selected profile, symbol, source run ID and output ID, preventing DEMO/LIVE export collisions.
 
 ## 2. Static source results
 
@@ -95,7 +95,7 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | Tickmill DEMO profile smoke test | NOT RUN |
 | Tickmill LIVE profile smoke test | NOT RUN |
 | 45–60 minute ARMED DEMO/LIVE captures | NOT RUN |
-| Profile-matched Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
+| Profile- and source-run-matched Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
 | Controlled DEMO retry/split/disconnect recovery tests | NOT RUN |
 | EX5/source/config SHA-256 provenance package | NOT AVAILABLE |
 | Strategy calibration, chronological OOS and profitability evidence | NOT AVAILABLE |
