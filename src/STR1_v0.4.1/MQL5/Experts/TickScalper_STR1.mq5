@@ -1659,6 +1659,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapAccInteger("ACCOUNT","account_trade_allowed",ACCOUNT_TRADE_ALLOWED) && ok;
    ok=SnapAccInteger("ACCOUNT","account_trade_expert_allowed",ACCOUNT_TRADE_EXPERT) && ok;
    ok=SnapReq("TERMINAL","terminal_auto_trading_allowed",BoolText((bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))) && ok;
+   ok=SnapReq("PROGRAM","mql_trade_allowed",BoolText((bool)MQLInfoInteger(MQL_TRADE_ALLOWED))) && ok;
    ok=SnapReq("TESTER","tester_id",g_tester_id) && ok;
    ok=SnapReq("TESTER","account_type_label_declared",InpAccountTypeLabel) && ok;
    ok=SnapReq("TESTER","session_label_declared",Str1SessionName(InpSessionLabel)) && ok;
