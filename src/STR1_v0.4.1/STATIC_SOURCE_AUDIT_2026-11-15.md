@@ -4,7 +4,7 @@
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
 **Source tree:** `src/STR1_v0.4.1/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
-**Schema:** `STR1_SCHEMA_4.0`  
+**Schema:** `STR1_SCHEMA_4.1`  
 **Disposition:** Static source checks PASS for the checks listed below. MetaEditor compilation, native MT5 execution and Tickmill DEMO runtime remain NOT RUN. This is not a release approval.
 
 ## 1. Version and broker scope
@@ -31,7 +31,7 @@ Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURU
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
-| Native assertion calls | 156 |
+| Native assertion calls | 160 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source | 0 |
@@ -48,7 +48,7 @@ Each EA row begins with the 11-field `STR1_ID_FIELDS` prefix; each exporter row 
 | Events | 34 | 34 | PASS |
 | Raw quotes | 36 | 36 | PASS |
 | OnTick callbacks | 21 | 21 | PASS |
-| Feature samples | 40 | 40 | PASS |
+| Feature samples | 41 | 41 | PASS |
 | Poll log | 36 | 36 | PASS |
 | Symbol snapshot | 16 | 16 | PASS |
 | Run summary | 62 | 62 | PASS |
@@ -60,15 +60,15 @@ All ten native `TestSchemaHeaders()` expected-width assertions also match the co
 
 ## 4. Native test coverage added
 
-The native test source contains 156 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
+The native test source contains 160 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
 
 New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMomentum.mqh` modules and cover:
 - synthetic quote-buffer input and deterministic feature calculation;
-- displacement, directional persistence, spread, elapsed-time velocity, RMS per-change movement and maximum inter-tick gap;
+- displacement, directional persistence, spread, elapsed-time velocity, total lookback-window duration, RMS per-change movement and maximum inter-tick gap;
 - invalid tick size, insufficient lookback and zero elapsed-time rejection;
 - BUY/SELL only after all provisional gates pass; rejected gap, spread, displacement and persistence gates return FLAT;
 - invalid-feature rejection;
-- invalid strategy configuration (zero displacement/spread/gap limits and persistence threshold outside [0,1]) fails closed;
+- invalid strategy configuration (zero displacement/spread/gap/horizon limits and persistence threshold outside [0,1]) fails closed;
 - malformed feature values (persistence outside [0,1], negative spread) fail closed;
 - inclusive equality at the configured provisional boundaries;
 - explicit `QUALITY_CANDIDATE_EDGE_NOT_MODELLED` outcome.
@@ -91,7 +91,7 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | MetaEditor compile of observer EA | NOT RUN |
 | MetaEditor compile of CopyTicksRange exporter | NOT RUN |
 | MetaEditor compile of native-test script | NOT RUN |
-| Native execution of all 156 assertions | NOT RUN |
+| Native execution of all 160 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
 | Tickmill DEMO initialization/profile smoke test | NOT RUN |
 | 45–60 minute ARMED capture | NOT RUN |
