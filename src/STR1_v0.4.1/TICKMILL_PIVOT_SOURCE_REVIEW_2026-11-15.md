@@ -78,7 +78,7 @@ Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. 
 
 The current feature engine calculates displacement, directional persistence, elapsed-time velocity, total feature-window duration, RMS move, spread, maximum inter-tick gap and sample size; it fails closed for invalid tick size, incomplete/invalid time windows and non-finite features.
 
-The current strategy module validates its configuration and feature values, then emits BUY/SELL only when all provisional validity, gap, spread, displacement and persistence gates pass; every rejected setup reports FLAT with a machine-readable reason. Its positive result is explicitly labelled `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`; it is not a trade instruction. The module still does not implement expected net edge, commission/slippage, stop/exit, position/cooldown, portfolio-risk or execution.
+The current strategy module validates its configuration and feature values, then emits BUY/SELL only when all provisional validity, adjacent-gap, total-window-horizon, spread, displacement and persistence gates pass; every rejected setup reports FLAT with a machine-readable reason. `InpMaxFeatureHorizonMs` defaults to 0 (uncalibrated) and blocks candidates until calibrated; `InpEvaluateResearchSignals` defaults false while read-only collection remains available. Its positive result is explicitly labelled `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`; it is not a trade instruction. The module still does not implement expected net edge, commission/slippage, stop/exit, position/cooldown, portfolio-risk or execution.
 
 The native fixture source includes these actual modules and tests their deterministic behaviour with synthetic data. This does not establish strategy profitability or live performance.
 
