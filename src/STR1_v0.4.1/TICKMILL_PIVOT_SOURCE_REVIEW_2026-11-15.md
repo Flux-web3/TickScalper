@@ -1,11 +1,11 @@
-# STR-01 v0.4.1 Tickmill DEMO successor — second-pass source and documentation audit
+# STR-01 v0.4.1 Tickmill DEMO/LIVE read-only successor — second-pass source and documentation audit
 
 **Review date:** 15 November 2026  
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
 **Source tree:** `src/STR1_v0.4.1/MQL5/`  
-**Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
+**Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.1`  
-**Disposition:** Static source and schema audit PASS; MetaEditor compile, native MT5 execution and Tickmill DEMO runtime NOT RUN. This is not a release approval.
+**Disposition:** Static source and schema audit PASS; MetaEditor compile, native MT5 execution and Tickmill DEMO/LIVE observer runtime NOT RUN. This is not a release approval.
 
 ## 1. Historical boundary and scope
 
@@ -13,7 +13,7 @@ The owner confirms STR-01 v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness 
 
 The original `src/STR1_v0.4.0/` tree and source branch remain preserved as historical, unrun source lineage. Completed v0.3.0 Exness DEMO Runs A/B/C remain separate, immutable historical evidence. They have not been deleted, rewritten or relabelled as Tickmill data.
 
-The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the reviewed v0.4 collector/recovery implementation and changes broker identity/profile scope to Tickmill DEMO only.
+The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the reviewed v0.4 collector/recovery implementation and supports explicitly selected Tickmill DEMO and LIVE account profiles for read-only observation.
 
 ## 2. Static source checks
 
@@ -27,13 +27,13 @@ The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the revie
 | Missing custom `Str1*` definitions | 0 |
 | EA global `g_*` references | 113 |
 | Matching EA global declarations | 113 |
-| Native `Check()` assertion invocations | 160 |
+| Native `Check()` assertion invocations | 165 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source/include tree | 0 |
 | Order/position execution API references in EA/exporter | 0 |
 
-The 160 assertions include the inherited observer support-component fixtures plus tests for the actual feature engine, provisional STR-01 momentum strategy, total-window horizon gate and uncalibrated-horizon rejection. They remain source-authored: none has been compiled or executed in MetaTrader 5.
+The 165 assertions include the inherited observer support-component fixtures plus tests for the actual feature engine, provisional STR-01 momentum strategy, total-window horizon gate and uncalibrated-horizon rejection. They remain source-authored: none has been compiled or executed in MetaTrader 5.
 
 ## 3. CSV writer/header and schema-width reconciliation
 
@@ -56,15 +56,7 @@ The second pass independently counted all row append calls, identity-prefix fiel
 
 ## 4. Tickmill profile gate and provenance
 
-The source accepts only `TICKMILL_DEMO`. It requires:
-
-- `ACCOUNT_TRADE_MODE_DEMO`;
-- a non-empty `InpExpectedCompany` matching `ACCOUNT_COMPANY` byte-for-byte, including case and whitespace;
-- the matched company also contains the Tickmill brand token;
-- a non-empty `InpExpectedServer` matching `ACCOUNT_SERVER` byte-for-byte, including case and whitespace;
-- a chart/export symbol beginning with the configured `EURUSD` prefix.
-
-REAL, CONTEST, unselected, unknown and unsupported profiles fail closed. The observer logs both declared pins at session start; the actual account company/server are included in run identity fields and the snapshot. Regression fixtures reject case changes and leading/trailing whitespace. The exporter requires the same exact company/server inputs and broker profile.
+The source accepts two explicit profiles. `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`; `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`. Each profile also requires non-empty `InpExpectedCompany` and `InpExpectedServer` values that match `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace; the company must contain the Tickmill brand token, and the symbol must begin with the configured `EURUSD` prefix. The default `UNSELECTED`, mismatched account-mode/profile pairs, CONTEST, unknown and unsupported profiles fail closed. The observer and exporter share the same validator. Every data row retains the selected profile and actual account mode, and filenames are profile-prefixed. DEMO and LIVE datasets must be stored and analysed separately unless an explicit comparison protocol is used.
 
 This is a conservative environment guard, not a substitute for recording the exact contracting legal entity and checking account eligibility/strategy permissions with Tickmill.
 
@@ -72,7 +64,7 @@ This is a conservative environment guard, not a substitute for recording the exa
 
 The EA and historical exporter contain no `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult` references.
 
-Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. Do not install the observer on a live account or distribute this source as a release.
+Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading permission unchecked. The LIVE profile is permitted for read-only quote observation after compile/native gates; it does not permit trading. Do not distribute this source as a release.
 
 ## 6. STR-01 strategy module audit boundary
 
@@ -90,10 +82,11 @@ The native fixture source includes these actual modules and tests their determin
 | CSV writer/header widths and native schema assertions | PASS | Ten matching stream widths |
 | Broker/profile source hardening | PASS (static) | Exact company/server pin checks and regression fixtures |
 | MetaEditor compile | NOT RUN | EA, exporter and test script each compile with 0 errors / 0 warnings |
-| Native MT5 synthetic tests | NOT RUN | 160 passed, 0 failed, complete Experts output |
-| Tickmill DEMO profile preflight | NOT RUN | Exact company, server, account type and symbol/contract metadata |
+| Native MT5 synthetic tests | NOT RUN | 165 passed, 0 failed, complete Experts output |
+| Tickmill DEMO profile preflight | NOT RUN | Exact company/server, DEMO mode, account type and symbol/contract metadata |
+| Tickmill LIVE profile preflight | NOT RUN | Exact company/server, REAL mode, account type and symbol/contract metadata |
 | Tickmill DEMO short smoke run | NOT RUN | Profile pinning, file creation, schemas and clean shutdown |
-| Tickmill DEMO uninterrupted capture | NOT RUN | 45–60 minutes after ARMED, complete streams and independent historical reconciliation |
+| Tickmill DEMO/LIVE uninterrupted captures | NOT RUN | 45–60 minutes after ARMED, complete streams and independent historical reconciliation |
 | Controlled DEMO recovery/fault tests | NOT RUN | Frozen-bound recovery, reconnect, split/retry and cursor-prefix evidence |
 | Binary provenance | NOT AVAILABLE | EX5 SHA-256, source revision, config hash and terminal/compiler builds |
 | Strategy calibration/OOS | NOT RUN | Tickmill data, frozen parameter protocol, chronological untouched holdout and realistic cost stress |
@@ -103,4 +96,4 @@ The native fixture source includes these actual modules and tests their determin
 
 The dedicated v0.4.1 tree is statically coherent at the include, custom-function, EA-global, CSV-width, schema-assertion and broker-scope levels. It is ready for the next **operator-side MetaEditor compile and native-test gate**, not for runtime use or release.
 
-The 160 assertions are not yet test results. No Tickmill DEMO observer run, strategy profitability result, EX5 build or live execution evidence exists. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
+The 165 assertions are not yet test results. No Tickmill DEMO or LIVE observer run, strategy profitability result, EX5 build or live execution evidence exists. A LIVE observer run would collect actual live-account quote data only; it would not measure fills or slippage because it places no orders. Tickmill DEMO cannot establish live slippage; a controlled, minimum-size Tickmill LIVE execution pilot remains mandatory only after strategy, broker, execution and risk gates pass and the owner explicitly approves it.
