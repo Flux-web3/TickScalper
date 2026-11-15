@@ -196,6 +196,8 @@ void TestProfiles(void)
    string r="";
    Check("profile: Tickmill demo accepted with exact company/server pins",
          Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
+   Check("profile: company and server pins compare case-insensitively and trim surrounding whitespace",
+         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd"," tickmill ltd ","Tickmill-Demo"," tickmill-demo ","EURUSD",r));
    Check("profile: REAL rejected",
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r));
    Check("profile: CONTEST rejected",
