@@ -8,6 +8,7 @@ struct SFeatureSnapshot
    bool   valid;
    string invalid_reason;
    long   latest_time_msc;
+   long   lookback_elapsed_ms;           // Total oldest-to-latest feature window duration, broker milliseconds.
    ulong  quote_age_ms;                 // Local monotonic age since an OnTick event
    double bid;
    double ask;
@@ -33,6 +34,7 @@ public:
       out.valid=false;
       out.invalid_reason="NOT_ENOUGH_TICKS";
       out.latest_time_msc=0;
+      out.lookback_elapsed_ms=0;
       out.quote_age_ms=0;
       out.bid=0.0;
       out.ask=0.0;
@@ -105,6 +107,7 @@ public:
          out.invalid_reason="ZERO_LOOKBACK_ELAPSED_TIME";
          return(false);
         }
+      out.lookback_elapsed_ms=elapsed_ms;
       double elapsed_seconds=(double)elapsed_ms/1000.0;
       out.velocity_ticks_per_second=out.displacement_ticks/elapsed_seconds;
       out.rms_mid_move_ticks=MathSqrt(sum_squared_moves/(double)lookback_changes)/trade_tick_size;
