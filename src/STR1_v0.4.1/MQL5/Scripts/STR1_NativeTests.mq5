@@ -195,7 +195,6 @@ MqlTick MakeTick(const long msc,const double bid,const double ask,const uint fla
 
 void TestFeatureEngine(void)
   {
-   CQuoteCursor unused_cursor; // No cursor operations are required by this pure feature fixture.
    CTickBuffer buffer;
    bool initialized=buffer.Init(32);
    Check("features: buffer initializes",initialized);
