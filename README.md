@@ -29,7 +29,7 @@ The active source tree is `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tr
 ### Workstream B — Tickmill DEMO observer
 
 - [v0.4.1 Tickmill DEMO observer specification](V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md)
-- Source: `src/STR1_v0.4.1/MQL5/` (inherited source path; successor branch/build ID is authoritative).
+- Active source: `src/STR1_v0.4.1/MQL5/` (dedicated Tickmill successor tree).
 - Read-only EA, historical exporter and synthetic-data native test script.
 - Tickmill runtime, MetaEditor compile and native MT5 test gates remain NOT RUN.
 
@@ -38,7 +38,7 @@ The active source tree is `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tr
 - [Current testing protocol](TESTING_PROTOCOL.md)
 - [Tickmill pivot decision](TICKMILL_DEMO_PIVOT_DECISION_2026-11-15.md)
 - [v0.3.0 final reconciliation](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md)
-- [Original v0.4.0 static audit (applies only to its original source snapshot)](../src/STR1_v0.4.0/STATIC_SOURCE_AUDIT_2026-11-13.md)
+- [v0.4.1 Tickmill source pivot review](src/STR1_v0.4.1/TICKMILL_PIVOT_SOURCE_REVIEW_2026-11-15.md) · [Original v0.4.0 static audit (historical source snapshot only)](src/STR1_v0.4.0/STATIC_SOURCE_AUDIT_2026-11-13.md)
 
 ## Safety and release policy
 
