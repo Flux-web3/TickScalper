@@ -23,8 +23,8 @@ This successor reuses the reviewed connection-aware collector, frozen-range reco
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
-| Native `Check()` assertions | 116 |
-| Native test functions | 18 |
+| Native `Check()` assertions | 147 |
+| Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific strings in the 13 active source/include files | 0 |
 | Forbidden order/position API matches in observer EA/exporter | 0 |
@@ -47,12 +47,12 @@ The active source path is `src/STR1_v0.4.1/`; the original v0.4.0 tree remains p
 ## 4. Outstanding gates
 
 - MetaEditor compile of the EA, exporter and native-test script: NOT RUN.
-- Native execution of all 116 assertions: NOT RUN.
+- Native execution of all 147 assertions: NOT RUN.
 - Tickmill DEMO initialization/profile capture: NOT RUN.
 - 45–60 minute capture and historical CopyTicksRange reconciliation: NOT RUN.
 - Controlled DEMO recovery, disconnect/reconnect, split and retry validation: NOT RUN.
 - EX5 binary, source/EX5 SHA-256 provenance and immutable release package: NOT AVAILABLE.
-- Full row-writer/header schema audit for the successor: not rerun as part of this broker-profile pivot review; writer/header modules were not modified from the parent source snapshot.
+- Full row-writer/header schema audit: independently rechecked in the follow-on audit; all ten writer/header widths and schema-width assertions match.
 - Community and live approval: NOT APPROVED.
 
 Static checks do not establish that MetaEditor accepts the source or that the observer behaves correctly at runtime. Do not install, distribute or run on a live account. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading setting unchecked.
