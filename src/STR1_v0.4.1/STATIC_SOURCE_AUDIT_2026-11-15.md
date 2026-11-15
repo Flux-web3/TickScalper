@@ -15,7 +15,7 @@ The v0.4.1 profile supports two explicitly selected Tickmill MT5 account environ
 - `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`;
 - `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`.
 
-Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins matching `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace. The company must also pass the Tickmill brand-token check, and the symbol must be in the EURUSD family with its exact suffix recorded. The default is `UNSELECTED`; mismatched DEMO/REAL mode, CONTEST, unknown profiles, wrong company/server and non-EURUSD symbols fail closed. The EA and exporter use the same validator. Each CSV row carries the selected profile, observed company/server and actual account mode. Observer filenames include the selected profile; exporter filenames include selected profile, symbol, source run ID and output ID, preventing DEMO/LIVE export collisions.
+Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins matching `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace. The company must also pass the Tickmill brand-token check, and the symbol must be in the EURUSD family with its exact suffix recorded. The default is `UNSELECTED`; mismatched DEMO/REAL mode, CONTEST, unknown profiles, wrong company/server and non-EURUSD symbols fail closed. The EA and exporter use the same validator. Each CSV row carries the selected profile, observed company/server and actual account mode. Observer filenames include the selected profile. Before opening any export output, the exporter derives the source raw_quotes path from selected profile/tester/run ID, verifies the exact 36-column header and checks all 11 source identity fields against the connected account and export request; a cross-profile source capture is refused. Export filenames also include selected profile, symbol, source run ID and output ID.
 
 ## 2. Static source results
 
@@ -29,7 +29,7 @@ Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins ma
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
-| Native assertion calls | 165 |
+| Native assertion calls | 170 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source | 0 |
@@ -58,7 +58,7 @@ All ten native `TestSchemaHeaders()` expected-width assertions also match the co
 
 ## 4. Native test coverage added
 
-The native test source contains 165 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
+The native test source contains 170 source-authored `Check()` calls across 21 test functions. All 21 test functions are called from `OnStart()`.
 
 New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMomentum.mqh` modules and cover:
 - synthetic quote-buffer input and deterministic feature calculation;
@@ -90,7 +90,7 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | MetaEditor compile of observer EA | NOT RUN |
 | MetaEditor compile of CopyTicksRange exporter | NOT RUN |
 | MetaEditor compile of native-test script | NOT RUN |
-| Native execution of all 165 assertions | NOT RUN |
+| Native execution of all 170 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
 | Tickmill DEMO profile smoke test | NOT RUN |
 | Tickmill LIVE profile smoke test | NOT RUN |
