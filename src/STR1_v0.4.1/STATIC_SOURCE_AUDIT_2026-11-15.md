@@ -93,7 +93,6 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | Native execution of all 170 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
 | Tickmill DEMO/LIVE profile smoke tests | NOT RUN |
-| Tickmill LIVE profile smoke test | NOT RUN |
 | 45–60 minute ARMED DEMO/LIVE captures | NOT RUN |
 | Profile- and source-run-matched Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
 | Controlled DEMO retry/split/disconnect recovery tests | NOT RUN |
