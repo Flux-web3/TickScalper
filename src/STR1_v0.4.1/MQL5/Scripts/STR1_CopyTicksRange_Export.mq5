@@ -96,7 +96,7 @@ bool ValidId(const string id,const int min_len,const int max_len)
 bool VerifySourceCaptureIdentity(const long account_mode,const string company,const string server)
   {
    string tester=Str1Trim(InpTesterId);
-   string source_path=InpSourceFolder+"\\\\"+Str1ProfileName(InpBrokerProfile)+"_"+tester+"_"+InpSourceRunId+"_raw_quotes.csv";
+   string source_path=InpSourceFolder+"\\"+Str1ProfileName(InpBrokerProfile)+"_"+tester+"_"+InpSourceRunId+"_raw_quotes.csv";
    ResetLastError();
    int handle=FileOpen(source_path,FILE_READ|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
    if(handle==INVALID_HANDLE)
