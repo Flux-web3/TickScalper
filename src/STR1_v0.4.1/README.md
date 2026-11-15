@@ -12,7 +12,7 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 ## Scope and profile safety
 
 - Only `TICKMILL_DEMO` is accepted.
-- Exact `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` pins are mandatory; comparison trims surrounding whitespace and is case-insensitive.
+- Exact `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` pins are mandatory; comparison is byte-for-byte, including case and whitespace.
 - Account mode must be DEMO.
 - Company identity and EURUSD-family symbol prefix are checked.
 - Unselected, unsupported, REAL and CONTEST profiles fail closed.
@@ -36,7 +36,7 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 - Static broker-profile/source edits: completed in the current branch.
 - Full source/include static audit: pending.
 - MetaEditor compile of EA, exporter and native test: NOT RUN.
-- Native execution of 147 assertions across 20 test functions: NOT RUN.
+- Native execution of 150 assertions across 20 test functions: NOT RUN.
 - Tickmill DEMO runtime/recovery and CopyTicksRange reconciliation: NOT RUN.
 - EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
 - Community/live approval: NOT APPROVED.
