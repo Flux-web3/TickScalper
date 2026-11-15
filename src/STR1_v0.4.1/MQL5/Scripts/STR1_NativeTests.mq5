@@ -335,7 +335,7 @@ void TestTickMomentumStrategy(void)
    bad_config.min_displacement_ticks=0.0;
    strategy.Evaluate(feature,bad_config,decision);
    Check("strategy: zero minimum displacement config fails closed",
-         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="LOOKBACK_HORIZON_UNCALIBRATED");
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
 
    bad_config=config;
    bad_config.min_directional_persistence=1.01;
@@ -359,7 +359,7 @@ void TestTickMomentumStrategy(void)
    bad_config.max_lookback_elapsed_ms=0;
    strategy.Evaluate(feature,bad_config,decision);
    Check("strategy: zero max feature horizon config fails closed",
-         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="LOOKBACK_HORIZON_UNCALIBRATED");
 
    feature.directional_persistence=1.01;
    strategy.Evaluate(feature,config,decision);
