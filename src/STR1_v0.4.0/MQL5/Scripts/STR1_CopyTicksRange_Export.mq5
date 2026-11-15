@@ -345,7 +345,7 @@ void OnStart(void)
    string reason="";
    if(!Str1V041ProfileAllowed(InpBrokerProfile))
      {
-      Print("STR1 EXPORT: refused (v0.4.1 is scoped to EXNESS_DEMO only).");
+      Print("STR1 EXPORT: refused (v0.4.1 is scoped to TICKMILL_DEMO only).");
       return;
      }
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,company,server,InpExpectedServer,g_symbol,reason))
