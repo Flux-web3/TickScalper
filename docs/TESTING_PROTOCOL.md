@@ -44,9 +44,9 @@ Do not upload passwords, investor passwords, account numbers, email addresses or
 
 Compile individually in MetaEditor:
 
-1. `TickScalper_STR1.mq5`
-2. `STR1_CopyTicksRange_Export.mq5`
-3. `STR1_NativeTests.mq5`
+1. `src/STR1_v0.4.1/MQL5/Experts/TickScalper_STR1.mq5`
+2. `src/STR1_v0.4.1/MQL5/Scripts/STR1_CopyTicksRange_Export.mq5`
+3. `src/STR1_v0.4.1/MQL5/Scripts/STR1_NativeTests.mq5`
 
 Required result: **zero errors and zero warnings for all three**. Archive full compile transcripts and the exact MetaEditor About/compiler build.
 
@@ -78,6 +78,6 @@ Tickmill DEMO fills are simulated and do not establish live slippage. A controll
 - v0.3.0 evidence and historical exports: [owner evidence archive](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/).
 - v0.3.0 final reconciliation: [report](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md).
 - Original v0.4.0 source-only branch: [feature/str01-v0.4.0](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0). It was never run on Exness DEMO. It remains a source-lineage reference only.
-- Active Tickmill successor: [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo).
+- Active Tickmill successor: [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo); source tree: `src/STR1_v0.4.1/MQL5/`.
 
 Keep MT5 Algo Trading OFF and the observer EA's Allow Algo Trading setting unchecked. Do not distribute or install any unapproved candidate.
