@@ -30,7 +30,7 @@ input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      
 input string                   InpPcTimezoneLabel    = "";                      // e.g. UTC+1 Lagos. Declared by the tester.
 input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // OS automatic time sync confirmed?
 
-input group "02 - STR-01 Research Features (PROVISIONAL; UNCHANGED FROM v0.2.1)"
+input group "02 - STR-01 Research Features (PROVISIONAL; UNCALIBRATED PLACEHOLDERS)"
 input int    InpLookbackChanges            = 20;
 input double InpMinDisplacementTicks       = 10.0;
 input double InpMinDirectionalPersistence  = 0.65;
@@ -78,7 +78,7 @@ enum ENUM_STR1_POLL
    STR1_POLL_RECOVERY=3
   };
 
-// ---- feature pipeline (unchanged v0.2.1 modules) ----
+// ---- v0.4.1 provisional research feature/strategy pipeline; no trade execution ----
 CTickBuffer           g_tick_buffer;
 CFeatureEngine        g_feature_engine;
 CTickMomentumStrategy g_strategy;
@@ -1221,7 +1221,7 @@ bool WriteFeatureRow(const string record_type)
   }
 
 // ---------------------------------------------------------------------------
-// Feature evaluation (v0.2.1 logic; thresholds and gate order unchanged)
+// v0.4.1 provisional feature evaluation and fail-closed strategy gates
 // ---------------------------------------------------------------------------
 void SetDecisionBlocked(const string reason)
   {
