@@ -5,7 +5,7 @@
 **Source tree:** `src/STR1_v0.4.1/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.1`  
-**Disposition:** Final restarted static source/schema checks PASS after correction of the exporter source-path separator. MetaEditor compilation, native MT5 execution and Tickmill LIVE/DEMO observer runtime remain NOT RUN. This is not a release approval. MetaEditor compilation, native MT5 execution and Tickmill DEMO/LIVE observer runtime remain NOT RUN. This is not a release approval.
+**Disposition:** Final restarted static source/schema checks PASS after correction of the exporter source-path separator. MetaEditor compilation, native MT5 execution and Tickmill LIVE/DEMO observer runtime remain NOT RUN. This is not a release approval.
 
 ## 1. Version and broker scope
 
