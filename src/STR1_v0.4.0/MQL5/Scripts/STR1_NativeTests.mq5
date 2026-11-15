@@ -194,26 +194,28 @@ MqlTick MakeTick(const long msc,const double bid,const double ask,const uint fla
 void TestProfiles(void)
   {
    string r="";
-   Check("profile: Tickmill demo accepted",
-         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
+   Check("profile: Tickmill demo accepted with exact company/server pins",
+         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
    Check("profile: REAL rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_REAL,"Tickmill","S","S","EURUSD",r));
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r));
    Check("profile: CONTEST rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill","S","S","EURUSD",r));
-   Check("profile: unknown company rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r));
-   Check("profile: company identity must match even with the expected server",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r));
+   Check("profile: non-Tickmill company rejected even when pinned to itself",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","Other Broker","S","S","EURUSD",r) && r=="COMPANY_NOT_TICKMILL");
+   Check("profile: mismatched exact company pin rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill EU Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r) && r=="COMPANY_MISMATCH");
+   Check("profile: blank exact company pin rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","","Tickmill-Demo","Tickmill-Demo","EURUSD",r) && r=="COMPANY_NOT_PINNED");
    Check("profile: unsupported broker profile rejected",
-         !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)2,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
-   Check("profile: empty server pin rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S","","EURUSD",r) && r=="SERVER_NOT_PINNED");
-   Check("profile: wrong server rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
+         !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)2,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","Other Broker","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
+   Check("profile: blank exact server pin rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","S","","EURUSD",r) && r=="SERVER_NOT_PINNED");
+   Check("profile: mismatched exact server pin rejected",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
    Check("profile: non-EURUSD rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
    Check("profile: unselected rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Tickmill","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
   }
 
 void TestReleaseScope(void)
