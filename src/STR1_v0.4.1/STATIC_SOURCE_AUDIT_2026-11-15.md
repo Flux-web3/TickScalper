@@ -90,7 +90,7 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | MetaEditor compile of observer EA | NOT RUN |
 | MetaEditor compile of CopyTicksRange exporter | NOT RUN |
 | MetaEditor compile of native-test script | NOT RUN |
-| Native execution of all 160 assertions | NOT RUN |
+| Native execution of all 165 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
 | Tickmill DEMO profile smoke test | NOT RUN |
 | Tickmill LIVE profile smoke test | NOT RUN |
