@@ -147,6 +147,28 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
    return(true);
   }
 
+// Verifies that a profile-labelled CopyTicksRange export is bound to the exact
+// raw_quotes.csv source capture. Identity fields are compared byte-for-byte.
+// The caller supplies the first 11 data fields in canonical STR1_ID_FIELDS order.
+bool Str1CaptureIdentityMatches(const string &actual[],const string &expected[],string &reason)
+  {
+   reason="";
+   if(ArraySize(actual)!=11 || ArraySize(expected)!=11)
+     {
+      reason="SOURCE_CAPTURE_IDENTITY_FIELD_COUNT_INVALID";
+      return(false);
+     }
+   for(int i=0;i<11;i++)
+     {
+      if(actual[i]!=expected[i])
+        {
+         reason="SOURCE_CAPTURE_IDENTITY_MISMATCH_FIELD_"+IntegerToString(i);
+         return(false);
+        }
+     }
+   return(true);
+  }
+
 bool Str1IsValidTesterId(const string tester_id)
   {
    int n=StringLen(tester_id);
