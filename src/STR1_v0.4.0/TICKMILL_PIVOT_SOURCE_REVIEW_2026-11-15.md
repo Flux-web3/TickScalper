@@ -29,7 +29,7 @@ This successor reuses the reviewed connection-aware collector, frozen-range reco
 | Exness-specific strings in the 13 active source/include files | 0 |
 | Forbidden order/position API matches in observer EA/exporter | 0 |
 
-The profile gate accepts only `TICKMILL_DEMO`. REAL, CONTEST, unselected and unsupported profile values fail closed. The exact server input is mandatory and compared with the terminal's `ACCOUNT_SERVER`. The account must be DEMO; company identity and EURUSD-family symbol prefix are validated.
+The profile gate accepts only `TICKMILL_DEMO`. REAL, CONTEST, unselected and unsupported profile values fail closed. The exact company and server inputs are mandatory and compared with the terminal's `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` values. The company must match exactly (case-insensitive) and pass the Tickmill brand-token check; the account must be DEMO; the EURUSD-family symbol prefix is validated.
 
 The EA and exporter remain read-only. The scan found no `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult` references in those files.
 
@@ -47,7 +47,7 @@ The source path remains `src/STR1_v0.4.0/` as an inherited lineage directory. Th
 ## 4. Outstanding gates
 
 - MetaEditor compile of the EA, exporter and native-test script: NOT RUN.
-- Native execution of all 115 assertions: NOT RUN.
+- Native execution of all 117 assertions: NOT RUN.
 - Tickmill DEMO initialization/profile capture: NOT RUN.
 - 45–60 minute capture and historical CopyTicksRange reconciliation: NOT RUN.
 - Controlled DEMO recovery, disconnect/reconnect, split and retry validation: NOT RUN.
