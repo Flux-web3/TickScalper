@@ -394,6 +394,10 @@ void TestProfiles(void)
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","EURUSD",r) && r=="NOT_DEMO_ACCOUNT_CONTEST");
    Check("profile: LIVE selection rejects CONTEST account",
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","EURUSD",r) && r=="NOT_LIVE_ACCOUNT_CONTEST");
+   Check("profile: DEMO selection rejects unknown account mode",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,999,"Tickmill Company Fixture","Tickmill Company Fixture","DEMO_SERVER_FIXTURE","DEMO_SERVER_FIXTURE","EURUSD",r) && r=="NOT_DEMO_ACCOUNT_UNKNOWN");
+   Check("profile: LIVE selection rejects unknown account mode",
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,999,"Tickmill Company Fixture","Tickmill Company Fixture","LIVE_SERVER_FIXTURE","LIVE_SERVER_FIXTURE","EURUSD",r) && r=="NOT_LIVE_ACCOUNT_UNKNOWN");
    Check("profile: DEMO company pin rejects case mismatch",
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","tickmill Ltd","DEMO_SERVER_FIXTURE","DEMO_SERVER_FIXTURE","EURUSD",r) && r=="COMPANY_MISMATCH");
    Check("profile: LIVE company pin rejects surrounding whitespace",
