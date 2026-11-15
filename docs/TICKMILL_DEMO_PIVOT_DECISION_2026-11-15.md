@@ -1,9 +1,10 @@
-# TickScalper — Tickmill DEMO pivot and two-workstream decision
+# TickScalper — Tickmill DEMO pivot and two-workstream decision (amended for read-only LIVE observation)
 
 **Decision date:** 15 November 2026  
 **Disposition:** Owner-directed development pivot; implementation work in progress  
 **Primary broker for future validation/live intent:** Tickmill  
-**Active test environment:** Tickmill MT5 DEMO  
+**Active trading-test environment:** Tickmill MT5 DEMO  
+**Read-only data environments:** Tickmill MT5 DEMO or LIVE, explicitly selected  
 **Live trading:** Not approved; a capped Tickmill LIVE micro-execution pilot remains mandatory after all prior gates pass.
 
 ## 1. Corrected factual record
@@ -19,13 +20,13 @@ The existing `feature/str01-v0.4.0` source candidate was scoped to Exness DEMO b
 A separate successor branch is being used:
 
 - Branch: `feature/str01-v0.4.1-tickmill-demo`
-- Build identity: `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`
+- Build identity: `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`
 - Mode: read-only observer/exporter; no order or position APIs
-- Broker scope: Tickmill MT5 DEMO only
+- Broker scope: Tickmill MT5 DEMO or LIVE for read-only observation; exact profile selection required
 - Initial instrument: EURUSD family; exact broker suffix must be recorded
-- Broker/account profile: requires explicit Tickmill DEMO selection, exact company identity match, and exact `ACCOUNT_SERVER` pin
-- No REAL, CONTEST, unselected or unknown profile is accepted
-- The CSV field structure is unchanged from schema 4.0; a new build ID distinguishes the Tickmill-targeted candidate
+- Broker/account profile: requires explicit `TICKMILL_DEMO` or `TICKMILL_LIVE` selection, matching account mode, exact company identity match, and exact `ACCOUNT_SERVER` pin
+- `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`; `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`; CONTEST, unselected and unknown profiles are rejected
+- Schema is `STR1_SCHEMA_4.1`; the feature stream records total lookback horizon separately from adjacent-tick gap.
 
 The source directory retains its v0.4.0 lineage path because it is derived from that source snapshot. The build identity and successor branch are authoritative for the new candidate. This path-layout note must not be mistaken for an Exness runtime dataset.
 
@@ -42,14 +43,14 @@ Deliver a testable research specification for short-horizon tick-momentum / dire
 7. Define the strategy-intent interface for the central execution engine.
 8. Define deterministic replay, chronological train/validation/untouched holdout, cost stress, multiple-testing controls and acceptance evidence.
 
-The first strategy baseline is EURUSD on Tickmill DEMO. XAUUSD must receive separate profile, cost, calibration and release validation.
+The strategy order-testing baseline is EURUSD on Tickmill DEMO. Read-only quote-data research may use separately labelled Tickmill DEMO and LIVE captures; preserve those datasets independently. XAUUSD must receive separate profile, cost, calibration and release validation.
 
-## 4. Workstream B — Tickmill DEMO observer successor
+## 4. Workstream B — Tickmill DEMO/LIVE read-only observer successor
 
 Reuse and adapt the v0.4 recovery work:
 
-1. Pin the exact Tickmill DEMO company/server/account metadata and symbol.
-2. Capture raw accepted ticks and MT5 callbacks as separate telemetry streams.
+1. Pin the exact Tickmill company/server/account-mode metadata and symbol; explicitly select DEMO or LIVE.
+2. Capture raw accepted ticks and MT5 callbacks as separate telemetry streams from either DEMO or LIVE; keep profile-specific files/data separate.
 3. Track connection, symbol synchronization, quote freshness, gaps and collector recovery.
 4. Keep the frozen-range recovery, millisecond-safe splitting, bounded buffers and cursor-prefix reconciliation.
 5. Export exact historical ranges and reconcile every interval.
@@ -60,7 +61,7 @@ Reuse and adapt the v0.4 recovery work:
 ## 5. Promotion route
 
 1. Complete source review, MetaEditor compile and MT5 native tests for the Tickmill observer.
-2. Validate normal and fault-injected observation/recovery in Tickmill DEMO.
+2. Validate normal capture and controlled fault-injected recovery in Tickmill DEMO; collect normal LIVE data without deliberately disrupting a LIVE terminal.
 3. Freeze STR-01's numeric rule set using Tickmill data and an untouched chronological holdout.
 4. Build the central execution, risk and position-management layer separately from strategy logic.
 5. Validate STR-01 in Tickmill DEMO with order-state, protection, restart, rejection and duplicate-order tests.
@@ -81,8 +82,25 @@ Tickmill DEMO is simulated and cannot establish the live slippage distribution. 
 
 ## 7. Current blockers
 
-- Exact Tickmill company string, contracting entity, server, account type and exact EURUSD symbol suffix must be captured from the user's Tickmill DEMO terminal.
+- Exact Tickmill company string, contracting entity, server, actual account mode, account type and EURUSD symbol suffix must be captured from the selected Tickmill DEMO or LIVE terminal.
 - MetaEditor compile and native MT5 tests have not been run on the Tickmill successor.
-- No Tickmill runtime observer data has yet been collected.
+- No Tickmill DEMO or LIVE runtime observer data has yet been collected.
 - STR-01 numeric thresholds and stop/exit coefficients remain uncalibrated.
 - No strategy replay, Tickmill out-of-sample profitability report or live execution evidence exists.
+
+
+## 8. Owner amendment — allow LIVE account for read-only data collection
+
+The initial v0.4.1 broker-profile design restricted the observer to Tickmill DEMO. The owner has clarified that the current application is a read-only market-data observer and does not place or manage trades. That DEMO-only restriction is superseded for this observer only.
+
+The active profile selector exposes:
+- `TICKMILL_DEMO`: requires actual `ACCOUNT_TRADE_MODE_DEMO`.
+- `TICKMILL_LIVE`: requires actual `ACCOUNT_TRADE_MODE_REAL`.
+
+The operator must select one explicitly. The default remains `UNSELECTED`; the observer never guesses or silently switches profile. Both profiles require exact, byte-for-byte `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` pins, the Tickmill brand-token check and the EURUSD-family symbol gate. A mismatched profile/account mode, CONTEST account, unknown profile or wrong company/server fails closed. The historical exporter uses the same profile validator and must be run against the same account environment as the source capture.
+
+**This amendment permits LIVE market-data observation, not LIVE trading.** The observer and exporter remain read-only. The EA and exporter contain no order placement, modification, cancellation or position-management APIs. MT5 Algo Trading must remain OFF and the EA's Allow Algo Trading setting unchecked. The account trade-permission flags and terminal AutoTrading flag are recorded in the snapshot for audit, but they do not gate quote collection.
+
+DEMO and LIVE observations must be kept as separate datasets with their exact profile, account mode, company, server, symbol, account-type label and run provenance. Tickmill states that demo trading conditions are the same but demo price updates may differ from live, and demo does not reproduce slippage. A LIVE observer therefore supplies useful live-account quote data, but does not provide fill or slippage evidence because it sends no orders. See [Tickmill's demo/live comparison](https://www.tickmill.com/about/faq/are-trading-conditions-the-same-on-my-demo-and-live-accounts).
+
+The future trade-capable strategy remains DEMO-first for order-state, stop/exit, rejection, restart and risk-control testing. A controlled LIVE execution pilot is a later, separate gate requiring calibrated strategy, broker permission, execution and risk approval plus the owner's explicit authorization.
