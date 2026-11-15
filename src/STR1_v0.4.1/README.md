@@ -5,7 +5,7 @@
 **Status:** Source candidate; not compiled, natively tested or run on Tickmill  
 **Scope:** Tickmill MT5 DEMO only; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
-**Schema:** `STR1_SCHEMA_4.0` (CSV field structure unchanged)
+**Schema:** `STR1_SCHEMA_4.1` (feature stream adds total lookback horizon in milliseconds)
 
 The active source files are stored under `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tree remains a separate, historical, unrun source snapshot.
 
@@ -36,7 +36,7 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 - Static broker-profile/source edits: completed in the current branch.
 - Full source/include static audit: pending.
 - MetaEditor compile of EA, exporter and native test: NOT RUN.
-- Native execution of 156 assertions across 20 test functions: NOT RUN.
+- Native execution of 160 assertions across 20 test functions: NOT RUN.
 - Tickmill DEMO runtime/recovery and CopyTicksRange reconciliation: NOT RUN.
 - EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
 - Community/live approval: NOT APPROVED.
