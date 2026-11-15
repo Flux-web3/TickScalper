@@ -214,3 +214,53 @@ The strategy module returns an intent only. It does not call `OrderSend()`, `Ord
 **Still open:** deterministic numeric calibration, conditional expected-move estimator, finalized stop formula, exit decay/holding-time parameters, Tickmill DEMO data, strategy replay, out-of-sample profitability evidence, central execution implementation, native MT5 compile/tests and broker permission confirmation.
 
 **Current decision:** STR-01 remains the sole V1 research baseline. It is not yet production-approved, not yet a frozen executable rule set, and not proven profitable.
+
+
+## 14. Current MQL5 implementation boundary and regression coverage
+
+The current source tree includes a provisional `CFeatureEngine` and `CTickMomentumStrategy`. Their actual behaviour is narrower than the complete strategy in this specification:
+
+**Implemented feature calculations in `FeatureEngine.mqh`:**
+
+- midpoint displacement over the last (N) accepted quote changes;
+- absolute-movement directional persistence, bounded to ([0,1]);
+- elapsed-time velocity in trade ticks per second;
+- RMS of per-quote midpoint changes, in trade ticks;
+- current spread in trade ticks;
+- maximum inter-tick timestamp gap and sample size;
+- fail-closed handling for invalid tick size, incomplete windows, non-monotonic time, zero elapsed window and non-finite computed features.
+
+**Implemented provisional quality-candidate gates in `TickMomentum.mqh`:**
+
+- valid feature snapshot;
+- non-zero displacement direction;
+- maximum inter-tick gap;
+- maximum spread;
+- minimum absolute displacement;
+- minimum directional persistence.
+
+The module emits only `quality_candidate`, a BUY/SELL/FLAT direction label, a reason and a raw score. The raw score is:
+
+`abs(displacement_ticks) × directional_persistence`
+
+That score is **not** a probability, expected return, expected net edge, money amount or trade instruction. A successful result explicitly carries `QUALITY_CANDIDATE_EDGE_NOT_MODELLED`. It must never be passed directly to an order-routing API.
+
+**Not yet implemented in the current strategy module:**
+
+- quote-age and collector-integrity gates as a complete strategy contract;
+- volatility/session/event regime filters;
+- a calibrated conditional expected-executable-move estimator;
+- commission, adverse-slippage and other cost deductions;
+- a minimum expected-net-edge gate;
+- protective-stop calculation and broker stop/freeze validation;
+- invalidation, momentum-decay and maximum-holding-time exits;
+- position/duplicate/cooldown checks and central portfolio-risk approval;
+- the versioned trade-intent structure and central execution integration.
+
+These are explicit development gaps, not features implied by the observer telemetry. Until they are implemented and separately tested, STR-01 can only report a provisional directional quality candidate. It cannot open, manage or close a trade.
+
+### Native regression fixtures
+
+The v0.4.1 native MT5 test source now imports the actual feature and strategy modules. Synthetic fixtures cover monotonic feature calculations, movement persistence, spread, velocity, RMS change, maximum inter-tick gap, incomplete/zero-elapsed windows, BUY/SELL/FLAT outcomes, invalid features, each current strategy threshold gate, and inclusive threshold boundaries.
+
+The native-test source currently contains 147 assertion calls across 20 test functions. These are source-authored tests only. They have not been compiled or executed in MetaTrader 5; the next verification gate is still a clean MetaEditor compile followed by the in-terminal synthetic test run.
