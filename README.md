@@ -30,7 +30,7 @@ The active source tree is `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tr
 
 - [v0.4.1 Tickmill DEMO observer specification](V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md)
 - Active source: `src/STR1_v0.4.1/MQL5/` (dedicated Tickmill successor tree).
-- Read-only EA, historical exporter and synthetic-data native test script (147 assertions across 20 functions; feature engine and provisional STR-01 momentum logic now covered).
+- Read-only EA, historical exporter and synthetic-data native test script (150 assertions across 20 functions; feature engine and provisional STR-01 momentum logic now covered).
 - Tickmill runtime, MetaEditor compile and native MT5 test gates remain NOT RUN.
 
 ## Repository evidence and tests
