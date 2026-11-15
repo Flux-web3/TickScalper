@@ -2033,7 +2033,7 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    g_ids_ready=true;
-   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name);
+   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name+";expected_company="+InpExpectedCompany+";expected_server="+InpExpectedServer);
 
    string reason="";
    if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
