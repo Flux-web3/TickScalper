@@ -1,3 +1,7 @@
+> **Historical source-only audit — superseded 15 November 2026:** This report audits the original v0.4.0 source snapshot and its former Exness-DEMO-only profile. The project owner confirms v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness runtime capture, export or test result exists. The Exness-only runtime plan is cancelled. This report is not compiler or runtime evidence. The active Tickmill successor is [v0.4.1](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo), with its current static review at [TICKMILL_PIVOT_SOURCE_REVIEW_2026-11-15.md](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/src/STR1_v0.4.1/TICKMILL_PIVOT_SOURCE_REVIEW_2026-11-15.md). Completed v0.3.0 Exness evidence remains separate and immutable.
+
+---
+
 # STR-01 v0.4.0 — Static source audit
 
 **Audit date:** 13 November 2026  
