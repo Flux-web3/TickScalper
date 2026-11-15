@@ -90,7 +90,7 @@ The native fixture source includes these actual modules and tests their determin
 | CSV writer/header widths and native schema assertions | PASS | Ten matching stream widths |
 | Broker/profile source hardening | PASS (static) | Exact company/server pin checks and regression fixtures |
 | MetaEditor compile | NOT RUN | EA, exporter and test script each compile with 0 errors / 0 warnings |
-| Native MT5 synthetic tests | NOT RUN | 156 passed, 0 failed, complete Experts output |
+| Native MT5 synthetic tests | NOT RUN | 160 passed, 0 failed, complete Experts output |
 | Tickmill DEMO profile preflight | NOT RUN | Exact company, server, account type and symbol/contract metadata |
 | Tickmill DEMO short smoke run | NOT RUN | Profile pinning, file creation, schemas and clean shutdown |
 | Tickmill DEMO uninterrupted capture | NOT RUN | 45–60 minutes after ARMED, complete streams and independent historical reconciliation |
