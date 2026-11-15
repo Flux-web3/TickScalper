@@ -383,41 +383,41 @@ void TestProfiles(void)
   {
    string r="";
    Check("profile: Tickmill DEMO accepted with exact company/server pins",
-         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r));
+         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","Tickmill Company Fixture","DEMO_SERVER_FIXTURE","DEMO_SERVER_FIXTURE","EURUSD",r));
    Check("profile: Tickmill LIVE accepted with exact company/server pins",
-         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","Tickmill-Live","Tickmill-Live","EURUSD",r));
+         Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill Company Fixture","LIVE_SERVER_FIXTURE","LIVE_SERVER_FIXTURE","EURUSD",r));
    Check("profile: DEMO selection rejects REAL account",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","Tickmill-Live","Tickmill-Live","EURUSD",r) && r=="NOT_DEMO_ACCOUNT_REAL");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill Company Fixture","LIVE_SERVER_FIXTURE","LIVE_SERVER_FIXTURE","EURUSD",r) && r=="NOT_DEMO_ACCOUNT_REAL");
    Check("profile: LIVE selection rejects DEMO account",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r) && r=="NOT_LIVE_ACCOUNT_DEMO");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","Tickmill Company Fixture","DEMO_SERVER_FIXTURE","DEMO_SERVER_FIXTURE","EURUSD",r) && r=="NOT_LIVE_ACCOUNT_DEMO");
    Check("profile: DEMO selection rejects CONTEST account",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r) && r=="NOT_DEMO_ACCOUNT_CONTEST");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","EURUSD",r) && r=="NOT_DEMO_ACCOUNT_CONTEST");
    Check("profile: LIVE selection rejects CONTEST account",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r) && r=="NOT_LIVE_ACCOUNT_CONTEST");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_CONTEST,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","EURUSD",r) && r=="NOT_LIVE_ACCOUNT_CONTEST");
    Check("profile: DEMO company pin rejects case mismatch",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","tickmill Ltd","Tickmill-Demo","Tickmill-Demo","EURUSD",r) && r=="COMPANY_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","tickmill Ltd","DEMO_SERVER_FIXTURE","DEMO_SERVER_FIXTURE","EURUSD",r) && r=="COMPANY_MISMATCH");
    Check("profile: LIVE company pin rejects surrounding whitespace",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd"," Tickmill Ltd","Tickmill-Live","Tickmill-Live","EURUSD",r) && r=="COMPANY_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture"," Tickmill Company Fixture","LIVE_SERVER_FIXTURE","LIVE_SERVER_FIXTURE","EURUSD",r) && r=="COMPANY_MISMATCH");
    Check("profile: DEMO server pin rejects case mismatch",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","Tickmill-Demo","tickmill-demo","EURUSD",r) && r=="SERVER_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","Tickmill Company Fixture","DEMO_SERVER_FIXTURE","tickmill-demo","EURUSD",r) && r=="SERVER_MISMATCH");
    Check("profile: LIVE server pin rejects surrounding whitespace",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","Tickmill-Live","Tickmill-Live ","EURUSD",r) && r=="SERVER_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill Company Fixture","LIVE_SERVER_FIXTURE","LIVE_SERVER_FIXTURE ","EURUSD",r) && r=="SERVER_MISMATCH");
    Check("profile: non-Tickmill company rejected even when pinned to itself",
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Other Broker","Other Broker","S","S","EURUSD",r) && r=="COMPANY_NOT_TICKMILL");
    Check("profile: mismatched exact company pin rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill EU Ltd","Tickmill-Live","Tickmill-Live","EURUSD",r) && r=="COMPANY_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill EU Ltd","LIVE_SERVER_FIXTURE","LIVE_SERVER_FIXTURE","EURUSD",r) && r=="COMPANY_MISMATCH");
    Check("profile: blank exact company pin rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","","Tickmill-Demo","Tickmill-Demo","EURUSD",r) && r=="COMPANY_NOT_PINNED");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","","DEMO_SERVER_FIXTURE","DEMO_SERVER_FIXTURE","EURUSD",r) && r=="COMPANY_NOT_PINNED");
    Check("profile: blank exact server pin rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","Tickmill-Live","","EURUSD",r) && r=="SERVER_NOT_PINNED");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill Company Fixture","LIVE_SERVER_FIXTURE","","EURUSD",r) && r=="SERVER_NOT_PINNED");
    Check("profile: mismatched exact server pin rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","Tickmill Company Fixture","S1","S2","EURUSD",r) && r=="SERVER_MISMATCH");
    Check("profile: non-EURUSD rejected on LIVE",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_LIVE,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","XAUUSD",r) && r=="SYMBOL_NOT_EURUSD");
    Check("profile: unselected profile rejected",
-         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
+         !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
    Check("profile: unknown enum value rejected",
-         !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)3,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill Ltd","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
+         !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)3,ACCOUNT_TRADE_MODE_REAL,"Tickmill Company Fixture","Tickmill Company Fixture","S","S","EURUSD",r) && r=="PROFILE_UNSUPPORTED");
    Check("profile: profile display name is unambiguous",
          Str1ProfileName(STR1_PROFILE_TICKMILL_DEMO)=="TICKMILL_DEMO" &&
          Str1ProfileName(STR1_PROFILE_TICKMILL_LIVE)=="TICKMILL_LIVE");
