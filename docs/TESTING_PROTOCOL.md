@@ -19,11 +19,11 @@ The active development pivot is Tickmill DEMO. The source successor reuses revie
 
 ### Workstream A — STR-01 strategy specification
 
-See [STR-01 Strategy Specification v0.1.0](STR01_STRATEGY_SPECIFICATION_v0.1.0.md). It defines the momentum-continuation hypothesis, quote features, BUY/SELL/FLAT framework, mandatory gates, executable-price cost model, candidate protective-stop and exit model, parameter registry, deterministic replay and out-of-sample acceptance. Numeric parameters remain uncalibrated and block execution.
+See [STR-01 Strategy Specification v0.1.0](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md). It defines the momentum-continuation hypothesis, quote features, BUY/SELL/FLAT framework, mandatory gates, executable-price cost model, candidate protective-stop and exit model, parameter registry, deterministic replay and out-of-sample acceptance. Numeric parameters remain uncalibrated and block execution.
 
 ### Workstream B — Tickmill DEMO observer
 
-See [v0.4.1 Tickmill DEMO observer specification](V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). The observer remains read-only. It must pin the exact Tickmill company/server/account profile and EURUSD symbol, capture raw ticks and callback events separately, perform bounded recovery, and export/reconcile exact historical intervals.
+See [v0.4.1 Tickmill DEMO observer specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). The observer remains read-only. It must pin the exact Tickmill company/server/account profile and EURUSD symbol, capture raw ticks and callback events separately, perform bounded recovery, and export/reconcile exact historical intervals.
 
 ## 3. Tickmill profile preflight
 
