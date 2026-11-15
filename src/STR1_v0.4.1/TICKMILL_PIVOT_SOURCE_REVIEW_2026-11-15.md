@@ -27,7 +27,7 @@ The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the revie
 | Missing custom `Str1*` definitions | 0 |
 | EA global `g_*` references | 113 |
 | Matching EA global declarations | 113 |
-| Native `Check()` assertion invocations | 150 |
+| Native `Check()` assertion invocations | 156 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source/include tree | 0 |
