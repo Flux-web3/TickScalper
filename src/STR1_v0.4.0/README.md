@@ -1,48 +1,44 @@
-# STR-01 v0.4.0 — Versioned source snapshot
+# STR-01 Observer v0.4.1 — Tickmill DEMO successor
 
-**Status:** Source candidate under development; not compiled, natively tested or released  
-**Scope:** Exness Standard MT5 DEMO only; EURUSD family only  
+**Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
+**Branch:** `feature/str01-v0.4.1-tickmill-demo`  
+**Status:** Source candidate; not compiled, natively tested or run on Tickmill  
+**Scope:** Tickmill MT5 DEMO only; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
-**Schema:** STR1_SCHEMA_4.0
+**Schema:** `STR1_SCHEMA_4.0` (CSV field structure unchanged)
 
-This directory is the versioned v0.4.0 working source. It is kept separate from the archived v0.3.0 source/binary evidence.
+The source files remain under the inherited `src/STR1_v0.4.0/` path because this successor is derived from that observer/recovery implementation. The branch and build ID, not the directory suffix, identify the active Tickmill candidate.
 
-## Contents
+## Scope and profile safety
 
-- `MQL5/Experts/TickScalper_STR1.mq5` — observer EA source
-- `MQL5/Scripts/STR1_CopyTicksRange_Export.mq5` — historical range exporter
-- `MQL5/Scripts/STR1_NativeTests.mq5` — native MT5 synthetic-data test script
-- `MQL5/Include/TickScalper/` — complete include support tree
+- Only `TICKMILL_DEMO` is accepted.
+- Exact `ACCOUNT_SERVER` pin is mandatory.
+- Account mode must be DEMO.
+- Company identity and EURUSD-family symbol prefix are checked.
+- Unselected, unsupported, REAL and CONTEST profiles fail closed.
+- The EA and exporter contain no order/position-execution features.
+- No v0.4 Exness DEMO runtime was performed; no such dataset exists.
 
-## Engineering changes in this candidate
+## Reused collector engineering
 
-- Per-poll `TERMINAL_CONNECTED` and `SymbolIsSynchronized()` checks.
-- Bounded `CopyTicksRange()` scans from the last accepted cursor to a frozen latest-tick upper bound; active-millisecond prefix is reconciled before any append.
-- Recursive, non-overlapping inclusive millisecond splitting when a leaf buffer saturates, with bounds for leaf capacity, aggregate ticks, requests per poll and depth.
-- The complete parent interval uses a separate dynamic aggregate whose logical size and reserved capacity are both bounded by `InpRangeMaxTotalTicks`.
-- Fixed-size 150,000-element `MqlTick` receiving arrays in both the EA and historical exporter; configured leaf limits above the fixed capacity are rejected, preventing CopyTicksRange from expanding the receiving arrays to an unbounded range.
-- The historical exporter applies separate maximum split-depth and total CopyTicksRange-call limits, treats an exactly-full leaf as potentially truncated, and reports actual API calls in its summary.
-- The cursor refuses active-millisecond appends after the configured group cap; a later millisecond resets the group.
-- A timed-out or failed attempt retains its upper bound for retry; the cursor does not advance until the entire interval is assembled and reconciled.
-- Any observed connection/symbol transition between recursive child requests invalidates the whole parent range attempt.
-- The parent-poll API error field is explicitly reset and tracked across all recursive leaf requests.
-- An unresolved recovery at removal produces `INCOMPLETE_DATA_RECOVERY`, never `VALID_COMPLETE`.
-- Temporary disconnection or history-sync errors hold the cursor; the same uncommitted interval is retried after readiness returns.
-- History timeout and buffer saturation cannot be accepted as a clean partial range.
-- Raw tick flags and Bid/Ask values are retained, with side-specific flag/value quality labels and unknown-bit mask.
-- Summary and poll schemas include quality, connection, recovery and range-splitting counters.
-- Native test source contains 115 assertions and schema checks, including exporter depth/call limits and exact-full-buffer splitting; the suite has not yet been run in MT5.
-- Static checks found balanced source delimiters, resolved local includes, matching writer/header field counts, all custom function/global references resolved and no trading APIs; these are not compiler validation.
-- [Dated static source audit](STATIC_SOURCE_AUDIT_2026-11-13.md) records the checks, limits, corrected defects and release gates.
-- Exness-only runtime/exporter profile gate.
+- Connection and symbol-synchronization-aware polling.
+- Frozen parent-range upper bounds and retry semantics.
+- Recursive, disjoint, whole-millisecond splitting.
+- Fixed 150,000-element CopyTicksRange leaf receiving arrays.
+- Separate bounded parent aggregate with remaining-capacity reservation.
+- Per-poll request count, recursion depth and aggregate tick limits.
+- Active-millisecond cursor-cap enforcement and prefix reconciliation.
+- Side-specific BID/ASK flag/value telemetry with raw data preservation.
+- Bounded historical exporter with explicit incomplete status.
 
-## Not yet verified
+## Current verification status
 
-- No MetaEditor compilation has been run against these files.
-- No MT5 native tests have been executed against this candidate.
-- No v0.4.0 EX5 binaries exist in this folder.
-- Recovery behavior has not yet been exercised in Exness DEMO.
-- No MetaEditor compile has been performed; no warnings/errors outcome can be claimed.
-- SHA-256 and immutable release manifest remain outstanding.
+- Static broker-profile/source edits: completed in the current branch.
+- Full source/include static audit: pending.
+- MetaEditor compile of EA, exporter and native test: NOT RUN.
+- Native execution of 115 assertions: NOT RUN.
+- Tickmill DEMO runtime/recovery and CopyTicksRange reconciliation: NOT RUN.
+- EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
+- Community/live approval: NOT APPROVED.
 
-Do not install or distribute this source as a compiled EA. Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked.
+The full implementation and test plan is [here](../../docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading setting unchecked.
