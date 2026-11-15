@@ -22,6 +22,7 @@
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
 input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // v0.4.1 accepts TICKMILL_DEMO only.
+input string                   InpExpectedCompany    = "";                      // Exact ACCOUNT_COMPANY, copied verbatim.
 input string                   InpExpectedServer     = "";                      // Exact ACCOUNT_SERVER, copied verbatim.
 input string                   InpTesterId           = "";                      // Pseudonymous ID assigned by the project owner.
 input string                   InpAccountTypeLabel   = "";                      // Declared label, e.g. Standard Demo. Metadata only.
@@ -1657,6 +1658,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("TESTER","session_label_declared",Str1SessionName(InpSessionLabel)) && ok;
    ok=SnapReq("TESTER","pc_timezone_label_declared",InpPcTimezoneLabel) && ok;
    ok=SnapReq("TESTER","os_time_sync_declared",Str1TimeSyncName(InpOsTimeSync)) && ok;
+   ok=SnapReq("TESTER","expected_company_input",InpExpectedCompany) && ok;
    ok=SnapReq("TESTER","expected_server_input",InpExpectedServer) && ok;
    ok=SnapReq("CLOCKS","time_current_last_known_server",TimeText(TimeCurrent())) && ok;
    ok=SnapReq("CLOCKS","time_trade_server_calc",TimeText(TimeTradeServer())) && ok;
@@ -2038,7 +2040,7 @@ int OnInit(void)
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
    if(!Str1V041ProfileAllowed(InpBrokerProfile))
       return(InitFail("BROKER_PROFILE_OUT_OF_SCOPE_V041_TICKMILL_DEMO_ONLY",INIT_FAILED));
-   if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpExpectedServer,_Symbol,reason))
+   if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,InpExpectedCompany,g_server,InpExpectedServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
    if(!ReadSymbolMetadata())
       return(InitFail("INVALID_SYMBOL_METADATA",INIT_FAILED));
