@@ -3,7 +3,7 @@
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
 **Status:** Source candidate; not compiled, natively tested or run on Tickmill  
-**Scope:** Tickmill MT5 DEMO or LIVE, explicitly selected; EURUSD family only  
+**Scope:** Tickmill MT5 LIVE primary; DEMO retained as an optional, explicitly selected profile; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
 **Schema:** `STR1_SCHEMA_4.1` (feature stream adds total lookback horizon in milliseconds)
 
@@ -11,7 +11,7 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 
 ## Scope and profile safety
 
-- The operator must explicitly select `TICKMILL_DEMO` or `TICKMILL_LIVE`; the default is `UNSELECTED` and fails closed.
+- Both profiles remain active. Use `TICKMILL_LIVE` for the primary project data capture; `TICKMILL_DEMO` remains available for separately labelled optional/community capture and future demo execution testing. The operator must explicitly select the matching profile; the default is `UNSELECTED` and fails closed.
 - Exact `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` pins are mandatory; comparison is byte-for-byte, including case and whitespace.
 - `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`; `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`. The selected profile and actual terminal account mode must match.
 - Company identity and EURUSD-family symbol prefix are checked.
@@ -42,4 +42,4 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 - EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
 - Community distribution: NOT APPROVED. LIVE account data observation is supported after compile/native gates; live trading remains out of scope and unapproved.
 
-The full implementation and test plan is [here](../../docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). Demo and LIVE runs are separate datasets and must retain their selected profile/account-mode identity. The full static source/schema audit is [here](STATIC_SOURCE_AUDIT_2026-11-15.md). Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading setting unchecked.
+The current LIVE-first operator steps are in [Notion Page 12](https://app.notion.com/p/4131ae148ede81ed87e5de61fc5811cd). The full implementation and test plan is [here](../../docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). Demo and LIVE runs are separate datasets and must retain their selected profile/account-mode identity. The full static source/schema audit is [here](STATIC_SOURCE_AUDIT_2026-11-15.md). Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading setting unchecked.
