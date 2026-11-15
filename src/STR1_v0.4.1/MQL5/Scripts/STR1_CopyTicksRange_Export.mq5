@@ -26,6 +26,7 @@ input string InpExpectedCompany  = "";   // Exact ACCOUNT_COMPANY from the sourc
 input string InpExpectedServer   = "";   // Exact ACCOUNT_SERVER, same value used for the capture.
 input string InpTesterId         = "";   // Same pseudonymous tester ID as the capture.
 input string InpSourceRunId      = "";   // run_id of the capture being reconciled (from its file names).
+input string InpSourceFolder     = "TickScalper\\STR1_v0.4.1_Tickmill_ReadOnly"; // Must point to the observer's run folder in this terminal's MQL5/Files.
 
 input group "Export range"
 input string InpSymbol           = "";   // Blank = chart symbol. Must start with EURUSD; keep the broker suffix.
@@ -86,6 +87,83 @@ bool ValidId(const string id,const int min_len,const int max_len)
       if(!((c>='0' && c<='9') || (c>='A' && c<='Z') || (c>='a' && c<='z') || c=='_' || c=='-'))
          return(false);
      }
+   return(true);
+  }
+
+// Verify the source capture itself before creating any export files. This prevents an
+// operator from pairing a DEMO run ID with a LIVE export profile (or vice versa).
+// The source file's 36-column header and first data row identity prefix are checked.
+bool VerifySourceCaptureIdentity(const long account_mode,const string company,const string server)
+  {
+   string tester=Str1Trim(InpTesterId);
+   string source_path=InpSourceFolder+"\\\\"+Str1ProfileName(InpBrokerProfile)+"_"+tester+"_"+InpSourceRunId+"_raw_quotes.csv";
+   ResetLastError();
+   int handle=FileOpen(source_path,FILE_READ|FILE_CSV|FILE_ANSI|FILE_SHARE_READ,',');
+   if(handle==INVALID_HANDLE)
+     {
+      PrintFormat("STR1 EXPORT: refused (cannot open source raw_quotes capture %s; error=%d). Confirm source folder, selected profile, tester ID and run ID.",source_path,GetLastError());
+      return(false);
+     }
+
+   string expected_headers[];
+   int header_count=StringSplit(Str1HdrRaw(),StringGetCharacter(",",0),expected_headers);
+   if(header_count!=36)
+     {
+      FileClose(handle);
+      PrintFormat("STR1 EXPORT: refused (internal raw_quotes header width %d; expected 36).",header_count);
+      return(false);
+     }
+   for(int i=0;i<header_count;i++)
+     {
+      if(FileIsEnding(handle))
+        {
+         FileClose(handle);
+         PrintFormat("STR1 EXPORT: refused (source capture ends inside header at field %d).",i);
+         return(false);
+        }
+      string actual_header=FileReadString(handle);
+      if(actual_header!=expected_headers[i])
+        {
+         FileClose(handle);
+         PrintFormat("STR1 EXPORT: refused (source capture header mismatch at field %d).",i);
+         return(false);
+        }
+     }
+
+   string actual_identity[11];
+   string expected_identity[11];
+   for(int j=0;j<11;j++)
+     {
+      if(FileIsEnding(handle))
+        {
+         FileClose(handle);
+         Print("STR1 EXPORT: refused (source raw_quotes file contains no complete first data row).");
+         return(false);
+        }
+      actual_identity[j]=FileReadString(handle);
+     }
+   FileClose(handle);
+
+   expected_identity[0]=STR1_BUILD_ID;
+   expected_identity[1]=STR1_SCHEMA_VERSION;
+   expected_identity[2]=InpSourceRunId;
+   expected_identity[3]=tester;
+   expected_identity[4]=Str1ProfileName(InpBrokerProfile);
+   expected_identity[5]=Str1Sanitize(company);
+   expected_identity[6]=Str1Sanitize(server);
+   expected_identity[7]=Str1AccountModeName(account_mode);
+   expected_identity[8]=Str1Sanitize(g_symbol);
+   expected_identity[9]=Str1Sanitize(Str1ProfileName(InpBrokerProfile)+"_EURUSD_STR1_TICKMILL_DATA_GATE_V0_4_1");
+   expected_identity[10]=STR1_CONFIG_ID;
+
+   string reason="";
+   if(!Str1CaptureIdentityMatches(actual_identity,expected_identity,reason))
+     {
+      PrintFormat("STR1 EXPORT: refused (%s). Source capture identity does not match the selected account profile, company, server, mode, symbol, build, schema, tester ID or source run ID.",reason);
+      return(false);
+     }
+   PrintFormat("STR1 EXPORT: source capture identity verified | profile=%s run=%s mode=%s symbol=%s",
+               expected_identity[4],expected_identity[2],expected_identity[7],expected_identity[8]);
    return(true);
   }
 
@@ -370,7 +448,8 @@ void OnStart(void)
       return;
      }
    if(InpFromMsc<=0 || InpToMsc<=InpFromMsc || InpInitialChunkSeconds<1 || InpMaxTicksPerChunk<1000 || !Str1RangeBufferLimitAllowed(InpMaxTicksPerChunk,STR1_RANGE_BUFFER_CAPACITY) || InpMaxRetries<0 || InpRetrySleepMs<0 ||
-      InpMaxSplitDepth<1 || InpMaxSplitDepth>64 || InpMaxCopyCalls<1 || InpMaxCopyCalls>100000)
+      InpMaxSplitDepth<1 || InpMaxSplitDepth>64 || InpMaxCopyCalls<1 || InpMaxCopyCalls>100000 ||
+      InpSourceFolder=="" || StringFind(InpSourceFolder,"..")>=0 || StringFind(InpSourceFolder,":")>=0)
      {
       Print("STR1 EXPORT: refused (invalid interval or chunk settings; need 0 < from < to).");
       return;
@@ -380,6 +459,9 @@ void OnStart(void)
       PrintFormat("STR1 EXPORT: refused (symbol %s not available in Market Watch).",g_symbol);
       return;
      }
+
+   if(!VerifySourceCaptureIdentity(account_mode,company,server))
+      return;
 
    g_export_id=InpOutputId;
    g_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_export_id)+","+
