@@ -16,6 +16,7 @@ struct SSTR1Config
    double min_directional_persistence;
    double max_spread_ticks;
    long   max_intertick_gap_ms;
+   long   max_lookback_elapsed_ms; // Calibrated maximum total feature-window duration; must be > 0.
   };
 
 struct SSTR1Decision
@@ -53,7 +54,8 @@ public:
          config.min_directional_persistence>1.0 ||
          !MathIsValidNumber(config.max_spread_ticks) ||
          config.max_spread_ticks<=0.0 ||
-         config.max_intertick_gap_ms<=0)
+         config.max_intertick_gap_ms<=0 ||
+         config.max_lookback_elapsed_ms<=0)
         {
          Reject(decision,"INVALID_STRATEGY_CONFIG");
          return;
@@ -73,7 +75,8 @@ public:
          features.directional_persistence<0.0 ||
          features.directional_persistence>1.0 ||
          features.spread_ticks<0.0 ||
-         features.max_intertick_gap_ms<0)
+         features.max_intertick_gap_ms<0 ||
+         features.lookback_elapsed_ms<=0)
         {
          Reject(decision,"INVALID_FEATURE_VALUE");
          return;
@@ -95,6 +98,11 @@ public:
       if(features.max_intertick_gap_ms>config.max_intertick_gap_ms)
         {
          Reject(decision,"INTERTICK_GAP_GATE");
+         return;
+        }
+      if(features.lookback_elapsed_ms>config.max_lookback_elapsed_ms)
+        {
+         Reject(decision,"LOOKBACK_HORIZON_GATE");
          return;
         }
       if(features.spread_ticks>config.max_spread_ticks)
