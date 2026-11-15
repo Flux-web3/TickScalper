@@ -390,7 +390,7 @@ void OnStart(void)
    FolderCreate("TickScalper");
    FolderCreate("TickScalper\\STR1_v0.4.1");
    FolderCreate(EXPORT_FOLDER);
-   string base=EXPORT_FOLDER+"\\STR1_export_"+g_symbol+"_"+g_export_id;
+   string base=EXPORT_FOLDER+"\\STR1_export_"+Str1ProfileName(InpBrokerProfile)+"_"+g_symbol+"_"+InpSourceRunId+"_"+g_export_id;
    string path_ticks=base+"_ticks.csv";
    string path_chunks=base+"_chunks.csv";
    string path_summary=base+"_summary.csv";
