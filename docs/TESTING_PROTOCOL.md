@@ -2,7 +2,7 @@
 
 **Status date:** 15 November 2026  
 **Schema:** `STR1_SCHEMA_4.1`  
-**Active observer candidate:** Tickmill DEMO successor `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
+**Active observer candidate:** Tickmill DEMO/LIVE read-only observer `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Branch:** [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo)  
 **Broker scope:** Tickmill MT5 DEMO or LIVE; explicit profile selection mandatory  
 **Initial instrument:** EURUSD family; exact symbol suffix must be recorded  
@@ -59,7 +59,7 @@ After compile and native acceptance:
 
 1. Run a short smoke capture on the explicitly selected account profile. Validate profile/account-mode matching, exact company/server pins, symbol metadata, schemas, file creation and shutdown.
 2. Capture 45–60 minutes after ARMED on DEMO and/or LIVE. A LIVE capture is permitted because the EA only reads market data and writes local files; it has no order/position operations.
-3. Export the exact CopyTicksRange interval from the same selected account environment and independently reconcile every raw quote record. Do not cross-export between DEMO and LIVE.
+3. Export the exact CopyTicksRange interval from the same selected account environment and independently reconcile every raw quote record. Before creating output files, the exporter derives the source raw_quotes.csv filename from selected profile, Tester ID and source run ID, verifies the exact 36-field header, and compares all 11 source identity fields against the connected terminal and requested export. Cross-profile, wrong-run, wrong-server, wrong-account-mode, wrong-symbol or stale-source mismatches fail closed. If the EA's InpOutputFolder differs from its default, set the exporter's InpSourceFolder to that same directory. Do not cross-export between DEMO and LIVE.
 4. Test normal recursive splits, exact-full buffers, empty child intervals, request/depth/aggregate limits, timeout/retry and active-millisecond prefix reconciliation.
 5. Perform forced connection-loss/reconnect recovery only on DEMO. Do not deliberately interrupt a LIVE terminal for fault injection; capture naturally occurring LIVE interruptions separately.
 6. Review raw flags/Bid/Ask values without rewriting them; record all quality anomalies.
