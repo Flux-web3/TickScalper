@@ -3,7 +3,9 @@
 **Review date:** 15 November 2026  
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
-**Disposition:** Broker-profile/source-scope review PASS; MetaEditor, native MT5 and Tickmill runtime gates NOT RUN. This is not a release approval.
+**Disposition:** Full static source/schema audit PASS for the checks listed in the linked audit report; MetaEditor, native MT5 and Tickmill runtime gates NOT RUN. This is not a release approval.
+
+**Detailed audit:** [STATIC_SOURCE_AUDIT_2026-11-15.md](STATIC_SOURCE_AUDIT_2026-11-15.md).
 
 ## 1. Corrected v0.4 history
 
@@ -29,7 +31,7 @@ This successor reuses the reviewed connection-aware collector, frozen-range reco
 | Exness-specific strings in the 13 active source/include files | 0 |
 | Forbidden order/position API matches in observer EA/exporter | 0 |
 
-The profile gate accepts only `TICKMILL_DEMO`. REAL, CONTEST, unselected and unsupported profile values fail closed. The exact company and server inputs are mandatory and compared with the terminal's `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` values. The company must match exactly (case-insensitive) and pass the Tickmill brand-token check; the account must be DEMO; the EURUSD-family symbol prefix is validated.
+The profile gate accepts only `TICKMILL_DEMO`. REAL, CONTEST, unselected and unsupported profile values fail closed. Exact `InpExpectedCompany` and `InpExpectedServer` inputs are mandatory and compared with the terminal's `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` values (case-insensitive after trimming). The company must also pass the Tickmill brand-token check; the account must be DEMO; the EURUSD-family symbol prefix is validated.
 
 The EA and exporter remain read-only. The scan found no `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult` references in those files.
 
