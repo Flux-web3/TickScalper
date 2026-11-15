@@ -23,7 +23,7 @@ string Str1HdrCallbacks(void)
 
 string Str1HdrFeatures(void)
   {
-   return(STR1_ID_FIELDS+",record_type,sample_seq,mono_us,time_local_pc,time_current_last_known_server,tick_time_msc,ontick_bidask_callback_age_ms,ontick_age_status,collector_observed_quote_age_ms,collector_age_status,stale_gate_age_ms,bid,ask,spread_ticks,displacement_ticks,persistence,velocity_ticks_per_second,rms_mid_move_ticks,max_intertick_gap_ms,sample_ticks,direction,quality_candidate,reason,raw_score,copy_sync_error,collector_fault,invalid_quote_seen,live_quote_seen,backlog_pending");
+   return(STR1_ID_FIELDS+",record_type,sample_seq,mono_us,time_local_pc,time_current_last_known_server,tick_time_msc,ontick_bidask_callback_age_ms,ontick_age_status,collector_observed_quote_age_ms,collector_age_status,stale_gate_age_ms,bid,ask,spread_ticks,displacement_ticks,persistence,velocity_ticks_per_second,lookback_elapsed_ms,rms_mid_move_ticks,max_intertick_gap_ms,sample_ticks,direction,quality_candidate,reason,raw_score,copy_sync_error,collector_fault,invalid_quote_seen,live_quote_seen,backlog_pending");
   }
 
 string Str1HdrPolls(void)
