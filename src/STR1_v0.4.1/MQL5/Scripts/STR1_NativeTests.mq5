@@ -15,6 +15,8 @@
 #include <TickScalper/Core/Str1Csv.mqh>
 #include <TickScalper/Core/Profiles.mqh>
 #include <TickScalper/Core/Ages.mqh>
+#include <TickScalper/Features/FeatureEngine.mqh>
+#include <TickScalper/Strategies/TickMomentum.mqh>
 #include <TickScalper/MarketData/QuoteCursor.mqh>
 #include <TickScalper/Telemetry/Headers.mqh>
 #include <TickScalper/Telemetry/RunStream.mqh>
@@ -189,6 +191,137 @@ MqlTick MakeTick(const long msc,const double bid,const double ask,const uint fla
    t.ask=ask;
    t.flags=flags;
    return(t);
+  }
+
+void TestFeatureEngine(void)
+  {
+   CQuoteCursor unused_cursor; // No cursor operations are required by this pure feature fixture.
+   CTickBuffer buffer;
+   bool initialized=buffer.Init(32);
+   Check("features: buffer initializes",initialized);
+   if(!initialized)
+      return;
+
+   uint flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+   MqlTick t0=MakeTick(1000,1.10000,1.10008,flags);
+   MqlTick t1=MakeTick(1250,1.10001,1.10009,flags);
+   MqlTick t2=MakeTick(1500,1.10003,1.10011,flags);
+   MqlTick t3=MakeTick(2000,1.10006,1.10014,flags);
+   Check("features: first accepted tick enters buffer",buffer.Add(t0));
+   Check("features: second accepted tick enters buffer",buffer.Add(t1));
+   Check("features: third accepted tick enters buffer",buffer.Add(t2));
+   Check("features: fourth accepted tick enters buffer",buffer.Add(t3));
+
+   CFeatureEngine engine;
+   SFeatureSnapshot feature;
+   bool calculated=engine.Calculate(buffer,3,0.00001,feature);
+   Check("features: complete window calculates",calculated && feature.valid);
+   Check("features: lookback sample count is N+1",feature.sample_ticks==4);
+   Check("features: latest broker timestamp is retained",feature.latest_time_msc==2000);
+   Check("features: displacement is six trade ticks",MathAbs(feature.displacement_ticks-6.0)<0.000001);
+   Check("features: monotonic move persistence is one",MathAbs(feature.directional_persistence-1.0)<0.000001);
+   Check("features: spread is eight trade ticks",MathAbs(feature.spread_ticks-8.0)<0.000001);
+   Check("features: elapsed-time velocity is six ticks per second",MathAbs(feature.velocity_ticks_per_second-6.0)<0.000001);
+   Check("features: RMS per-change move uses all three changes",
+         MathAbs(feature.rms_mid_move_ticks-MathSqrt(14.0/3.0))<0.000001);
+   Check("features: maximum intertick gap is 500 ms",feature.max_intertick_gap_ms==500);
+
+   SFeatureSnapshot invalid_size;
+   Check("features: zero trade tick size is rejected",
+         !engine.Calculate(buffer,3,0.0,invalid_size) && invalid_size.invalid_reason=="INVALID_TRADE_TICK_SIZE");
+   SFeatureSnapshot insufficient;
+   Check("features: incomplete lookback is rejected",
+         !engine.Calculate(buffer,4,0.00001,insufficient) && insufficient.invalid_reason=="NOT_ENOUGH_TICKS");
+
+   CTickBuffer same_ms;
+   bool same_ms_ready=same_ms.Init(32);
+   Check("features: same-ms fixture buffer initializes",same_ms_ready);
+   if(same_ms_ready)
+     {
+      Check("features: same-ms fixture points append",
+            same_ms.Add(MakeTick(3000,1.10000,1.10008,flags)) &&
+            same_ms.Add(MakeTick(3000,1.10001,1.10009,flags)) &&
+            same_ms.Add(MakeTick(3000,1.10002,1.10010,flags)));
+      SFeatureSnapshot same_ms_result;
+      Check("features: zero elapsed-time window fails closed",
+            !engine.Calculate(same_ms,2,0.00001,same_ms_result) &&
+            same_ms_result.invalid_reason=="ZERO_LOOKBACK_ELAPSED_TIME");
+     }
+  }
+
+void TestTickMomentumStrategy(void)
+  {
+   CTickMomentumStrategy strategy;
+   SSTR1Config config;
+   config.min_displacement_ticks=10.0;
+   config.min_directional_persistence=0.65;
+   config.max_spread_ticks=3.0;
+   config.max_intertick_gap_ms=500;
+
+   SFeatureSnapshot feature;
+   feature.valid=true;
+   feature.invalid_reason="OK";
+   feature.displacement_ticks=12.0;
+   feature.directional_persistence=0.80;
+   feature.spread_ticks=3.0;
+   feature.max_intertick_gap_ms=500;
+   SSTR1Decision decision;
+
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: positive continuation produces BUY quality candidate",
+         decision.quality_candidate && decision.direction==STR1_BUY);
+   Check("strategy: raw score is displacement times persistence",
+         MathAbs(decision.raw_score-9.6)<0.000001);
+   Check("strategy: candidate explicitly says edge is not modelled",
+         decision.reason=="QUALITY_CANDIDATE_EDGE_NOT_MODELLED");
+
+   feature.displacement_ticks=-12.0;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: negative continuation produces SELL quality candidate",
+         decision.quality_candidate && decision.direction==STR1_SELL);
+
+   feature.displacement_ticks=0.0;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: zero displacement remains FLAT",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="ZERO_DIRECTION");
+
+   feature.displacement_ticks=12.0;
+   feature.valid=false;
+   feature.invalid_reason="FIXTURE_INVALID";
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: invalid feature snapshot is rejected",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="FIXTURE_INVALID");
+
+   feature.valid=true;
+   feature.invalid_reason="OK";
+   feature.max_intertick_gap_ms=501;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: gap above maximum is rejected",
+         !decision.quality_candidate && decision.reason=="INTERTICK_GAP_GATE");
+
+   feature.max_intertick_gap_ms=500;
+   feature.spread_ticks=3.01;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: spread above maximum is rejected",
+         !decision.quality_candidate && decision.reason=="SPREAD_GATE");
+
+   feature.spread_ticks=3.0;
+   feature.displacement_ticks=9.99;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: displacement below minimum is rejected",
+         !decision.quality_candidate && decision.reason=="DISPLACEMENT_GATE");
+
+   feature.displacement_ticks=12.0;
+   feature.directional_persistence=0.649;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: persistence below minimum is rejected",
+         !decision.quality_candidate && decision.reason=="PERSISTENCE_GATE");
+
+   feature.directional_persistence=0.65;
+   feature.displacement_ticks=10.0;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: equality at all configured boundaries is accepted",
+         decision.quality_candidate && decision.direction==STR1_BUY);
   }
 
 void TestProfiles(void)
@@ -425,6 +558,8 @@ void OnStart(void)
    TestRangeSplitBoundaries();
    TestConnectionReadiness();
    TestMetadata();
+   TestFeatureEngine();
+   TestTickMomentumStrategy();
    TestCursor();
    TestFlagQuality();
    TestSchemaHeaders();
