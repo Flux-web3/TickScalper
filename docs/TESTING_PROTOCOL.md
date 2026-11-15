@@ -50,7 +50,7 @@ Compile individually in MetaEditor:
 
 Required result: **zero errors and zero warnings for all three**. Archive full compile transcripts and the exact MetaEditor About/compiler build.
 
-Then execute the native test script on a chart with synthetic fixtures only. All 117 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
+Then execute the native test script on a chart with synthetic fixtures only. All 116 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
 
 ## 5. Tickmill DEMO runtime gates
 
