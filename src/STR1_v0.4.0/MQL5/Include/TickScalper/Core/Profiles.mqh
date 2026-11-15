@@ -4,13 +4,12 @@
 #include <TickScalper/Core/BuildInfo.mqh>
 #include <TickScalper/Core/Str1Csv.mqh>
 
-// Exactly two approved broker profiles. UNSELECTED is the input default and
-// always fails closed. There is no "any broker", REAL, CONTEST or guard-off value.
+// This observer candidate supports exactly one broker environment:
+// Tickmill MT5 DEMO. UNSELECTED and unknown profile values fail closed.
 enum ENUM_STR1_BROKER_PROFILE
   {
    STR1_PROFILE_UNSELECTED=0,
-   STR1_PROFILE_EXNESS_DEMO=1,
-   STR1_PROFILE_TICKMILL_DEMO=2
+   STR1_PROFILE_TICKMILL_DEMO=1
   };
 
 enum ENUM_STR1_SESSION_LABEL
@@ -30,18 +29,15 @@ enum ENUM_STR1_TIMESYNC
    STR1_TIMESYNC_NOT_CONFIRMED=2
   };
 
-// v0.4.0 release scope: Exness Standard MT5 DEMO only.
-// The generic profile validator remains available for historical/unit tests,
-// but this release candidate deliberately refuses all other profiles.
-bool Str1V040ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
+// The Tickmill profile must be explicitly selected and the exact
+// ACCOUNT_SERVER must be pinned by the operator before capture.
+bool Str1V041ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
   {
-   return(profile==STR1_PROFILE_EXNESS_DEMO);
+   return(profile==STR1_PROFILE_TICKMILL_DEMO);
   }
 
 string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
   {
-   if(profile==STR1_PROFILE_EXNESS_DEMO)
-      return("EXNESS_DEMO");
    if(profile==STR1_PROFILE_TICKMILL_DEMO)
       return("TICKMILL_DEMO");
    return("UNSELECTED");
@@ -49,8 +45,6 @@ string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
 
 string Str1ProfileCompanyToken(const ENUM_STR1_BROKER_PROFILE profile)
   {
-   if(profile==STR1_PROFILE_EXNESS_DEMO)
-      return(STR1_COMPANY_TOKEN_EXNESS);
    if(profile==STR1_PROFILE_TICKMILL_DEMO)
       return(STR1_COMPANY_TOKEN_TICKMILL);
    return("");
@@ -101,9 +95,9 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
                                string &reason)
   {
    reason="";
-   if(profile!=STR1_PROFILE_EXNESS_DEMO && profile!=STR1_PROFILE_TICKMILL_DEMO)
+   if(profile!=STR1_PROFILE_TICKMILL_DEMO)
      {
-      reason="PROFILE_UNSELECTED";
+      reason="PROFILE_UNSUPPORTED";
       return(false);
      }
    if(account_trade_mode!=ACCOUNT_TRADE_MODE_DEMO)
