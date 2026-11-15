@@ -379,6 +379,38 @@ void TestTickMomentumStrategy(void)
          !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_FEATURE_VALUE");
   }
 
+void TestCaptureIdentity(void)
+  {
+   string actual[11];
+   string expected[11];
+   actual[0]=STR1_BUILD_ID;
+   actual[1]=STR1_SCHEMA_VERSION;
+   actual[2]="20261115T120000_1234ABCD";
+   actual[3]="T01";
+   actual[4]="TICKMILL_LIVE";
+   actual[5]="Tickmill Company Fixture";
+   actual[6]="LIVE_SERVER_FIXTURE";
+   actual[7]="REAL";
+   actual[8]="EURUSD";
+   actual[9]="TICKMILL_LIVE_EURUSD_STR1_TICKMILL_DATA_GATE_V0_4_1";
+   actual[10]=STR1_CONFIG_ID;
+   for(int i=0;i<11;i++)
+      expected[i]=actual[i];
+
+   string reason="";
+   Check("capture identity: exact LIVE raw-capture identity accepted",
+         Str1CaptureIdentityMatches(actual,expected,reason));
+   actual[4]="TICKMILL_DEMO";
+   Check("capture identity: DEMO/LIVE profile mismatch rejected",
+         !Str1CaptureIdentityMatches(actual,expected,reason) &&
+         reason=="SOURCE_CAPTURE_IDENTITY_MISMATCH_FIELD_4");
+   actual[4]=expected[4];
+   actual[7]="DEMO";
+   Check("capture identity: DEMO/REAL account-mode mismatch rejected",
+         !Str1CaptureIdentityMatches(actual,expected,reason) &&
+         reason=="SOURCE_CAPTURE_IDENTITY_MISMATCH_FIELD_7");
+  }
+
 void TestProfiles(void)
   {
    string r="";
@@ -623,6 +655,7 @@ void TestStream(void)
 void OnStart(void)
   {
    PrintFormat("STR1 NATIVE TESTS build=%s schema=%s (SYNTHETIC data only)",STR1_BUILD_ID,STR1_SCHEMA_VERSION);
+   TestCaptureIdentity();
    TestProfiles();
    TestReleaseScope();
    TestRangeLeafClassification();
