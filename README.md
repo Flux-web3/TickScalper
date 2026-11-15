@@ -1,9 +1,9 @@
 # TickScalper — STR-01 Observer
 
-**Current project status:** v0.3.0 evidence round archived; v0.4.0 source candidate under development (not compiled)  
+**Current project status:** v0.3.0 Exness evidence archived; v0.4.0 source snapshot is historical and was never run; active development is the v0.4.1 Tickmill DEMO successor (draft-only, not compiled)  
 **Repository visibility:** Private  
 **Instrument:** EURUSD family (current test symbol EURUSDm)  
-**Broker scope:** Exness Standard MT5 DEMO only  
+**Active broker scope:** Tickmill MT5 DEMO only for v0.4.1; Exness v0.3.0 is historical evidence only  
 **Program mode:** read-only observer
 
 ## What this repository contains
@@ -12,11 +12,13 @@ This repository preserves the STR-01 MT5 tick-data observer source, immutable re
 
 STR-01 is **not a trading bot or an automated trading strategy**. It must not place, modify or close orders or manage positions. Keep the MT5 Algo Trading toolbar switch OFF and the EA's “Allow Algo Trading” permission unchecked during every observer test.
 
-## Current decision — 13 November 2026
+## Current decision — 15 November 2026
 
-**v0.3.0 is retained as an internal evidence baseline. Do not distribute it to the community.** All five original evidence deliverables and the additional Run C historical export have been received and reconciled. The investigation is complete, but the collector has unresolved data-integrity behaviour and is not a community-test release.
+**v0.3.0 remains an internal, immutable historical evidence baseline. Do not distribute it to the community.** Its completed Exness DEMO Runs A/B/C are not Tickmill calibration and are not modified by this pivot.
 
-The current development target is **STR-01 v0.4.0**. A versioned, source-only candidate is being developed on branch [`feature/str01-v0.4.0`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0), under `src/STR1_v0.4.0/MQL5/`. The source has passed static structural/schema/safety checks, including fixed-size 150,000-tick receiving buffers, active-millisecond cursor-cap enforcement and parent-poll rejection after any observed between-leaf connection transition, but has **not** been compiled or natively tested. The native test source contains 115 assertions that have not yet run in MT5. Static checks also confirm the poll-level API error tracker resolves to a declaration and assignment; this is not compiler validation. It has no EX5 binaries and is not approved for installation or distribution.
+**Corrected v0.4.0 history:** the owner confirms STR-01 v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness runtime capture, session or exporter output exists. The merged v0.4.0 source on `feature/str01-v0.4.0` is preserved as an unrun historical source snapshot, not an Exness test result. Its old Exness runtime plan is superseded.
+
+**Active development target:** STR-01 v0.4.1 Tickmill DEMO successor on [draft PR #7](https://github.com/Flux-web3/TickScalper/pull/7), branch [`feature/str01-v0.4.1-tickmill-demo`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo), with dedicated source tree `src/STR1_v0.4.1/MQL5/`. Build ID: `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`. It is a read-only source candidate. Static review is complete, but MetaEditor compile, native MT5 test execution and Tickmill DEMO runtime/reconciliation have **not** been performed. It has no EX5 binary or release approval.
 
 | Gate | v0.3.0 outcome |
 |---|---|
@@ -31,7 +33,7 @@ The current development target is **STR-01 v0.4.0**. A versioned, source-only ca
 | v0.3.0 community pilot | **NO-GO** |
 | v0.4.0 community pilot | Not authorised; only after internal release gates pass |
 
-See the [final v0.3.0 reconciliation and iteration decision](evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md) for exact findings and [the v0.4.0 specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md) for engineering requirements.
+See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md), [Tickmill successor specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md), [STR-01 strategy specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md) and [current testing protocol](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/TESTING_PROTOCOL.md).
 
 ## Key findings that drive v0.4.0
 
@@ -41,8 +43,8 @@ See the [final v0.3.0 reconciliation and iteration decision](evidence/project-ow
 
 ## Repository map
 
-- `docs/` — v0.3.0 archived testing protocol and v0.4.0 engineering specification.
-- v0.4.0 working source is tracked separately on the `feature/str01-v0.4.0` branch.
+- `docs/` — v0.3.0 archived evidence protocol and historical v0.4.0 source-scope note; active v0.4.1 strategy/observer specifications are in draft PR #7.
+- Original v0.4.0 source is retained as an unrun historical snapshot on `feature/str01-v0.4.0`; active Tickmill successor is on `feature/str01-v0.4.1-tickmill-demo`.
 - `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and manifests.
 - `evidence/project-owner/` — owner-side compile, test, log and runtime evidence.
 - `evidence/<TESTER-ID>/<RUN-ID>/` — tester-owned original files for a single capture.
@@ -51,7 +53,7 @@ See the [final v0.3.0 reconciliation and iteration decision](evidence/project-ow
 
 Start with:
 1. [Current testing protocol](docs/TESTING_PROTOCOL.md)
-2. [v0.4.0 next-iteration specification](docs/V0.4.0_NEXT_ITERATION_SPEC_2026-11-13.md)
+2. [Tickmill DEMO successor and strategy specifications](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo/docs)
 3. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
 4. [Security rules](SECURITY.md)
 
@@ -64,8 +66,8 @@ The Notion pages govern tester procedures and acceptance criteria. The repositor
 
 ## Safety and privacy
 
-- Use Exness Standard MT5 DEMO only; Tickmill comparison is deferred.
-- Use the EURUSD family only and record the exact chart symbol including any suffix.
+- Active v0.4.1 testing is Tickmill MT5 DEMO only; exact `ACCOUNT_COMPANY`, `ACCOUNT_SERVER` and EURUSD symbol suffix must be pinned from the terminal.
+- Do not run the original v0.4.0 Exness-only source; it is unrun historical lineage, not the active observer.
 - Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked.
 - Do not place manual trades during observer testing.
 - Never upload passwords, investor passwords, account numbers, identity documents, email addresses or private account credentials.
