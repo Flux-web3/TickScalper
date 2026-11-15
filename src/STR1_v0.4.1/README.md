@@ -34,9 +34,9 @@ The active source files are stored under `src/STR1_v0.4.1/`. The original `src/S
 ## Current verification status
 
 - Static broker-profile/source edits: completed in the current branch.
-- Full source/include and CSV/schema static audit: complete (13 files; schema 4.1; 165 source-authored assertions).
+- Full source/include and CSV/schema static audit: complete (13 files; schema 4.1; 170 source-authored assertions).
 - MetaEditor compile of EA, exporter and native test: NOT RUN.
-- Native execution of 165 assertions across 20 test functions: NOT RUN.
+- Native execution of 170 assertions across 21 test functions: NOT RUN.
 - `InpMaxFeatureHorizonMs` defaults to 0 (uncalibrated), blocking quality candidates until calibrated; `InpEvaluateResearchSignals` defaults OFF. Read-only quote collection remains available.
 - Tickmill DEMO/LIVE observer runtime and CopyTicksRange reconciliation: NOT RUN.
 - EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
