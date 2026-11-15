@@ -27,13 +27,13 @@ The active successor is a dedicated `src/STR1_v0.4.1/` tree. It reuses the revie
 | Missing custom `Str1*` definitions | 0 |
 | EA global `g_*` references | 113 |
 | Matching EA global declarations | 113 |
-| Native `Check()` assertion invocations | 165 |
+| Native `Check()` assertion invocations | 170 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source/include tree | 0 |
 | Order/position execution API references in EA/exporter | 0 |
 
-The 165 assertions include the inherited observer support-component fixtures plus tests for the actual feature engine, provisional STR-01 momentum strategy, total-window horizon gate and uncalibrated-horizon rejection. They remain source-authored: none has been compiled or executed in MetaTrader 5.
+The 170 assertions include the inherited observer support-component fixtures plus tests for the actual feature engine, provisional STR-01 momentum strategy, total-window horizon gate and uncalibrated-horizon rejection. They remain source-authored: none has been compiled or executed in MetaTrader 5.
 
 ## 3. CSV writer/header and schema-width reconciliation
 
@@ -56,7 +56,7 @@ The second pass independently counted all row append calls, identity-prefix fiel
 
 ## 4. Tickmill profile gate and provenance
 
-The source accepts two explicit profiles. `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`; `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`. Each profile also requires non-empty `InpExpectedCompany` and `InpExpectedServer` values that match `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace; the company must contain the Tickmill brand token, and the symbol must begin with the configured `EURUSD` prefix. The default `UNSELECTED`, mismatched account-mode/profile pairs, CONTEST, unknown and unsupported profiles fail closed. The observer and exporter share the same validator. Every data row retains the selected profile and actual account mode. Observer filenames include the profile; exporter filenames include profile, symbol, source run ID and output ID. This isolates DEMO and LIVE exports and prevents one source capture's export from colliding with another. DEMO and LIVE datasets must be stored and analysed separately unless an explicit comparison protocol is used.
+The source accepts two explicit profiles. `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`; `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`. Each profile also requires non-empty `InpExpectedCompany` and `InpExpectedServer` values that match `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace; the company must contain the Tickmill brand token, and the symbol must begin with the configured `EURUSD` prefix. The default `UNSELECTED`, mismatched account-mode/profile pairs, CONTEST, unknown and unsupported profiles fail closed. The observer and exporter share the same validator. Every data row retains the selected profile and actual account mode. Observer filenames include the profile. The exporter now derives the raw-capture filename from selected profile/tester/run ID, verifies its 36-column header and checks all 11 source identity fields against the connected environment before creating output files. Cross-profile or mismatched source-run pairing fails closed. Export filenames include profile, symbol, source run ID and output ID. DEMO and LIVE datasets must be stored and analysed separately unless an explicit comparison protocol is used.
 
 This is a conservative environment guard, not a substitute for recording the exact contracting legal entity and checking account eligibility/strategy permissions with Tickmill.
 
@@ -82,8 +82,8 @@ The native fixture source includes these actual modules and tests their determin
 | CSV writer/header widths and native schema assertions | PASS | Ten matching stream widths |
 | Broker/profile source hardening | PASS (static) | Exact company/server pin checks and regression fixtures |
 | MetaEditor compile | NOT RUN | EA, exporter and test script each compile with 0 errors / 0 warnings |
-| Native MT5 synthetic tests | NOT RUN | 165 passed, 0 failed, complete Experts output |
-| Tickmill DEMO profile preflight | NOT RUN | Exact company/server, DEMO mode, account type and symbol/contract metadata |
+| Native MT5 synthetic tests | NOT RUN | 170 passed, 0 failed, complete Experts output |
+| Tickmill DEMO/LIVE profile preflight | NOT RUN | Exact company/server, DEMO mode, account type and symbol/contract metadata |
 | Tickmill LIVE profile preflight | NOT RUN | Exact company/server, REAL mode, account type and symbol/contract metadata |
 | Tickmill DEMO short smoke run | NOT RUN | Profile pinning, file creation, schemas and clean shutdown |
 | Tickmill DEMO/LIVE uninterrupted captures | NOT RUN | 45–60 minutes after ARMED, complete streams and independent historical reconciliation |
