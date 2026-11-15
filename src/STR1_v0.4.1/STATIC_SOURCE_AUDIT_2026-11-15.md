@@ -1,23 +1,21 @@
-# STR-01 v0.4.1 Tickmill DEMO — static source audit
+# STR-01 v0.4.1 Tickmill DEMO/LIVE — static source audit
 
 **Audit date:** 15 November 2026  
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
 **Source tree:** `src/STR1_v0.4.1/MQL5/`  
-**Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
+**Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.1`  
-**Disposition:** Static source checks PASS for the checks listed below. MetaEditor compilation, native MT5 execution and Tickmill DEMO runtime remain NOT RUN. This is not a release approval.
+**Disposition:** Static source checks PASS for the checks listed below. MetaEditor compilation, native MT5 execution and Tickmill DEMO/LIVE observer runtime remain NOT RUN. This is not a release approval.
 
 ## 1. Version and broker scope
 
 The active candidate is a dedicated v0.4.1 source tree. The original `src/STR1_v0.4.0/` source is preserved separately as historical source lineage. The owner confirms v0.4.0 was never run on Exness DEMO; no v0.4.0 Exness runtime capture or export exists. The completed v0.3.0 Exness DEMO evidence remains a separate, immutable historical dataset.
 
-The v0.4.1 profile accepts Tickmill MT5 DEMO only. It requires:
-- account trade mode DEMO;
-- exact company pin via `InpExpectedCompany`, compared byte-for-byte with the terminal's `ACCOUNT_COMPANY` value, including case and whitespace, plus a Tickmill brand-token check;
-- exact server pin via `InpExpectedServer`, compared byte-for-byte with `ACCOUNT_SERVER`, including case and whitespace;
-- the EURUSD symbol family, retaining the exact broker suffix.
+The v0.4.1 profile supports two explicitly selected Tickmill MT5 account environments:
+- `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`;
+- `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`.
 
-Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURUSD profiles fail closed. The observer and exporter both use the same broker-profile validator. The EA initial session event records the operator-supplied company/server pins; successful symbol snapshots also include the observed and expected values.
+Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins matching `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace. The company must also pass the Tickmill brand-token check, and the symbol must be in the EURUSD family with its exact suffix recorded. The default is `UNSELECTED`; mismatched DEMO/REAL mode, CONTEST, unknown profiles, wrong company/server and non-EURUSD symbols fail closed. The EA and exporter use the same validator. Each CSV row carries the selected profile, observed company/server and actual account mode; run filenames also include the profile name.
 
 ## 2. Static source results
 
@@ -31,7 +29,7 @@ Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURU
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
-| Native assertion calls | 160 |
+| Native assertion calls | 165 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source | 0 |
@@ -60,7 +58,7 @@ All ten native `TestSchemaHeaders()` expected-width assertions also match the co
 
 ## 4. Native test coverage added
 
-The native test source contains 160 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
+The native test source contains 165 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
 
 New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMomentum.mqh` modules and cover:
 - synthetic quote-buffer input and deterministic feature calculation;
@@ -68,6 +66,7 @@ New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMom
 - invalid tick size, insufficient lookback and zero elapsed-time rejection;
 - BUY/SELL only after all provisional gates pass; rejected gap, spread, displacement and persistence gates return FLAT;
 - invalid-feature rejection;
+- explicit DEMO and LIVE profile success, account-mode mismatch rejection and CONTEST rejection;
 - invalid strategy configuration (zero displacement/spread/gap/horizon limits and persistence threshold outside [0,1]) fails closed;
 - malformed feature values (persistence outside [0,1], negative spread) fail closed;
 - inclusive equality at the configured provisional boundaries;
@@ -80,7 +79,7 @@ These are synthetic-data test fixtures in source. They have NOT been compiled or
 Static scans of the observer EA and exporter found no references to:
 `OrderSend`, `OrderSendAsync`, `OrderModify`, `OrderDelete`, `PositionOpen`, `PositionClose`, `CTrade`, `MqlTradeRequest` or `MqlTradeResult`.
 
-The EA and exporter remain read-only. This audit does not prove runtime safety or MetaEditor acceptance.
+The EA and exporter remain read-only. A LIVE profile enables only market-data observation and local file output; it does not enable any trade operation. This audit does not prove runtime safety or MetaEditor acceptance.
 
 The current `CTickMomentumStrategy` validates configuration and feature inputs, and only returns BUY/SELL when every provisional gate passes; rejected setups are FLAT. `InpMaxFeatureHorizonMs` defaults to 0 (UNCALIBRATED), which blocks provisional candidates with `LOOKBACK_HORIZON_UNCALIBRATED`; `InpEvaluateResearchSignals` defaults false. Read-only collection remains enabled. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
 
@@ -93,12 +92,13 @@ The current `CTickMomentumStrategy` validates configuration and feature inputs, 
 | MetaEditor compile of native-test script | NOT RUN |
 | Native execution of all 160 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
-| Tickmill DEMO initialization/profile smoke test | NOT RUN |
-| 45–60 minute ARMED capture | NOT RUN |
-| Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
+| Tickmill DEMO profile smoke test | NOT RUN |
+| Tickmill LIVE profile smoke test | NOT RUN |
+| 45–60 minute ARMED DEMO/LIVE captures | NOT RUN |
+| Profile-matched Tickmill CopyTicksRange export and row-by-row reconciliation | NOT RUN |
 | Controlled DEMO retry/split/disconnect recovery tests | NOT RUN |
 | EX5/source/config SHA-256 provenance package | NOT AVAILABLE |
 | Strategy calibration, chronological OOS and profitability evidence | NOT AVAILABLE |
 | Community distribution / live approval | NOT APPROVED |
 
-Until these gates are completed and reviewed, do not install or distribute the candidate. Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading permission unchecked. Do not run this observer on a live account.
+Until compile and native-test gates are completed and reviewed, do not install the candidate on either account mode. After they pass, a LIVE account may be selected for read-only data observation using the exact LIVE profile and pins. Keep MT5 Algo Trading OFF and leave the EA's Allow Algo Trading permission unchecked. The observer contains no order APIs; do not distribute it as a release.
