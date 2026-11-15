@@ -13,8 +13,8 @@ The active candidate is a dedicated v0.4.1 source tree. The original `src/STR1_v
 
 The v0.4.1 profile accepts Tickmill MT5 DEMO only. It requires:
 - account trade mode DEMO;
-- exact company pin via `InpExpectedCompany`, compared with the terminal's `ACCOUNT_COMPANY` value (case-insensitive after trimming), plus a Tickmill brand-token check;
-- exact server pin via `InpExpectedServer`, compared with `ACCOUNT_SERVER` (case-insensitive after trimming);
+- exact company pin via `InpExpectedCompany`, compared byte-for-byte with the terminal's `ACCOUNT_COMPANY` value, including case and whitespace, plus a Tickmill brand-token check;
+- exact server pin via `InpExpectedServer`, compared byte-for-byte with `ACCOUNT_SERVER`, including case and whitespace;
 - the EURUSD symbol family, retaining the exact broker suffix.
 
 Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURUSD profiles fail closed. The observer and exporter both use the same broker-profile validator. The EA initial session event records the operator-supplied company/server pins; successful symbol snapshots also include the observed and expected values.
@@ -31,7 +31,7 @@ Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURU
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
-| Native assertion calls | 147 |
+| Native assertion calls | 150 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source | 0 |
@@ -60,7 +60,7 @@ All ten native `TestSchemaHeaders()` expected-width assertions also match the co
 
 ## 4. Native test coverage added
 
-The native test source contains 147 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
+The native test source contains 150 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
 
 New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMomentum.mqh` modules and cover:
 - synthetic quote-buffer input and deterministic feature calculation;
@@ -90,7 +90,7 @@ The current `CTickMomentumStrategy` remains a provisional directional quality-ca
 | MetaEditor compile of observer EA | NOT RUN |
 | MetaEditor compile of CopyTicksRange exporter | NOT RUN |
 | MetaEditor compile of native-test script | NOT RUN |
-| Native execution of all 147 assertions | NOT RUN |
+| Native execution of all 150 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
 | Tickmill DEMO initialization/profile smoke test | NOT RUN |
 | 45–60 minute ARMED capture | NOT RUN |
