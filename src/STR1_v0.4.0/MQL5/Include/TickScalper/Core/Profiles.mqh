@@ -4,12 +4,13 @@
 #include <TickScalper/Core/BuildInfo.mqh>
 #include <TickScalper/Core/Str1Csv.mqh>
 
-// This observer candidate supports exactly one broker environment:
-// Tickmill MT5 DEMO. UNSELECTED and unknown profile values fail closed.
+// Exactly two approved broker profiles. UNSELECTED is the input default and
+// always fails closed. There is no "any broker", REAL, CONTEST or guard-off value.
 enum ENUM_STR1_BROKER_PROFILE
   {
    STR1_PROFILE_UNSELECTED=0,
-   STR1_PROFILE_TICKMILL_DEMO=1
+   STR1_PROFILE_EXNESS_DEMO=1,
+   STR1_PROFILE_TICKMILL_DEMO=2
   };
 
 enum ENUM_STR1_SESSION_LABEL
@@ -29,15 +30,18 @@ enum ENUM_STR1_TIMESYNC
    STR1_TIMESYNC_NOT_CONFIRMED=2
   };
 
-// Tickmill DEMO profile requires an explicit pin of the exact company
-// and server values returned by ACCOUNT_COMPANY and ACCOUNT_SERVER.
-bool Str1V041ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
+// v0.4.0 release scope: Exness Standard MT5 DEMO only.
+// The generic profile validator remains available for historical/unit tests,
+// but this release candidate deliberately refuses all other profiles.
+bool Str1V040ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
   {
-   return(profile==STR1_PROFILE_TICKMILL_DEMO);
+   return(profile==STR1_PROFILE_EXNESS_DEMO);
   }
 
 string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
   {
+   if(profile==STR1_PROFILE_EXNESS_DEMO)
+      return("EXNESS_DEMO");
    if(profile==STR1_PROFILE_TICKMILL_DEMO)
       return("TICKMILL_DEMO");
    return("UNSELECTED");
@@ -45,6 +49,8 @@ string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
 
 string Str1ProfileCompanyToken(const ENUM_STR1_BROKER_PROFILE profile)
   {
+   if(profile==STR1_PROFILE_EXNESS_DEMO)
+      return(STR1_COMPANY_TOKEN_EXNESS);
    if(profile==STR1_PROFILE_TICKMILL_DEMO)
       return(STR1_COMPANY_TOKEN_TICKMILL);
    return("");
@@ -89,16 +95,15 @@ string Str1AccountModeName(const long mode)
 bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
                                const long account_trade_mode,
                                const string company,
-                               const string expected_company,
                                const string server,
                                const string expected_server,
                                const string symbol,
                                string &reason)
   {
    reason="";
-   if(profile!=STR1_PROFILE_TICKMILL_DEMO)
+   if(profile!=STR1_PROFILE_EXNESS_DEMO && profile!=STR1_PROFILE_TICKMILL_DEMO)
      {
-      reason="PROFILE_UNSUPPORTED";
+      reason="PROFILE_UNSELECTED";
       return(false);
      }
    if(account_trade_mode!=ACCOUNT_TRADE_MODE_DEMO)
@@ -106,29 +111,18 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
       reason="NOT_DEMO_ACCOUNT_"+Str1AccountModeName(account_trade_mode);
       return(false);
      }
-   string company_pin=Str1Trim(expected_company);
-   if(company_pin=="")
-     {
-      reason="COMPANY_NOT_PINNED";
-      return(false);
-     }
-   if(!Str1EqualsIgnoreCase(company_pin,Str1Trim(company)))
-     {
-      reason="COMPANY_MISMATCH";
-      return(false);
-     }
    if(!Str1ContainsIgnoreCase(company,Str1ProfileCompanyToken(profile)))
      {
-      reason="COMPANY_NOT_TICKMILL";
+      reason="COMPANY_MISMATCH_FOR_"+Str1ProfileName(profile);
       return(false);
      }
-   string server_pin=Str1Trim(expected_server);
-   if(server_pin=="")
+   string pinned=Str1Trim(expected_server);
+   if(pinned=="")
      {
       reason="SERVER_NOT_PINNED";
       return(false);
      }
-   if(!Str1EqualsIgnoreCase(server_pin,Str1Trim(server)))
+   if(!Str1EqualsIgnoreCase(pinned,Str1Trim(server)))
      {
       reason="SERVER_MISMATCH";
       return(false);
