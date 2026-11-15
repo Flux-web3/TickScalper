@@ -1,7 +1,7 @@
 #ifndef TICKSCALPER_BUILDINFO_MQH
 #define TICKSCALPER_BUILDINFO_MQH
 
-// Tickmill DEMO-targeted observer successor, derived from the v0.4.0
+// Tickmill DEMO/LIVE read-only observer successor, derived from the v0.4.0
 // collector/recovery implementation. Feature stream adds the total lookback horizon field.
 // Compiled binary SHA-256 is recorded externally, never embedded here.
 #define STR1_BUILD_ID          "STR1_OBSERVER_0.4.1_TICKMILL_READONLY"
