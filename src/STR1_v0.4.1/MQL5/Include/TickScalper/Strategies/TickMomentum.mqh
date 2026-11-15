@@ -21,63 +21,108 @@ struct SSTR1Config
 struct SSTR1Decision
   {
    bool                 quality_candidate;
-   ENUM_STR1_DIRECTION  direction;
+   ENUM_STR1_DIRECTION  direction; // BUY/SELL only when every provisional strategy gate passes; otherwise FLAT.
    string               reason;
-   double               raw_score;
+   double               raw_score; // Diagnostic score only; not probability, expectancy or money.
   };
 
 class CTickMomentumStrategy
   {
+private:
+   void Reject(SSTR1Decision &decision,const string reason) const
+     {
+      decision.quality_candidate=false;
+      decision.direction=STR1_FLAT;
+      decision.reason=reason;
+      decision.raw_score=0.0;
+     }
+
 public:
    void Evaluate(const SFeatureSnapshot &features,
                  const SSTR1Config &config,
                  SSTR1Decision &decision) const
      {
-      decision.quality_candidate=false;
-      decision.direction=STR1_FLAT;
-      decision.reason="NO_SIGNAL";
-      decision.raw_score=0.0;
+      Reject(decision,"NO_SIGNAL");
+
+      // Defend the module boundary as well as the EA input boundary. Invalid or
+      // uncalibrated configuration must never weaken a gate through bad values.
+      if(!MathIsValidNumber(config.min_displacement_ticks) ||
+         config.min_displacement_ticks<=0.0 ||
+         !MathIsValidNumber(config.min_directional_persistence) ||
+         config.min_directional_persistence<0.0 ||
+         config.min_directional_persistence>1.0 ||
+         !MathIsValidNumber(config.max_spread_ticks) ||
+         config.max_spread_ticks<=0.0 ||
+         config.max_intertick_gap_ms<=0)
+        {
+         Reject(decision,"INVALID_STRATEGY_CONFIG");
+         return;
+        }
 
       if(!features.valid)
         {
-         decision.reason=features.invalid_reason;
-         return;
-        }
-      if(features.displacement_ticks>0.0)
-         decision.direction=STR1_BUY;
-      else if(features.displacement_ticks<0.0)
-         decision.direction=STR1_SELL;
-      else
-        {
-         decision.reason="ZERO_DIRECTION";
+         Reject(decision,features.invalid_reason);
          return;
         }
 
-      // Boundaries are inclusive: only values strictly beyond a maximum,
-      // or strictly below a minimum, are rejected.
+      if(!MathIsValidNumber(features.displacement_ticks) ||
+         !MathIsValidNumber(features.directional_persistence) ||
+         !MathIsValidNumber(features.spread_ticks) ||
+         !MathIsValidNumber(features.velocity_ticks_per_second) ||
+         !MathIsValidNumber(features.rms_mid_move_ticks) ||
+         features.directional_persistence<0.0 ||
+         features.directional_persistence>1.0 ||
+         features.spread_ticks<0.0 ||
+         features.max_intertick_gap_ms<0)
+        {
+         Reject(decision,"INVALID_FEATURE_VALUE");
+         return;
+        }
+
+      ENUM_STR1_DIRECTION candidate_direction=STR1_FLAT;
+      if(features.displacement_ticks>0.0)
+         candidate_direction=STR1_BUY;
+      else if(features.displacement_ticks<0.0)
+         candidate_direction=STR1_SELL;
+      else
+        {
+         Reject(decision,"ZERO_DIRECTION");
+         return;
+        }
+
+      // Boundaries are inclusive. A rejected directional bias is not exposed
+      // as BUY/SELL: direction remains FLAT unless every gate passes.
       if(features.max_intertick_gap_ms>config.max_intertick_gap_ms)
         {
-         decision.reason="INTERTICK_GAP_GATE";
+         Reject(decision,"INTERTICK_GAP_GATE");
          return;
         }
       if(features.spread_ticks>config.max_spread_ticks)
         {
-         decision.reason="SPREAD_GATE";
+         Reject(decision,"SPREAD_GATE");
          return;
         }
       if(MathAbs(features.displacement_ticks)<config.min_displacement_ticks)
         {
-         decision.reason="DISPLACEMENT_GATE";
+         Reject(decision,"DISPLACEMENT_GATE");
          return;
         }
       if(features.directional_persistence<config.min_directional_persistence)
         {
-         decision.reason="PERSISTENCE_GATE";
+         Reject(decision,"PERSISTENCE_GATE");
+         return;
+        }
+
+      double score=MathAbs(features.displacement_ticks)*features.directional_persistence;
+      if(!MathIsValidNumber(score))
+        {
+         Reject(decision,"NON_FINITE_STRATEGY_SCORE");
          return;
         }
 
       decision.quality_candidate=true;
-      decision.raw_score=MathAbs(features.displacement_ticks)*features.directional_persistence;
+      decision.direction=candidate_direction;
+      decision.raw_score=score;
       decision.reason="QUALITY_CANDIDATE_EDGE_NOT_MODELLED";
      }
   };
