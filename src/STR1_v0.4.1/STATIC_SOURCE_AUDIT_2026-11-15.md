@@ -5,17 +5,23 @@
 **Source tree:** `src/STR1_v0.4.1/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.1`  
-**Disposition:** Static source checks PASS for the checks listed below. MetaEditor compilation, native MT5 execution and Tickmill DEMO/LIVE observer runtime remain NOT RUN. This is not a release approval.
+**Disposition:** Final restarted static source/schema checks PASS after correction of the exporter source-path separator. MetaEditor compilation, native MT5 execution and Tickmill LIVE/DEMO observer runtime remain NOT RUN. This is not a release approval. MetaEditor compilation, native MT5 execution and Tickmill DEMO/LIVE observer runtime remain NOT RUN. This is not a release approval.
 
 ## 1. Version and broker scope
 
 The active candidate is a dedicated v0.4.1 source tree. The original `src/STR1_v0.4.0/` source is preserved separately as historical source lineage. The owner confirms v0.4.0 was never run on Exness DEMO; no v0.4.0 Exness runtime capture or export exists. The completed v0.3.0 Exness DEMO evidence remains a separate, immutable historical dataset.
 
-The v0.4.1 profile supports two explicitly selected Tickmill MT5 account environments:
+The v0.4.1 profile supports two explicitly selected Tickmill MT5 account environments. LIVE is the primary current data-collection environment; DEMO remains active as an optional, separately labelled profile. The source supports both:
 - `TICKMILL_DEMO` requires `ACCOUNT_TRADE_MODE_DEMO`;
 - `TICKMILL_LIVE` requires `ACCOUNT_TRADE_MODE_REAL`.
 
 Both profiles require exact `InpExpectedCompany` and `InpExpectedServer` pins matching `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` byte-for-byte, including case and whitespace. The company must also pass the Tickmill brand-token check, and the symbol must be in the EURUSD family with its exact suffix recorded. The default is `UNSELECTED`; mismatched DEMO/REAL mode, CONTEST, unknown profiles, wrong company/server and non-EURUSD symbols fail closed. The EA and exporter use the same validator. Each CSV row carries the selected profile, observed company/server and actual account mode. Observer filenames include the selected profile. Before opening any export output, the exporter derives the source raw_quotes path from selected profile/tester/run ID, verifies the exact 36-column header and checks all 11 source identity fields against the connected account and export request; a cross-profile source capture is refused. Export filenames also include selected profile, symbol, source run ID and output ID.
+
+### Final post-correction check — exporter source path
+
+A deeper review found that the exporter source-path join was over-escaped in the MQL5 string literal, producing a different runtime path separator from the observer's `RunFilePath()`. This could have caused the exporter to refuse a valid source capture. The literal was corrected to use the same single runtime directory separator as the observer.
+
+After this correction, the full 13-file static audit was restarted from the source set. The observer and exporter path literals now match; the EA's default `InpOutputFolder` and exporter's default `InpSourceFolder` also match. The source capture is checked before output files are created. MetaEditor and filesystem runtime behavior remain unverified until the compile/native/runtime gates pass.
 
 ## 2. Static source results
 
