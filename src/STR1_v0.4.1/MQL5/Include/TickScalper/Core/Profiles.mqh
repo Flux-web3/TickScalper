@@ -4,12 +4,13 @@
 #include <TickScalper/Core/BuildInfo.mqh>
 #include <TickScalper/Core/Str1Csv.mqh>
 
-// This observer candidate supports exactly one broker environment:
-// Tickmill MT5 DEMO. UNSELECTED and unknown profile values fail closed.
+// This read-only observer supports two explicitly selected Tickmill MT5 environments:
+// DEMO and LIVE. The account mode must match the selected profile; contest/unknown fail closed.
 enum ENUM_STR1_BROKER_PROFILE
   {
    STR1_PROFILE_UNSELECTED=0,
-   STR1_PROFILE_TICKMILL_DEMO=1
+   STR1_PROFILE_TICKMILL_DEMO=1,
+   STR1_PROFILE_TICKMILL_LIVE=2
   };
 
 enum ENUM_STR1_SESSION_LABEL
@@ -29,23 +30,25 @@ enum ENUM_STR1_TIMESYNC
    STR1_TIMESYNC_NOT_CONFIRMED=2
   };
 
-// Tickmill DEMO profile requires an explicit pin of the exact company
-// and server values returned by ACCOUNT_COMPANY and ACCOUNT_SERVER.
+// Both environments require explicit selection and exact terminal company/server pins.
+// Account mode is independently checked by Str1ValidateBrokerProfile().
 bool Str1V041ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
   {
-   return(profile==STR1_PROFILE_TICKMILL_DEMO);
+   return(profile==STR1_PROFILE_TICKMILL_DEMO || profile==STR1_PROFILE_TICKMILL_LIVE);
   }
 
 string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
   {
    if(profile==STR1_PROFILE_TICKMILL_DEMO)
       return("TICKMILL_DEMO");
+   if(profile==STR1_PROFILE_TICKMILL_LIVE)
+      return("TICKMILL_LIVE");
    return("UNSELECTED");
   }
 
 string Str1ProfileCompanyToken(const ENUM_STR1_BROKER_PROFILE profile)
   {
-   if(profile==STR1_PROFILE_TICKMILL_DEMO)
+   if(profile==STR1_PROFILE_TICKMILL_DEMO || profile==STR1_PROFILE_TICKMILL_LIVE)
       return(STR1_COMPANY_TOKEN_TICKMILL);
    return("");
   }
@@ -96,14 +99,19 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
                                string &reason)
   {
    reason="";
-   if(profile!=STR1_PROFILE_TICKMILL_DEMO)
+   if(!Str1V041ProfileAllowed(profile))
      {
       reason="PROFILE_UNSUPPORTED";
       return(false);
      }
-   if(account_trade_mode!=ACCOUNT_TRADE_MODE_DEMO)
+   if(profile==STR1_PROFILE_TICKMILL_DEMO && account_trade_mode!=ACCOUNT_TRADE_MODE_DEMO)
      {
       reason="NOT_DEMO_ACCOUNT_"+Str1AccountModeName(account_trade_mode);
+      return(false);
+     }
+   if(profile==STR1_PROFILE_TICKMILL_LIVE && account_trade_mode!=ACCOUNT_TRADE_MODE_REAL)
+     {
+      reason="NOT_LIVE_ACCOUNT_"+Str1AccountModeName(account_trade_mode);
       return(false);
      }
    if(expected_company=="")
