@@ -29,8 +29,8 @@ See [v0.4.1 Tickmill DEMO observer specification](V0.4.1_TICKMILL_DEMO_OBSERVER_
 
 Before attaching the observer, capture the following from the Tickmill DEMO terminal:
 
-- `ACCOUNT_COMPANY` exactly as returned by MT5; copy it verbatim into `InpExpectedCompany`.
-- `ACCOUNT_SERVER` exactly as returned by MT5; copy it verbatim into `InpExpectedServer`.
+- `ACCOUNT_COMPANY` exactly as returned by MT5; copy it verbatim into `InpExpectedCompany`. Matching is byte-for-byte; do not alter case or add whitespace.
+- `ACCOUNT_SERVER` exactly as returned by MT5; copy it verbatim into `InpExpectedServer`. Matching is byte-for-byte; do not alter case or add whitespace.
 - Account type (the demo type intended to match the future live account).
 - Account currency, margin mode, leverage and trade mode.
 - Exact EURUSD Market Watch symbol, including suffix/prefix.
@@ -50,7 +50,7 @@ Compile individually in MetaEditor:
 
 Required result: **zero errors and zero warnings for all three**. Archive full compile transcripts and the exact MetaEditor About/compiler build.
 
-Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. All 147 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
+Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. All 150 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
 
 ## 5. Tickmill DEMO runtime gates
 
