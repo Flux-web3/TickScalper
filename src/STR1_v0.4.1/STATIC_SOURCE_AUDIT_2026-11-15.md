@@ -31,7 +31,7 @@ Unselected, unsupported, REAL, CONTEST, wrong-company, wrong-server and non-EURU
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
-| Native assertion calls | 150 |
+| Native assertion calls | 156 |
 | Native test functions | 20 |
 | Test functions not invoked by `OnStart()` | 0 |
 | Exness-specific broker identifiers in active source | 0 |
@@ -60,7 +60,7 @@ All ten native `TestSchemaHeaders()` expected-width assertions also match the co
 
 ## 4. Native test coverage added
 
-The native test source contains 150 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
+The native test source contains 156 source-authored `Check()` calls across 20 test functions. All 20 test functions are called from `OnStart()`.
 
 New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMomentum.mqh` modules and cover:
 - synthetic quote-buffer input and deterministic feature calculation;
@@ -81,7 +81,7 @@ Static scans of the observer EA and exporter found no references to:
 
 The EA and exporter remain read-only. This audit does not prove runtime safety or MetaEditor acceptance.
 
-The current `CTickMomentumStrategy` remains a provisional directional quality-candidate module. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
+The current `CTickMomentumStrategy` validates configuration and feature inputs, and only returns BUY/SELL when every provisional gate passes; rejected setups are FLAT. Its raw score (absolute displacement × persistence) is not expected return, probability, net edge or money. It does not implement calibrated cost/edge estimation, protective stops, exits, broker order handling or portfolio risk. See [STR-01 Strategy Specification v0.1.0](../../docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md).
 
 ## 6. Hard gates still open
 
@@ -90,7 +90,7 @@ The current `CTickMomentumStrategy` remains a provisional directional quality-ca
 | MetaEditor compile of observer EA | NOT RUN |
 | MetaEditor compile of CopyTicksRange exporter | NOT RUN |
 | MetaEditor compile of native-test script | NOT RUN |
-| Native execution of all 150 assertions | NOT RUN |
+| Native execution of all 156 assertions | NOT RUN |
 | Tickmill `ACCOUNT_COMPANY` / `ACCOUNT_SERVER` confirmation | NOT RUN |
 | Tickmill DEMO initialization/profile smoke test | NOT RUN |
 | 45–60 minute ARMED capture | NOT RUN |
