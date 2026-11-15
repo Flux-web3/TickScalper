@@ -15,7 +15,7 @@ The completed v0.3.0 Exness DEMO records are genuine historical evidence and rem
 
 ## Active development
 
-The Tickmill successor is under development on [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo). It reuses the reviewed collector/recovery engineering but is broker-bound to Tickmill DEMO, requires an exact server pin and rejects unselected/unsupported profiles.
+The Tickmill successor is under development on [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo). It reuses the reviewed collector/recovery engineering but is broker-bound to Tickmill DEMO, requires byte-exact `ACCOUNT_COMPANY` and `ACCOUNT_SERVER` pins, and rejects unselected/unsupported profiles.
 
 The active source tree is `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tree is retained separately as historical, unrun source lineage.
 
