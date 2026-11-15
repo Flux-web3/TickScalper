@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
-//| STR1_CopyTicksRange_Export - v0.4.0 reconciliation exporter       |
+//| STR1_CopyTicksRange_Export - v0.4.1 Tickmill DEMO reconciliation exporter       |
 //| Non-trading, DEMO-only script. Exports MT5 terminal tick history  |
 //| for one EURUSD symbol and millisecond interval using              |
 //| COPY_TICKS_INFO, the same mode as the observer, with the same     |
-//| the approved Exness DEMO profile and full provenance on each row. |
+//| the approved Tickmill DEMO profile and full provenance on each row. |
 //| The result is INCOMPLETE unless every chunk was retrieved cleanly |
 //| and the summary was persisted. COMPLETE only means the export     |
 //| finished; reconciliation PASS is decided by                       |
@@ -11,7 +11,7 @@
 //+------------------------------------------------------------------+
 #property strict
 #property script_show_inputs
-#property description "STR-01 v0.4.0 CopyTicksRange exporter (read-only, Exness DEMO only, broker-bound)."
+#property description "STR-01 v0.4.1 CopyTicksRange exporter (read-only, Tickmill DEMO only, broker-bound)."
 #property copyright "Tick Scalper Project"
 
 #include <TickScalper/Core/BuildInfo.mqh>
@@ -21,7 +21,7 @@
 #include <TickScalper/Telemetry/Headers.mqh>
 
 input group "Broker binding (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile = STR1_PROFILE_UNSELECTED; // Must be EXNESS_DEMO and match the source capture.
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile = STR1_PROFILE_UNSELECTED; // Must be TICKMILL_DEMO and match the source capture.
 input string InpExpectedServer   = "";   // Exact ACCOUNT_SERVER, same value used for the capture.
 input string InpTesterId         = "";   // Same pseudonymous tester ID as the capture.
 input string InpSourceRunId      = "";   // run_id of the capture being reconciled (from its file names).
@@ -40,7 +40,7 @@ input int    InpRetrySleepMs        = 300;
 input int    InpMaxSplitDepth       = 32;      // Hard recursion-depth bound.
 input int    InpMaxCopyCalls        = 10000;   // Hard total CopyTicksRange API-call bound per export.
 
-#define EXPORT_FOLDER "TickScalper\\STR1_v0.4.0\\export"
+#define EXPORT_FOLDER "TickScalper\\STR1_v0.4.1_Tickmill\\export"
 
 string  g_symbol="";
 string  g_export_id="";
@@ -338,19 +338,19 @@ void OnStart(void)
   {
    g_symbol=(InpSymbol=="" ? _Symbol : InpSymbol);
 
-   // ---- broker provenance: same two explicit DEMO profiles as the observer ----
+   // ---- broker provenance: same explicit Tickmill DEMO profile as the observer ----
    long account_mode=AccountInfoInteger(ACCOUNT_TRADE_MODE);
    string company=AccountInfoString(ACCOUNT_COMPANY);
    string server=AccountInfoString(ACCOUNT_SERVER);
    string reason="";
-   if(!Str1V040ProfileAllowed(InpBrokerProfile))
+   if(!Str1V041ProfileAllowed(InpBrokerProfile))
      {
-      Print("STR1 EXPORT: refused (v0.4.0 is scoped to EXNESS_DEMO only).");
+      Print("STR1 EXPORT: refused (v0.4.1 is scoped to EXNESS_DEMO only).");
       return;
      }
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,company,server,InpExpectedServer,g_symbol,reason))
      {
-      PrintFormat("STR1 EXPORT: refused (%s). Select EXNESS_DEMO, a DEMO account, the exact server and an EURUSD symbol.",reason);
+      PrintFormat("STR1 EXPORT: refused (%s). Select TICKMILL_DEMO, a DEMO account, the exact server and an EURUSD symbol.",reason);
       return;
      }
    if(!Str1IsValidTesterId(Str1Trim(InpTesterId)))
@@ -387,7 +387,7 @@ void OnStart(void)
 
    // ---- file-creation transaction: check every path first, then create; undo only what was created here ----
    FolderCreate("TickScalper");
-   FolderCreate("TickScalper\\STR1_v0.4.0");
+   FolderCreate("TickScalper\\STR1_v0.4.1");
    FolderCreate(EXPORT_FOLDER);
    string base=EXPORT_FOLDER+"\\STR1_export_"+g_symbol+"_"+g_export_id;
    string path_ticks=base+"_ticks.csv";
