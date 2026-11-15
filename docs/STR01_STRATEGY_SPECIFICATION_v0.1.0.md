@@ -61,7 +61,7 @@ The denominator covers the same accepted window. If total absolute movement is z
 
 `V_t=(M_t-M_(t-N))/(t_t-t_(t-N))`
 
-The elapsed-time denominator must be positive. Event-count lookback and elapsed-time horizon are distinct dimensions and must both be logged.
+The elapsed-time denominator must be positive. Total feature-window duration is `H_t = t_t - t_(t-N)` milliseconds. Event-count lookback, total elapsed feature horizon (`H_t`) and maximum adjacent-record gap are distinct dimensions and must all be logged and gated independently.
 
 **Realised variation**
 
@@ -91,7 +91,7 @@ All gates are conjunctive. Failure of any mandatory gate rejects the candidate w
 2. **Instrument gate:** exact symbol matches the approved instrument profile and its contract metadata is complete and current.
 3. **Connection gate:** terminal is connected and the symbol is synchronized; no unresolved reconnect recovery or collector-integrity fault exists.
 4. **Quote gate:** latest Bid/Ask are positive, non-crossed, timestamp-valid and within the calibrated quote-age limit.
-5. **Window gate:** the accepted feature window is complete, ordered and within the calibrated maximum inter-record gap.
+5. **Window gate:** the accepted feature window is complete and ordered, its total elapsed duration is no greater than calibrated `H_MAX_MS`, and every adjacent-record gap is within `GAP_MAX_MS`.
 6. **Spread gate:** current spread and spread-stress ratio are within calibrated limits.
 7. **Volatility gate:** realised volatility is inside the empirically supported operating envelope; abnormal conditions are blocked.
 8. **Regime/session gate:** configured no-trade periods, rollover, session transitions, maintenance, and operator-entered event blackouts are respected.
@@ -227,7 +227,7 @@ The current source tree includes a provisional `CFeatureEngine` and `CTickMoment
 - elapsed-time velocity in trade ticks per second;
 - RMS of per-quote midpoint changes, in trade ticks;
 - current spread in trade ticks;
-- maximum inter-tick timestamp gap and sample size;
+- maximum inter-tick timestamp gap, total feature-window elapsed milliseconds and sample size;
 - fail-closed handling for invalid tick size, incomplete windows, non-monotonic time, zero elapsed window and non-finite computed features.
 
 **Implemented provisional quality-candidate gates in `TickMomentum.mqh`:**
@@ -235,11 +235,12 @@ The current source tree includes a provisional `CFeatureEngine` and `CTickMoment
 - valid feature snapshot;
 - non-zero displacement direction;
 - maximum inter-tick gap;
+- maximum total feature-window horizon (`H_MAX_MS`);
 - maximum spread;
 - minimum absolute displacement;
 - minimum directional persistence.
 
-The module emits only `quality_candidate`, a BUY/SELL/FLAT direction label, a reason and a raw score. It validates config/feature inputs and only exposes BUY/SELL when all provisional gates pass; rejected setups return FLAT. The raw score is:
+The module emits only `quality_candidate`, a BUY/SELL/FLAT direction label, a reason and a raw score. It validates config/feature inputs, applies a separate maximum total-window horizon gate (`H_MAX_MS`), and only exposes BUY/SELL when all provisional gates pass; rejected setups return FLAT. The horizon limit defaults to zero (uncalibrated), so candidates remain blocked until it is explicitly calibrated. Research-signal evaluation defaults OFF in the observer. The raw score is:
 
 `abs(displacement_ticks) × directional_persistence`
 
@@ -261,6 +262,6 @@ These are explicit development gaps, not features implied by the observer teleme
 
 ### Native regression fixtures
 
-The v0.4.1 native MT5 test source now imports the actual feature and strategy modules. Synthetic fixtures cover monotonic feature calculations, movement persistence, spread, velocity, RMS change, maximum inter-tick gap, incomplete/zero-elapsed windows, BUY/SELL/FLAT outcomes, invalid features, each current strategy threshold gate, invalid config values, rejected-direction FLAT semantics, and inclusive threshold boundaries.
+The v0.4.1 native MT5 test source now imports the actual feature and strategy modules. Synthetic fixtures cover monotonic feature calculations, movement persistence, spread, velocity, RMS change, maximum inter-tick gap, total feature-window elapsed milliseconds, maximum total-window horizon rejection, incomplete/zero-elapsed windows, BUY/SELL/FLAT outcomes, invalid features, each current strategy threshold gate, invalid config values, rejected-direction FLAT semantics, and inclusive threshold boundaries.
 
-The native-test source currently contains 156 assertion calls across 20 test functions. These are source-authored tests only. They have not been compiled or executed in MetaTrader 5; the next verification gate is still a clean MetaEditor compile followed by the in-terminal synthetic test run.
+The native-test source currently contains 160 assertion calls across 20 test functions. These are source-authored tests only. They have not been compiled or executed in MetaTrader 5; the next verification gate is still a clean MetaEditor compile followed by the in-terminal synthetic test run.
