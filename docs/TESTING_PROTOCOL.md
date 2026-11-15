@@ -29,8 +29,8 @@ See [v0.4.1 Tickmill DEMO observer specification](V0.4.1_TICKMILL_DEMO_OBSERVER_
 
 Before attaching the observer, capture the following from the Tickmill DEMO terminal:
 
-- `ACCOUNT_COMPANY` exactly as returned by MT5.
-- `ACCOUNT_SERVER` exactly as returned by MT5; this exact string is required as the server pin.
+- `ACCOUNT_COMPANY` exactly as returned by MT5; copy it verbatim into `InpExpectedCompany`.
+- `ACCOUNT_SERVER` exactly as returned by MT5; copy it verbatim into `InpExpectedServer`.
 - Account type (the demo type intended to match the future live account).
 - Account currency, margin mode, leverage and trade mode.
 - Exact EURUSD Market Watch symbol, including suffix/prefix.
