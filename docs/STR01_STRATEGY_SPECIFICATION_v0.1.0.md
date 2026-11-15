@@ -10,7 +10,7 @@
 
 This document converts the existing STR-01 research hypothesis into an explicit, testable trading-rule framework. It defines the inputs, feature formulas, signal direction, entry gates, executable-price conventions, proposed protective-stop and exit framework, cost model, parameter registry, and acceptance tests.
 
-It does **not** claim that STR-01 is profitable, and it does not authorize live trading. The numeric parameters are intentionally uncalibrated until Tickmill DEMO and/or LIVE quote datasets have been captured, reconciled and evaluated under a frozen research method. DEMO and LIVE datasets must retain their distinct profile identities and must not be silently merged. A parameter with no approved value must block a production or live-enabled configuration; developers must not invent a convenient default.
+It does **not** claim that STR-01 is profitable, and it does not authorize live trading. The numeric parameters are intentionally uncalibrated until separately labelled Tickmill DEMO and LIVE quote datasets have been captured, reconciled and evaluated under a frozen research method. DEMO and LIVE datasets must retain their distinct profile identities and must not be silently merged. A parameter with no approved value must block a production or live-enabled configuration; developers must not invent a convenient default.
 
 STR-01 is a strategy module. It must not own broker order-routing code. In the eventual multi-strategy system, it emits a versioned trade intent to the central execution and portfolio-risk layer.
 
@@ -24,7 +24,9 @@ A high win rate, candidate count, signal score, demo equity curve, or a publishe
 
 ## 3. Scope and initial deployment sequence
 
-- Research and first strategy calibration: Tickmill MT5 DEMO.
+- Read-only quote-data collection: Tickmill MT5 DEMO and LIVE, explicitly profiled and retained as separate datasets.
+- Live-targeted market-data analysis should use the selected LIVE account's quote dataset; DEMO data is not a substitute for the live quote stream.
+- Strategy order simulation, protection, rejection, restart and execution-integration tests: Tickmill MT5 DEMO first.
 - Initial instrument: the exact Tickmill EURUSD symbol returned by Market Watch; do not assume the symbol is literally `EURUSD`.
 - XAUUSD is a second instrument candidate. It requires its own contract metadata, tick-size/value, spread/cost distributions, stop constraints, calibration, replay and release gate.
 - Strategy code may share feature definitions, but thresholds, cost inputs, session windows and execution rules are independently versioned per broker profile and symbol.
