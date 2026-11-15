@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper STR-01 v0.4.0 - Stage 1 Data Reality Gate observer   |
+//| TickScalper STR-01 v0.4.1 - Tickmill DEMO data observer   |
 //| READ-ONLY market-data validation observer. It contains no code   |
 //| that can send, modify or cancel orders or manage positions.      |
 //+------------------------------------------------------------------+
 #property strict
-#property description "STR-01 v0.4.0 EURUSD quote-data validation observer (DEMO only, read-only)."
+#property description "STR-01 v0.4.1 Tickmill DEMO EURUSD quote-data observer (read-only)."
 #property copyright "Tick Scalper Project"
 // No #property version is declared on purpose. Build identity lives in
 // BuildInfo.mqh (STR1_BUILD_ID) and in RELEASE_MANIFEST.md.
@@ -21,7 +21,7 @@
 #include <TickScalper/Telemetry/RunStream.mqh>
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // v0.4.0 accepts EXNESS_DEMO only.
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // v0.4.1 accepts TICKMILL_DEMO only.
 input string                   InpExpectedServer     = "";                      // Exact ACCOUNT_SERVER, copied verbatim.
 input string                   InpTesterId           = "";                      // Pseudonymous ID assigned by the project owner.
 input string                   InpAccountTypeLabel   = "";                      // Declared label, e.g. Standard Demo. Metadata only.
@@ -51,7 +51,7 @@ input int    InpSyncGraceSeconds           = 30;    // Max continuous unclean po
 input int    InpWarmupTimeoutSeconds       = 180;   // Max time to reach a clean primed cursor.
 
 input group "04 - Telemetry queues and files"
-input string InpOutputFolder               = "TickScalper\\STR1_v0.4.0";
+input string InpOutputFolder               = "TickScalper\\STR1_v0.4.1_Tickmill";
 input int    InpRawQueueCapacity           = 50000;
 input int    InpAuxQueueCapacity           = 10000;
 input int    InpMaxLinesPerFlush           = 5000;
@@ -1535,7 +1535,7 @@ void UpdateFeedHealth(void)
       SetDecisionBlocked(g_live_quote_seen ? "STALE_QUOTE_GATE" : "WAITING_FOR_LIVE_QUOTE_EVENT");
       LogStateIfChanged();
      }
-   Comment("STR-01 v0.4.0 OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
+   Comment("STR-01 v0.4.1 TICKMILL DEMO OBSERVER | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
            "\nrun=",g_run_id," | raw rows=",g_raw.Accepted()," | callbacks=",g_callbacks.Accepted(),
            "\ndecision=",g_latest_decision.reason," | callback age ms=",age_ms,
            "\nREAD-ONLY: no order placement. DEMO only.");
@@ -1991,7 +1991,7 @@ int OnInit(void)
    g_profile_name=Str1ProfileName(InpBrokerProfile);
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
-   g_profile_id=g_profile_name+"_EURUSD_STR1_DATA_GATE_V0_4";
+   g_profile_id=g_profile_name+"_EURUSD_STR1_TICKMILL_DATA_GATE_V0_4_1";
    g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
                Str1Sanitize(g_tester_id)+","+Str1Sanitize(g_profile_name)+","+Str1Sanitize(g_company)+","+
                Str1Sanitize(g_server)+","+Str1Sanitize(g_account_mode)+","+Str1Sanitize(_Symbol)+","+
@@ -2036,8 +2036,8 @@ int OnInit(void)
    string reason="";
    if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
-   if(!Str1V040ProfileAllowed(InpBrokerProfile))
-      return(InitFail("BROKER_PROFILE_OUT_OF_SCOPE_V040_EXNESS_DEMO_ONLY",INIT_FAILED));
+   if(!Str1V041ProfileAllowed(InpBrokerProfile))
+      return(InitFail("BROKER_PROFILE_OUT_OF_SCOPE_V041_TICKMILL_DEMO_ONLY",INIT_FAILED));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpExpectedServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
    if(!ReadSymbolMetadata())
@@ -2075,7 +2075,7 @@ int OnInit(void)
       return(InitFail(g_invalid_reason,INIT_FAILED));
    g_in_init=false;
 
-   PrintFormat("STR1 v0.4.0 READY | READ-ONLY / NO ORDER PLACEMENT | build=%s schema=%s run=%s profile=%s company=%s server=%s mode=%s symbol=%s",
+   PrintFormat("STR1 v0.4.1 READY | READ-ONLY / NO ORDER PLACEMENT | build=%s schema=%s run=%s profile=%s company=%s server=%s mode=%s symbol=%s",
                STR1_BUILD_ID,STR1_SCHEMA_VERSION,g_run_id,g_profile_name,g_company,g_server,g_account_mode,_Symbol);
    Print("STR1 NOTE: COPY_TICKS_INFO quote updates only; thresholds remain provisional; no edge is modelled.");
    return(INIT_SUCCEEDED);
