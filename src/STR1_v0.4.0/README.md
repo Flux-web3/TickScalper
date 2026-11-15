@@ -36,7 +36,7 @@ The source files remain under the inherited `src/STR1_v0.4.0/` path because this
 - Static broker-profile/source edits: completed in the current branch.
 - Full source/include static audit: pending.
 - MetaEditor compile of EA, exporter and native test: NOT RUN.
-- Native execution of 117 assertions: NOT RUN.
+- Native execution of 116 assertions: NOT RUN.
 - Tickmill DEMO runtime/recovery and CopyTicksRange reconciliation: NOT RUN.
 - EX5 binary, SHA-256 provenance and release package: NOT AVAILABLE.
 - Community/live approval: NOT APPROVED.
