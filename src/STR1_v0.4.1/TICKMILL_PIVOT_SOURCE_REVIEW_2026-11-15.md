@@ -1,4 +1,4 @@
-# STR-01 v0.4.1 Tickmill DEMO/LIVE read-only successor — second-pass source and documentation audit
+# STR-01 v0.4.1 Tickmill LIVE-first (DEMO retained) — final restarted source and documentation audit
 
 **Review date:** 15 November 2026  
 **Branch:** `feature/str01-v0.4.1-tickmill-demo`  
@@ -6,6 +6,35 @@
 **Build ID:** `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.1`  
 **Disposition:** Static source and schema audit PASS; MetaEditor compile, native MT5 execution and Tickmill DEMO/LIVE observer runtime NOT RUN. This is not a release approval.
+
+## Final audit restart after exporter path correction — 15 November 2026
+
+The deeper review found one source defect: the exporter joined `InpSourceFolder` to the source filename using an over-escaped MQL5 string literal. The resulting runtime separator did not match the observer's output path. The exporter literal was corrected to the same one-runtime-separator join used by the observer.
+
+The entire static audit was then restarted against all 13 v0.4.1 MQL5 source/include files. The post-fix result is:
+
+| Check | Final result |
+|---|---:|
+| Source/include files scanned | 13 |
+| Lexical delimiter/string/comment issues | 0 |
+| Include directives / distinct local include targets | 29 / 10 |
+| Unresolved local includes | 0 |
+| Distinct custom `Str1*` calls / definitions | 41 / 41 |
+| Missing custom `Str1*` definitions | 0 |
+| EA `g_*` references / declarations | 113 / 113 |
+| Missing EA globals | 0 |
+| Source-authored native assertions | 170 |
+| Native test functions / invoked by `OnStart()` | 21 / 21 |
+| Uninvoked test functions | 0 |
+| CSV writer/header/schema-width pairs | 10 / 10 PASS |
+| Order/position execution API references in EA/exporter | 0 |
+| Exness-specific broker identifiers in active source | 0 |
+
+The final path checks confirm that exporter and observer path separators match, their default source/output folders match, and the source identity check occurs before output creation. Both `TICKMILL_LIVE` and `TICKMILL_DEMO` profiles remain in the source, have matching account-mode gates and remain covered by the source test fixtures.
+
+**Operational priority:** LIVE is the primary read-only data-collection path. DEMO remains active as an optional, separately labelled profile for community capture where appropriate and later demo execution tests. This does not remove DEMO or alter the source account-profile capability.
+
+This is still a static audit. The 170 assertions have not been compiled or run in MT5. MetaEditor compile, native execution, profile preflight, runtime capture/reconciliation, EX5 provenance and release approval remain NOT RUN or NOT APPROVED.
 
 ## 1. Historical boundary and scope
 
