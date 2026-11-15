@@ -42,7 +42,7 @@ The EA and exporter remain read-only. The scan found no `OrderSend`, `OrderSendA
 - Output folder: `TickScalper/STR1_v0.4.1_Tickmill`.
 - Exporter folder: `TickScalper/STR1_v0.4.1_Tickmill/export`.
 
-The source path remains `src/STR1_v0.4.1/` as an inherited lineage directory. The active branch and build ID identify the Tickmill successor. This directory-name debt must not be interpreted as a v0.4 Exness runtime.
+The active source path is `src/STR1_v0.4.1/`; the original v0.4.0 tree remains preserved as historical source lineage. No v0.4.0 Exness runtime occurred.
 
 ## 4. Outstanding gates
 
