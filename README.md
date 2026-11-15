@@ -17,7 +17,7 @@ The completed v0.3.0 Exness DEMO records are genuine historical evidence and rem
 
 The Tickmill successor is under development on [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo). It reuses the reviewed collector/recovery engineering but is broker-bound to Tickmill DEMO, requires an exact server pin and rejects unselected/unsupported profiles.
 
-The source directory retains its inherited path `src/STR1_v0.4.0/`; the branch and build ID identify the successor. This path name is not evidence of an Exness v0.4 runtime session.
+The active source tree is `src/STR1_v0.4.1/`. The original `src/STR1_v0.4.0/` tree is retained separately as historical, unrun source lineage.
 
 ### Workstream A — STR-01 strategy specification
 
@@ -29,7 +29,7 @@ The source directory retains its inherited path `src/STR1_v0.4.0/`; the branch a
 ### Workstream B — Tickmill DEMO observer
 
 - [v0.4.1 Tickmill DEMO observer specification](V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md)
-- Source: `src/STR1_v0.4.0/MQL5/` (inherited source path; successor branch/build ID is authoritative).
+- Source: `src/STR1_v0.4.1/MQL5/` (inherited source path; successor branch/build ID is authoritative).
 - Read-only EA, historical exporter and synthetic-data native test script.
 - Tickmill runtime, MetaEditor compile and native MT5 test gates remain NOT RUN.
 
