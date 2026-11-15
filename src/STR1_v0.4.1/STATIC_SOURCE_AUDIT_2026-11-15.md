@@ -67,6 +67,8 @@ New strategy-focused fixtures import the actual `FeatureEngine.mqh` and `TickMom
 - BUY/SELL only after all provisional gates pass; rejected gap, spread, displacement and persistence gates return FLAT;
 - invalid-feature rejection;
 - explicit DEMO and LIVE profile success, account-mode mismatch rejection and CONTEST rejection;
+- explicit DEMO/REAL account-mode mismatch, CONTEST and unknown account-mode rejection for both profiles;
+- source-capture identity exact-match acceptance and DEMO/LIVE profile/account-mode mismatch rejection across all 11 identity fields;
 - invalid strategy configuration (zero displacement/spread/gap/horizon limits and persistence threshold outside [0,1]) fails closed;
 - malformed feature values (persistence outside [0,1], negative spread) fail closed;
 - inclusive equality at the configured provisional boundaries;
