@@ -54,10 +54,15 @@ public:
          config.min_directional_persistence>1.0 ||
          !MathIsValidNumber(config.max_spread_ticks) ||
          config.max_spread_ticks<=0.0 ||
-         config.max_intertick_gap_ms<=0 ||
-         config.max_lookback_elapsed_ms<=0)
+         config.max_intertick_gap_ms<=0)
         {
          Reject(decision,"INVALID_STRATEGY_CONFIG");
+         return;
+        }
+
+      if(config.max_lookback_elapsed_ms<=0)
+        {
+         Reject(decision,"LOOKBACK_HORIZON_UNCALIBRATED");
          return;
         }
 
