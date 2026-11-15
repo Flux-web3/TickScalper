@@ -295,32 +295,67 @@ void TestTickMomentumStrategy(void)
    feature.invalid_reason="OK";
    feature.max_intertick_gap_ms=501;
    strategy.Evaluate(feature,config,decision);
-   Check("strategy: gap above maximum is rejected",
-         !decision.quality_candidate && decision.reason=="INTERTICK_GAP_GATE");
+   Check("strategy: gap above maximum is rejected and direction remains FLAT",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INTERTICK_GAP_GATE");
 
    feature.max_intertick_gap_ms=500;
    feature.spread_ticks=3.01;
    strategy.Evaluate(feature,config,decision);
-   Check("strategy: spread above maximum is rejected",
-         !decision.quality_candidate && decision.reason=="SPREAD_GATE");
+   Check("strategy: spread above maximum is rejected and direction remains FLAT",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="SPREAD_GATE");
 
    feature.spread_ticks=3.0;
    feature.displacement_ticks=9.99;
    strategy.Evaluate(feature,config,decision);
-   Check("strategy: displacement below minimum is rejected",
-         !decision.quality_candidate && decision.reason=="DISPLACEMENT_GATE");
+   Check("strategy: displacement below minimum is rejected and direction remains FLAT",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="DISPLACEMENT_GATE");
 
    feature.displacement_ticks=12.0;
    feature.directional_persistence=0.649;
    strategy.Evaluate(feature,config,decision);
-   Check("strategy: persistence below minimum is rejected",
-         !decision.quality_candidate && decision.reason=="PERSISTENCE_GATE");
+   Check("strategy: persistence below minimum is rejected and direction remains FLAT",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="PERSISTENCE_GATE");
 
    feature.directional_persistence=0.65;
    feature.displacement_ticks=10.0;
    strategy.Evaluate(feature,config,decision);
    Check("strategy: equality at all configured boundaries is accepted",
          decision.quality_candidate && decision.direction==STR1_BUY);
+
+   SSTR1Config bad_config=config;
+   bad_config.min_displacement_ticks=0.0;
+   strategy.Evaluate(feature,bad_config,decision);
+   Check("strategy: zero minimum displacement config fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+
+   bad_config=config;
+   bad_config.min_directional_persistence=1.01;
+   strategy.Evaluate(feature,bad_config,decision);
+   Check("strategy: persistence threshold above one fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+
+   bad_config=config;
+   bad_config.max_spread_ticks=0.0;
+   strategy.Evaluate(feature,bad_config,decision);
+   Check("strategy: zero max spread config fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+
+   bad_config=config;
+   bad_config.max_intertick_gap_ms=0;
+   strategy.Evaluate(feature,bad_config,decision);
+   Check("strategy: zero max gap config fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_STRATEGY_CONFIG");
+
+   feature.directional_persistence=1.01;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: malformed persistence feature fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_FEATURE_VALUE");
+
+   feature.directional_persistence=0.65;
+   feature.spread_ticks=-0.01;
+   strategy.Evaluate(feature,config,decision);
+   Check("strategy: negative spread feature fails closed",
+         !decision.quality_candidate && decision.direction==STR1_FLAT && decision.reason=="INVALID_FEATURE_VALUE");
   }
 
 void TestProfiles(void)
