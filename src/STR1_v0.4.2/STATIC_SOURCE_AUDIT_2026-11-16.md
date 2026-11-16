@@ -2,6 +2,7 @@
 
 **Audit date:** 16 November 2026  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
+**Source revision audited:** `032363d2988d4f8d29681ecc01b5055c1a8127b3`  
 **Source tree:** `src/STR1_v0.4.2/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.2`  
@@ -111,4 +112,4 @@ This is a source-level check only; it does not replace runtime testing. Keep MT5
 
 The v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Label and Account Server are now enum dropdowns. The new candidate is ready for MetaEditor compilation and in-terminal native testing, not for Tickmill runtime use or tester distribution.
 
-The v0.4.1 compiled files and hashes do not apply to v0.4.2. v0.4.2 must pass its own compile/native/runtime/hash gates.
+The final static audit was rerun after the last v0.4.2 source edit at the source revision recorded above. The v0.4.1 compiled files and hashes do not apply to v0.4.2. v0.4.2 must pass its own compile/native/runtime/hash gates.
