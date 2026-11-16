@@ -459,7 +459,7 @@ void TestProfiles(void)
          !Str1AccountTypeAllowed(STR1_ACCOUNT_TYPE_UNSELECTED) &&
          !Str1AccountTypeAllowed((ENUM_STR1_ACCOUNT_TYPE)3) &&
          Str1AccountTypeName(STR1_ACCOUNT_TYPE_UNSELECTED)=="UNSET");
-   Check("server dropdown names and option allow-list are explicit",
+   Check("server dropdown names, allow-list and profile matching are explicit",
          Str1AccountServerName(STR1_SERVER_TICKMILL_DEMO)=="Tickmill-Demo" &&
          Str1AccountServerName(STR1_SERVER_TICKMILL_LIVE)=="Tickmill-Live" &&
          Str1AccountServerName(STR1_SERVER_LIVE_DNS)=="live.mt5tickmill.com" &&
@@ -467,7 +467,9 @@ void TestProfiles(void)
          Str1AccountServerAllowed(STR1_SERVER_TICKMILL_DEMO) &&
          Str1AccountServerAllowed(STR1_SERVER_TICKMILL_LIVE) &&
          Str1AccountServerAllowed(STR1_SERVER_LIVE_DNS) &&
-         !Str1AccountServerAllowed(STR1_SERVER_UNSELECTED));
+         !Str1AccountServerAllowed(STR1_SERVER_UNSELECTED) &&
+         !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill-Live",STR1_SERVER_TICKMILL_LIVE,"EURUSD",r) &&
+         r=="SERVER_PROFILE_MISMATCH");
   }
 
 void TestReleaseScope(void)
