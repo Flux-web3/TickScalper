@@ -22,7 +22,7 @@
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
 input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Broker profile: DEMO or LIVE.
-input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // Account server: choose the matching MT5 server or live DNS option.
+input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // Select the matching MT5 server or live DNS alias.
 input string                   InpTesterId           = "";                      // Tester ID assigned by the project owner.
 input ENUM_STR1_ACCOUNT_LABEL  InpAccountLabel        = STR1_ACCOUNT_LABEL_UNSELECTED; // Select Raw Demo, Raw Live, Classic Demo or Classic Live.
 input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Session label.
@@ -35,7 +35,7 @@ input double InpMinDisplacementTicks       = 10.0;
 input double InpMinDirectionalPersistence  = 0.65;
 input double InpMaxSpreadTicks             = 25.0;
 input long   InpMaxIntertickGapMs          = 15000; // Historical placeholder; not calibrated.
-input long   InpMaxFeatureHorizonMs         = 0;     // 0 = UNCALIBRATED; blocks quality candidates when signal evaluation is enabled.
+input long   InpMaxFeatureHorizonMs         = 0;     // 0 = UNCALIBRATED; blocks candidates when evaluation is ON.
 input bool   InpEvaluateResearchSignals    = false; // OFF until the Tickmill parameter registry is approved.
 
 input group "03 - Quote collection"
@@ -44,7 +44,7 @@ input int    InpWarmupTicks                = 512;
 input int    InpCopyBatchSize              = 10000; // Bounded normal poll buffer.
 input int    InpRangeMaxTicks            = 150000; // Maximum ticks per CopyTicksRange leaf request.
 input int    InpRangeMaxTotalTicks       = 500000; // Hard cap for one complete, uncommitted interval.
-input int    InpMaxRangeRequestsPerPoll     = 256;   // Hard cap on recursive leaf/parent CopyTicksRange requests per poll.
+input int    InpMaxRangeRequestsPerPoll     = 256;   // Hard cap on CopyTicksRange requests per poll.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
 input int    InpStaleQuoteWarningMs        = 10000; // v0.2.1 stale gate, callback-based, unchanged.
