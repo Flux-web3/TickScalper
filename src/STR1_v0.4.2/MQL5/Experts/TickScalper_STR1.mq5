@@ -21,13 +21,13 @@
 #include <TickScalper/Telemetry/RunStream.mqh>
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Select TICKMILL_DEMO or TICKMILL_LIVE; selected profile must match the connected account mode.
-input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // Choose the exact server shown in MT5: Tickmill-Demo, Tickmill-Live or the live DNS address.
-input string                   InpTesterId           = "";                      // Pseudonymous ID assigned by the project owner.
-input ENUM_STR1_ACCOUNT_TYPE   InpAccountTypeLabel   = STR1_ACCOUNT_TYPE_UNSELECTED; // Select the account type shown in your Tickmill Client Area: Classic or Raw.
-input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Declared session window.
-input string                   InpPcTimezoneLabel    = "";                      // e.g. UTC+1 Lagos. Declared by the tester.
-input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // OS automatic time sync confirmed?
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Broker profile: DEMO or LIVE.
+input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // Account server: choose the matching MT5 server or live DNS option.
+input string                   InpTesterId           = "";                      // Tester ID assigned by the project owner.
+input ENUM_STR1_ACCOUNT_TYPE   InpAccountTypeLabel   = STR1_ACCOUNT_TYPE_UNSELECTED; // Account label: select Classic or Raw.
+input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Session label.
+input string                   InpPcTimezoneLabel    = "";                      // PC timezone, e.g. UTC+1 Lagos.
+input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // Is automatic PC time sync enabled?
 
 input group "02 - STR-01 Research Features (PROVISIONAL; UNCALIBRATED PLACEHOLDERS)"
 input int    InpLookbackChanges            = 20;
