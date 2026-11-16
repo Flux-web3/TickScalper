@@ -13,14 +13,14 @@
 |---|---|
 | Account Company | Removed as a manual input. Automatically read from `ACCOUNT_COMPANY`; reject unavailable/non-Tickmill company; continue recording the actual value. |
 | Account Server | Dropdown: `Tickmill-Demo`, `Tickmill-Live`, or `live.mt5tickmill.com` (live host). Validate against actual `ACCOUNT_SERVER`. The DNS alias accepts canonical `Tickmill-Live` or the hostname returned by the terminal. |
-| Account Type | Dropdown: `Classic` or `Raw`; required declared metadata. |
+| Account Label | Dropdown: `Raw Demo`, `Raw Live`, `Classic Demo`, or `Classic Live`; required declared metadata. DEMO/LIVE component must match Broker Profile. |
 | Broker Profile | Existing mandatory DEMO/LIVE dropdown remains. The actual account mode must match it. |
 
 The server dropdown options are compile-time enum values. MQL5 enum input parameters are displayed as dropdowns; they do not dynamically populate from the broker's server list. See the [MQL5 input variables reference](https://www.mql5.com/en/docs/basis/variables/inputvariables).
 
 Tickmill's email to the account holder identifies `Tickmill-Demo` for the demo account and `Tickmill-Live` or `live.mt5tickmill.com` for the live account connection. The MQL5 [AccountInfoString reference](https://www.mql5.com/en/docs/account/accountinfostring) documents reading `ACCOUNT_COMPANY` and `ACCOUNT_SERVER`; the actual account company/server remain the source values used for checks and telemetry.
 
-The Raw/Classic dropdown is declared metadata, not a verified broker field: standard MT5 account string properties include account name, server, currency and company, while account mode is DEMO/CONTEST/REAL. The standard account properties do not provide Tickmill's Raw/Classic account product label. See [MQL5 account properties](https://www.mql5.com/en/docs/constants/environment_state/accountinformation).
+The Raw/Classic component of the account-label dropdown is declared metadata, not a verified broker field: standard MT5 account string properties include account name, server, currency and company, while account mode is DEMO/CONTEST/REAL. The standard account properties do not provide Tickmill's Raw/Classic account product label. The account label's DEMO/LIVE component is validated against the separate Broker Profile. See [MQL5 account properties](https://www.mql5.com/en/docs/constants/environment_state/accountinformation).
 
 ## 2. Static source results
 
@@ -77,7 +77,7 @@ The 11-field observer identity prefix is unchanged. The exporter identity prefix
 
 - No `InpExpectedCompany` or `InpExpectedServer` string input remains in the active v0.4.2 source.
 - The EA automatically reads actual `ACCOUNT_COMPANY` and `ACCOUNT_SERVER`.
-- The Account Type dropdown is required; it returns `Classic` or `Raw` and is recorded as declared metadata.
+- The Account Label dropdown is required; it returns `Raw Demo`, `Raw Live`, `Classic Demo` or `Classic Live`. Its DEMO/LIVE component must match the separate Broker Profile; Raw/Classic is recorded as declared metadata.
 - The Account Server dropdown is required; its selected value is recorded, while actual server identity remains in the account identity fields.
 - Observer output default and exporter source default both target `TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`.
 - Export output and native-test scratch paths are versioned to v0.4.2 to prevent file collisions with v0.4.1 artefacts.
