@@ -31,8 +31,8 @@ The Raw/Classic component of the account-label dropdown is declared metadata, no
 | Include directives | 29 |
 | Distinct project-local include paths | 10 |
 | Unresolved local includes | 0 |
-| Distinct custom `Str1*` call names | 45 |
-| Matching custom `Str1*` definitions | 45 |
+| Distinct custom `Str1*` call names | 46 |
+| Matching custom `Str1*` definitions | 46 |
 | Missing custom `Str1*` definitions | 0 |
 | EA `g_*` references | 113 |
 | Matching EA `g_*` declarations | 113 |
