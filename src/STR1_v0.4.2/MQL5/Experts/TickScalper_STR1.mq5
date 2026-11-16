@@ -2039,13 +2039,13 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    g_ids_ready=true;
-   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name+";company_observed="+g_company+";expected_server="+Str1AccountServerName(InpAccountServer));
+   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name+";company_observed="+g_company+";selected_server="+Str1AccountServerName(InpAccountServer));
 
    string reason="";
    if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
    if(!Str1V042ProfileAllowed(InpBrokerProfile))
-      return(InitFail("BROKER_PROFILE_UNSELECTED_OR_UNSUPPORTED_V041",INIT_FAILED));
+      return(InitFail("BROKER_PROFILE_UNSELECTED_OR_UNSUPPORTED_V042",INIT_FAILED));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpAccountServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
    if(InpBrokerProfile==STR1_PROFILE_TICKMILL_LIVE)
