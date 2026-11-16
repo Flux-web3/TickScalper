@@ -21,21 +21,21 @@
 #include <TickScalper/Telemetry/Headers.mqh>
 
 input group "Broker binding (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile = STR1_PROFILE_UNSELECTED; // Select TICKMILL_DEMO or TICKMILL_LIVE; match the source capture.
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile = STR1_PROFILE_UNSELECTED; // Select profile matching the account and source capture.
 input ENUM_STR1_ACCOUNT_SERVER InpAccountServer = STR1_SERVER_UNSELECTED; // Select the ACCOUNT_SERVER entry used by this terminal.
 input string InpTesterId         = "";   // Same pseudonymous tester ID as the capture.
 input string InpSourceRunId      = "";   // run_id of the capture being reconciled (from its file names).
-input string InpSourceFolder     = "TickScalper\\STR1_v0.4.2_Tickmill_ReadOnly"; // Must point to the observer's run folder in this terminal's MQL5/Files.
+input string InpSourceFolder     = "TickScalper\\STR1_v0.4.2_Tickmill_ReadOnly"; // Observer run folder under MQL5/Files.
 
 input group "Export range"
-input string InpSymbol           = "";   // Blank = chart symbol. Must start with EURUSD; keep the broker suffix.
+input string InpSymbol           = "";   // Blank = chart symbol; use EURUSD with its broker suffix.
 input long   InpFromMsc          = 0;    // Interval start, time_msc as in raw_quotes.csv (inclusive).
 input long   InpToMsc            = 0;    // Interval end, time_msc as in raw_quotes.csv (inclusive).
 input string InpOutputId         = "";   // Letters, digits, underscore, hyphen.
 
 input group "Chunking"
-input int    InpInitialChunkSeconds = 300;     // Initial chunk span; chunks are split on whole-ms boundaries only.
-input int    InpMaxTicksPerChunk    = 150000;  // A full buffer is split conservatively; indivisible 1-ms overflow is INCOMPLETE.
+input int    InpInitialChunkSeconds = 300;     // Initial span; full chunks split on millisecond boundaries.
+input int    InpMaxTicksPerChunk    = 150000;  // Split full buffers; indivisible 1-ms overflow means INCOMPLETE.
 input int    InpMaxRetries          = 3;
 input int    InpRetrySleepMs        = 300;
 input int    InpMaxSplitDepth       = 32;      // Hard recursion-depth bound.
