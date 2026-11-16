@@ -4,6 +4,7 @@
 - Schema: `STR1_SCHEMA_4.2`
 - Branch: `feature/str01-v0.4.2-inputs-dropdown`
 - Source tree: `src/STR1_v0.4.2/MQL5/`
+- Source revision statically audited: `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`
 - Parent/source baseline: v0.4.1 source revision `1eaf63e0bf47e73e53c6a979626c7ea71fee5d51`
 - Output folder: `MQL5/Files/TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`
 - Supported profiles: TICKMILL_LIVE (primary data collection) and TICKMILL_DEMO (optional separately labelled data collection)
@@ -11,7 +12,7 @@
 - Mode: read-only; no order/position operations
 - Account Company: auto-read and Tickmill-token checked
 - Account Server: dropdown selection validated against actual MT5 account server
-- Account Label: dropdown (Raw Demo / Raw Live / Classic Demo / Classic Live); DEMO/LIVE component validated against the Broker Profile, Raw/Classic is declared metadata
+- Account Label: dropdown (Raw Demo / Raw Live / Classic Demo / Classic Live); DEMO/LIVE component validated against Broker Profile, Raw/Classic is declared metadata
 
 ## Release state
 
