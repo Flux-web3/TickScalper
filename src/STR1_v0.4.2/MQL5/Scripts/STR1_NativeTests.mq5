@@ -450,16 +450,26 @@ void TestProfiles(void)
          !Str1ValidateBrokerProfile(STR1_PROFILE_UNSELECTED,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill-Demo",STR1_SERVER_TICKMILL_DEMO,"EURUSD",r) && r=="PROFILE_UNSUPPORTED");
    Check("profile: unknown broker profile enum rejected",
          !Str1ValidateBrokerProfile((ENUM_STR1_BROKER_PROFILE)3,ACCOUNT_TRADE_MODE_REAL,"Tickmill Ltd","Tickmill-Live",STR1_SERVER_TICKMILL_LIVE,"EURUSD",r) && r=="PROFILE_UNSUPPORTED");
-   Check("account type dropdown offers Classic and Raw labels",
-         Str1AccountTypeAllowed(STR1_ACCOUNT_TYPE_CLASSIC) &&
-         Str1AccountTypeAllowed(STR1_ACCOUNT_TYPE_RAW) &&
-         Str1AccountTypeName(STR1_ACCOUNT_TYPE_CLASSIC)=="Classic" &&
-         Str1AccountTypeName(STR1_ACCOUNT_TYPE_RAW)=="Raw");
-   Check("account type unset or unknown selection is rejected",
-         !Str1AccountTypeAllowed(STR1_ACCOUNT_TYPE_UNSELECTED) &&
-         !Str1AccountTypeAllowed((ENUM_STR1_ACCOUNT_TYPE)3) &&
-         Str1AccountTypeName(STR1_ACCOUNT_TYPE_UNSELECTED)=="UNSET");
-   Check("server dropdown names, allow-list and profile matching are explicit",
+   Check("account label dropdown exposes all four full labels",
+         Str1AccountLabelAllowed(STR1_ACCOUNT_LABEL_RAW_DEMO) &&
+         Str1AccountLabelAllowed(STR1_ACCOUNT_LABEL_RAW_LIVE) &&
+         Str1AccountLabelAllowed(STR1_ACCOUNT_LABEL_CLASSIC_DEMO) &&
+         Str1AccountLabelAllowed(STR1_ACCOUNT_LABEL_CLASSIC_LIVE) &&
+         Str1AccountLabelName(STR1_ACCOUNT_LABEL_RAW_DEMO)=="Raw Demo" &&
+         Str1AccountLabelName(STR1_ACCOUNT_LABEL_RAW_LIVE)=="Raw Live" &&
+         Str1AccountLabelName(STR1_ACCOUNT_LABEL_CLASSIC_DEMO)=="Classic Demo" &&
+         Str1AccountLabelName(STR1_ACCOUNT_LABEL_CLASSIC_LIVE)=="Classic Live");
+   Check("account label options match the selected DEMO/LIVE broker profile",
+         Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_PROFILE_TICKMILL_DEMO,r) &&
+         Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_CLASSIC_DEMO,STR1_PROFILE_TICKMILL_DEMO,r) &&
+         Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_RAW_LIVE,STR1_PROFILE_TICKMILL_LIVE,r) &&
+         Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_CLASSIC_LIVE,STR1_PROFILE_TICKMILL_LIVE,r));
+   Check("unset/invalid account labels fail and server dropdown mapping remains explicit",
+         !Str1AccountLabelAllowed(STR1_ACCOUNT_LABEL_UNSELECTED) &&
+         !Str1AccountLabelAllowed((ENUM_STR1_ACCOUNT_LABEL)5) &&
+         Str1AccountLabelName(STR1_ACCOUNT_LABEL_UNSELECTED)=="UNSET" &&
+         !Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_PROFILE_TICKMILL_LIVE,r) &&
+         r=="ACCOUNT_LABEL_PROFILE_MISMATCH" &&
          Str1AccountServerName(STR1_SERVER_TICKMILL_DEMO)=="Tickmill-Demo" &&
          Str1AccountServerName(STR1_SERVER_TICKMILL_LIVE)=="Tickmill-Live" &&
          Str1AccountServerName(STR1_SERVER_LIVE_DNS)=="live.mt5tickmill.com" &&
@@ -488,15 +498,15 @@ void TestMetadata(void)
   {
    string r="";
    Check("metadata: complete set accepted",
-         Str1ValidateTesterMetadata("T01",STR1_ACCOUNT_TYPE_RAW,STR1_SESSION_LONDON,"UTC+1 Lagos",STR1_TIMESYNC_CONFIRMED_ON,r));
+         Str1ValidateTesterMetadata("T01",STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_SESSION_LONDON,"UTC+1 Lagos",STR1_TIMESYNC_CONFIRMED_ON,r));
    Check("metadata: empty tester id rejected",
-         !Str1ValidateTesterMetadata("",STR1_ACCOUNT_TYPE_RAW,STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
+         !Str1ValidateTesterMetadata("",STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
    Check("metadata: email-like tester id rejected",
-         !Str1ValidateTesterMetadata("a@b.com",STR1_ACCOUNT_TYPE_RAW,STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
+         !Str1ValidateTesterMetadata("a@b.com",STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
    Check("metadata: session unset rejected",
-         !Str1ValidateTesterMetadata("T01",STR1_ACCOUNT_TYPE_RAW,STR1_SESSION_UNSET,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
+         !Str1ValidateTesterMetadata("T01",STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_SESSION_UNSET,"UTC+1",STR1_TIMESYNC_CONFIRMED_ON,r));
    Check("metadata: time sync unspecified rejected",
-         !Str1ValidateTesterMetadata("T01",STR1_ACCOUNT_TYPE_RAW,STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_UNSPECIFIED,r));
+         !Str1ValidateTesterMetadata("T01",STR1_ACCOUNT_LABEL_RAW_DEMO,STR1_SESSION_LONDON,"UTC+1",STR1_TIMESYNC_UNSPECIFIED,r));
   }
 
 void TestCursor(void)
