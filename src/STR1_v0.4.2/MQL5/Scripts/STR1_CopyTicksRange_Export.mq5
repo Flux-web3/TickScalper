@@ -421,7 +421,7 @@ void OnStart(void)
    string company=AccountInfoString(ACCOUNT_COMPANY);
    string server=AccountInfoString(ACCOUNT_SERVER);
    string reason="";
-   if(!Str1V041ProfileAllowed(InpBrokerProfile))
+   if(!Str1V042ProfileAllowed(InpBrokerProfile))
      {
       Print("STR1 EXPORT: refused (select TICKMILL_DEMO or TICKMILL_LIVE explicitly).");
       return;
