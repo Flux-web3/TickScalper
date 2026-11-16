@@ -2,18 +2,19 @@
 
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
-**Status:** New source candidate; static audit PASS; MetaEditor compile, native MT5 execution and Tickmill runtime NOT RUN  
+**Source revision statically audited:** `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`  
+**Status:** Static audit PASS; MetaEditor compile, native MT5 execution and Tickmill runtime NOT RUN  
 **Scope:** Tickmill MT5 LIVE primary; DEMO retained as an optional, explicitly selected profile; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
 **Schema:** `STR1_SCHEMA_4.2`
 
-This candidate is a separate successor source tree based on the reviewed v0.4.1 implementation. The original v0.4.1 source, compiled-file evidence and recorded hashes remain unchanged. v0.4.2 requires its own compile, native-test run and EX5 hashes.
+This is a separate successor source tree based on the reviewed v0.4.1 implementation. The v0.4.1 source, compiled-file evidence and recorded hashes remain unchanged. v0.4.2 requires its own compile, native-test run and EX5 hashes.
 
 ## Inputs changed
 
 ### Account Company — automatic
 
-There is no manual Account Company input. The EA and exporter read the connected account's company with `AccountInfoString(ACCOUNT_COMPANY)`, require a non-empty result and check that it contains the Tickmill brand token. The actual company value is still recorded in the account identity and CSV rows. This removes the need to copy the same company name into a second input without removing the broker identity check.
+There is no manual Account Company input. The EA and exporter read the connected account's company using `AccountInfoString(ACCOUNT_COMPANY)`, require a non-empty value and check that it contains the Tickmill brand token. The actual company value remains recorded in the account identity and CSV rows.
 
 ### Account Server — dropdown
 
@@ -23,11 +24,13 @@ The dropdown offers:
 - `Tickmill-Live`
 - `live.mt5tickmill.com` (Tickmill's alternative live connection host)
 
-The selection is checked against the actual `ACCOUNT_SERVER` value reported by MT5. When the live host option is selected, the validator accepts the canonical `Tickmill-Live` server name or the literal hostname. It also rejects a DEMO/LIVE server option that conflicts with the selected broker profile.
+The selection is checked against the actual `ACCOUNT_SERVER` value reported by MT5. When the live-host option is selected, the validator accepts the canonical `Tickmill-Live` server name or the literal hostname. A DEMO/LIVE server option that conflicts with the selected Broker Profile is rejected.
 
 ### Account Label — dropdown
 
-The dropdown offers **Raw Demo**, **Raw Live**, **Classic Demo** and **Classic Live**. Select the label that matches the actual account shown in your Tickmill Client Area. The DEMO/LIVE part must agree with the separate Broker Profile selection. Raw/Classic is declared metadata, not independently verified broker data: MT5 exposes account company, server and account mode, but not Tickmill's Raw/Classic product classification through a standard account property.
+The dropdown offers **Raw Demo**, **Raw Live**, **Classic Demo** and **Classic Live**. Select the label shown for the account in your Tickmill Client Area. Its DEMO/LIVE part must agree with the separate Broker Profile.
+
+Raw/Classic is declared metadata, not independently verified broker data: standard MT5 account properties expose company, server and account mode, but not Tickmill's Raw/Classic product classification.
 
 ### Broker Profile — unchanged
 
@@ -35,26 +38,26 @@ The separate `TICKMILL_DEMO` / `TICKMILL_LIVE` selection remains mandatory. DEMO
 
 ## Safety and data integrity
 
-- The actual account company, actual server, account mode and selected broker profile remain in the existing 11-field data identity prefix.
-- Company validation remains active, but the operator no longer types a duplicate company value.
-- Server selection is mandatory and must match the connected MT5 account.
-- Account label selection is mandatory, recorded as metadata and cross-checked against the selected DEMO/LIVE broker profile.
+- The actual company, actual server, account mode and selected Broker Profile remain in the 11-field data identity prefix.
+- Account Label selection is mandatory, recorded as metadata and cross-checked against the selected DEMO/LIVE profile.
+- Server selection is mandatory and must match the connected MT5 account under the defined live-host alias rule.
 - DEMO and LIVE captures remain separate datasets.
 - The observer and historical exporter remain read-only.
-- Observer output is versioned under `TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`; the native test uses a separate v0.4.2 test folder.
+- Observer output is versioned under `TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`; native tests use a separate v0.4.2 scratch folder.
 
 ## Static verification
 
-The v0.4.2 static audit covers all 13 MQL5 source/include files:
+The final v0.4.2 static audit covers all 13 MQL5 source/include files at revision `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`:
 
-- 0 lexical delimiter/string/comment errors.
+- 0 lexical delimiter/string/comment issues.
 - 29 include directives; 0 unresolved local includes.
-- 46/46 custom `Str1*` functions resolved.
+- 45/45 custom `Str1*` functions resolved.
 - 113/113 EA global references declared.
 - 21 native test functions; all 21 invoked; 170 source assertions retained.
 - All 10 CSV writer/header widths match.
 - 0 order/position execution API references in the observer EA and exporter.
-- No old manual company/server input fields remain in the active v0.4.2 source.
+- 0 manual company/server input references in the active MQL5 source.
+- All 30 MQL5 input help comments are within the documented 63-character limit.
 
 Static checks do not establish MetaEditor compiler acceptance or runtime behaviour.
 
