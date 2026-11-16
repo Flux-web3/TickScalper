@@ -11,7 +11,7 @@
 - Mode: read-only; no order/position operations
 - Account Company: auto-read and Tickmill-token checked
 - Account Server: dropdown selection validated against actual MT5 account server
-- Account Type: dropdown (Classic / Raw), declared metadata only
+- Account Label: dropdown (Raw Demo / Raw Live / Classic Demo / Classic Live); DEMO/LIVE component validated against the Broker Profile, Raw/Classic is declared metadata
 
 ## Release state
 
