@@ -180,6 +180,12 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
       reason="SERVER_SELECTION_UNSET_OR_UNSUPPORTED";
       return(false);
      }
+   if((profile==STR1_PROFILE_TICKMILL_DEMO && selected_server!=STR1_SERVER_TICKMILL_DEMO) ||
+      (profile==STR1_PROFILE_TICKMILL_LIVE && selected_server==STR1_SERVER_TICKMILL_DEMO))
+     {
+      reason="SERVER_PROFILE_MISMATCH";
+      return(false);
+     }
    if(server=="")
      {
       reason="SERVER_NOT_AVAILABLE";
