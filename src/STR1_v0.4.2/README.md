@@ -49,7 +49,7 @@ The v0.4.2 static audit covers all 13 MQL5 source/include files:
 
 - 0 lexical delimiter/string/comment errors.
 - 29 include directives; 0 unresolved local includes.
-- 45/45 custom `Str1*` functions resolved.
+- 46/46 custom `Str1*` functions resolved.
 - 113/113 EA global references declared.
 - 21 native test functions; all 21 invoked; 170 source assertions retained.
 - All 10 CSV writer/header widths match.
