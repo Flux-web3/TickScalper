@@ -3,7 +3,7 @@
 //| Runs inside MetaTrader 5 (drag onto any chart). Tests the pure   |
 //| components with SYNTHETIC data only: broker profiles, metadata,  |
 //| cursor, raw validation, ages, CSV helpers, and the file queue.   |
-//| It writes only to MQL5/Files/TickScalper/NativeTest and cleans up.|
+//| It writes only to MQL5/Files/TickScalper/STR1_v0.4.2_NativeTest and cleans up.|
 //| v0.4.2 candidate: compile and execute in native MT5 before use.   |
 //| The Python/reference suite is supplemental, not a substitute.    |
 //+------------------------------------------------------------------+
