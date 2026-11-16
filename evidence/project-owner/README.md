@@ -2,15 +2,15 @@
 
 Keep project-owner platform results separate from community tester runs.
 
-- `compilation/` — v0.4.1 compile screenshots: `Screenshot (255).png` (observer EA), `Screenshot (256).png` (CopyTicksRange exporter), and `Screenshot (257).png` (native-test script). All three show **0 errors, 0 warnings**. `20261116.log` contains the full native-test Experts output with **170 passed, 0 failed**. `Screenshot (260).png` shows the SHA-256 command found all three EX5 files, but PowerShell's table display truncates the hash values; full 64-character hashes still need to be saved as text. See the folder README for details.
-- `native-tests/` — full v0.4.1 native-test log is currently stored in `compilation/20261116.log`. The separate native-tests folder README explains this evidence.
+- `compilation/` — v0.4.1 evidence: screenshots 255–257 show all three MetaEditor compilations with **0 errors, 0 warnings**; `20261116.log` confirms **170 native assertions passed, 0 failed**; [Screenshot 261](compilation/Screenshot%20(261).png) shows all three full SHA-256 values, also stored in [STR1-v0.4.1-SHA256.txt](compilation/STR1-v0.4.1-SHA256.txt).
+- `native-tests/` — evidence index for the v0.4.1 synthetic test execution; the complete Experts log is in `compilation/20261116.log`.
 - `runtime-smoke-test/TickScalper/STR1_v0.3.0/` — historical v0.3.0 evidence only: three compile screenshots, one 43/0 native-test screenshot, two Exness DEMO runs and four rejected setup-attempt event files. Do not treat it as v0.4.1 evidence.
 
 ## Current v0.4.1 evidence status — 16 November 2026
 
-- MetaEditor screenshot evidence: all three source files show 0 errors and 0 warnings.
-- Native test: full MT5 Experts log confirms 170 PASS entries, 0 FAIL entries, and `passed=170 failed=0`.
-- SHA-256: the latest screenshot confirms all three EX5 paths resolved, but the visible table shortened each hash with ellipses. Capture and upload the full hashes before recording binary provenance.
-- Full compile transcripts and the MetaEditor/compiler build number have not yet been supplied.
+- MetaEditor: all three v0.4.1 source files show **0 errors, 0 warnings** in screenshots 255–257.
+- Native MT5 tests: full Experts log confirms **170 PASS, 0 FAIL**, with `passed=170 failed=0` and `STR1 NATIVE TESTS: ALL PASSED`.
+- SHA-256: three 64-character hashes are recorded in `compilation/STR1-v0.4.1-SHA256.txt` and shown in screenshot 261.
+- Additional provenance: full compiler transcripts and MetaEditor/compiler build number have not yet been supplied. The EX5 binaries are not stored in this evidence folder; preserve the exact binaries associated with the recorded hashes.
 
-Do not claim exact source-to-binary provenance or approve a tester release until the full hashes are recorded and tied to the exact source commit/build. Screenshots are evidence of the displayed results, not a complete reproducible build record.
+The compile, native-test and hash-capture checks are screenshot/log-backed PASS. The hashes are associated with intended source commit `1eaf63e0bf47e73e53c6a979626c7ea71fee5d51`, but the screenshots do not independently prove the exact Git commit used at compile time. Do not claim a cryptographically verified source-to-binary build. This evidence does not grant tester permission; the owner must explicitly authorize distribution.
