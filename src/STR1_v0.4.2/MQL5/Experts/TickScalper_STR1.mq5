@@ -24,7 +24,7 @@ input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
 input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Broker profile: DEMO or LIVE.
 input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // Account server: choose the matching MT5 server or live DNS option.
 input string                   InpTesterId           = "";                      // Tester ID assigned by the project owner.
-input ENUM_STR1_ACCOUNT_TYPE   InpAccountTypeLabel   = STR1_ACCOUNT_TYPE_UNSELECTED; // Account label: select Classic or Raw.
+input ENUM_STR1_ACCOUNT_LABEL  InpAccountLabel        = STR1_ACCOUNT_LABEL_UNSELECTED; // Select Raw Demo, Raw Live, Classic Demo or Classic Live.
 input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Session label.
 input string                   InpPcTimezoneLabel    = "";                      // PC timezone, e.g. UTC+1 Lagos.
 input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // Is automatic PC time sync enabled?
@@ -1660,7 +1660,7 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("TERMINAL","terminal_auto_trading_allowed",BoolText((bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))) && ok;
    ok=SnapReq("PROGRAM","mql_trade_allowed",BoolText((bool)MQLInfoInteger(MQL_TRADE_ALLOWED))) && ok;
    ok=SnapReq("TESTER","tester_id",g_tester_id) && ok;
-   ok=SnapReq("TESTER","account_type_label_declared",Str1AccountTypeName(InpAccountTypeLabel)) && ok;
+   ok=SnapReq("TESTER","account_label_declared",Str1AccountLabelName(InpAccountLabel)) && ok;
    ok=SnapReq("TESTER","session_label_declared",Str1SessionName(InpSessionLabel)) && ok;
    ok=SnapReq("TESTER","pc_timezone_label_declared",InpPcTimezoneLabel) && ok;
    ok=SnapReq("TESTER","os_time_sync_declared",Str1TimeSyncName(InpOsTimeSync)) && ok;
@@ -2039,13 +2039,15 @@ int OnInit(void)
       return(INIT_FAILED);
      }
    g_ids_ready=true;
-   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name+";company_observed="+g_company+";selected_server="+Str1AccountServerName(InpAccountServer));
+   WriteRunEvent("SESSION_START","init_begin;profile="+g_profile_name+";account_label="+Str1AccountLabelName(InpAccountLabel)+";company_observed="+g_company+";selected_server="+Str1AccountServerName(InpAccountServer));
 
    string reason="";
-   if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountTypeLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
+   if(!Str1ValidateTesterMetadata(InpTesterId,InpAccountLabel,InpSessionLabel,InpPcTimezoneLabel,InpOsTimeSync,reason))
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
    if(!Str1V042ProfileAllowed(InpBrokerProfile))
       return(InitFail("BROKER_PROFILE_UNSELECTED_OR_UNSUPPORTED_V042",INIT_FAILED));
+   if(!Str1ValidateAccountLabel(InpAccountLabel,InpBrokerProfile,reason))
+      return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpAccountServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
    if(InpBrokerProfile==STR1_PROFILE_TICKMILL_LIVE)
