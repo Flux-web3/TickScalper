@@ -109,6 +109,6 @@ This is a source-level check only; it does not replace runtime testing. Keep MT5
 
 ## 8. Audit conclusion
 
-The v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Type and Account Server are now enum dropdowns. The new candidate is ready for MetaEditor compilation and in-terminal native testing, not for Tickmill runtime use or tester distribution.
+The v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Label and Account Server are now enum dropdowns. The new candidate is ready for MetaEditor compilation and in-terminal native testing, not for Tickmill runtime use or tester distribution.
 
 The v0.4.1 compiled files and hashes do not apply to v0.4.2. v0.4.2 must pass its own compile/native/runtime/hash gates.
