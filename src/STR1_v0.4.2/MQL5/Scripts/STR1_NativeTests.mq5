@@ -478,20 +478,25 @@ void TestProfiles(void)
          Str1AccountServerAllowed(STR1_SERVER_TICKMILL_LIVE) &&
          Str1AccountServerAllowed(STR1_SERVER_LIVE_DNS) &&
          !Str1AccountServerAllowed(STR1_SERVER_UNSELECTED) &&
+         !Str1AccountServerAllowed((ENUM_STR1_ACCOUNT_SERVER)99) &&
          !Str1ValidateBrokerProfile(STR1_PROFILE_TICKMILL_DEMO,ACCOUNT_TRADE_MODE_DEMO,"Tickmill Ltd","Tickmill-Live",STR1_SERVER_TICKMILL_LIVE,"EURUSD",r) &&
-         r=="SERVER_PROFILE_MISMATCH");
+         r=="SERVER_PROFILE_MISMATCH" &&
+         !Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_CLASSIC_DEMO,STR1_PROFILE_TICKMILL_LIVE,r) &&
+         r=="ACCOUNT_LABEL_PROFILE_MISMATCH" &&
+         !Str1ValidateAccountLabel(STR1_ACCOUNT_LABEL_CLASSIC_LIVE,STR1_PROFILE_TICKMILL_DEMO,r) &&
+         r=="ACCOUNT_LABEL_PROFILE_MISMATCH");
   }
 
 void TestReleaseScope(void)
   {
    Check("v0.4.2 scope: Tickmill DEMO profile accepted",
-         Str1V041ProfileAllowed(STR1_PROFILE_TICKMILL_DEMO));
+         Str1V042ProfileAllowed(STR1_PROFILE_TICKMILL_DEMO));
    Check("v0.4.2 scope: Tickmill LIVE profile accepted",
-         Str1V041ProfileAllowed(STR1_PROFILE_TICKMILL_LIVE));
+         Str1V042ProfileAllowed(STR1_PROFILE_TICKMILL_LIVE));
    Check("v0.4.2 scope: unselected profile rejected",
-         !Str1V041ProfileAllowed(STR1_PROFILE_UNSELECTED));
+         !Str1V042ProfileAllowed(STR1_PROFILE_UNSELECTED));
    Check("v0.4.2 scope: unknown profile rejected",
-         !Str1V041ProfileAllowed((ENUM_STR1_BROKER_PROFILE)3));
+         !Str1V042ProfileAllowed((ENUM_STR1_BROKER_PROFILE)3));
   }
 
 void TestMetadata(void)
