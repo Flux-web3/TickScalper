@@ -58,12 +58,6 @@ bool Str1V042ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
    return(profile==STR1_PROFILE_TICKMILL_DEMO || profile==STR1_PROFILE_TICKMILL_LIVE);
   }
 
-// Compatibility alias retained for the inherited native release-scope fixture.
-bool Str1V041ProfileAllowed(const ENUM_STR1_BROKER_PROFILE profile)
-  {
-   return(Str1V042ProfileAllowed(profile));
-  }
-
 string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
   {
    if(profile==STR1_PROFILE_TICKMILL_DEMO)
@@ -186,7 +180,7 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
                                string &reason)
   {
    reason="";
-   if(!Str1V041ProfileAllowed(profile))
+   if(!Str1V042ProfileAllowed(profile))
      {
       reason="PROFILE_UNSUPPORTED";
       return(false);
