@@ -1,0 +1,21 @@
+STR-01 v0.4.1 compiled-file SHA-256 record
+Evidence date: 2026-11-16
+Build ID: STR1_OBSERVER_0.4.1_TICKMILL_READONLY
+Schema: STR1_SCHEMA_4.1
+Intended source commit: 1eaf63e0bf47e73e53c6a979626c7ea71fee5d51
+Source archive used for the procedure: https://github.com/Flux-web3/TickScalper/archive/1eaf63e0bf47e73e53c6a979626c7ea71fee5d51.zip
+
+Values transcribed from Screenshot (261).png:
+https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/compilation/Screenshot%20(261).png
+Screenshot blob SHA: c673bdede4cad1394aeab19feec59385f429416e
+
+5D9090BCD9F3304476654D5281C07E8E4D4258F56A99BFB6EFD9FE7DE4FC08A1  MQL5/Experts/TickScalper_STR1.ex5
+6F1248ACAB6CDCA6C7A6C826340117D90CBB4B11313920FFB4A34E25F873C9DF  MQL5/Scripts/STR1_CopyTicksRange_Export.ex5
+F0AE896EF423647000B73A1179E298D3A0BB4D95021C5743343CD35587C63099  MQL5/Scripts/STR1_NativeTests.ex5
+
+Each recorded value is 64 hexadecimal characters (SHA-256 format).
+The screenshot shows these files were hashed from the MT5 terminal data directory:
+[REDACTED_LOCAL_TERMINAL_PATH]\MQL5\
+
+Provenance limitation:
+The three EX5 binaries themselves are not included in this repository, so these hashes cannot be independently recomputed here. The source commit above is the intended source revision for this build; the screenshots show the v0.4.1 source filenames and successful MetaEditor results, but do not independently embed or prove the source commit used at compile time. Retain the original EX5 files and this record together. Any rebuild must generate and record new hashes.
