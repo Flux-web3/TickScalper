@@ -1,14 +1,13 @@
-# Project-owner native-test evidence
+# STR-01 v0.4.1 native-test evidence
 
-The owner uploaded `runtime-smoke-test/TickScalper/STR1_v0.3.0/NativeTest/Screenshot (247).png`. It shows:
-`STR1 NATIVE TESTS RESULT: passed=43 failed=0`
-and
-`STR1 NATIVE TESTS: ALL PASSED`.
+The v0.4.1 native test was executed in MT5 on 16 November 2026 using synthetic test data only.
 
-The screenshot is evidence of the reported result, but the full MT5 Experts output and platform build details are still required:
-- exact terminal output containing the 43/0 result;
-- full MT5 Experts tab output from the native test run;
-- MT5 terminal build and MetaEditor/compiler build;
-- date of execution.
+- Build: `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`
+- Schema: `STR1_SCHEMA_4.1`
+- Full Experts log: [`../compilation/20261116.log`](../compilation/20261116.log)
+- Result: **170 passed, 0 failed**; all 170 PASS records are present and the log ends with `STR1 NATIVE TESTS: ALL PASSED`.
+- Terminal screenshot: [Screenshot (258)](../compilation/Screenshot%20(258).png).
 
-The screenshot includes the demo-account login identifier in the MT5 title bar. Keep the original within the private repository; create a redacted copy before any wider sharing.
+The test script's source calls 21 test functions from `OnStart()`; the static source audit establishes that coverage. The log records all 170 successful assertions. These are synthetic component tests, not a live observer capture, broker execution test, or proof of strategy profitability.
+
+Screenshot (258) shows a Tickmill demo account login identifier in the MT5 title bar. The GitHub repository is private, but redact the identifier before sharing the screenshot outside the project.
