@@ -12,13 +12,16 @@ enum ENUM_STR1_BROKER_PROFILE
    STR1_PROFILE_TICKMILL_LIVE=2
   };
 
-// Tickmill account product type. This is declared metadata because MT5 does not
-// expose Tickmill's Raw/Classic classification through a standard ACCOUNT_* field.
-enum ENUM_STR1_ACCOUNT_TYPE
+// This is the label shown for the selected Tickmill account. Raw/Classic is
+// declared metadata because MT5 does not expose that product classification through
+// a standard ACCOUNT_* property. The DEMO/LIVE part is cross-checked against profile.
+enum ENUM_STR1_ACCOUNT_LABEL
   {
-   STR1_ACCOUNT_TYPE_UNSELECTED=0, // Select account type
-   STR1_ACCOUNT_TYPE_CLASSIC=1,    // Classic
-   STR1_ACCOUNT_TYPE_RAW=2         // Raw
+   STR1_ACCOUNT_LABEL_UNSELECTED=0, // Select account label
+   STR1_ACCOUNT_LABEL_RAW_DEMO=1,   // Raw Demo
+   STR1_ACCOUNT_LABEL_RAW_LIVE=2,   // Raw Live
+   STR1_ACCOUNT_LABEL_CLASSIC_DEMO=3, // Classic Demo
+   STR1_ACCOUNT_LABEL_CLASSIC_LIVE=4 // Classic Live
   };
 
 // Select the server entry used for this MT5 login. Tickmill's live account email
@@ -70,18 +73,51 @@ string Str1ProfileName(const ENUM_STR1_BROKER_PROFILE profile)
    return("UNSELECTED");
   }
 
-string Str1AccountTypeName(const ENUM_STR1_ACCOUNT_TYPE value)
+string Str1AccountLabelName(const ENUM_STR1_ACCOUNT_LABEL value)
   {
-   if(value==STR1_ACCOUNT_TYPE_CLASSIC)
-      return("Classic");
-   if(value==STR1_ACCOUNT_TYPE_RAW)
-      return("Raw");
+   if(value==STR1_ACCOUNT_LABEL_RAW_DEMO)
+      return("Raw Demo");
+   if(value==STR1_ACCOUNT_LABEL_RAW_LIVE)
+      return("Raw Live");
+   if(value==STR1_ACCOUNT_LABEL_CLASSIC_DEMO)
+      return("Classic Demo");
+   if(value==STR1_ACCOUNT_LABEL_CLASSIC_LIVE)
+      return("Classic Live");
    return("UNSET");
   }
 
-bool Str1AccountTypeAllowed(const ENUM_STR1_ACCOUNT_TYPE value)
+bool Str1AccountLabelAllowed(const ENUM_STR1_ACCOUNT_LABEL value)
   {
-   return(value==STR1_ACCOUNT_TYPE_CLASSIC || value==STR1_ACCOUNT_TYPE_RAW);
+   return(value==STR1_ACCOUNT_LABEL_RAW_DEMO ||
+          value==STR1_ACCOUNT_LABEL_RAW_LIVE ||
+          value==STR1_ACCOUNT_LABEL_CLASSIC_DEMO ||
+          value==STR1_ACCOUNT_LABEL_CLASSIC_LIVE);
+  }
+
+bool Str1ValidateAccountLabel(const ENUM_STR1_ACCOUNT_LABEL label,
+                             const ENUM_STR1_BROKER_PROFILE profile,
+                             string &reason)
+  {
+   reason="";
+   if(!Str1AccountLabelAllowed(label))
+     {
+      reason="ACCOUNT_LABEL_UNSET_OR_UNSUPPORTED";
+      return(false);
+     }
+   if(!Str1V042ProfileAllowed(profile))
+     {
+      reason="ACCOUNT_LABEL_PROFILE_UNSELECTED_OR_UNSUPPORTED";
+      return(false);
+     }
+   bool label_is_demo=(label==STR1_ACCOUNT_LABEL_RAW_DEMO ||
+                       label==STR1_ACCOUNT_LABEL_CLASSIC_DEMO);
+   bool profile_is_demo=(profile==STR1_PROFILE_TICKMILL_DEMO);
+   if(label_is_demo!=profile_is_demo)
+     {
+      reason="ACCOUNT_LABEL_PROFILE_MISMATCH";
+      return(false);
+     }
+   return(true);
   }
 
 bool Str1AccountServerAllowed(const ENUM_STR1_ACCOUNT_SERVER value)
@@ -249,7 +285,7 @@ bool Str1IsValidTesterId(const string tester_id)
   }
 
 bool Str1ValidateTesterMetadata(const string tester_id,
-                                const ENUM_STR1_ACCOUNT_TYPE account_type_label,
+                                const ENUM_STR1_ACCOUNT_LABEL account_label,
                                 const ENUM_STR1_SESSION_LABEL session_label,
                                 const string timezone_label,
                                 const ENUM_STR1_TIMESYNC time_sync,
@@ -261,9 +297,9 @@ bool Str1ValidateTesterMetadata(const string tester_id,
       reason="TESTER_ID_MISSING_OR_INVALID";
       return(false);
      }
-   if(!Str1AccountTypeAllowed(account_type_label))
+   if(!Str1AccountLabelAllowed(account_label))
      {
-      reason="ACCOUNT_TYPE_UNSET_OR_UNSUPPORTED";
+      reason="ACCOUNT_LABEL_UNSET_OR_UNSUPPORTED";
       return(false);
      }
    if(session_label==STR1_SESSION_UNSET)
