@@ -25,9 +25,9 @@ The dropdown offers:
 
 The selection is checked against the actual `ACCOUNT_SERVER` value reported by MT5. When the live host option is selected, the validator accepts the canonical `Tickmill-Live` server name or the literal hostname. It also rejects a DEMO/LIVE server option that conflicts with the selected broker profile.
 
-### Account Type — dropdown
+### Account Label — dropdown
 
-The dropdown offers **Classic** and **Raw**. The selection is written to the run's snapshot metadata. It is a declared account-type label, not independently verified broker data: MT5 exposes the account company and server as string properties and the account mode (DEMO/CONTEST/REAL), but not Tickmill's Raw/Classic product classification through a standard account property.
+The dropdown offers **Raw Demo**, **Raw Live**, **Classic Demo** and **Classic Live**. Select the label that matches the actual account shown in your Tickmill Client Area. The DEMO/LIVE part must agree with the separate Broker Profile selection. Raw/Classic is declared metadata, not independently verified broker data: MT5 exposes account company, server and account mode, but not Tickmill's Raw/Classic product classification through a standard account property.
 
 ### Broker Profile — unchanged
 
@@ -38,7 +38,7 @@ The separate `TICKMILL_DEMO` / `TICKMILL_LIVE` selection remains mandatory. DEMO
 - The actual account company, actual server, account mode and selected broker profile remain in the existing 11-field data identity prefix.
 - Company validation remains active, but the operator no longer types a duplicate company value.
 - Server selection is mandatory and must match the connected MT5 account.
-- Account type selection is mandatory and recorded as metadata.
+- Account label selection is mandatory, recorded as metadata and cross-checked against the selected DEMO/LIVE broker profile.
 - DEMO and LIVE captures remain separate datasets.
 - The observer and historical exporter remain read-only.
 - Observer output is versioned under `TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`; the native test uses a separate v0.4.2 test folder.
