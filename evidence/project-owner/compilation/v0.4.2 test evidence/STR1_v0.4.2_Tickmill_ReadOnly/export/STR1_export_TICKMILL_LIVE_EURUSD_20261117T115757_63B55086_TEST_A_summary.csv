@@ -1,0 +1,2 @@
+build_id,schema_version,export_id,source_run_id,tester_id,broker_profile,company,server,account_mode,symbol,req_from_msc,req_to_msc,first_exported_msc,last_exported_msc,result,chunks_total,chunks_failed,api_calls,max_api_calls,max_split_depth,rows_written,incomplete_reason,terminal_build
+STR1_OBSERVER_0.4.2_TICKMILL_READONLY,STR1_SCHEMA_4.2,TEST_A,20261117T115757_63B55086,TESTER-001,TICKMILL_LIVE,Tickmill Ltd,Tickmill-Live,REAL,EURUSD,1794920278767,1794924333977,1794920278767,1794924333977,COMPLETE,14,0,14,10000,32,3496,,6316
