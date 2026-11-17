@@ -24,7 +24,7 @@ Selecting **Every tick based on real ticks** does not prove that every minute in
 
 MT5 checks real ticks against M1 history. If a minute has no tick history, or the tick data fails the tester's consistency checks against the minute bar, the tester can generate ticks for that minute using its Every tick model. A single test can therefore contain a mixture of broker ticks and generated ticks.
 
-A recent MQL5 technical analysis dated 19 October 2026 demonstrated that the report's History Quality figure alone may not equal the percentage of minutes actually processed using accepted real ticks. The tester Journal can report absent or discarded real-tick minutes and say that Every tick generation was used. Treat those Journal messages as part of the evidence, not as optional diagnostic text.
+A recent MQL5 technical analysis dated 19 October 2026 demonstrated that the report's History Quality figure alone may not equal the percentage of minutes actually processed using accepted real ticks. In its measured examples, the Journal showed that some runs with 100% History Quality still contained large numbers of minutes whose real ticks were discarded and replaced with generated ticks. For each exact run, use the Journal's total and per-day absent/discarded-minute messages to assess the real-tick share. Treat those Journal messages as part of the evidence, not as optional diagnostic text. The Journal's minute counts are a share of minutes, not a share of individual ticks.
 
 **Required project rule for tick-scalping tests:** do not label a multi-year test “real-tick validated” until the exact symbol, server and requested date range have been audited for absent/discarded tick minutes. Prefer ranges with complete accepted real-tick coverage. Where generated minutes exist, identify and separate those ranges; do not silently blend them into a real-tick result.
 
@@ -41,9 +41,9 @@ References:
 2. In Strategy Tester, select a small date range well before the period you expect to use, choose **Every tick based on real ticks**, and run a no-trade history-coverage probe.
 3. Inspect the Strategy Tester Journal. Record the earliest date at which real ticks are available, along with any daily or total messages reporting real ticks absent, discarded, or replaced by Every tick generation.
 4. Repeat on separate date windows until the tested range and the usable real-tick history boundary are clear. A tick file existing on disk is evidence that a download occurred; it is not proof that the tester accepted all those ticks in the test.
-5. Record the broker server, exact symbol, requested start/end dates, terminal build, Journal, report, History Quality and the absent/discarded/generated-minute counts.
-
-Do not rely on the History Quality figure alone. The coverage probe should summarise the Journal's per-day and total absent/discarded-minute messages for the exact run.
+5. Record the broker server, exact symbol, requested start/end dates, terminal build, Journal, report, History Quality and the absent/discarded/generated-minute counts. MT5 treats the selected start date as inclusive and the end date as exclusive; the run ends on the last tick before the end date. Keep this convention consistent when comparing windows.
+6. To investigate the earliest available tick-history boundary, run short no-trade probes over date windows earlier than the date currently reported in the Journal. Save the Journal's `ticks data begins from` line. Repeat with earlier-start windows until the reported boundary stops moving across consecutive checks. This is an empirical depth-check procedure described in the 19 October 2026 MQL5 article, not a guarantee that the broker's history will remain unchanged.
+7. After estimating the boundary, run a probe over the actual long date range you intend to test. Read both the per-day Journal entries and the final run summary for minutes with real ticks absent or discarded. Preserve the agent log as well as the terminal's Strategy Tester Journal.
 
 ### Stage B — Broad historical screening
 
@@ -77,9 +77,22 @@ After an initial strategy has been specified:
 
 A zero spread can be a valid observation on a Tickmill Raw account when Bid and Ask coincide. It is not, by itself, a collector defect.
 
-There is, however, an important Strategy Tester caveat: MQL5 documents that historical spread is taken from history and that when the historical spread is zero or negative, the tester uses the last known spread at the time of generation. Therefore, do not assume the tester's simulated execution costs preserve every zero-spread observation exactly as captured in a live tick file.
+There is, however, an important Strategy Tester caveat: MQL5 documents that historical spread is taken from history and that when the historical spread is zero or negative, the tester uses the last known spread at the time of generation. Therefore, do not assume the tester's simulated execution costs preserve every zero-spread observation exactly as captured in a live tick file. This is especially important for a Tickmill Raw account: zero Bid/Ask spread can be valid live data, but the Strategy Tester may substitute its last known spread when the historical spread value is zero or negative.
 
-For each test build, verify the Bid, Ask and spread values actually seen by the EA during the test. Separately configure and account for the applicable Raw-account commission, slippage, execution delay, swaps and other trading costs. Zero spread does not mean zero total trading cost.
+For every tester build, use a separate no-trade probe to record the Bid, Ask and calculated spread that the EA actually receives in `OnTick()`. Compare those values with the corresponding source tick history and the tester Journal. Also inspect the first ticks after a zero-spread interval and test multiple sessions. This establishes what the tester is actually replaying instead of assuming it preserves every zero-spread observation unchanged.
+
+### Commission and other costs
+
+The MT5 Strategy Tester has Advanced Testing Settings for account conditions, including predefined or custom commission schedules. For a Raw-account strategy test:
+
+- Use the predefined commission settings only after verifying that they match the intended Tickmill Raw account and symbol.
+- Otherwise configure the actual commission schedule: per lot or per deal, entry, exit or both sides, and the correct instant/daily/monthly charging method where applicable.
+- After the test, inspect deal-level commission and reconcile the total against the assumed schedule and trade volumes. Do not assume a blank or zero commission field is correct without checking the account's fee terms.
+- Review swap assumptions for positions held over rollover; do not assume today's swap schedule represents every historical year.
+- Run execution-delay sensitivity tests separately. MT5 provides No Delay, Random Delay and Fixed Delay. A fixed custom delay can be set using measured connection latency as a starting point, then stressed above it. Random Delay is a broad stress model (documented as 0–18 seconds), not a precise model of sub-second scalping latency.
+- Treat tester delay as a simulated order-request delay only. It does not prove live order routing, liquidity availability, queue priority, broker-side processing or actual slippage.
+
+Zero spread does not mean zero total trading cost. Spread, Raw commission, swaps and execution effects must be evaluated separately.
 
 The current 17 November 2026 STR-01 LIVE capture contains 3,496 zero-spread observations. The owner has confirmed that zero spread is expected on the Raw account during the observed session. Those values are therefore accepted as valid observations. The current run's REVIEW_REQUIRED status is caused by its 69 BID and 1 ASK flag-without-change observations, not by spread.
 
@@ -139,6 +152,7 @@ For overlapping dates, compare tester history with the live observer/export data
 
 - [MQL5 Reference — Testing Trading Strategies](https://www.mql5.com/en/docs/runtime/testing)
 - [MQL5 Algo Book — Generating ticks in tester](https://www.mql5.com/en/book/automation/tester/tester_ticks)
+- [MetaTrader 5 Help — Strategy Testing, execution delays and advanced commission settings](https://www.metatrader5.com/en/terminal/help/algotrading/testing)
 - [MQL5 Reference — Symbol Properties](https://www.mql5.com/en/docs/constants/environment_state/marketinfoconstants)
 - [MQL5 Article — Where your backtest stops being real: Measuring the depth of your broker's tick history (19 October 2026)](https://www.mql5.com/en/articles/24562)
 
