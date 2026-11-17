@@ -1,8 +1,8 @@
 # STR-01 v0.4.2 inputs and static source audit
 
-**Audit date:** 16 November 2026  
+**Audit date:** 17 November 2026  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
-**Source revision audited:** `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`  
+**Source revision audited:** `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`  
 **Source tree:** `src/STR1_v0.4.2/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.2`  
@@ -43,7 +43,7 @@ Raw/Classic is declared metadata, not a verified broker field. Standard MT5 acco
 | Source-authored native `Check()` assertions | 170 |
 | Manual company/server input references in active MQL5 source | 0 |
 | Order/position execution API references in observer/exporter | 0 |
-| MQL5 input help comments over 63 characters | 0 (30 checked) |
+| MQL5 input help comments over 63 characters | 0 (30 checked; longest 61) |
 
 The 170 native assertions are source-authored tests only. They have **not** yet been executed in MT5 for v0.4.2.
 
@@ -113,6 +113,6 @@ This is a source-level check only; it does not replace runtime testing. Keep MT5
 
 ## 8. Audit conclusion
 
-At source revision `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`, the v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard, input-comment and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Label and Account Server are now enum dropdowns.
+At source revision `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`, the v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard, input-comment and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Label and Account Server are now enum dropdowns.
 
 The candidate is ready for MetaEditor compilation and in-terminal native testing, **not** for Tickmill runtime use or tester distribution. v0.4.1 binaries and hashes do not apply to v0.4.2.
