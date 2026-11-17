@@ -20,6 +20,8 @@ MT5 Strategy Tester is recommended as the project's native historical replay/bac
 
 The current v0.4.2 live observer is not yet validated inside Strategy Tester. It has Tickmill company/server, terminal connection/synchronisation and timer-driven collection assumptions. Historical testing should use a separate no-trade coverage probe or tester-specific adapter; do not weaken the live observer's safeguards. No long-range tester run has yet been performed.
 
+The Strategy Tester is for historical replay/backtesting, not a complete durable multi-year tick archive. If the project needs a persistent raw-tick archive, build a separate read-only CopyTicksRange downloader with bounded millisecond requests, checkpoint/resume, completeness/error checks, provenance and independent validation. The current `STR1_CopyTicksRange_Export` remains bound to a matching observer capture and is not a general long-range downloader.
+
 See [MT5 Strategy Tester — Long-Horizon Historical Data and Strategy Testing Guide](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.2-inputs-dropdown/src/STR1_v0.4.2/MT5_STRATEGY_TESTER_HISTORICAL_DATA_GUIDE.md) for the workflow, tick-coverage audit, cost treatment, time/session caveats and acceptance checklist. Official references: [MQL5 Strategy Tester](https://www.mql5.com/en/docs/runtime/testing), [MQL5 tick-generation guide](https://www.mql5.com/en/book/automation/tester/tester_ticks), and [MQL5 broker tick-history depth analysis (19 October 2026)](https://www.mql5.com/en/articles/24562).
 
 ## Release state — evidence reviewed 17 November 2026
