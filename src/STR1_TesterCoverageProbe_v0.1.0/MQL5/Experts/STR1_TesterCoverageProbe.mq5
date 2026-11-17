@@ -171,6 +171,16 @@ void CloseFiles()
 
 bool OpenOutputFiles()
   {
+   // FileOpen cannot create a directory tree. Create it inside this tester
+   // agent's sandbox (FolderCreate returns true if it already exists).
+   ResetLastError();
+   if(!FolderCreate(PROBE_FOLDER))
+     {
+      PrintFormat("STR1 TESTER PROBE ERROR: CREATE_OUTPUT_FOLDER_FAILED folder=%s error=%d",
+                  PROBE_FOLDER,GetLastError());
+      return(false);
+     }
+
    string prefix=PROBE_FOLDER+"\\TCP_"+g_run_label;
    g_minute_path=prefix+"_minute.csv";
    g_summary_path=prefix+"_summary.csv";
@@ -421,6 +431,20 @@ int OnInit()
    g_observed_company=AccountInfoString(ACCOUNT_COMPANY);
    g_observed_server=AccountInfoString(ACCOUNT_SERVER);
    g_account_mode=AccountInfoInteger(ACCOUNT_TRADE_MODE);
+
+   if(InpExpectedServer!="" && g_observed_server!=InpExpectedServer)
+     {
+      PrintFormat("STR1 TESTER PROBE REFUSED: server mismatch expected=%s actual=%s",
+                  InpExpectedServer,g_observed_server);
+      return(INIT_FAILED);
+     }
+   if(InpExpectedCompanyToken!="" &&
+      StringFind(g_observed_company,InpExpectedCompanyToken)<0)
+     {
+      PrintFormat("STR1 TESTER PROBE REFUSED: company token mismatch expected token=%s actual=%s",
+                  InpExpectedCompanyToken,g_observed_company);
+      return(INIT_FAILED);
+     }
 
    g_point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    g_tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
