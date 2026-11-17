@@ -4,7 +4,7 @@
 - Schema: `STR1_SCHEMA_4.2`
 - Branch: `feature/str01-v0.4.2-inputs-dropdown`
 - Source tree: `src/STR1_v0.4.2/MQL5/`
-- Source revision statically audited: `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`
+- Source revision statically audited: `ad6e26c1ba1be38512d056a91b272b95c9ec1180`
 - Parent/source baseline: v0.4.1 source revision `1eaf63e0bf47e73e53c6a979626c7ea71fee5d51`
 - Output folder: `MQL5/Files/TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`
 - Supported profiles: TICKMILL_LIVE (primary data collection) and TICKMILL_DEMO (optional separately labelled data collection)
@@ -20,7 +20,8 @@
 - MetaEditor compile: NOT RUN
 - Native MT5 tests: NOT RUN
 - Tickmill profile preflight: NOT RUN
-- Observer runtime/reconciliation: NOT RUN
+- Observer runtime and CopyTicksRange export: NOT RUN
+- Independent source-vs-export validator: BLOCKED (validator not present in candidate/base tree; exporter COMPLETE is not reconciliation PASS)
 - EX5 binaries and SHA-256: NOT AVAILABLE
 - Tester distribution: NOT APPROVED
 
