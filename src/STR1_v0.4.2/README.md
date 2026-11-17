@@ -70,6 +70,8 @@ Use M1 OHLC or Open prices only for fast, coarse screening of bar-driven logic, 
 
 **Current STR-01 boundary:** v0.4.2's live Tickmill observer is not yet validated inside Strategy Tester. Its Tickmill company/server validation, connection/synchronisation gates and timer-driven collector should not be assumed to work unchanged in a tester agent. Use a separate no-trade historical-data coverage probe or tester-specific adapter; do not weaken the live observer's safeguards. No historical coverage probe or long-range tester strategy run has been performed yet.
 
+The Strategy Tester is for historical replay/backtesting, not a complete durable multi-year tick archive. A persistent raw-tick archive requires a separate read-only CopyTicksRange downloader with bounded millisecond requests, completeness/error checks, checkpoint/resume, provenance and independent validation. The current v0.4.2 exporter is deliberately source-run-bound to an observer capture; do not repurpose it as a general multi-year downloader.
+
 [MT5 Strategy Tester — Long-Horizon Historical Data and Strategy Testing Guide](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.2-inputs-dropdown/src/STR1_v0.4.2/MT5_STRATEGY_TESTER_HISTORICAL_DATA_GUIDE.md)
 
 References: [MQL5 Strategy Tester documentation](https://www.mql5.com/en/docs/runtime/testing) · [MQL5 tick-generation guide](https://www.mql5.com/en/book/automation/tester/tester_ticks) · [MQL5 broker tick-history depth analysis, 19 October 2026](https://www.mql5.com/en/articles/24562)
