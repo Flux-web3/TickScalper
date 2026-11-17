@@ -44,21 +44,21 @@ ulong    g_tick_read_failures=0;
 ulong    g_invalid_time_ticks=0;
 ulong    g_active_minutes=0;
 ulong    g_active_minute_gaps=0;
-ulong    g_total_ticks=0;
-ulong    g_zero_spread_ticks=0;
-ulong    g_negative_spread_ticks=0;
-ulong    g_invalid_quote_ticks=0;
-ulong    g_bid_flag_ticks=0;
-ulong    g_ask_flag_ticks=0;
-ulong    g_bid_flag_without_change=0;
-ulong    g_ask_flag_without_change=0;
-ulong    g_bid_change_without_flag=0;
-ulong    g_ask_change_without_flag=0;
-ulong    g_unknown_flag_ticks=0;
-ulong    g_same_millisecond_adjacent=0;
+ulong    g_valid_time_snapshots=0;
+ulong    g_zero_spread_snapshots=0;
+ulong    g_negative_spread_snapshots=0;
+ulong    g_invalid_quote_snapshots=0;
+ulong    g_bid_flag_snapshots=0;
+ulong    g_ask_flag_snapshots=0;
+ulong    g_bid_flag_snapshot_without_change=0;
+ulong    g_ask_flag_snapshot_without_change=0;
+ulong    g_bid_snapshot_change_without_flag=0;
+ulong    g_ask_snapshot_change_without_flag=0;
+ulong    g_unknown_flag_snapshots=0;
+ulong    g_same_millisecond_adjacent_snapshots_snapshots=0;
 ulong    g_time_regressions=0;
-ulong    g_ticks_on_whole_second=0;
-ulong    g_exact_1000ms_gaps=0;
+ulong    g_snapshots_on_whole_second=0;
+ulong    g_exact_1000ms_snapshot_gaps=0;
 ulong    g_minutes_with_spread_change=0;
 ulong    g_minute_rows_written=0;
 ulong    g_file_write_errors=0;
@@ -78,21 +78,21 @@ ulong    g_previous_tick_msc=0;
 // Current active minute aggregation.
 long     g_current_minute_id=-1;
 ulong    g_minute_gap_before=0;
-ulong    g_minute_tick_count=0;
+ulong    g_minute_snapshots=0;
 ulong    g_minute_zero_spread=0;
 ulong    g_minute_negative_spread=0;
 ulong    g_minute_invalid_quote=0;
 ulong    g_minute_bid_flags=0;
 ulong    g_minute_ask_flags=0;
-ulong    g_minute_bid_flag_without_change=0;
-ulong    g_minute_ask_flag_without_change=0;
-ulong    g_minute_bid_change_without_flag=0;
-ulong    g_minute_ask_change_without_flag=0;
+ulong    g_minute_bid_flag_snapshot_without_change=0;
+ulong    g_minute_ask_flag_snapshot_without_change=0;
+ulong    g_minute_bid_snapshot_change_without_flag=0;
+ulong    g_minute_ask_snapshot_change_without_flag=0;
 ulong    g_minute_unknown_flags=0;
 ulong    g_minute_same_msc=0;
 ulong    g_minute_time_regressions=0;
 ulong    g_minute_whole_second_ticks=0;
-ulong    g_minute_exact_1000ms_gaps=0;
+ulong    g_minute_exact_1000ms_snapshot_gaps=0;
 bool     g_minute_spread_changed=false;
 ulong    g_minute_first_msc=0;
 ulong    g_minute_last_msc=0;
@@ -203,13 +203,13 @@ bool OpenOutputFiles()
 
    uint bytes=FileWrite(g_minute_file,
                         "schema_version","run_label","symbol","minute_start_msc","minute_start",
-                        "ticks_delivered","first_tick_msc","last_tick_msc","gap_minutes_before",
-                        "zero_spread_ticks","negative_spread_ticks","invalid_quote_ticks",
-                        "bid_flag_ticks","ask_flag_ticks",
-                        "bid_flag_without_change","ask_flag_without_change",
-                        "bid_change_without_flag","ask_change_without_flag","unknown_flag_ticks",
-                        "same_millisecond_adjacent","time_regressions",
-                        "ticks_on_whole_second","exact_1000ms_gaps","spread_changed_within_minute",
+                        "valid_ontick_snapshots","first_tick_msc","last_tick_msc","gap_minutes_before",
+                        "zero_spread_snapshots","negative_spread_snapshots","invalid_quote_snapshots",
+                        "bid_flag_snapshots","ask_flag_snapshots",
+                        "bid_flag_snapshot_without_change","ask_flag_snapshot_without_change",
+                        "bid_snapshot_change_without_flag","ask_snapshot_change_without_flag","unknown_flag_snapshots",
+                        "same_millisecond_adjacent_snapshots","time_regressions",
+                        "snapshots_on_whole_second","exact_1000ms_snapshot_gaps","spread_changed_within_minute",
                         "min_spread_price","max_spread_price",
                         "first_bid","first_ask","last_bid","last_ask");
    if(bytes==0)
@@ -229,13 +229,13 @@ bool OpenOutputFiles()
                    "first_delivered_tick_time","first_delivered_tick_msc",
                    "last_delivered_tick_time","last_delivered_tick_msc",
                    "on_tick_calls","tick_snapshots_read","tick_read_failures","invalid_time_ticks",
-                   "active_minutes","active_minute_gaps","ticks_delivered",
-                   "zero_spread_ticks","negative_spread_ticks","invalid_quote_ticks",
-                   "bid_flag_ticks","ask_flag_ticks",
-                   "bid_flag_without_change","ask_flag_without_change",
-                   "bid_change_without_flag","ask_change_without_flag","unknown_flag_ticks",
-                   "same_millisecond_adjacent","time_regressions",
-                   "ticks_on_whole_second","exact_1000ms_gaps","minutes_with_spread_change",
+                   "active_minutes","active_minute_gaps","valid_ontick_snapshots",
+                   "zero_spread_snapshots","negative_spread_snapshots","invalid_quote_snapshots",
+                   "bid_flag_snapshots","ask_flag_snapshots",
+                   "bid_flag_snapshot_without_change","ask_flag_snapshot_without_change",
+                   "bid_snapshot_change_without_flag","ask_snapshot_change_without_flag","unknown_flag_snapshots",
+                   "same_millisecond_adjacent_snapshots","time_regressions",
+                   "snapshots_on_whole_second","exact_1000ms_snapshot_gaps","minutes_with_spread_change",
                    "minute_rows_written","file_write_errors","elapsed_microseconds",
                    "deinit_reason","probe_status",
                    "point","trade_tick_size","digits");
@@ -255,21 +255,21 @@ void ResetMinute(const long minute_id,const ulong gap_before)
   {
    g_current_minute_id=minute_id;
    g_minute_gap_before=gap_before;
-   g_minute_tick_count=0;
+   g_minute_snapshots=0;
    g_minute_zero_spread=0;
    g_minute_negative_spread=0;
    g_minute_invalid_quote=0;
    g_minute_bid_flags=0;
    g_minute_ask_flags=0;
-   g_minute_bid_flag_without_change=0;
-   g_minute_ask_flag_without_change=0;
-   g_minute_bid_change_without_flag=0;
-   g_minute_ask_change_without_flag=0;
+   g_minute_bid_flag_snapshot_without_change=0;
+   g_minute_ask_flag_snapshot_without_change=0;
+   g_minute_bid_snapshot_change_without_flag=0;
+   g_minute_ask_snapshot_change_without_flag=0;
    g_minute_unknown_flags=0;
    g_minute_same_msc=0;
    g_minute_time_regressions=0;
    g_minute_whole_second_ticks=0;
-   g_minute_exact_1000ms_gaps=0;
+   g_minute_exact_1000ms_snapshot_gaps=0;
    g_minute_spread_changed=false;
    g_minute_first_msc=0;
    g_minute_last_msc=0;
@@ -298,17 +298,17 @@ void FlushCurrentMinute()
    uint bytes=FileWrite(g_minute_file,
                         PROBE_SCHEMA,g_run_label,g_actual_symbol,
                         LongText(g_current_minute_id*60000),TimeToString(minute_time,TIME_DATE|TIME_MINUTES),
-                        ULongText(g_minute_tick_count),
+                        ULongText(g_minute_snapshots),
                         ULongText(g_minute_first_msc),ULongText(g_minute_last_msc),
                         ULongText(g_minute_gap_before),
                         ULongText(g_minute_zero_spread),ULongText(g_minute_negative_spread),
                         ULongText(g_minute_invalid_quote),
                         ULongText(g_minute_bid_flags),ULongText(g_minute_ask_flags),
-                        ULongText(g_minute_bid_flag_without_change),ULongText(g_minute_ask_flag_without_change),
-                        ULongText(g_minute_bid_change_without_flag),ULongText(g_minute_ask_change_without_flag),
+                        ULongText(g_minute_bid_flag_snapshot_without_change),ULongText(g_minute_ask_flag_snapshot_without_change),
+                        ULongText(g_minute_bid_snapshot_change_without_flag),ULongText(g_minute_ask_snapshot_change_without_flag),
                         ULongText(g_minute_unknown_flags),ULongText(g_minute_same_msc),
                         ULongText(g_minute_time_regressions),
-                        ULongText(g_minute_whole_second_ticks),ULongText(g_minute_exact_1000ms_gaps),
+                        ULongText(g_minute_whole_second_ticks),ULongText(g_minute_exact_1000ms_snapshot_gaps),
                         BoolText(g_minute_spread_changed),
                         (g_minute_has_spread ? DoubleToString(g_minute_min_spread,g_digits+1) : ""),
                         (g_minute_has_spread ? DoubleToString(g_minute_max_spread,g_digits+1) : ""),
@@ -336,7 +336,7 @@ void WriteSummary(const int deinit_reason)
    bool server_match=(InpExpectedServer=="" || InpExpectedServer==g_observed_server);
    bool company_match=(InpExpectedCompanyToken=="" ||
                        StringFind(g_observed_company,InpExpectedCompanyToken)>=0);
-   string status=(g_total_ticks==0 ? "NO_TICKS_RECEIVED" : "FINALIZED_JOURNAL_AUDIT_REQUIRED");
+   string status=(g_valid_time_snapshots==0 ? "NO_TICKS_RECEIVED" : "FINALIZED_JOURNAL_AUDIT_REQUIRED");
 
    uint bytes=FileWrite(g_summary_file,
                         PROBE_SCHEMA,g_run_label,InpDeclaredTickModel,
@@ -355,15 +355,15 @@ void WriteSummary(const int deinit_reason)
                         ULongText(g_on_tick_calls),ULongText(g_tick_snapshots_read),
                         ULongText(g_tick_read_failures),ULongText(g_invalid_time_ticks),
                         ULongText(g_active_minutes),ULongText(g_active_minute_gaps),
-                        ULongText(g_total_ticks),
-                        ULongText(g_zero_spread_ticks),ULongText(g_negative_spread_ticks),
-                        ULongText(g_invalid_quote_ticks),
-                        ULongText(g_bid_flag_ticks),ULongText(g_ask_flag_ticks),
-                        ULongText(g_bid_flag_without_change),ULongText(g_ask_flag_without_change),
-                        ULongText(g_bid_change_without_flag),ULongText(g_ask_change_without_flag),
-                        ULongText(g_unknown_flag_ticks),
-                        ULongText(g_same_millisecond_adjacent),ULongText(g_time_regressions),
-                        ULongText(g_ticks_on_whole_second),ULongText(g_exact_1000ms_gaps),
+                        ULongText(g_valid_time_snapshots),
+                        ULongText(g_zero_spread_snapshots),ULongText(g_negative_spread_snapshots),
+                        ULongText(g_invalid_quote_snapshots),
+                        ULongText(g_bid_flag_snapshots),ULongText(g_ask_flag_snapshots),
+                        ULongText(g_bid_flag_snapshot_without_change),ULongText(g_ask_flag_snapshot_without_change),
+                        ULongText(g_bid_snapshot_change_without_flag),ULongText(g_ask_snapshot_change_without_flag),
+                        ULongText(g_unknown_flag_snapshots),
+                        ULongText(g_same_millisecond_adjacent_snapshots_snapshots),ULongText(g_time_regressions),
+                        ULongText(g_snapshots_on_whole_second),ULongText(g_exact_1000ms_snapshot_gaps),
                         ULongText(g_minutes_with_spread_change),
                         ULongText(g_minute_rows_written),ULongText(g_file_write_errors),
                         ULongText(elapsed),IntegerToString(deinit_reason),status,
@@ -374,9 +374,9 @@ void WriteSummary(const int deinit_reason)
 
    FileFlush(g_minute_file);
    FileFlush(g_summary_file);
-   PrintFormat("STR1 TESTER PROBE SUMMARY: status=%s run=%s symbol=%s ticks=%I64u active_minutes=%I64u zero_spread=%I64u flag_review=%I64u/%I64u file_errors=%I64u",
-               status,g_run_label,g_actual_symbol,g_total_ticks,g_active_minutes,
-               g_zero_spread_ticks,g_bid_flag_without_change,g_ask_flag_without_change,
+   PrintFormat("STR1 TESTER PROBE SUMMARY: status=%s run=%s symbol=%s snapshots=%I64u active_minutes=%I64u zero_spread=%I64u flag_review=%I64u/%I64u file_errors=%I64u",
+               status,g_run_label,g_actual_symbol,g_valid_time_snapshots,g_active_minutes,
+               g_zero_spread_snapshots,g_bid_flag_snapshot_without_change,g_ask_flag_snapshot_without_change,
                g_file_write_errors);
   }
 
@@ -476,7 +476,7 @@ void OnTick()
       return;
      }
 
-   g_total_ticks++;
+   g_valid_time_snapshots++;
    if(g_first_tick_msc==0)
      {
       g_first_tick_msc=tick.time_msc;
@@ -507,7 +507,7 @@ void OnTick()
      {
       if(tick.time_msc==g_previous_tick_msc)
         {
-         g_same_millisecond_adjacent++;
+         g_same_millisecond_adjacent_snapshots_snapshots++;
          g_minute_same_msc++;
         }
       else if(tick.time_msc<g_previous_tick_msc)
@@ -520,17 +520,17 @@ void OnTick()
 
    if((tick.time_msc%1000)==0)
      {
-      g_ticks_on_whole_second++;
+      g_snapshots_on_whole_second++;
       g_minute_whole_second_ticks++;
      }
    if(g_previous_tick_msc>0 && tick.time_msc>g_previous_tick_msc &&
       (tick.time_msc-g_previous_tick_msc)==1000)
      {
-      g_exact_1000ms_gaps++;
-      g_minute_exact_1000ms_gaps++;
+      g_exact_1000ms_snapshot_gaps++;
+      g_minute_exact_1000ms_snapshot_gaps++;
      }
 
-   g_minute_tick_count++;
+   g_minute_snapshots++;
    g_minute_first_msc=(g_minute_first_msc==0 ? tick.time_msc : g_minute_first_msc);
    g_minute_last_msc=tick.time_msc;
 
@@ -542,17 +542,17 @@ void OnTick()
 
    if(bid_flag)
      {
-      g_bid_flag_ticks++;
+      g_bid_flag_snapshots++;
       g_minute_bid_flags++;
      }
    if(ask_flag)
      {
-      g_ask_flag_ticks++;
+      g_ask_flag_snapshots++;
       g_minute_ask_flags++;
      }
    if(unknown_mask!=0)
      {
-      g_unknown_flag_ticks++;
+      g_unknown_flag_snapshots++;
       g_minute_unknown_flags++;
      }
 
@@ -560,7 +560,7 @@ void OnTick()
    bool quote_valid=(positive_sides && tick.ask>=tick.bid);
    if(!quote_valid)
      {
-      g_invalid_quote_ticks++;
+      g_invalid_quote_snapshots++;
       g_minute_invalid_quote++;
       g_previous_quote_valid=false;
      }
@@ -572,12 +572,12 @@ void OnTick()
       double spread=tick.ask-tick.bid;
       if(MathAbs(spread)<=g_price_epsilon)
         {
-         g_zero_spread_ticks++;
+         g_zero_spread_snapshots++;
          g_minute_zero_spread++;
         }
       else if(spread< -g_price_epsilon)
         {
-         g_negative_spread_ticks++;
+         g_negative_spread_snapshots++;
          g_minute_negative_spread++;
         }
 
@@ -611,23 +611,23 @@ void OnTick()
 
          if(bid_flag && !bid_changed)
            {
-            g_bid_flag_without_change++;
-            g_minute_bid_flag_without_change++;
+            g_bid_flag_snapshot_without_change++;
+            g_minute_bid_flag_snapshot_without_change++;
            }
          if(ask_flag && !ask_changed)
            {
-            g_ask_flag_without_change++;
-            g_minute_ask_flag_without_change++;
+            g_ask_flag_snapshot_without_change++;
+            g_minute_ask_flag_snapshot_without_change++;
            }
          if(!bid_flag && bid_changed)
            {
-            g_bid_change_without_flag++;
-            g_minute_bid_change_without_flag++;
+            g_bid_snapshot_change_without_flag++;
+            g_minute_bid_snapshot_change_without_flag++;
            }
          if(!ask_flag && ask_changed)
            {
-            g_ask_change_without_flag++;
-            g_minute_ask_change_without_flag++;
+            g_ask_snapshot_change_without_flag++;
+            g_minute_ask_snapshot_change_without_flag++;
            }
         }
 
