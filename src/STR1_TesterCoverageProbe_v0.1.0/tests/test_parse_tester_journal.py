@@ -47,6 +47,14 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
         self.assertEqual(result["real_ticks_absent_minutes"], 0)
         self.assertEqual(result["accepted_real_tick_minutes"], 900)
 
+    def test_no_run_level_classification_is_not_reported_as_zero(self):
+        result = MODULE.parse_journal(
+            "Core 1 EURUSD : history synchronized from 2026.01.01 to 2026.10.01",
+            symbol="EURUSD",
+        )
+        self.assertEqual(result["coverage_status"], "NO_RUN_LEVEL_TICK_CLASSIFICATION_FOUND")
+        self.assertIsNone(result["accepted_real_tick_minute_share"])
+
     def test_conflicting_totals_are_not_calculated(self):
         result = MODULE.parse_journal(
             "Core 1 EURUSD : real ticks absent for 10 minutes of 1000 total minute bars, every tick generation used\n"
