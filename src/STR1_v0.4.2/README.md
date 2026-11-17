@@ -3,7 +3,7 @@
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
 **Source revision statically audited:** `ad6e26c1ba1be38512d056a91b272b95c9ec1180`  
-**Status:** Static audit PASS; 17 Nov evidence: all three MetaEditor compiles PASS (0 errors/0 warnings), native synthetic tests PASS (170/0), Tickmill LIVE observer run VALID_COMPLETE, and 3,496/3,496 source/export tick rows independently matched. Data quality REVIEW_REQUIRED; separate smoke run missing; only long capture is 67:37.994 (outside 45–60 min); EX5 hash text record incomplete; tester release NOT APPROVED  
+**Status:** Static audit PASS; 17 Nov evidence: all three MetaEditor compiles PASS (0 errors/0 warnings), native synthetic tests PASS (170/0), Tickmill LIVE observer run VALID_COMPLETE, and 3,496/3,496 source/export tick rows independently matched. Data quality REVIEW_REQUIRED due to 69 BID and 1 ASK flag-without-change observations (owner confirms zero spread is expected on this Tickmill Raw account and is not a data-quality fault); separate smoke run missing; only long capture is 67:37.994 (outside 45–60 min); EX5 hash text record incomplete; tester release NOT APPROVED  
 **Scope:** Tickmill MT5 LIVE primary; DEMO retained as an optional, explicitly selected profile; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
 **Schema:** `STR1_SCHEMA_4.2`
@@ -62,6 +62,18 @@ The final v0.4.2 static audit covers all 13 MQL5 source/include files at revisio
 
 Static checks do not establish MetaEditor compiler acceptance or runtime behaviour.
 
+## Long-term historical testing with MT5 Strategy Tester
+
+Use MT5 Strategy Tester as the main MT5-native historical replay and EA backtesting environment when testing months or years of market conditions. For tick-sensitive scalping, use **Every tick based on real ticks** for final validation, but audit the actual tick coverage for the exact symbol, server and date range. Missing or rejected real-tick minutes can be generated from M1 bars. Do not rely on the report's History Quality percentage alone; inspect the tester Journal for absent/discarded real ticks and generated-minute messages. A recent MQL5 analysis dated 19 October 2026 documents why this distinction matters.
+
+Use M1 OHLC or Open prices only for fast, coarse screening of bar-driven logic, not as final tick-scalping validation. Split long tests into windows when the real-tick coverage changes, and keep generated-tick periods separately labelled. Check Bid/Ask/spread seen by the EA, configure commission and other costs separately, and do not treat tester output as proof of live latency or execution quality. MQL5 documents that zero/negative historical spread may be replaced with the last known spread in the tester.
+
+**Current STR-01 boundary:** v0.4.2's live Tickmill observer is not yet validated inside Strategy Tester. Its Tickmill company/server validation, connection/synchronisation gates and timer-driven collector should not be assumed to work unchanged in a tester agent. Use a separate no-trade historical-data coverage probe or tester-specific adapter; do not weaken the live observer's safeguards. No historical coverage probe or long-range tester strategy run has been performed yet.
+
+[MT5 Strategy Tester — Long-Horizon Historical Data and Strategy Testing Guide](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.2-inputs-dropdown/src/STR1_v0.4.2/MT5_STRATEGY_TESTER_HISTORICAL_DATA_GUIDE.md)
+
+References: [MQL5 Strategy Tester documentation](https://www.mql5.com/en/docs/runtime/testing) · [MQL5 tick-generation guide](https://www.mql5.com/en/book/automation/tester/tester_ticks) · [MQL5 broker tick-history depth analysis, 19 October 2026](https://www.mql5.com/en/articles/24562)
+
 ## Latest runtime evidence — 17 November 2026
 
 [Full evidence review and source/export comparison](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/compilation/v0.4.2%20test%20evidence/V0.4.2_EVIDENCE_REVIEW_2026-11-17.md)
@@ -74,7 +86,7 @@ Static checks do not establish MetaEditor compiler acceptance or runtime behavio
 - Prescribed 45–60 minute capture: **NOT MET** — the only supplied run lasted 67:37.994 from arming, approximately 7:38 over the upper limit.
 - CopyTicksRange export: **PASS for export completion** — COMPLETE, 14/14 chunks, 0 failed, 3,496 rows.
 - Independent row-level reconciliation: **PASS for this exact capture** — a separate CSV comparison matched 3,496/3,496 records with zero identity, tick-field or ordinal mismatches. A reusable version-controlled validator is still absent and remains a repeatability follow-up.
-- Data quality: **REVIEW REQUIRED** — every one of 3,496 records has zero spread; 69 BID and 1 ASK flag-without-change observations. Do not use this sample for spread/cost or profitability research until investigated.
+- Data quality: **REVIEW REQUIRED due to tick-flag/value observations** — 69 BID and 1 ASK flag-without-change observations. The owner confirms this is a Tickmill Raw account and zero spread during the observed session is expected; all 3,496 zero-spread records are accepted as valid observations, not a collector fault. The source's DataQualityStatus() is driven by flag/value anomalies and unknown flags, not by spread. Review those 70 flag/value observations before enabling strategy signals. A zero spread does not remove applicable Raw commission, slippage or execution costs.
 - EX5 hashes: **PARTIAL** — screenshot 266 shows SHA-256 calculations for all three binaries, but complete values are not yet present in the text manifest or independently recomputable from uploaded binaries.
 - Tester distribution: **NOT APPROVED**.
 
