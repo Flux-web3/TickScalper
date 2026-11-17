@@ -160,16 +160,16 @@ def parse_journal(
         report["coverage_status"] = "CONFLICTING_JOURNAL_TOTALS"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
+    elif chosen["absent"] is None and chosen["discarded"] is None and not assume_unreported_zero:
+        report["coverage_status"] = "NO_RUN_LEVEL_TICK_CLASSIFICATION_FOUND"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
     elif chosen["absent"] is None and not assume_unreported_zero:
         report["coverage_status"] = "ABSENT_MINUTE_SUMMARY_NOT_REPORTED"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
     elif chosen["discarded"] is None and not assume_unreported_zero:
         report["coverage_status"] = "DISCARDED_MINUTE_SUMMARY_NOT_REPORTED"
-        report["accepted_real_tick_minutes"] = None
-        report["accepted_real_tick_minute_share"] = None
-    elif chosen["absent"] is None and chosen["discarded"] is None:
-        report["coverage_status"] = "NO_RUN_LEVEL_TICK_CLASSIFICATION_FOUND"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
     else:
