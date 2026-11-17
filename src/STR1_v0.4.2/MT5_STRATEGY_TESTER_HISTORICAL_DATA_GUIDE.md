@@ -132,6 +132,14 @@ Use each tool for the job it is best suited to:
 | MT5 Strategy Tester | Replays historical prices/ticks to test EA logic across long date ranges | Live latency, real order routing, exact live slippage, or complete real-tick coverage unless separately audited |
 | Future tester coverage probe | Measures the usable real/generated tick composition and exports test-run diagnostics | Broker execution conditions or future market behaviour |
 
+### Backtesting versus building a durable tick archive
+
+The Strategy Tester is the right tool for replaying historical data through an EA. It should not be treated as the project's only mechanism for building a reusable, multi-year raw-tick archive. A tester run is a simulation with its own accepted/generated tick behaviour and testing-agent storage; its report does not by itself export a complete, provenance-controlled dataset.
+
+If the project needs a durable multi-year CSV archive, build or use a separate read-only historical downloader based on MQL5 `CopyTicksRange()` (or `CopyTicks()` where a start-time-to-present stream is intended). The downloader must select the exact broker server and symbol, request bounded millisecond intervals, handle inclusive range boundaries, preserve tick order and same-millisecond groups, capture API errors and counts, and verify that each requested interval is complete before marking it complete. MQL5 documents distinct `ERR_HISTORY_TIMEOUT`, `ERR_HISTORY_SMALL_BUFFER` and memory errors; an incomplete return must not be treated as a full interval. Choose `COPY_TICKS_INFO` for Bid/Ask quote-change research or `COPY_TICKS_ALL` where every available tick change is required.
+
+**Do not repurpose the current v0.4.2 `STR1_CopyTicksRange_Export` as a general multi-year downloader.** It is deliberately source-run-bound: it expects the matching observer `raw_quotes.csv`, checks its 36-column layout and 11 identity fields, and exports the capture's requested interval for reconciliation. A multi-year archive downloader needs its own inputs, range planner, checkpoint/resume logic, provenance manifest and independent validation.
+
 For overlapping dates, compare tester history with the live observer/export data where possible. Differences should be recorded and explained; they should not be silently reconciled by editing source records.
 
 ## 8. Acceptance checklist for a long-term MT5 tester dataset
@@ -147,12 +155,15 @@ For overlapping dates, compare tester history with the live observer/export data
 - [ ] Report, Journal, test inputs, source revision, EX5 hash and tester-probe CSVs preserved.
 - [ ] Out-of-sample/walk-forward windows checked for comparable data quality.
 - [ ] Tester results kept separate from live broker execution and latency conclusions.
+- [ ] Any multi-year raw-tick archive requirement is handled by a separate CopyTicksRange downloader with bounded requests, completeness/error checks, provenance and independent validation; do not treat a Strategy Tester report as a complete raw-data archive.
 
 ## 9. References
 
 - [MQL5 Reference — Testing Trading Strategies](https://www.mql5.com/en/docs/runtime/testing)
 - [MQL5 Algo Book — Generating ticks in tester](https://www.mql5.com/en/book/automation/tester/tester_ticks)
 - [MetaTrader 5 Help — Strategy Testing, execution delays and advanced commission settings](https://www.metatrader5.com/en/terminal/help/algotrading/testing)
+- [MQL5 Reference — CopyTicksRange](https://www.mql5.com/en/docs/series/copyticksrange)
+- [MQL5 Reference — CopyTicks](https://www.mql5.com/en/docs/series/copyticks)
 - [MQL5 Reference — Symbol Properties](https://www.mql5.com/en/docs/constants/environment_state/marketinfoconstants)
 - [MQL5 Article — Where your backtest stops being real: Measuring the depth of your broker's tick history (19 October 2026)](https://www.mql5.com/en/articles/24562)
 
