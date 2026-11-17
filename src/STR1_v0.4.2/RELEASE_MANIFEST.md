@@ -4,7 +4,7 @@
 - Schema: `STR1_SCHEMA_4.2`
 - Branch: `feature/str01-v0.4.2-inputs-dropdown`
 - Source tree: `src/STR1_v0.4.2/MQL5/`
-- Source revision statically audited: `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`
+- Source revision statically audited: `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`
 - Parent/source baseline: v0.4.1 source revision `1eaf63e0bf47e73e53c6a979626c7ea71fee5d51`
 - Output folder: `MQL5/Files/TickScalper/STR1_v0.4.2_Tickmill_ReadOnly`
 - Supported profiles: TICKMILL_LIVE (primary data collection) and TICKMILL_DEMO (optional separately labelled data collection)
@@ -16,7 +16,7 @@
 
 ## Release state
 
-- Static source audit: PASS
+- Static source audit: PASS (13 files; 45/45 custom functions; 113/113 EA globals; 21/21 tests invoked; 170 source assertions; 10/10 CSV widths; 30 input comments, maximum 61 characters)
 - MetaEditor compile: NOT RUN
 - Native MT5 tests: NOT RUN
 - Tickmill profile preflight: NOT RUN
