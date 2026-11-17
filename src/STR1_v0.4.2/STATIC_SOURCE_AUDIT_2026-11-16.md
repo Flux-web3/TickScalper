@@ -3,7 +3,7 @@
 **Initial audit:** 16 November 2026  
 **Final source re-audit:** 17 November 2026  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
-**Source revision audited:** `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`  
+**Source revision audited:** `ad6e26c1ba1be38512d056a91b272b95c9ec1180`  
 **Source tree:** `src/STR1_v0.4.2/MQL5/`  
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Schema:** `STR1_SCHEMA_4.2`  
@@ -114,6 +114,6 @@ This is a source-level check only; it does not replace runtime testing. Keep MT5
 
 ## 8. Audit conclusion
 
-At source revision `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`, the v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard, input-comment and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Label and Account Server are now enum dropdowns.
+At source revision `ad6e26c1ba1be38512d056a91b272b95c9ec1180`, the v0.4.2 source tree is statically consistent at lexical, include, custom-function, global-reference, native-test-invocation, CSV-width, profile-guard, input-comment and read-only API-scan levels. The manual company input has been removed without removing automatic company validation or company telemetry. Account Label and Account Server are now enum dropdowns.
 
-The candidate is ready for MetaEditor compilation and in-terminal native testing, **not** for Tickmill runtime use or tester distribution. v0.4.1 binaries and hashes do not apply to v0.4.2.
+The candidate is ready for MetaEditor compilation and in-terminal native testing, **not** for Tickmill runtime use or tester distribution. The exporter can report `COMPLETE`, but that is not a source-vs-export reconciliation PASS. The separate `Tools/validate_capture_bundle.py` referenced in earlier source comments is not present in the v0.4.2 branch tree or the v0.4.1 base tree. An independently executable validator and its exact location/version must be supplied or implemented before the reconciliation gate can close. v0.4.1 binaries and hashes do not apply to v0.4.2.
