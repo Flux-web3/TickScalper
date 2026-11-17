@@ -57,6 +57,9 @@ ulong    g_ask_change_without_flag=0;
 ulong    g_unknown_flag_ticks=0;
 ulong    g_same_millisecond_adjacent=0;
 ulong    g_time_regressions=0;
+ulong    g_ticks_on_whole_second=0;
+ulong    g_exact_1000ms_gaps=0;
+ulong    g_minutes_with_spread_change=0;
 ulong    g_minute_rows_written=0;
 ulong    g_file_write_errors=0;
 
@@ -88,6 +91,9 @@ ulong    g_minute_ask_change_without_flag=0;
 ulong    g_minute_unknown_flags=0;
 ulong    g_minute_same_msc=0;
 ulong    g_minute_time_regressions=0;
+ulong    g_minute_whole_second_ticks=0;
+ulong    g_minute_exact_1000ms_gaps=0;
+bool     g_minute_spread_changed=false;
 ulong    g_minute_first_msc=0;
 ulong    g_minute_last_msc=0;
 double   g_minute_first_bid=0.0;
@@ -203,6 +209,7 @@ bool OpenOutputFiles()
                         "bid_flag_without_change","ask_flag_without_change",
                         "bid_change_without_flag","ask_change_without_flag","unknown_flag_ticks",
                         "same_millisecond_adjacent","time_regressions",
+                        "ticks_on_whole_second","exact_1000ms_gaps","spread_changed_within_minute",
                         "min_spread_price","max_spread_price",
                         "first_bid","first_ask","last_bid","last_ask");
    if(bytes==0)
@@ -228,6 +235,7 @@ bool OpenOutputFiles()
                    "bid_flag_without_change","ask_flag_without_change",
                    "bid_change_without_flag","ask_change_without_flag","unknown_flag_ticks",
                    "same_millisecond_adjacent","time_regressions",
+                   "ticks_on_whole_second","exact_1000ms_gaps","minutes_with_spread_change",
                    "minute_rows_written","file_write_errors","elapsed_microseconds",
                    "deinit_reason","probe_status",
                    "point","trade_tick_size","digits");
@@ -260,6 +268,9 @@ void ResetMinute(const long minute_id,const ulong gap_before)
    g_minute_unknown_flags=0;
    g_minute_same_msc=0;
    g_minute_time_regressions=0;
+   g_minute_whole_second_ticks=0;
+   g_minute_exact_1000ms_gaps=0;
+   g_minute_spread_changed=false;
    g_minute_first_msc=0;
    g_minute_last_msc=0;
    g_minute_first_bid=0.0;
@@ -279,6 +290,11 @@ void FlushCurrentMinute()
       return;
 
    datetime minute_time=(datetime)(g_current_minute_id*60);
+   g_minute_spread_changed=(g_minute_has_spread &&
+                             (g_minute_max_spread-g_minute_min_spread)>g_price_epsilon);
+   if(g_minute_spread_changed)
+      g_minutes_with_spread_change++;
+
    uint bytes=FileWrite(g_minute_file,
                         PROBE_SCHEMA,g_run_label,g_actual_symbol,
                         LongText(g_current_minute_id*60000),TimeToString(minute_time,TIME_DATE|TIME_MINUTES),
@@ -292,6 +308,8 @@ void FlushCurrentMinute()
                         ULongText(g_minute_bid_change_without_flag),ULongText(g_minute_ask_change_without_flag),
                         ULongText(g_minute_unknown_flags),ULongText(g_minute_same_msc),
                         ULongText(g_minute_time_regressions),
+                        ULongText(g_minute_whole_second_ticks),ULongText(g_minute_exact_1000ms_gaps),
+                        BoolText(g_minute_spread_changed),
                         (g_minute_has_spread ? DoubleToString(g_minute_min_spread,g_digits+1) : ""),
                         (g_minute_has_spread ? DoubleToString(g_minute_max_spread,g_digits+1) : ""),
                         DoubleToString(g_minute_first_bid,g_digits),
@@ -345,6 +363,8 @@ void WriteSummary(const int deinit_reason)
                         ULongText(g_bid_change_without_flag),ULongText(g_ask_change_without_flag),
                         ULongText(g_unknown_flag_ticks),
                         ULongText(g_same_millisecond_adjacent),ULongText(g_time_regressions),
+                        ULongText(g_ticks_on_whole_second),ULongText(g_exact_1000ms_gaps),
+                        ULongText(g_minutes_with_spread_change),
                         ULongText(g_minute_rows_written),ULongText(g_file_write_errors),
                         ULongText(elapsed),IntegerToString(deinit_reason),status,
                         DoubleToString(g_point,10),DoubleToString(g_tick_size,10),
@@ -425,7 +445,10 @@ int OnInit()
                BoolText((bool)MQLInfoInteger(MQL_FORWARD)));
    Print("STR1 TESTER PROBE SAFETY: NO TRADE FUNCTIONS; no orders, positions, SL/TP changes or account actions are performed.");
    PrintFormat("STR1 TESTER PROBE OUTPUT: %s ; %s",g_minute_path,g_summary_path);
+   PrintFormat("STR1 TESTER PROBE SANDBOX: data_path=%s; files are under this agent's MQL5\\Files folder.",
+               TerminalInfoString(TERMINAL_DATA_PATH));
    Print("STR1 TESTER PROBE NOTE: per-tick real/generated provenance is NOT exposed by this CSV. Reconcile Strategy Tester Journal and agent logs separately.");
+   Print("STR1 TESTER PROBE NOTE: spread changes within a minute are one-way evidence against generated ticks; no spread change does NOT prove generation or real ticks.");
    return(INIT_SUCCEEDED);
   }
 
@@ -459,6 +482,18 @@ void OnTick()
      }
    g_last_tick_msc=tick.time_msc;
    g_last_tick_time=TimeText(tick.time);
+
+   if((tick.time_msc%1000)==0)
+     {
+      g_ticks_on_whole_second++;
+      g_minute_whole_second_ticks++;
+     }
+   if(g_previous_tick_msc>0 && tick.time_msc>g_previous_tick_msc &&
+      (tick.time_msc-g_previous_tick_msc)==1000)
+     {
+      g_exact_1000ms_gaps++;
+      g_minute_exact_1000ms_gaps++;
+     }
 
    long minute_id=(long)(tick.time_msc/60000);
    if(g_current_minute_id<0)
