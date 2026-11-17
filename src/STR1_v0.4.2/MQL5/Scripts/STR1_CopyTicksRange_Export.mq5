@@ -6,8 +6,8 @@
 //| the explicitly selected Tickmill DEMO or LIVE profile and full provenance on each row. |
 //| The result is INCOMPLETE unless every chunk was retrieved cleanly |
 //| and the summary was persisted. COMPLETE only means the export     |
-//| finished; reconciliation PASS is decided by                       |
-//| Tools/validate_capture_bundle.py against the source capture.      |
+//| finished; source-vs-export reconciliation requires a separate    |
+//| project validator, which is not bundled in this source candidate. |
 //+------------------------------------------------------------------+
 #property strict
 #property script_show_inputs
