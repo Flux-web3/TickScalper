@@ -54,7 +54,7 @@ The summary preserves both expected and observed identity. Do not treat a matchi
 3. Open Strategy Tester and select STR1_TesterCoverageProbe as the Expert Advisor. Select the exact broker symbol, the date range, and **Every tick based on real ticks**. Use a single normal test pass, not optimization or forward optimization. Use a local testing agent for the first runs so its files and logs can be collected.
 4. Enter a unique InpRunLabel, exact expected symbol/server, declared tick model and matching expected start/end inputs. The Strategy Tester date range uses an inclusive start date and an exclusive end date; the test ends on the last tick before the selected end date. [Strategy Testing](https://www.metatrader5.com/en/terminal/help/algotrading/testing).
 5. Run a short one- or two-week coverage smoke test first. Confirm that both CSVs were created in the testing agent's file sandbox and that the Journal and agent log were saved.
-6. Repeat the history-depth check on date windows before the reported ticks data begins from boundary until consecutive results stabilise. This is empirical and should be repeated per server, symbol and terminal build.
+6. Repeat the history-depth check using test windows dated before the most recently reported ticks data begins from boundary. Repeat until **two consecutive probes** report the same date. This is an empirical technique, not a guarantee about untested dates; repeat it per server, symbol and terminal build.
 7. Run the exact intended long date window. Preserve the entire Strategy Tester Journal and the local agent log, plus the CSVs and HTML report.
 
 ## Journal audit — authoritative classification
@@ -72,6 +72,12 @@ Use the run-level totals, not the sum of daily diagnostic lines (daily rows are 
 - accepted_real_tick_minute_share = accepted_real_tick_minutes / T
 
 This is a **minute-based share**, not a share of individual ticks. If a summary category is not present, do not assume zero without reviewing the entire Journal and explicitly documenting that assumption. A small parser is provided at Tools/parse_tester_journal.py; by default it fails closed when a category is absent or totals conflict.
+
+Example (run from this folder):
+ 
+    python Tools/parse_tester_journal.py path/to/TesterJournal.log --symbol EURUSD --output evidence/EURUSD_coverage.json
+
+Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Seven parser regression tests are included under tests/ and passed in a local isolated test run (7/7). The parser has not yet been run against the actual Tickmill LIVE tester Journal.
 
 ## Raw account spread considerations
 
@@ -94,7 +100,7 @@ A zero spread is a valid Tickmill Raw observation when Bid and Ask coincide. The
 ## Known development gaps before accepting v0.1.0
 
 - MetaEditor compile and MT5 tester runs have **not** yet been performed.
-- The Journal parser has unit tests but has not been exercised against the actual Tickmill LIVE tester Journal.
+- The Journal parser's 7 regression tests passed in a local isolated test run; it has not yet been exercised against the actual Tickmill LIVE tester Journal.
 - The expected date window/model are manual declarations, not read directly from the Strategy Tester.
 - The probe produces minute aggregates, not a lossless raw tick archive. A separate archive downloader is a different workstream.
 - A long-run stress test is required to confirm per-minute file I/O and agent disk usage are acceptable.
