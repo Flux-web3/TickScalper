@@ -460,14 +460,6 @@ void OnTick()
    g_last_tick_msc=tick.time_msc;
    g_last_tick_time=TimeText(tick.time);
 
-   if(g_previous_tick_msc>0)
-     {
-      if(tick.time_msc==g_previous_tick_msc)
-         g_same_millisecond_adjacent++;
-      else if(tick.time_msc<g_previous_tick_msc)
-         g_time_regressions++;
-     }
-
    long minute_id=(long)(tick.time_msc/60000);
    if(g_current_minute_id<0)
       ResetMinute(minute_id,0);
@@ -478,6 +470,22 @@ void OnTick()
       if(minute_id>g_current_minute_id+1)
          gap_before=(ulong)(minute_id-g_current_minute_id-1);
       ResetMinute(minute_id,gap_before);
+     }
+
+   // Count adjacent same-millisecond records and timestamp regressions
+   // globally and in the current minute, after the minute has been selected.
+   if(g_previous_tick_msc>0)
+     {
+      if(tick.time_msc==g_previous_tick_msc)
+        {
+         g_same_millisecond_adjacent++;
+         g_minute_same_msc++;
+        }
+      else if(tick.time_msc<g_previous_tick_msc)
+        {
+         g_time_regressions++;
+         g_minute_time_regressions++;
+        }
      }
 
    g_minute_tick_count++;
@@ -506,13 +514,17 @@ void OnTick()
       g_minute_unknown_flags++;
      }
 
-   bool quote_valid=(tick.bid>0.0 && tick.ask>0.0 && tick.ask>=tick.bid);
+   bool positive_sides=(tick.bid>0.0 && tick.ask>0.0);
+   bool quote_valid=(positive_sides && tick.ask>=tick.bid);
    if(!quote_valid)
      {
       g_invalid_quote_ticks++;
       g_minute_invalid_quote++;
      }
-   else
+
+   // Keep negative and zero spreads observable as separate measurements.
+   // A negative spread is also an invalid quote; it is never silently coerced.
+   if(positive_sides)
      {
       double spread=tick.ask-tick.bid;
       if(MathAbs(spread)<=g_price_epsilon)
@@ -545,7 +557,10 @@ void OnTick()
         }
       g_minute_last_bid=tick.bid;
       g_minute_last_ask=tick.ask;
+     }
 
+   if(quote_valid)
+     {
       if(g_previous_quote_valid)
         {
          bool bid_changed=(MathAbs(tick.bid-g_previous_bid)>g_price_epsilon);
@@ -577,11 +592,6 @@ void OnTick()
       g_previous_ask=tick.ask;
       g_previous_quote_valid=true;
      }
-
-   if(g_minute_same_msc<g_same_millisecond_adjacent)
-      g_minute_same_msc++;
-   if(g_minute_time_regressions<g_time_regressions)
-      g_minute_time_regressions++;
 
    g_previous_tick_msc=tick.time_msc;
   }
