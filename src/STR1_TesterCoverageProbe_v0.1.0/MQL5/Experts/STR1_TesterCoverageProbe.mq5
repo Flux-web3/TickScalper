@@ -483,18 +483,6 @@ void OnTick()
    g_last_tick_msc=tick.time_msc;
    g_last_tick_time=TimeText(tick.time);
 
-   if((tick.time_msc%1000)==0)
-     {
-      g_ticks_on_whole_second++;
-      g_minute_whole_second_ticks++;
-     }
-   if(g_previous_tick_msc>0 && tick.time_msc>g_previous_tick_msc &&
-      (tick.time_msc-g_previous_tick_msc)==1000)
-     {
-      g_exact_1000ms_gaps++;
-      g_minute_exact_1000ms_gaps++;
-     }
-
    long minute_id=(long)(tick.time_msc/60000);
    if(g_current_minute_id<0)
       ResetMinute(minute_id,0);
@@ -521,6 +509,18 @@ void OnTick()
          g_time_regressions++;
          g_minute_time_regressions++;
         }
+     }
+
+   if((tick.time_msc%1000)==0)
+     {
+      g_ticks_on_whole_second++;
+      g_minute_whole_second_ticks++;
+     }
+   if(g_previous_tick_msc>0 && tick.time_msc>g_previous_tick_msc &&
+      (tick.time_msc-g_previous_tick_msc)==1000)
+     {
+      g_exact_1000ms_gaps++;
+      g_minute_exact_1000ms_gaps++;
      }
 
    g_minute_tick_count++;
