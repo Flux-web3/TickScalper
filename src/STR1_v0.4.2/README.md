@@ -2,7 +2,7 @@
 
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
-**Source revision statically audited:** `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`  
+**Source revision statically audited:** `ad6e26c1ba1be38512d056a91b272b95c9ec1180`  
 **Status:** Static audit PASS; MetaEditor compile, native MT5 execution and Tickmill runtime NOT RUN  
 **Scope:** Tickmill MT5 LIVE primary; DEMO retained as an optional, explicitly selected profile; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
@@ -47,11 +47,12 @@ The separate `TICKMILL_DEMO` / `TICKMILL_LIVE` selection remains mandatory. DEMO
 
 ## Static verification
 
-The final v0.4.2 static audit covers all 13 MQL5 source/include files at revision `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`:
+The final v0.4.2 static audit covers all 13 MQL5 source/include files at revision `ad6e26c1ba1be38512d056a91b272b95c9ec1180`:
 
 - 0 lexical delimiter/string/comment issues.
 - 29 include directives; 0 unresolved local includes.
 - 45/45 custom `Str1*` functions resolved.
+- Exporter `COMPLETE` is not a source-vs-export reconciliation PASS. The separate `Tools/validate_capture_bundle.py` referenced in an earlier source comment is not present in this candidate branch or the v0.4.1 base tree; an independently executable validator and its exact location/version remain a blocking open gate.
 - 113/113 EA global references declared.
 - 21 native test functions; all 21 invoked; 170 source assertions retained.
 - All 10 CSV writer/header widths match.
@@ -67,7 +68,8 @@ Static checks do not establish MetaEditor compiler acceptance or runtime behavio
 - Native MT5 synthetic tests: **NOT RUN**. Required result is 170 passed, 0 failed.
 - Tickmill LIVE preflight and read-only smoke capture: **NOT RUN**.
 - Optional Tickmill DEMO preflight/capture: **NOT RUN**.
-- 45–60 minute ARMED collection and CopyTicksRange reconciliation: **NOT RUN**.
+- 45–60 minute ARMED collection and CopyTicksRange export: **NOT RUN**.
+- Independent source-vs-export bundle validation: **BLOCKED — validator not present in the candidate/base tree; do not treat exporter `COMPLETE` as reconciliation PASS.**
 - v0.4.2 EX5 SHA-256 provenance: **NOT AVAILABLE**.
 - Tester distribution: **NOT APPROVED**.
 
