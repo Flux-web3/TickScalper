@@ -31,6 +31,6 @@
 - EX5 SHA-256: **PARTIAL** — Screenshot 266 shows hash calculation for all three intended EX5 files, but exact 64-character values are not yet recorded in clean text and binaries were not uploaded for independent re-hashing.
 - Tester distribution: **NOT APPROVED**.
 
-[Full evidence review](${evidence})
+[Full evidence review](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/compilation/v0.4.2%20test%20evidence/V0.4.2_EVIDENCE_REVIEW_2026-11-17.md)
 
 Never distribute or trade this candidate until the outstanding smoke/duration, market-data quality, reusable validation and binary-hash provenance gates are closed and the owner explicitly approves the exact compiled binaries. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading checkbox unchecked.
