@@ -35,7 +35,7 @@ input string InpOutputId         = "";   // Letters, digits, underscore, hyphen.
 
 input group "Chunking"
 input int    InpInitialChunkSeconds = 300;     // Initial span; full chunks split on millisecond boundaries.
-input int    InpMaxTicksPerChunk    = 150000;  // Split full buffers; indivisible 1-ms overflow means INCOMPLETE.
+input int    InpMaxTicksPerChunk    = 150000;  // Split full buffers; indivisible 1-ms overflow = INCOMPLETE.
 input int    InpMaxRetries          = 3;
 input int    InpRetrySleepMs        = 300;
 input int    InpMaxSplitDepth       = 32;      // Hard recursion-depth bound.
