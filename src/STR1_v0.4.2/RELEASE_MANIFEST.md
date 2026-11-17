@@ -14,6 +14,14 @@
 - Account Server: dropdown selection validated against actual MT5 account server
 - Account Label: dropdown (Raw Demo / Raw Live / Classic Demo / Classic Live); DEMO/LIVE component validated against Broker Profile, Raw/Classic is declared metadata
 
+## MT5 Strategy Tester for long-term historical testing
+
+MT5 Strategy Tester is recommended as the project's native historical replay/backtesting environment for month- and year-long research. For tick-driven scalping, final validation must use **Every tick based on real ticks** and a separate audit of the tester Journal for absent, discarded or generated tick minutes. Missing or rejected real ticks may be replaced with generated ticks from M1 bars; History Quality alone is not a sufficient measure of accepted real-tick coverage. Use M1 OHLC/Open prices only for coarse screening of bar-driven strategies.
+
+The current v0.4.2 live observer is not yet validated inside Strategy Tester. It has Tickmill company/server, terminal connection/synchronisation and timer-driven collection assumptions. Historical testing should use a separate no-trade coverage probe or tester-specific adapter; do not weaken the live observer's safeguards. No long-range tester run has yet been performed.
+
+See [MT5 Strategy Tester — Long-Horizon Historical Data and Strategy Testing Guide](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.2-inputs-dropdown/src/STR1_v0.4.2/MT5_STRATEGY_TESTER_HISTORICAL_DATA_GUIDE.md) for the workflow, tick-coverage audit, cost treatment, time/session caveats and acceptance checklist. Official references: [MQL5 Strategy Tester](https://www.mql5.com/en/docs/runtime/testing), [MQL5 tick-generation guide](https://www.mql5.com/en/book/automation/tester/tester_ticks), and [MQL5 broker tick-history depth analysis (19 October 2026)](https://www.mql5.com/en/articles/24562).
+
 ## Release state — evidence reviewed 17 November 2026
 
 - Static source audit: **PASS** (13 files; 45/45 custom functions; 113/113 EA globals; 21/21 tests invoked; 170 source assertions; 10/10 CSV widths; 30 input comments, maximum 61 characters).
@@ -27,10 +35,10 @@
 - CopyTicksRange export: **PASS for export completion** — COMPLETE, 14 chunks, 0 failed, 3,496 rows, 14 API calls.
 - Independent row-level source/export comparison: **PASS for this exact run** — 3,496/3,496 records matched; 0 identity, tick-field or millisecond-ordinal mismatches. All 14 chunk ranges are contiguous and all copied/written counts reconcile. This comparison was performed separately during the evidence review.
 - Reusable version-controlled validator: **OPEN** — no validator exists under audit/reconciliation; the above is a per-capture review result, not a committed reusable tool.
-- Data quality: **REVIEW REQUIRED** — spread is exactly zero in all 3,496 source and export rows; 69 BID and 1 ASK flag-without-change observations. Do not use this sample for spread/cost calibration, profitability analysis or execution claims until investigated.
+- Data quality: **REVIEW REQUIRED due to tick-flag/value observations** — 69 BID and 1 ASK flag-without-change observations. The owner confirms this is a Tickmill Raw account and zero spread during the observed session is expected; all 3,496 zero-spread records are accepted as valid observations, not a collector fault. Source code DataQualityStatus() is triggered by tick-flag/value mismatches or unknown flags, not by spread. Review the 70 flag/value observations before enabling strategy signals. A zero spread does not remove applicable Raw commission, slippage or execution costs.
 - EX5 SHA-256: **PARTIAL** — Screenshot 266 shows hash calculation for all three intended EX5 files, but exact 64-character values are not yet recorded in clean text and binaries were not uploaded for independent re-hashing.
 - Tester distribution: **NOT APPROVED**.
 
 [Full evidence review](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/compilation/v0.4.2%20test%20evidence/V0.4.2_EVIDENCE_REVIEW_2026-11-17.md)
 
-Never distribute or trade this candidate until the outstanding smoke/duration, market-data quality, reusable validation and binary-hash provenance gates are closed and the owner explicitly approves the exact compiled binaries. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading checkbox unchecked.
+Never distribute or trade this candidate until the outstanding smoke/duration, tick-flag review, reusable validation and binary-hash provenance gates are closed and the owner explicitly approves the exact compiled binaries. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading checkbox unchecked.
