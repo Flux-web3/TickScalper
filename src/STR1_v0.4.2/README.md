@@ -2,7 +2,7 @@
 
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
-**Source revision statically audited:** `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`  
+**Source revision statically audited:** `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`  
 **Status:** Static audit PASS; MetaEditor compile, native MT5 execution and Tickmill runtime NOT RUN  
 **Scope:** Tickmill MT5 LIVE primary; DEMO retained as an optional, explicitly selected profile; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
@@ -47,7 +47,7 @@ The separate `TICKMILL_DEMO` / `TICKMILL_LIVE` selection remains mandatory. DEMO
 
 ## Static verification
 
-The final v0.4.2 static audit covers all 13 MQL5 source/include files at revision `3bff1afe85d2981b2ea84e6a4678dc010dc4e077`:
+The final v0.4.2 static audit covers all 13 MQL5 source/include files at revision `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`:
 
 - 0 lexical delimiter/string/comment issues.
 - 29 include directives; 0 unresolved local includes.
@@ -57,7 +57,7 @@ The final v0.4.2 static audit covers all 13 MQL5 source/include files at revisio
 - All 10 CSV writer/header widths match.
 - 0 order/position execution API references in the observer EA and exporter.
 - 0 manual company/server input references in the active MQL5 source.
-- All 30 MQL5 input help comments are within the documented 63-character limit.
+- All 30 MQL5 input help comments are within the documented 63-character limit (longest: 61 characters).
 
 Static checks do not establish MetaEditor compiler acceptance or runtime behaviour.
 
