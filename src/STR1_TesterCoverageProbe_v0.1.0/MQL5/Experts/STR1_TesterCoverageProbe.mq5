@@ -464,6 +464,7 @@ void OnTick()
    if(!SymbolInfoTick(_Symbol,tick))
      {
       g_tick_read_failures++;
+      g_previous_quote_valid=false;
       return;
      }
    g_tick_snapshots_read++;
@@ -471,6 +472,7 @@ void OnTick()
    if(tick.time_msc==0)
      {
       g_invalid_time_ticks++;
+      g_previous_quote_valid=false;
       return;
      }
 
@@ -493,6 +495,10 @@ void OnTick()
       if(minute_id>g_current_minute_id+1)
          gap_before=(ulong)(minute_id-g_current_minute_id-1);
       ResetMinute(minute_id,gap_before);
+      // Do not compare a quote after an inactive-minute gap with a stale quote
+      // from before the gap; flags are only compared across a contiguous stream.
+      if(gap_before>0)
+         g_previous_quote_valid=false;
      }
 
    // Count adjacent same-millisecond records and timestamp regressions
@@ -508,6 +514,7 @@ void OnTick()
         {
          g_time_regressions++;
          g_minute_time_regressions++;
+         g_previous_quote_valid=false;
         }
      }
 
@@ -555,6 +562,7 @@ void OnTick()
      {
       g_invalid_quote_ticks++;
       g_minute_invalid_quote++;
+      g_previous_quote_valid=false;
      }
 
    // Keep negative and zero spreads observable as separate measurements.
