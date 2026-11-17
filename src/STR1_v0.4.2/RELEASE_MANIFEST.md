@@ -26,6 +26,7 @@ See [MT5 Strategy Tester — Long-Horizon Historical Data and Strategy Testing G
 
 - Static source audit: **PASS** (13 files; 45/45 custom functions; 113/113 EA globals; 21/21 tests invoked; 170 source assertions; 10/10 CSV widths; 30 input comments, maximum 61 characters).
 - Source/package consistency: **PASS** — all 13 MQL5 source/include blob hashes are identical between audited source revision ad6e26c1ba1be38512d056a91b272b95c9ec1180 and package snapshot 5b1dc53b6e84e91a85f6404fdd40bfbe6b95624a.
+- Latest PR documentation snapshot: **PASS** — the same 13 MQL5 source/include blob hashes were rechecked at documentation commit 39b98bb7aa87a74b10b1eab9d80813584cf54ee8; all match the statically audited source revision. This commit adds documentation only.
 - MetaEditor compile: **PASS** — observer EA, CopyTicksRange exporter and native-test script each compiled with 0 errors and 0 warnings (screenshots 262–264). Terminal build 6316 is recorded; exact MetaEditor build is not explicit in the screenshots.
 - Native MT5 tests: **PASS** — 170 passed, 0 failed. Synthetic tests only; not broker runtime or strategy validation.
 - Tickmill LIVE account preflight: **PASS for observed identity** — company Tickmill Ltd, server Tickmill-Live, mode REAL, symbol EURUSD, terminal build 6316. Raw Live is a declared account label, not independently verified by MT5.
