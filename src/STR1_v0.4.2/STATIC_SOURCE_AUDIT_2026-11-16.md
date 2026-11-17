@@ -1,6 +1,7 @@
 # STR-01 v0.4.2 inputs and static source audit
 
-**Audit date:** 17 November 2026  
+**Initial audit:** 16 November 2026  
+**Final source re-audit:** 17 November 2026  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
 **Source revision audited:** `db1f7cf6f823e8224a257b50b91e5c6e1e598bda`  
 **Source tree:** `src/STR1_v0.4.2/MQL5/`  
