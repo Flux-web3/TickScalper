@@ -3,7 +3,7 @@
 **Build ID:** `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`  
 **Branch:** `feature/str01-v0.4.2-inputs-dropdown`  
 **Source revision statically audited:** `ad6e26c1ba1be38512d056a91b272b95c9ec1180`  
-**Status:** Static audit PASS; MetaEditor compile, native MT5 execution and Tickmill runtime NOT RUN  
+**Status:** Static audit PASS; 17 Nov evidence: all three MetaEditor compiles PASS (0 errors/0 warnings), native synthetic tests PASS (170/0), Tickmill LIVE observer run VALID_COMPLETE, and 3,496/3,496 source/export tick rows independently matched. Data quality REVIEW_REQUIRED; separate smoke run missing; only long capture is 67:37.994 (outside 45–60 min); EX5 hash text record incomplete; tester release NOT APPROVED  
 **Scope:** Tickmill MT5 LIVE primary; DEMO retained as an optional, explicitly selected profile; EURUSD family only  
 **Mode:** Read-only observer; no trade execution or position management  
 **Schema:** `STR1_SCHEMA_4.2`
@@ -62,15 +62,20 @@ The final v0.4.2 static audit covers all 13 MQL5 source/include files at revisio
 
 Static checks do not establish MetaEditor compiler acceptance or runtime behaviour.
 
-## Release gates
+## Latest runtime evidence — 17 November 2026
 
-- MetaEditor compile of observer EA, exporter and native-test script: **NOT RUN**. Each must show 0 errors and 0 warnings.
-- Native MT5 synthetic tests: **NOT RUN**. Required result is 170 passed, 0 failed.
-- Tickmill LIVE preflight and read-only smoke capture: **NOT RUN**.
-- Optional Tickmill DEMO preflight/capture: **NOT RUN**.
-- 45–60 minute ARMED collection and CopyTicksRange export: **NOT RUN**.
-- Independent source-vs-export bundle validation: **BLOCKED — validator not present in the candidate/base tree; do not treat exporter `COMPLETE` as reconciliation PASS.**
-- v0.4.2 EX5 SHA-256 provenance: **NOT AVAILABLE**.
+[Full evidence review and source/export comparison](https://github.com/Flux-web3/TickScalper/blob/main/evidence/project-owner/compilation/v0.4.2%20test%20evidence/V0.4.2_EVIDENCE_REVIEW_2026-11-17.md)
+
+- All three MetaEditor compiles: **PASS** — 0 errors and 0 warnings for observer EA, exporter and native-test script (screenshots 262–264).
+- Native MT5 synthetic tests: **PASS** — 170 passed, 0 failed. This does not prove broker runtime or strategy performance.
+- Tickmill LIVE preflight: **PASS for observed account identity** — Tickmill Ltd / Tickmill-Live / REAL / EURUSD on terminal build 6316. The Raw Live label is declared metadata, not an MT5-verified account product.
+- Observer runtime: **VALID_COMPLETE** — one armed run; 3,496 raw rows, 3,465 callbacks, 758 feature rows; counters match, final flush complete, zero queue overflows/write failures/disconnects.
+- Separate read-only smoke capture: **NOT SEPARATELY EVIDENCED**.
+- Prescribed 45–60 minute capture: **NOT MET** — the only supplied run lasted 67:37.994 from arming, approximately 7:38 over the upper limit.
+- CopyTicksRange export: **PASS for export completion** — COMPLETE, 14/14 chunks, 0 failed, 3,496 rows.
+- Independent row-level reconciliation: **PASS for this exact capture** — a separate CSV comparison matched 3,496/3,496 records with zero identity, tick-field or ordinal mismatches. A reusable version-controlled validator is still absent and remains a repeatability follow-up.
+- Data quality: **REVIEW REQUIRED** — every one of 3,496 records has zero spread; 69 BID and 1 ASK flag-without-change observations. Do not use this sample for spread/cost or profitability research until investigated.
+- EX5 hashes: **PARTIAL** — screenshot 266 shows SHA-256 calculations for all three binaries, but complete values are not yet present in the text manifest or independently recomputable from uploaded binaries.
 - Tester distribution: **NOT APPROVED**.
 
-Do not install or distribute this candidate until its own compile, native-test, account preflight, binary hash and owner release gates pass. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading checkbox unchecked.
+The runtime logs and CSVs show the observer remained read-only. The LIVE symbol snapshot records terminal Auto Trading and MQL trade permission as false. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading checkbox unchecked. Do not distribute or execute this candidate for trading until the remaining gates are closed and the owner explicitly approves the exact source revision and binaries.
