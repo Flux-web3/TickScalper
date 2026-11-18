@@ -4,7 +4,7 @@
 Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded sizing, protective stop, request/transaction/position reconciliation, close and final flat state. This does not validate strategy alpha, profitability or LIVE execution parity.
 
 ## Staged sequence
-1. MetaEditor compile, static safety review and source/build/hash binding.
+1. MetaEditor compile, static safety review and source/build/hash binding. Enter a unique pseudonymous Tester ID in each harness instance.
 2. Unarmed attach and identity-only verification.
 3. Negative preflight matrix: wrong environment, unsupported symbol (not EURUSD/XAUUSD family), invalid inputs, permissions and duplicate same-symbol exposure.
 4. Attach two independent instances concurrently: EURUSD on one chart and XAUUSD on another. Use separate Run IDs and Magic Numbers.
@@ -21,7 +21,7 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 - 0.01-lot hard ceiling; broker minimum lot must fit.
 - Positive account-currency loss budget with explicit commission/slippage reserves; the cost model must be confirmed before arming; allocate at most 50% of the combined demo-test loss budget to each instrument.
 - Initial server-side SL required in the entry request.
-- Market entry is FOK-only. If the symbol does not support FOK, no order is sent. Any unexpected partial fill or working remainder order requires manual reconciliation.
+- Market entry is FOK-only. Request/Instant execution modes permit FOK by mode; Market/Exchange modes require the explicit SYMBOL_FILLING_FOK flag. If FOK is unsupported, no order is sent. Any unexpected partial fill or working remainder order requires manual reconciliation.
 - Entry and exit deals must share the same stable position identifier.
 - The one-second position-management timer must start successfully before arming; arm deadline is also checked before submission on every tick.
 - OrderCheck must pass both its boolean result and its check-result return code (zero) before OrderSend is called.
@@ -31,7 +31,7 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 - No grid, martingale, averaging, scale-in or automatic re-entry. Only the explicitly paired EURUSD/XAUUSD two-instance test is permitted; no other symbols or unrelated exposures.
 
 ## Metrics
-Request/retcode; order/deal/position identifiers; requested and filled volume; reference/fill/exit prices; attached SL; account currency; leverage and margin mode; margin/free-margin share; planned loss; commission/slippage reserve; actual commission, swap, signed entry/exit slippage and realised P&L; spread and quote age; request-call time; first transaction callback time; position-poll detection time (with one-second polling caveat); close-call time; terminal ping; failure/rejection reasons.
+Tester ID, Run ID, event ID/sequence, server timestamp and local monotonic timestamp; request/retcode; order/deal/position identifiers; requested and filled volume; reference/fill/exit prices; attached SL; account currency; leverage and margin mode; margin/free-margin share; planned loss; commission/slippage reserve; actual commission, swap, signed entry/exit slippage and realised P&L; spread and quote age; request-call time; first transaction callback time; position-poll detection time (with one-second polling caveat); close-call time; terminal ping; failure/rejection reasons.
 
 ## Interpretation
 Client-side request-call duration and callback timestamps are not pure network RTT or one-way broker processing time. Demo execution does not establish live liquidity or slippage. Harness P&L is not strategy evidence; there is no alpha logic.
