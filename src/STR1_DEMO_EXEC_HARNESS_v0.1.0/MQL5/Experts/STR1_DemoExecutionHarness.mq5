@@ -326,7 +326,8 @@ bool ValidateInputs(string &reason)
    if(!SupportedTestInstrument(_Symbol)) { reason="ONLY_EURUSD_OR_XAUUSD_SUPPORTED"; return false; }
    if(!ValidRunId(InpTesterId)) { reason="TESTER_ID_REQUIRED_AND_MUST_BE_6_TO_24_SAFE_CHARACTERS"; return false; }
    if(!ValidRunId(InpRunId)) { reason="RUN_ID_INVALID"; return false; }
-   if(InpMagicNumber==0) { reason="NONZERO_MAGIC_REQUIRED"; return false; }
+   if(InpArmExecution && InpMagicNumber==0)
+     { reason="NONZERO_MAGIC_REQUIRED_FOR_ARMED_EXECUTION"; return false; }
 
    // Symbol identity and contract metadata are required even for an unarmed
    // preflight attach so that the operator can populate safe inputs first.
