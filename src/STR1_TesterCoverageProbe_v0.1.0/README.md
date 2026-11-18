@@ -60,7 +60,7 @@ The summary preserves both expected and observed identity. Exact expected symbol
 2. In MT5 connect to the intended Tickmill server and select the exact symbol in Market Watch.
 3. Open Strategy Tester and select STR1_TesterCoverageProbe as the Expert Advisor. Select the exact broker symbol, the date range, and **Every tick based on real ticks**. Use a single normal test pass, not optimization or forward optimization. Use a local testing agent for the first runs so its files and logs can be collected.
 4. Enter a unique InpRunLabel, exact expected symbol/server, declared tick model and matching expected start/end inputs. The Strategy Tester date range uses an inclusive start date and an exclusive end date; the test ends on the last tick before the selected end date. [Strategy Testing](https://www.metatrader5.com/en/terminal/help/algotrading/testing).
-5. Run a short one- or two-week coverage smoke test first. Confirm that both CSVs were created in the testing agent's file sandbox and that the Journal and agent log were saved.
+5. Run a short one- or two-week coverage smoke test first. Confirm that both CSVs were created under MT5's shared Files folder at `Terminal\Common\Files\TickScalper\STR1_TesterCoverageProbe\`. Save the tester Journal and agent log separately from the agent's local Journal tools.
 6. Repeat the history-depth check using test windows dated before the most recently reported ticks data begins from boundary. Repeat until **two consecutive probes** report the same date. This is an empirical technique, not a guarantee about untested dates; repeat it per server, symbol and terminal build.
 7. Run the exact intended long date window. Preserve the entire Strategy Tester Journal and the local agent log, plus the CSVs and HTML report.
 
