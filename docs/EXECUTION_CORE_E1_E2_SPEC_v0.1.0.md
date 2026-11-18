@@ -230,7 +230,7 @@ No scenario is accepted based on Python source-policy tests alone. Native MQL5 c
 - Account ledger/lock: implemented in source with 64-bit account partition/policy fingerprints; not contention-tested.
 - Risk governor: first fail-closed implementation; DEMO-only symbol/volume/position/margin limits and current floating-loss checks apply.
 - Execution adapter: one-shot FOK price-bounded entry and exclusive CLOSING-state close implementation; owned positions may be closed without an SL; ambiguous-close retry is gated by explicit manual reconciliation. Not broker-tested.
-- Python source-policy suite: **68 unique test methods** cover intent/policy fingerprints, account binding/rebind, post-fill risk, price-bounded entries, emergency close without SL and explicit recovery from ambiguous close. Latest PR #13 CI is running; no result is claimed until it completes. The earlier 43/43 run is historical only.
+- Python source-policy suite: **68/68 passed** in [PR #13 workflow run 44338170106](https://github.com/Flux-web3/TickScalper/actions/runs/44338170106) on source commit `cf192c6fbb4cdf378c32a4c7158a9bd6d2c6d56b`; Python `compileall` passed. Three later commits changed documentation only; source and tests are unchanged from the tested commit. This is not MQL5 compilation or MT5 runtime validation. The old 43/43 result is historical only.
 - MetaEditor compile: NOT RUN.
 - Native MT5 tests: NOT RUN.
 - E0 DEMO acceptance: NOT RUN.
