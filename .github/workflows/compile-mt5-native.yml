@@ -78,7 +78,8 @@ jobs:
             "MetaTrader installer process id: $($setupProcess.Id)"
             "MetaEditor version: $($meta.VersionInfo.FileVersion)"
             "Terminal version: $($terminal.VersionInfo.FileVersion)"
-            "Standard Trade.mqh present: $(Test-Path $headersReady)"
+            "Terminal data directory: $($terminalDataDir.FullName)"
+            "Standard Trade.mqh present: $((Test-Path (Join-Path $terminalDataDir.FullName 'MQL5\\Include\\Trade\\Trade.mqh')))"
             "Source commit: $env:GITHUB_SHA"
           ) | Set-Content build-artifacts/build-environment.txt -Encoding utf8
 
