@@ -20,10 +20,11 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Install official MetaTrader 5 and MetaEditor
+      - name: Install official MetaTrader 5 and initialise standard MQL5 headers
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force build-artifacts | Out-Null
           $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
           $installRoot = "C:\MT5"
           Invoke-WebRequest "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe" -OutFile $installer
@@ -31,19 +32,53 @@ jobs:
           if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "MetaQuotes") {
             throw "MetaTrader installer signature is invalid or not signed by MetaQuotes: $($signature.Status)"
           }
-          $setup = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -Wait -PassThru
-          if ($setup.ExitCode -ne 0) { throw "MetaTrader setup failed: $($setup.ExitCode)" }
-          $meta = Get-ChildItem $installRoot -Filter "metaeditor64.exe" -Recurse -File | Select-Object -First 1
-          $terminal = Get-ChildItem $installRoot -Filter "terminal64.exe" -Recurse -File | Select-Object -First 1
-          if (-not $meta -or -not $terminal) { throw "MetaEditor or terminal64.exe missing after installation" }
+
+          # The web installer starts a child installer process. Its own process
+          # exit code is not used as the install verdict; verify installed files.
+          $setupProcess = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -PassThru
+          $deadline = (Get-Date).AddMinutes(5)
+          $meta = $null
+          $terminal = $null
+          do {
+            if (Test-Path $installRoot) {
+              $meta = Get-ChildItem $installRoot -Filter "metaeditor64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+              $terminal = Get-ChildItem $installRoot -Filter "terminal64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if ($meta -and $terminal) { break }
+            Start-Sleep -Seconds 5
+          } while ((Get-Date) -lt $deadline)
+          if (-not $meta -or -not $terminal) {
+            throw "MetaTrader installation did not produce both metaeditor64.exe and terminal64.exe within five minutes."
+          }
+
+          # MT5 unpacks the standard MQL5 Include library on first terminal
+          # startup. This isolated portable launch has no broker account login,
+          # no EA chart startup and no trade credentials.
+          $terminalProcess = Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru
+          $headersReady = Join-Path $installRoot "MQL5\Include\Trade\Trade.mqh"
+          $headerDeadline = (Get-Date).AddMinutes(3)
+          while (-not (Test-Path $headersReady) -and (Get-Date) -lt $headerDeadline) {
+            Start-Sleep -Seconds 3
+          }
+          if (-not (Test-Path $headersReady)) {
+            if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }
+            throw "MT5 first-start did not unpack the standard MQL5 Trade include library."
+          }
+          if (-not $terminalProcess.HasExited) {
+            Stop-Process -Id $terminalProcess.Id -Force
+            Wait-Process -Id $terminalProcess.Id -Timeout 20 -ErrorAction SilentlyContinue
+          }
+
           "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "TERMINAL_PATH=$($terminal.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2 | Out-Null
           @(
             "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
             "Installer signer: $($signature.SignerCertificate.Subject)"
+            "MetaTrader installer process id: $($setupProcess.Id)"
             "MetaEditor version: $($meta.VersionInfo.FileVersion)"
             "Terminal version: $($terminal.VersionInfo.FileVersion)"
+            "Standard Trade.mqh present: $(Test-Path $headersReady)"
             "Source commit: $env:GITHUB_SHA"
           ) | Set-Content build-artifacts/build-environment.txt -Encoding utf8
 
