@@ -38,7 +38,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("FILE_SHARE_WRITE", lock_open)
 
     def test_ledger_is_append_only_and_fail_closed_on_corruption(self):
-        append = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool ValidatePolicy", 1)[0]
+        append = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool KillSwitchExists", 1)[0]
         self.assertIn("FileSeek(ledger_handle,0,SEEK_END)", append)
         self.assertIn("FileWriteString", append)
         self.assertIn("FileFlush", append)
