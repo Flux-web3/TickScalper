@@ -275,6 +275,7 @@ private:
          policy.max_daily_loss_currency<=0.0 ||
          policy.max_open_positions<1 ||
          policy.commission_reserve_per_lot<0.0 ||
+         policy.swap_reserve_per_lot<0.0 ||
          policy.slippage_reserve_per_lot<0.0 ||
          policy.other_fee_reserve_per_lot<0.0 ||
          policy.max_entry_deviation_points<0 ||
@@ -285,6 +286,7 @@ private:
          !MathIsValidNumber(policy.max_margin_use_percent_equity) ||
          !MathIsValidNumber(policy.max_daily_loss_currency) ||
          !MathIsValidNumber(policy.commission_reserve_per_lot) ||
+         !MathIsValidNumber(policy.swap_reserve_per_lot) ||
          !MathIsValidNumber(policy.slippage_reserve_per_lot) ||
          !MathIsValidNumber(policy.other_fee_reserve_per_lot))
         {
@@ -312,6 +314,7 @@ private:
          !STR1_IsSafeToken(intent.strategy_version,1,24) ||
          !STR1_IsSafeToken(intent.symbol,3,32) ||
          intent.magic_number==0 ||
+         (intent.side!=STR1_SIDE_BUY && intent.side!=STR1_SIDE_SELL) ||
          intent.requested_volume<=0.0 ||
          !MathIsValidNumber(intent.requested_volume) ||
          !MathIsValidNumber(intent.reference_bid) ||
@@ -322,6 +325,7 @@ private:
          !MathIsValidNumber(intent.stop_loss_price) || intent.stop_loss_price<=0.0 ||
          !MathIsValidNumber(intent.max_risk_account_currency) ||
          intent.max_risk_account_currency<=0.0 ||
+         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
          intent.max_spread_points<=0 ||
          intent.max_quote_age_seconds<1 || intent.max_quote_age_seconds>30 ||
          intent.created_at<=0 || intent.expires_at<=now || intent.expires_at<=intent.created_at)
@@ -428,7 +432,35 @@ private:
             reason="EXISTING_POSITION_RISK_UNCOMPUTABLE_"+symbol+"_"+calc_reason;
             return false;
            }
+         // Keep current adverse floating loss in the risk estimate when it
+         // exceeds the original entry-to-stop calculation (e.g. after a gap).
+         MqlTick exposure_tick;
+         if(!SymbolInfoTick(symbol,exposure_tick) ||
+            !MathIsValidNumber(exposure_tick.bid) ||
+            !MathIsValidNumber(exposure_tick.ask) ||
+            exposure_tick.bid<=0.0 || exposure_tick.ask<=0.0 ||
+            exposure_tick.ask<exposure_tick.bid || exposure_tick.time<=0)
+           {
+            reason="EXISTING_POSITION_CURRENT_QUOTE_INVALID_"+symbol;
+            return false;
+           }
+         long exposure_age=(long)TimeTradeServer()-(long)exposure_tick.time;
+         if(exposure_age<0 || exposure_age>30)
+           {
+            reason="EXISTING_POSITION_QUOTE_STALE_"+symbol;
+            return false;
+           }
+         double mark=(pos_type==POSITION_TYPE_BUY?exposure_tick.bid:exposure_tick.ask);
+         double floating_pnl=0.0;
+         if(!OrderCalcProfit(order_type,symbol,volume,entry,mark,floating_pnl) ||
+            !MathIsValidNumber(floating_pnl))
+           {
+            reason="EXISTING_POSITION_FLOATING_PNL_CALC_FAILED_"+symbol;
+            return false;
+           }
+         actual_risk=MathMax(actual_risk,MathMax(0.0,-floating_pnl));
          actual_risk+=(policy.commission_reserve_per_lot+
+                       policy.swap_reserve_per_lot+
                        policy.slippage_reserve_per_lot+
                        policy.other_fee_reserve_per_lot)*volume;
 
@@ -1067,7 +1099,9 @@ public:
         }
 
       MqlTick tick;
-      if(!SymbolInfoTick(intent.symbol,tick) || tick.bid<=0.0 || tick.ask<=0.0 ||
+      if(!SymbolInfoTick(intent.symbol,tick) ||
+         !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+         tick.bid<=0.0 || tick.ask<=0.0 ||
          tick.ask<tick.bid || tick.time<=0)
         {
          reason="CURRENT_SYMBOL_QUOTE_INVALID";
@@ -1078,7 +1112,9 @@ public:
         }
       long quote_age=(long)TimeTradeServer()-(long)tick.time;
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      if(quote_age<0 || quote_age>intent.max_quote_age_seconds || point<=0.0 ||
+      if(quote_age<0 || quote_age>intent.max_quote_age_seconds ||
+         !MathIsValidNumber(point) || point<=0.0 ||
+         !MathIsValidNumber((tick.ask-tick.bid)/point) ||
          (tick.ask-tick.bid)/point>(double)intent.max_spread_points ||
          tick.time_msc<intent.source_quote_time_msc ||
          tick.time_msc-intent.source_quote_time_msc>(long)intent.max_quote_age_seconds*1000)
@@ -1112,6 +1148,15 @@ public:
         }
 
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+      if(!MathIsValidNumber(equity) || !MathIsValidNumber(margin_used) ||
+         equity<=0.0 || margin_used<0.0)
+        {
+         reason="ACCOUNT_EQUITY_OR_MARGIN_VALUE_INVALID";
+         decision.reason_code=STR1_RISK_MARGIN_LIMIT;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       double available_margin=equity*policy.max_margin_use_percent_equity/100.0-margin_used;
       double available_risk=MathMin(policy.max_trade_risk_currency,intent.max_risk_account_currency);
       available_risk=MathMin(available_risk,
@@ -1147,7 +1192,9 @@ public:
       double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
       double volume_max=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MAX);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
-      if(volume_min<=0.0 || volume_step<=0.0 || volume_max<volume_min)
+      if(!MathIsValidNumber(volume_min) || !MathIsValidNumber(volume_step) ||
+         !MathIsValidNumber(volume_max) ||
+         volume_min<=0.0 || volume_step<=0.0 || volume_max<volume_min)
         {
          reason="SYMBOL_VOLUME_SPECIFICATION_INVALID";
          decision.reason_code=STR1_RISK_BROKER_CALCULATION_FAILED;
@@ -1177,6 +1224,7 @@ public:
                                intent.stop_loss_price,price_risk,calc_reason))
             continue;
          double costs=(policy.commission_reserve_per_lot+
+                       policy.swap_reserve_per_lot+
                        policy.slippage_reserve_per_lot+
                        policy.other_fee_reserve_per_lot)*volume;
          double risk=price_risk+costs;
