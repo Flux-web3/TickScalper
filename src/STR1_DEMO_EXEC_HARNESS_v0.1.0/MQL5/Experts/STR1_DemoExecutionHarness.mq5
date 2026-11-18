@@ -3,7 +3,7 @@
 //| One-shot Tickmill DEMO order-lifecycle test; not a strategy.      |
 //+------------------------------------------------------------------+
 #property strict
-#property version "000.100"
+#property version "1.000"
 #property description "One-shot Tickmill DEMO execution harness; no signal wiring."
 
 #include <Trade/Trade.mqh>
