@@ -29,36 +29,46 @@ Client-side timings are not pure network RTT, one-way broker latency or matching
 
 Leverage is observed, not changed. Margin requirements are calculated from current broker/account/symbol conditions. Leverage does not reduce underlying position risk.
 
-## Current acceptance status — 18 November 2026
+## Current acceptance status — 18 November 2026 (latest hardened source)
 
-- E0 source-policy CI: **PASS — 52/52** in [run 44372866158](https://github.com/Flux-web3/TickScalper/actions/runs/44372866158).
-- E1/E2 source-policy CI: **PASS — 75/75** in [run 44372865886](https://github.com/Flux-web3/TickScalper/actions/runs/44372865886).
-- Native MetaEditor 5.0.0.6325: **PASS — E0 and E1/E2 compile probe both generated EX5 with 0 errors / 0 warnings** in [run 44372865964](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964).
-- E0 EX5 SHA-256: `25CE488CFC3EE4346D0927CAE8B0CFF7C1791AB7090A3F9F3E5BED45903040BF`.
-- E1/E2 compile-probe EX5 SHA-256: `5F03D5EC4D17D30370AE719724DBB34DFA836E7D8213C6DA7451B248B47CB41F`.
-- [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) tested head: `c5ba5e6de29b61990309939997e8afabc23dd1df`, stacked on PR #13 head `bde3c6df479e4538346da10088b347725e98bdf5`. PR #13 and PR #14 remain open; neither is merged into `main`.
-- [Build artifact 14459642297](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964/artifacts/14459642297) contains E0/E1/E2 sources, both EX5 files, compiler logs, JSON results and manifest. Manifest build-context commit: `01a22a26d9b2380e4ff24164ff595d39def7e372`. Artifact ZIP SHA-256: `fee031cd388a2c4500218e54bc5921599e142df427b62452b7ed56e32fc28e52`.
-- The 11 manifest file hashes and byte counts were independently recomputed after download: **11/11 matched**.
-- MetaEditor CLI exit code was `1` for each single-file compile. This is expected: MetaEditor returns the number of successfully compiled files (one per invocation); the decisive checks are the compiler log's `Result: 0 errors, 0 warnings` and the freshly generated EX5. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
-- MT5 local Tickmill terminal attach / load / unarmed metadata preflight: **NOT RUN**.
-- Tickmill-Demo negative preflight matrix: **NOT RUN**.
-- Paired EURUSD/XAUUSD DEMO BUY and SELL lifecycle, including history reconciliation: **NOT RUN**.
-- E1/E2 native terminal ledger/restart/concurrency runtime tests: **NOT RUN**.
-- STR-01 TradeIntent integration, LIVE trading and community distribution: **NOT APPROVED**.
+- **Latest code-tested PR #14 head:** `8b42aea0fa255c75772b43b4ea415cb866ff354a`.
+- **PR #14 build-context commit:** `ecf4ccafcd4fb6c7b711840dabc4922646bc4a2f` (the GitHub Actions merge-context commit used for the native build).
+- **PR #13 base/head:** `bde3c6df479e4538346da10088b347725e98bdf5`.
+- **E0 source-policy:** **52/52 PASS**, [run 44373681266](https://github.com/Flux-web3/TickScalper/actions/runs/44373681266).
+- **E1/E2 source-policy:** **75/75 PASS**, [run 44373681358](https://github.com/Flux-web3/TickScalper/actions/runs/44373681358).
+- **Native MetaEditor / MT5 5.0.0.6325:** E0 harness and E1/E2 no-trade compile probe both generated EX5 with **0 errors / 0 warnings**, [run 44373687489](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489).
+- E0 EX5 SHA-256: `13042DE711A0D87AF5E7B05266647339A97AA9C82AF356902718A9C285979887`.
+- E1/E2 no-trade probe EX5 SHA-256: `3644AB2EDEF2F531237114473170AEBB5A528C84A1E3EB87C9C2FCF3E0AB62E3`.
+- [Current build artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299); artifact ZIP SHA-256: `cc10305d2d3ba438ff9bcce0d4c686018fef63bf2ba42a3d7dcf878eeb5418ac`.
+- The manifest contains 11 source/binary/log/build-evidence entries. All **11/11 hashes and byte counts** were recomputed after download and matched.
+- MetaEditor returned process exit code `1` for each single-file compile. This is its successful-file count; the pass criteria are the compiler log's `Result: 0 errors, 0 warnings` and a newly generated EX5. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
+
+### Pull-request stack
+
+- [PR #10 — original E0 harness](https://github.com/Flux-web3/TickScalper/pull/10): open, unmerged; its branch is the original E0 baseline.
+- [PR #13 — E1/E2 shared execution and risk core](https://github.com/Flux-web3/TickScalper/pull/13): open, unmerged; stacked on E0.
+- [PR #14 — latest E0/E1 safety hardening](https://github.com/Flux-web3/TickScalper/pull/14): open, unmerged; this is the **latest hardened source and build** to use for the first preflight.
+- None of these branches is merged into `main`. Do not substitute an older PR #10/#13 artifact for build artifact 14460626299.
+
+### Still not completed — actual Tickmill terminal required
+
+- Tickmill-Demo attach/load and unarmed metadata preflight: **NOT RUN**.
+- Negative preflight matrix: **NOT RUN**.
+- EURUSD/XAUUSD paired BUY and SELL broker lifecycle and position-history reconciliation: **NOT RUN**.
+- E1/E2 native terminal ledger/restart/concurrency/risk/HALT runtime tests: **NOT RUN**.
+- STR-01 TradeIntent integration, LIVE execution, community distribution and profitability: **NOT APPROVED / NOT PROVEN**.
 
 ## Compile and test sequence
 
-1. **Latest native compile:** MetaEditor / MT5 5.0.0.6325 compiled the final E0 harness and E1/E2 compile probe with 0 errors and 0 warnings in [run 44372865964](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964). Build-context commit: `01a22a26d9b2380e4ff24164ff595d39def7e372`, representing PR #14 head `c5ba5e6de29b61990309939997e8afabc23dd1df` plus PR #13 base `bde3c6df479e4538346da10088b347725e98bdf5`. E0 EX5 SHA-256: `25CE488CFC3EE4346D0927CAE8B0CFF7C1791AB7090A3F9F3E5BED45903040BF`; E1/E2 probe EX5 SHA-256: `5F03D5EC4D17D30370AE719724DBB34DFA836E7D8213C6DA7451B248B47CB41F`. Download the [compiled artifact 14459642297](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964/artifacts/14459642297). Its 11 source/binary/log/manifest entries were independently verified against their recorded SHA-256 and byte counts. MetaEditor returns exit code 1 for a single successfully compiled file; the workflow correctly checks the result line and a fresh EX5, not an assumed zero exit code. Local Tickmill terminal load and runtime acceptance remain separate gates.
-2. Complete static source review: DEMO-only, tester refusal, one-shot entry, bounded close retries, no strategy wiring and no LIVE branch.
-3. Attach with InpArmExecution=false. Verify identity and symbol metadata, then confirm zero orders.
-4. Run negative tests: wrong company/server/symbol/account mode, missing/duplicate Tester ID or Run ID, zero Magic Number, missing risk budget, volume cap, invalid stop/spread/cost model, wrong arm token and disabled permissions. Trade-specific invalid inputs must block only the armed path; unarmed preflight must remain able to capture identity and symbol metadata without those risk inputs.
-5. Review all settings and verify the terminal is on the exact Tickmill DEMO server. Use a new Run ID and Magic Number.
-6. Run EURUSD and XAUUSD concurrently in two separate chart instances with exact symbol, unique Run ID/Magic Number, and instrument-specific stop, spread, commission and slippage settings. Requests are independent and need not trigger at the exact same millisecond.
-7. Complete one paired BUY round, then a paired SELL round with fresh Run IDs and Magic Numbers. Reconcile each symbol and then combined account risk/margin.
-8. Allocate at most 50% of the approved combined loss budget to each instrument. No unrelated manual or EA positions/orders are allowed on the test account during pair runs.
-9. If either instance raises manual intervention or a position remains open, stop both test streams and resolve account state before resuming.
+1. **Use only the latest hardened package:** [GitHub Actions artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299). The downloadable preflight kit contains the matching EX5, MQ5, E1/E2 no-trade probe, shared headers and 11-entry build manifest.
+2. Verify the package hashes above and keep the build/source revision with your test records. The MetaEditor build was 5.0.0.6325.
+3. Install the E0 EX5 and attach it unarmed on the exact Tickmill-Demo terminal. Keep the terminal Algo Trading switch OFF and leave the EA's Allow Algo Trading permission unchecked.
+4. Complete one unarmed metadata preflight on the exact EURUSD Market Watch symbol and another on the exact XAUUSD symbol. Use one Tester ID and separate fresh Run IDs. The unarmed run does not need a Magic Number, arm token, or trading-risk/cost inputs.
+5. Verify each run logs `READY_UNARMED`, writes its own events/summary CSVs and creates no order, deal or position. If the company/server/account mode/symbol does not match, stop; do not guess or edit values to bypass the guard.
+6. Upload the two CSVs and supporting logs/settings/screenshots to the E0 evidence folder described in [docs/GITHUB_WORKFLOW.md](https://github.com/Flux-web3/TickScalper/blob/feature/str01-e0-e1-execution-safety-hardening-v0.1.1/docs/GITHUB_WORKFLOW.md).
+7. Do not arm BUY/SELL tests until the owner has reviewed both symbol profiles and approved separate risk, stop, spread, commission, fee, slippage and margin values.
 
-**Compilation does not authorise a test order. First complete the unarmed preflight on the exact Tickmill-Demo account and capture the broker contract / cost data. Only after each symbol's stop, spread, commission, slippage, margin and account-currency risk inputs are verified should the separately controlled one-shot DEMO BUY/SELL lifecycle tests be armed. Never use this build on LIVE.**
+**Important:** a successful compile is not a broker test. This first unarmed step is metadata collection only. It does not authorise an order. Never use this build on LIVE.
 
 ## Inputs
 
