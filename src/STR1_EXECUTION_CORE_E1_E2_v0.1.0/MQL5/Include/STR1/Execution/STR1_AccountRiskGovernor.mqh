@@ -361,9 +361,13 @@ private:
             string halt_fields[];
             ushort separator=(ushort)StringGetCharacter("|",0);
             int count=StringSplit(line,separator,halt_fields);
+            if(count!=4 || halt_fields[0]!="STR1HALT1")
+              {
+               reason="LEDGER_CORRUPT_HALT_EVENT_LINE_"+(string)line_number;
+               return false;
+              }
             datetime event_time=(datetime)StringToInteger(halt_fields[2]);
-            if(count!=4 || halt_fields[0]!="STR1HALT1" ||
-               (halt_fields[1]!="HALT" && halt_fields[1]!="CLEAR") ||
+            if((halt_fields[1]!="HALT" && halt_fields[1]!="CLEAR") ||
                event_time<=0 ||
                halt_fields[2]!=StringFormat("%I64d",(long)event_time) ||
                event_time<last_halt_event ||
@@ -428,8 +432,14 @@ private:
          error="HALT_EVENT_REASON_MUST_BE_SAFE_TOKEN";
          return false;
         }
+      datetime event_time=TimeTradeServer();
+      if(event_time<=0)
+        {
+         error="HALT_EVENT_SERVER_TIME_UNAVAILABLE";
+         return false;
+        }
       string line="STR1HALT1|"+action+"|"+
-                  StringFormat("%I64d",(long)TimeTradeServer())+"|"+reason;
+                  StringFormat("%I64d",(long)event_time)+"|"+reason;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
          error="HALT_EVENT_APPEND_SEEK_FAILED";
@@ -1348,8 +1358,7 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      bool ok=WriteKillSwitch(reason);
-      if(!ok) error="KILL_SWITCH_WRITE_FAILED";
+      bool ok=PersistAccountHalt(ledger_handle,reason,error);
       EndTransaction(lock_handle,ledger_handle);
       return ok;
      }
@@ -1390,12 +1399,24 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!FileDelete(m_kill_path,FILE_COMMON) && FileIsExist(m_kill_path,FILE_COMMON))
+      bool kill_deleted=FileDelete(m_kill_path,FILE_COMMON) ||
+                        !FileIsExist(m_kill_path,FILE_COMMON);
+      bool halt_deleted=FileDelete(m_halt_path,FILE_COMMON) ||
+                        !FileIsExist(m_halt_path,FILE_COMMON);
+      if(!kill_deleted || !halt_deleted)
         {
-         error="KILL_SWITCH_DELETE_FAILED";
+         error="KILL_SWITCH_MARKER_DELETE_FAILED";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+      string clear_reason="";
+      if(!AppendHaltEvent(ledger_handle,"CLEAR","OPERATOR_CONFIRMED_CLEAR",clear_reason))
+        {
+         error="KILL_SWITCH_CLEAR_EVENT_APPEND_FAILED "+clear_reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      m_persistent_halt=false;
       EndTransaction(lock_handle,ledger_handle);
       return true;
      }
@@ -1524,9 +1545,10 @@ public:
       decision.daily_net_pnl=daily_net;
       if(daily_net<=-policy.max_daily_loss_currency)
         {
-         if(!WriteKillSwitch("DAILY_LOSS_LIMIT_REACHED"))
+         string halt_error="";
+         if(!PersistAccountHalt(ledger_handle,"DAILY_LOSS_LIMIT_REACHED",halt_error))
            {
-            reason="DAILY_LOSS_LIMIT_REACHED_AND_PERSISTENT_KILL_SWITCH_WRITE_FAILED";
+            reason="DAILY_LOSS_LIMIT_REACHED_AND_PERSISTENT_HALT_FAILED "+halt_error;
             decision.reason_code=STR1_RISK_LEDGER_UNAVAILABLE;
             decision.reason=reason;
             EndTransaction(lock_handle,ledger_handle);
@@ -1894,9 +1916,10 @@ public:
       if(!exact_position)
         {
          reason="POST_FILL_POSITION_ID_MAGIC_SYMBOL_OR_DIRECTION_MISMATCH";
-         bool kill_written=WriteKillSwitch("POST_FILL_POSITION_IDENTITY_MISMATCH");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_POSITION_IDENTITY_MISMATCH",halt_error);
          string event_reason="";
-         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,0,event_reason);
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
                  " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
@@ -1917,7 +1940,8 @@ public:
          MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51)
         {
          reason="POST_FILL_VOLUME_OR_SERVER_STOP_DOES_NOT_MATCH_APPROVED_INTENT";
-         bool kill_written=WriteKillSwitch("POST_FILL_VOLUME_OR_STOP_MISMATCH");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_VOLUME_OR_STOP_MISMATCH",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -1932,7 +1956,8 @@ public:
       if(decision.policy_fingerprint!=PolicyFingerprint(policy))
         {
          reason="POST_FILL_POLICY_SNAPSHOT_CHANGED";
-         bool kill_written=WriteKillSwitch("POST_FILL_POLICY_SNAPSHOT_CHANGED");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_POLICY_SNAPSHOT_CHANGED",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -1948,7 +1973,8 @@ public:
                                     live_entry,live_stop,stop_risk,calc_reason))
         {
          reason="POST_FILL_STOP_RISK_CALCULATION_FAILED_"+calc_reason;
-         bool kill_written=WriteKillSwitch("POST_FILL_STOP_RISK_UNCOMPUTABLE");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_STOP_RISK_UNCOMPUTABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -1965,7 +1991,8 @@ public:
          (long)TimeTradeServer()-(long)tick.time>30)
         {
          reason="POST_FILL_CURRENT_QUOTE_INVALID_OR_STALE";
-         bool kill_written=WriteKillSwitch("POST_FILL_MARKET_DATA_UNAVAILABLE");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_MARKET_DATA_UNAVAILABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -1979,7 +2006,8 @@ public:
          !MathIsValidNumber(floating_pnl))
         {
          reason="POST_FILL_FLOATING_PNL_CALCULATION_FAILED";
-         bool kill_written=WriteKillSwitch("POST_FILL_FLOATING_PNL_UNCOMPUTABLE");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_FLOATING_PNL_UNCOMPUTABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -2000,7 +2028,8 @@ public:
                                  margin_used,open_count,reason))
         {
          reason="POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE_"+reason;
-         bool kill_written=WriteKillSwitch("POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -2022,7 +2051,8 @@ public:
          !CalculateDailyNetPnl(daily_net,calc_reason))
         {
          reason="POST_FILL_ACCOUNT_LIMIT_OR_DAILY_PNL_UNMEASURABLE_"+calc_reason;
-         bool kill_written=WriteKillSwitch("POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE");
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -2050,7 +2080,8 @@ public:
 
       if(breach!="")
         {
-         bool kill_written=WriteKillSwitch(breach);
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,breach,halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason=breach+
