@@ -349,6 +349,8 @@ public:
          PositionGetInteger(POSITION_TYPE)!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
         {
          reason="POSITION_OWNERSHIP_OR_DIRECTION_MISMATCH";
+         string state_reason="";
+         governor.MarkUnknown(intent.intent_id,state_reason);
          return false;
         }
       if(PositionGetDouble(POSITION_SL)<=0.0)
@@ -368,9 +370,11 @@ public:
       double live_stop=PositionGetDouble(POSITION_SL);
       if(tick_size<=0.0 || volume_step<=0.0 ||
          MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
-         MathAbs(live_volume-intent.requested_volume)>volume_step*0.5)
+         MathAbs(live_volume-decision.approved_volume)>volume_step*0.5)
         {
-         reason="POSITION_VOLUME_OR_INITIAL_STOP_DOES_NOT_MATCH_INTENT";
+         reason="POSITION_VOLUME_OR_INITIAL_STOP_DOES_NOT_MATCH_APPROVED_RISK_DECISION";
+         string state_reason="";
+         governor.MarkUnknown(intent.intent_id,state_reason);
          return false;
         }
       return governor.MarkBrokerVisible(intent.intent_id,position_identifier,reason);
