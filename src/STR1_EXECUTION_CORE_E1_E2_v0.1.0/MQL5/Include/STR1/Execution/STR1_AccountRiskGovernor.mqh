@@ -1351,11 +1351,31 @@ public:
          return false;
         }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
-      if(!BeginTransaction(lock_handle,ledger_handle,error)) return false;
+      if(!BeginTransaction(lock_handle,ledger_handle,error))
+        {
+         // HALT is monotonic and cannot add exposure. If the exclusive lock is
+         // unavailable, attempt both marker files rather than silently skip
+         // the emergency stop; ledger replay will be reconciled on restart.
+         bool marker_only=WriteKillSwitch(reason);
+         if(marker_only)
+           {
+            error="EMERGENCY_HALT_MARKER_WRITTEN_LOCK_UNAVAILABLE_LEDGER_EVENT_PENDING";
+            m_persistent_halt=true;
+            return true;
+           }
+         return false;
+        }
       STR1_Reservation rows[];
       if(!LoadLedger(ledger_handle,rows,error))
         {
+         bool marker_only=WriteKillSwitch(reason);
          EndTransaction(lock_handle,ledger_handle);
+         if(marker_only)
+           {
+            error="EMERGENCY_HALT_MARKER_WRITTEN_LEDGER_CORRUPT_LEDGER_EVENT_UNAVAILABLE";
+            m_persistent_halt=true;
+            return true;
+           }
          return false;
         }
       bool ok=PersistAccountHalt(ledger_handle,reason,error);
@@ -1955,10 +1975,19 @@ public:
       // is not silently accepted, even when its stop-risk still fits.
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
       double reference_price=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
-      double entry_deviation_points=(MathAbs(live_entry-reference_price)/point);
       if(!MathIsValidNumber(point) || point<=0.0 ||
-         !MathIsValidNumber(reference_price) || reference_price<=0.0 ||
-         !MathIsValidNumber(entry_deviation_points) ||
+         !MathIsValidNumber(reference_price) || reference_price<=0.0)
+        {
+         reason="POST_FILL_ENTRY_PRICE_REFERENCE_OR_POINT_INVALID";
+         string halt_error="";
+         PersistAccountHalt(ledger_handle,"POST_FILL_ENTRY_REFERENCE_INVALID",halt_error);
+         string event_reason="";
+         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      double entry_deviation_points=MathAbs(live_entry-reference_price)/point;
+      if(!MathIsValidNumber(entry_deviation_points) ||
          entry_deviation_points>(double)policy.max_entry_deviation_points)
         {
          reason="POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION";
