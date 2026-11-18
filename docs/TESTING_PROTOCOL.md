@@ -1,8 +1,8 @@
 ## E0 source-policy status update — 18 November 2026, 12:22 WAT
 
-The current Draft PR #10 head is `120846376a4dc6c1e7e2c233d85273175d1bee1c`; current execution-harness source blob is `1329f937ce3973eca9db7b0293b219bac8be2319`.
+The current Draft PR #10 head is `4df50389a4cfd5f925ad9e8dfe571963f2e3d85a`; harness source blob is `2e22bd15fafb3bafd57829901213fcdb33e64351`; source-policy test blob is `9a6fad92feaabeb4d075064a16c9474d40e41227`.
 
-GitHub Actions completed successfully on that exact PR head: Python `compileall` passed and **48 source-policy regression tests passed**. The suite covers the DEMO/server/tester guards, unarmed metadata-only preflight, armed risk/cost controls, EURUSD/XAUUSD, FOK execution-mode policy, initial SL, one-shot OrderSend, OrderCheck retcode, timers/deadline, position ID and full-history reconciliation, order/close retcodes, pending-order rejection, complete symbol/account evidence and timing telemetry.
+GitHub Actions [Run 44318136463](https://github.com/Flux-web3/TickScalper/actions/runs/44318136463) completed successfully on that exact PR head: Python `compileall` passed and **49/49 source-policy regression tests passed**. The suite includes DEMO/server/tester guards, unarmed metadata-only preflight, armed risk/cost controls, EURUSD/XAUUSD, FOK execution-mode policy, initial SL, one-shot OrderSend, OrderCheck retcode, timers/deadline, position ID and full-history reconciliation, order/close retcodes, pending-order rejection, complete symbol/account evidence, timing telemetry and EA-removal escalation for any symbol exposure or unresolved request/close state.
 
 This does **not** mean the MQL5 code is compiled. MetaEditor compilation, EX5 binary and SHA-256, native MT5 test, Tickmill DEMO runtime, paired EURUSD/XAUUSD BUY/SELL runs and broker evidence are still **NOT RUN**. Do not install, arm or distribute this candidate. Community distribution remains closed.
 
