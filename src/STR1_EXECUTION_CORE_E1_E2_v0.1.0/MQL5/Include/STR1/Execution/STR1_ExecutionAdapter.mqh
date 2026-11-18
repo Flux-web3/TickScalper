@@ -410,7 +410,9 @@ public:
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
       double live_volume=PositionGetDouble(POSITION_VOLUME);
       double live_stop=PositionGetDouble(POSITION_SL);
-      if(tick_size<=0.0 || volume_step<=0.0 ||
+      if(!MathIsValidNumber(tick_size) || !MathIsValidNumber(volume_step) ||
+         !MathIsValidNumber(live_stop) || !MathIsValidNumber(live_volume) ||
+         tick_size<=0.0 || volume_step<=0.0 || live_volume<=0.0 ||
          MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
          MathAbs(live_volume-decision.approved_volume)>volume_step*0.5)
         {
@@ -472,12 +474,15 @@ public:
         }
 
       MqlTick tick;
+      double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
       if(!SymbolInfoTick(symbol,tick) || tick.time<=0 ||
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+         !MathIsValidNumber(point) || point<=0.0 ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
          (long)TimeTradeServer()-(long)tick.time<0 ||
          (long)TimeTradeServer()-(long)tick.time>3 ||
-         (tick.ask-tick.bid)/SymbolInfoDouble(symbol,SYMBOL_POINT)>(double)max_spread_points ||
+         !MathIsValidNumber((tick.ask-tick.bid)/point) ||
+         (tick.ask-tick.bid)/point>(double)max_spread_points ||
          !FokAllowed(symbol))
         {
          reason="CLOSE_QUOTE_INVALID_OR_FOK_UNAVAILABLE";
