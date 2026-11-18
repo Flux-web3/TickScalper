@@ -3,7 +3,7 @@
 
 #include "STR1_ExecutionContracts.mqh"
 
-#define STR1_RISK_LEDGER_SCHEMA "STR1RISK1"
+#define STR1_RISK_LEDGER_SCHEMA "STR1RISK2"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
 
 class CSTR1AccountRiskGovernor
@@ -98,7 +98,7 @@ private:
       string fields[];
       ushort separator=(ushort)StringGetCharacter("|",0);
       int count=StringSplit(line,separator,fields);
-      if(count!=10 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
+      if(count!=12 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
         {
          reason="LEDGER_ROW_SCHEMA_OR_WIDTH_INVALID";
          return false;
@@ -129,11 +129,18 @@ private:
          row.state=STR1_RESERVATION_RESERVED;
          row.risk_currency=StringToDouble(fields[6]);
          row.margin_currency=StringToDouble(fields[7]);
-         row.created_at=(datetime)StringToInteger(fields[8]);
+         row.approved_volume=StringToDouble(fields[8]);
+         row.risk_policy_id=fields[9];
+         row.created_at=(datetime)StringToInteger(fields[10]);
          row.updated_at=row.created_at;
-         row.position_identifier=(ulong)StringToInteger(fields[9]);
-         if(row.magic_number==0 || row.risk_currency<=0.0 || row.margin_currency<=0.0 ||
-            row.symbol=="" || row.strategy_id=="")
+         row.position_identifier=(ulong)StringToInteger(fields[11]);
+         if(row.magic_number==0 ||
+            !MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0 ||
+            !MathIsValidNumber(row.margin_currency) || row.margin_currency<=0.0 ||
+            !MathIsValidNumber(row.approved_volume) || row.approved_volume<=0.0 ||
+            !STR1_IsSafeToken(row.strategy_id,3,32) ||
+            !STR1_IsSafeToken(row.symbol,3,32) ||
+            !STR1_IsSafeToken(row.risk_policy_id,3,32))
            {
             reason="LEDGER_RESERVATION_FIELDS_INVALID";
             return false;
@@ -201,6 +208,7 @@ private:
                   row.strategy_id+"|"+row.symbol+"|"+(string)row.magic_number+"|"+
                   DoubleToString(row.risk_currency,8)+"|"+
                   DoubleToString(row.margin_currency,8)+"|"+
+                  DoubleToString(row.approved_volume,8)+"|"+row.risk_policy_id+"|"+
                   (string)TimeTradeServer()+"|"+(string)position_id;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
@@ -294,10 +302,13 @@ private:
          intent.magic_number==0 ||
          intent.requested_volume<=0.0 ||
          !MathIsValidNumber(intent.requested_volume) ||
+         !MathIsValidNumber(intent.reference_bid) ||
+         !MathIsValidNumber(intent.reference_ask) ||
          intent.reference_bid<=0.0 || intent.reference_ask<=0.0 ||
          intent.reference_ask<intent.reference_bid ||
          intent.source_quote_time_msc<=0 ||
-         intent.stop_loss_price<=0.0 ||
+         !MathIsValidNumber(intent.stop_loss_price) || intent.stop_loss_price<=0.0 ||
+         !MathIsValidNumber(intent.max_risk_account_currency) ||
          intent.max_risk_account_currency<=0.0 ||
          intent.max_spread_points<=0 ||
          intent.max_quote_age_seconds<1 || intent.max_quote_age_seconds>30 ||
@@ -316,7 +327,9 @@ private:
       reason="";
       risk=0.0;
       double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
-      if(point<=0.0 || volume<=0.0 || entry<=0.0 || stop<=0.0)
+      if(!MathIsValidNumber(point) || !MathIsValidNumber(volume) ||
+         !MathIsValidNumber(entry) || !MathIsValidNumber(stop) ||
+         point<=0.0 || volume<=0.0 || entry<=0.0 || stop<=0.0)
         {
          reason="STOP_RISK_INPUT_INVALID";
          return false;
@@ -540,7 +553,8 @@ private:
         }
       if(action=="UNKNOWN" &&
          rows[index].state!=STR1_RESERVATION_SUBMITTED &&
-         rows[index].state!=STR1_RESERVATION_UNKNOWN)
+         rows[index].state!=STR1_RESERVATION_UNKNOWN &&
+         rows[index].state!=STR1_RESERVATION_VISIBLE)
         {
          reason="INVALID_RESERVATION_TRANSITION_TO_UNKNOWN";
          EndTransaction(lock_handle,ledger_handle);
@@ -1103,6 +1117,8 @@ public:
       row.state=STR1_RESERVATION_RESERVED;
       row.risk_currency=approved_risk;
       row.margin_currency=approved_margin;
+      row.approved_volume=approved_volume;
+      row.risk_policy_id=policy.policy_id;
       row.created_at=TimeTradeServer();
       row.updated_at=row.created_at;
       row.position_identifier=0;
