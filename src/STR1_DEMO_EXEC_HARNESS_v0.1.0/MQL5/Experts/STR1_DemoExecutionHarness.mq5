@@ -33,7 +33,8 @@ input int InpStopDistancePoints=0;
 input int InpMaxSpreadPoints=0;
 input double InpRoundTurnCommissionReservePerLot=0.0;
 input double InpSlippageReservePerLot=0.0;
-input bool InpCostModelConfirmed=false; // Operator confirms commission/slippage inputs reflect the selected DEMO account and test assumptions.
+input double InpOtherFeeReservePerLot=0.0;
+input bool InpCostModelConfirmed=false; // Operator confirms commission, fee and slippage inputs for this DEMO symbol.
 input double InpMaxMarginUsePercent=2.0;
 input int InpMaxDeviationPoints=5;
 input int InpMaxQuoteAgeSeconds=3;
@@ -60,8 +61,10 @@ double g_requested_volume=0.0, g_reference_price=0.0, g_requested_sl=0.0;
 double g_planned_risk=0.0, g_margin_required=0.0, g_margin_use_pct=0.0;
 double g_fill_price=0.0, g_exit_price=0.0, g_filled_volume=0.0;
 double g_close_reference_price=0.0;
-double g_commission=0.0, g_swap=0.0, g_realized_profit=0.0;
+double g_commission=0.0, g_swap=0.0, g_fee=0.0, g_realized_profit=0.0;
 double g_entry_signed_slippage_points=0.0, g_exit_signed_slippage_points=0.0;
+double g_history_entry_volume=0.0, g_history_exit_volume=0.0;
+int g_history_entry_deals=0, g_history_exit_deals=0;
 bool g_close_outcome_uncertain=false;
 long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
 long g_execution_mode=0, g_fill_modes=0, g_ping_us=0;
@@ -165,7 +168,12 @@ void WriteSummary()
    WriteField("exit_signed_slippage_points",DoubleToString(g_exit_signed_slippage_points,2));
    WriteField("commission",DoubleToString(g_commission,2));
    WriteField("swap",DoubleToString(g_swap,2));
+   WriteField("fee",DoubleToString(g_fee,2));
    WriteField("realized_profit",DoubleToString(g_realized_profit,2));
+   WriteField("history_entry_deals",IntegerToString(g_history_entry_deals));
+   WriteField("history_exit_deals",IntegerToString(g_history_exit_deals));
+   WriteField("history_entry_volume",DoubleToString(g_history_entry_volume,8));
+   WriteField("history_exit_volume",DoubleToString(g_history_exit_volume,8));
    WriteField("order_ticket",(string)g_order_ticket); WriteField("entry_deal",(string)g_entry_deal);
    WriteField("position_ticket",(string)g_position_ticket);
    WriteField("position_identifier",(string)g_position_identifier);
@@ -257,9 +265,11 @@ bool ValidateInputs(string &reason)
    if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
    if(!MathIsValidNumber(InpRoundTurnCommissionReservePerLot) ||
       !MathIsValidNumber(InpSlippageReservePerLot) ||
-      InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0)
+      !MathIsValidNumber(InpOtherFeeReservePerLot) ||
+      InpRoundTurnCommissionReservePerLot<0.0 ||
+      InpSlippageReservePerLot<0.0 || InpOtherFeeReservePerLot<0.0)
      { reason="COST_RESERVES_MUST_BE_FINITE_AND_NONNEGATIVE"; return false; }
-   if(InpArmExecution && !InpCostModelConfirmed) { reason="COMMISSION_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
+   if(InpArmExecution && !InpCostModelConfirmed) { reason="COMMISSION_FEE_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
    if(!MathIsValidNumber(InpMaxMarginUsePercent) ||
       InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0)
      { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_FINITE_AND_AT_MOST_2_PERCENT"; return false; }
@@ -370,7 +380,7 @@ bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,do
       if(test<vmin-1e-9) break;
       double pl=0.0;
       if(!OrderCalcProfit(type,_Symbol,test,entry,sl,pl) || !MathIsValidNumber(pl) || pl>=0.0) continue;
-      double total_risk=MathAbs(pl)+(InpRoundTurnCommissionReservePerLot+InpSlippageReservePerLot)*test;
+      double total_risk=MathAbs(pl)+(InpRoundTurnCommissionReservePerLot+InpSlippageReservePerLot+InpOtherFeeReservePerLot)*test;
       if(total_risk>InpRiskBudgetAccountCurrency) continue;
       double required=0.0;
       if(!OrderCalcMargin(type,_Symbol,test,entry,required) || !MathIsValidNumber(required) || required<=0.0) continue;
@@ -518,11 +528,135 @@ bool HasOwnedPendingOrder()
      }
    return false;
   }
-bool ExitDealIsExpected()
+bool ReconcileClosedPositionHistory(string &reason)
   {
-   return(g_exit_deal>0 &&
-          (g_exit_reason=="SERVER_SIDE_STOP_LOSS" ||
-           g_exit_reason=="EXPERT_CLOSE"));
+   reason="";
+   if(g_position_identifier==0)
+     { reason="POSITION_IDENTIFIER_MISSING_CANNOT_RECONCILE_HISTORY"; return false; }
+
+   ResetLastError();
+   if(!HistorySelectByPosition(g_position_identifier))
+     { reason="HISTORY_SELECT_BY_POSITION_FAILED error="+(string)GetLastError(); return false; }
+
+   int total=HistoryDealsTotal();
+   if(total<=0)
+     { reason="NO_DEALS_FOUND_FOR_POSITION_IDENTIFIER"; return false; }
+
+   double entry_volume=0.0, exit_volume=0.0;
+   double entry_value=0.0, exit_value=0.0;
+   double commission=0.0, swap=0.0, fee=0.0, profit=0.0;
+   double entry_slippage_sum=0.0, exit_slippage_sum=0.0;
+   int entry_count=0, exit_count=0;
+   bool entries_owned=true, exits_expected=true, unexpected_reversal=false;
+   string last_exit_reason="";
+
+   for(int i=0;i<total;i++)
+     {
+      ulong deal=HistoryDealGetTicket(i);
+      if(deal==0)
+        { reason="HISTORY_DEAL_TICKET_READ_FAILED"; return false; }
+
+      ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+      string deal_symbol=HistoryDealGetString(deal,DEAL_SYMBOL);
+      if(position_id!=g_position_identifier || deal_symbol!=_Symbol)
+        { reason="HISTORY_POSITION_ID_OR_SYMBOL_MISMATCH"; return false; }
+
+      ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      ENUM_DEAL_REASON deal_reason=(ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON);
+      double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+      double price=HistoryDealGetDouble(deal,DEAL_PRICE);
+      commission+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
+      swap+=HistoryDealGetDouble(deal,DEAL_SWAP);
+      fee+=HistoryDealGetDouble(deal,DEAL_FEE);
+      profit+=HistoryDealGetDouble(deal,DEAL_PROFIT);
+
+      if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
+        {
+         if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=InpMagicNumber)
+            entries_owned=false;
+         if(entry==DEAL_ENTRY_INOUT)
+            unexpected_reversal=true;
+         entry_volume+=volume;
+         entry_value+=price*volume;
+         entry_count++;
+         if(g_entry_deal==0)
+            g_entry_deal=deal;
+
+         double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+         if(point>0.0)
+            entry_slippage_sum+=(InpSide==EXEC_BUY?(price-g_reference_price)/point:
+                                 (g_reference_price-price)/point)*volume;
+        }
+      else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+        {
+         exit_volume+=volume;
+         exit_value+=price*volume;
+         exit_count++;
+         g_exit_deal=deal;
+         bool expected=(deal_reason==DEAL_REASON_SL || deal_reason==DEAL_REASON_EXPERT);
+         if(!expected)
+            exits_expected=false;
+         last_exit_reason=(deal_reason==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":
+                           deal_reason==DEAL_REASON_EXPERT?"EXPERT_CLOSE":
+                           "UNEXPECTED_EXIT_"+EnumToString(deal_reason));
+
+         double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+         if(point>0.0)
+           {
+            double slip=(deal_reason==DEAL_REASON_SL?
+                         (InpSide==EXEC_BUY?(g_requested_sl-price)/point:(price-g_requested_sl)/point):
+                         (InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point));
+            exit_slippage_sum+=slip*volume;
+           }
+        }
+     }
+
+   g_history_entry_volume=entry_volume;
+   g_history_exit_volume=exit_volume;
+   g_history_entry_deals=entry_count;
+   g_history_exit_deals=exit_count;
+   g_commission=commission;
+   g_swap=swap;
+   g_fee=fee;
+   g_realized_profit=profit;
+
+   double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   if(volume_step<=0.0)
+     { reason="INVALID_VOLUME_STEP_DURING_HISTORY_RECONCILIATION"; return false; }
+   if(entry_count<=0 || exit_count<=0)
+     { reason="ENTRY_OR_EXIT_DEAL_MISSING_FROM_POSITION_HISTORY"; return false; }
+   if(!entries_owned || unexpected_reversal)
+     { reason="ENTRY_DEAL_OWNERSHIP_MISMATCH_OR_REVERSAL"; return false; }
+   if(MathAbs(entry_volume-g_requested_volume)>volume_step*0.5)
+     { reason="TOTAL_ENTRY_VOLUME_DOES_NOT_MATCH_REQUESTED_VOLUME"; return false; }
+   if(MathAbs(exit_volume-entry_volume)>volume_step*0.5)
+     { reason="TOTAL_EXIT_VOLUME_DOES_NOT_MATCH_TOTAL_ENTRY_VOLUME"; return false; }
+   if(!exits_expected)
+     { reason=last_exit_reason; return false; }
+
+   g_fill_price=(entry_volume>0.0?entry_value/entry_volume:0.0);
+   g_exit_price=(exit_volume>0.0?exit_value/exit_volume:0.0);
+   g_entry_signed_slippage_points=(entry_volume>0.0?entry_slippage_sum/entry_volume:0.0);
+   g_exit_signed_slippage_points=(exit_volume>0.0?exit_slippage_sum/exit_volume:0.0);
+   g_exit_reason=last_exit_reason;
+   reason="POSITION_HISTORY_RECONCILED";
+   return true;
+  }
+
+void CompleteFlatPosition(const string event_name)
+  {
+   string history_reason="";
+   bool matched=ReconcileClosedPositionHistory(history_reason);
+   if(matched)
+      g_result="PASS";
+   else
+     {
+      g_result="REVIEW";
+      g_exit_reason=history_reason;
+     }
+   SetState(ST_COMPLETE);
+   LogEvent(event_name,history_reason);
+   WriteSummary();
   }
 
 void ReconcilePosition()
@@ -564,9 +698,7 @@ void ReconcilePosition()
         }
       else if(g_exit_deal>0 && g_entry_deal>0)
         {
-         g_result=(ExitDealIsExpected()?"PASS":"REVIEW");
-         if(g_exit_reason=="") g_exit_reason="POSITION_CLOSED_BEFORE_POSITION_POLL_WITHOUT_EXIT_REASON";
-         SetState(ST_COMPLETE); LogEvent("ROUND_TRIP_RECONCILED",g_exit_reason); WriteSummary();
+         CompleteFlatPosition("ROUND_TRIP_HISTORY_RECONCILED");
         }
       else if(g_send_return_us>0 && GetMicrosecondCount()-g_send_return_us>10000000)
         {
@@ -581,9 +713,8 @@ void ReconcilePosition()
      {
       if(!PositionSelect(_Symbol))
         {
-         if(ExitDealIsExpected()) { g_result="PASS"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_CONFIRMED",g_exit_reason); }
-         else { g_result="REVIEW"; g_exit_reason="POSITION_DISAPPEARED_WITHOUT_EXPECTED_EXIT_DEAL"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_UNEXPLAINED",g_exit_reason); }
-         WriteSummary(); return;
+         CompleteFlatPosition("POSITION_FLAT_HISTORY_RECONCILED");
+         return;
         }
       if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
         { ManualIntervention("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED"); return; }
@@ -600,11 +731,8 @@ void ReconcilePosition()
      {
       if(!PositionSelect(_Symbol))
         {
-         if(ExitDealIsExpected())
-           { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; }
-         else
-           { g_result="REVIEW"; g_exit_reason="POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL"; }
-         SetState(ST_COMPLETE); LogEvent("CLOSE_CONFIRMED",g_exit_reason); WriteSummary(); return;
+         CompleteFlatPosition("CLOSE_HISTORY_RECONCILED");
+         return;
         }
       if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
         { ManualIntervention("UNOWNED_POSITION_REMAINS_ON_SYMBOL_DURING_CLOSE"); return; }
