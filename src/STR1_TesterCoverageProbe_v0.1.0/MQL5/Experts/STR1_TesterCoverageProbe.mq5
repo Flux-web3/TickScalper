@@ -554,8 +554,8 @@ int OnInit()
                BoolText((bool)MQLInfoInteger(MQL_FORWARD)));
    Print("STR1 TESTER PROBE SAFETY: NO TRADE FUNCTIONS; no orders, positions, SL/TP changes or account actions are performed.");
    PrintFormat("STR1 TESTER PROBE OUTPUT: %s ; %s",g_minute_path,g_summary_path);
-   PrintFormat("STR1 TESTER PROBE SANDBOX: data_path=%s; files are under this agent's MQL5\\Files folder.",
-               TerminalInfoString(TERMINAL_DATA_PATH));
+   PrintFormat("STR1 TESTER PROBE SANDBOX: common_data_path=%s; files are under Terminal\\Common\\Files\\%s.",
+               TerminalInfoString(TERMINAL_COMMONDATA_PATH),PROBE_FOLDER);
    Print("STR1 TESTER PROBE NOTE: per-tick real/generated provenance is NOT exposed by this CSV. Reconcile Strategy Tester Journal and agent logs separately.");
    Print("STR1 TESTER PROBE NOTE: spread changes within a minute are one-way evidence against generated ticks; no spread change does NOT prove generation or real ticks.");
    return(INIT_SUCCEEDED);
