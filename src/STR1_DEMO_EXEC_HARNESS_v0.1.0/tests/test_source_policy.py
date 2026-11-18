@@ -50,8 +50,10 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("OrderSendAsync", SOURCE)
 
     def test_armed_execution_requires_confirmed_cost_model(self):
+        validator=SOURCE.split("bool ValidateInputs",1)[1].split("bool ExistingExposure",1)[0]
         self.assertIn("InpCostModelConfirmed=false", SOURCE)
-        self.assertIn("InpArmExecution && !InpCostModelConfirmed", SOURCE)
+        self.assertIn("if(!InpCostModelConfirmed)", validator)
+        self.assertLess(validator.index("if(!InpArmExecution)"),validator.index("if(!InpCostModelConfirmed)"))
         self.assertIn("InpRoundTurnCommissionReservePerLot", SOURCE)
         self.assertIn("InpSlippageReservePerLot", SOURCE)
 
