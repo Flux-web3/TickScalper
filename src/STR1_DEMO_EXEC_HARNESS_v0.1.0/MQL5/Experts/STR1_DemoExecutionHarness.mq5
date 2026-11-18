@@ -410,6 +410,11 @@ void LogWaitEvent(const string event_name,const string reason)
 void SubmitOneOrder()
   {
    if(g_state!=ST_ARMED || g_order_attempted) return;
+   if(GetMicrosecondCount()-g_arm_start_us>(ulong)InpArmTimeoutSeconds*1000000)
+     {
+      g_result="NO_ORDER_TIMEOUT"; g_exit_reason="ARM_WINDOW_EXPIRED_BEFORE_ELIGIBLE_TICK";
+      SetState(ST_COMPLETE); LogEvent("ARM_TIMEOUT",g_exit_reason); WriteSummary(); return;
+     }
    string permission="";
    if(!TradePermissions(permission)) { LogWaitEvent("ENTRY_BLOCKED",permission); return; }
    MqlTick tick; string why="";
@@ -442,7 +447,11 @@ void SubmitOneOrder()
    g_send_start_us=GetMicrosecondCount();
    bool sent=OrderSend(request,result);
    g_send_return_us=GetMicrosecondCount(); g_retcode=result.retcode;
-   g_order_ticket=result.order; g_entry_deal=result.deal; g_fill_price=result.price;
+   // OnTradeTransaction may fire before OrderSend returns. Never overwrite a
+   // deal/price already captured by the callback with zero-valued result fields.
+   if(result.order>0) g_order_ticket=result.order;
+   if(result.deal>0) g_entry_deal=result.deal;
+   if(result.price>0.0) g_fill_price=result.price;
    LogEvent("ORDERSEND_RETURN",StringFormat("api_ok=%s retcode=%u comment=%s api_us=%I64u",
                                             sent?"true":"false",g_retcode,result.comment,g_send_return_us-g_send_start_us));
    bool request_accepted=(g_retcode==TRADE_RETCODE_DONE ||
