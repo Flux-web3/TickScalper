@@ -191,7 +191,11 @@ def parse_journal(
     if discarded is None and assume_unreported_zero and not conflicts["discarded"]:
         discarded = {"minutes": 0, "total_minute_bars": None, "assumed_zero": True}
 
-    if symbol is None and len(detected_symbols) > 1:
+    if symbol is None and len(detected_symbols) == 0:
+        report["coverage_status"] = "SYMBOL_NOT_IDENTIFIABLE_REQUIRE_FILTER"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
+    elif symbol is None and len(detected_symbols) > 1:
         report["coverage_status"] = "MULTIPLE_SYMBOLS_REQUIRE_FILTER"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
@@ -258,6 +262,7 @@ def parse_journal(
         "History Quality is not substituted for the accepted real-tick minute share.",
         "'ticks data begins from' and 'real ticks begin from' are separate Journal markers and are reported separately.",
         "Daily diagnostic lines are not added to run-level totals, avoiding double counting.",
+        "A Journal without any identifiable symbol prefix requires an explicit --symbol filter.",
         "A multi-symbol Journal requires an explicit exact --symbol filter.",
         "Repeated run-level summary lines are treated as ambiguous; pass one complete per-run Journal file.",
         "No missing category is silently treated as zero unless --assume-unreported-zero was explicitly supplied.",
