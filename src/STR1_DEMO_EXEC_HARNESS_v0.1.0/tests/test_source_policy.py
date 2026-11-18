@@ -313,9 +313,6 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpMaxMarginUsePercent>2.0", SOURCE)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_deinit_surfaces_any_position_and_unresolved_request(self):
         deinit = SOURCE.split("void OnDeinit", 1)[1].split("void OnTick", 1)[0]
         self.assertIn("if(PositionSelect(_Symbol))", deinit)
@@ -323,3 +320,7 @@ if __name__ == "__main__":
         self.assertIn("HasPendingOrderOnSymbol()", deinit)
         self.assertIn("g_state==ST_UNKNOWN || g_state==ST_CLOSING", deinit)
         self.assertIn("EA_REMOVED_WITH_UNRESOLVED_REQUEST_OR_CLOSE_STATE", deinit)
+
+
+if __name__ == "__main__":
+    unittest.main()
