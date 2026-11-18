@@ -24,7 +24,7 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 - Per-instance margin no more than 2.0% of free margin; combined pair target no more than 4.0%.
 - Block stale quotes, excessive spread, permission faults and pre-existing exposure.
 - Auto-close after the short test hold; bounded retries; manual alert if not flat.
-- No grid, martingale, averaging, scale-in, automatic re-entry or multi-symbol exposure.
+- No grid, martingale, averaging, scale-in or automatic re-entry. Only the explicitly paired EURUSD/XAUUSD two-instance test is permitted; no other symbols or unrelated exposures.
 
 ## Metrics
 Request/retcode; order/deal/position identifiers; requested and filled volume; reference/fill/exit prices; attached SL; account currency; leverage and margin mode; margin/free-margin share; planned loss; commission/slippage reserve; actual commission, swap and realised P&L; spread and quote age; request-call time; first transaction callback time; position-confirmation time; close-call time; terminal ping; failure/rejection reasons.
