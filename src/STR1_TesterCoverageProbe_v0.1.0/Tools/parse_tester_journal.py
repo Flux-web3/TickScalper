@@ -195,12 +195,12 @@ def parse_journal(
         report["coverage_status"] = "MULTIPLE_SYMBOLS_REQUIRE_FILTER"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
-    elif any(len(entries) > 1 for entries in summary_values.values()):
-        report["coverage_status"] = "REPEATED_RUN_SUMMARY_LINES"
-        report["accepted_real_tick_minutes"] = None
-        report["accepted_real_tick_minute_share"] = None
     elif conflicts["absent"] or conflicts["discarded"] or total_conflict:
         report["coverage_status"] = "CONFLICTING_JOURNAL_TOTALS"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
+    elif any(len(entries) > 1 for entries in summary_values.values()):
+        report["coverage_status"] = "REPEATED_RUN_SUMMARY_LINES"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
     elif chosen["absent"] is None and chosen["discarded"] is None and not assume_unreported_zero:
