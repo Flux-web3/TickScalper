@@ -63,6 +63,16 @@ private:
              (modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
      }
 
+   bool PriceBoundedEntryExecution(const string symbol)
+     {
+      long execution=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
+      // E1 v0.1 requires broker-side price confirmation/requote semantics.
+      // Market/Exchange execution can choose a fill price without honoring
+      // the requested price as an enforceable ceiling.
+      return(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
+             execution==SYMBOL_TRADE_EXECUTION_INSTANT);
+     }
+
    bool TradePermissions(string &reason)
      {
       reason="";
@@ -124,6 +134,11 @@ private:
       MqlTick tick;
       double entry=0.0;
       if(!CurrentQuote(intent,policy,tick,entry,reason)) return false;
+      if(!PriceBoundedEntryExecution(intent.symbol))
+        {
+         reason="UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1";
+         return false;
+        }
       if(!FokAllowed(intent.symbol))
         {
          reason="FOK_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE";
