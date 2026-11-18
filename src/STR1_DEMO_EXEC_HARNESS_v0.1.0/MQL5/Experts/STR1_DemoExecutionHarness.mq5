@@ -189,7 +189,11 @@ bool OpenEvidence()
    g_lock_path=g_prefix+"_CONSUMED.lock";
    if(FileIsExist(g_event_path,FILE_COMMON) || FileIsExist(g_summary_path,FILE_COMMON) ||
       FileIsExist(g_lock_path,FILE_COMMON))
-     { Print("STR1 EXEC REFUSED: Run ID already used; supply a new Run ID."); return false; }
+     {
+      Print("STR1 EXEC REFUSED: Run ID already used; supply a new Run ID.");
+      FileClose(g_symbol_lock); g_symbol_lock=INVALID_HANDLE;
+      return false;
+     }
    g_events=FileOpen(g_event_path,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,',');
    g_summary=FileOpen(g_summary_path,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,',');
    if(g_events==INVALID_HANDLE || g_summary==INVALID_HANDLE)
@@ -197,7 +201,10 @@ bool OpenEvidence()
       PrintFormat("STR1 EXEC EVIDENCE OPEN FAILED %d",GetLastError());
       if(g_events!=INVALID_HANDLE) FileClose(g_events);
       if(g_summary!=INVALID_HANDLE) FileClose(g_summary);
-      g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE; return false;
+      g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE;
+      if(g_symbol_lock!=INVALID_HANDLE) FileClose(g_symbol_lock);
+      g_symbol_lock=INVALID_HANDLE;
+      return false;
      }
    FileWrite(g_events,"schema","build_id","run_id","server_time","event","state","symbol",
              "side","detail","order_ticket","entry_deal","position_ticket","exit_deal",
