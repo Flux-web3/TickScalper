@@ -59,7 +59,7 @@ double g_planned_risk=0.0, g_margin_required=0.0, g_margin_use_pct=0.0;
 double g_fill_price=0.0, g_exit_price=0.0, g_filled_volume=0.0;
 double g_close_reference_price=0.0;
 double g_commission=0.0, g_swap=0.0, g_realized_profit=0.0;
-double g_entry_adverse_slippage_points=0.0, g_exit_adverse_slippage_points=0.0;
+double g_entry_signed_slippage_points=0.0, g_exit_signed_slippage_points=0.0;
 long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
 long g_execution_mode=0, g_fill_modes=0, g_ping_us=0;
 
@@ -156,8 +156,10 @@ void WriteSummary()
    WriteField("filled_volume",DoubleToString(g_filled_volume,8));
    WriteField("fill_price",DoubleToString(g_fill_price,_Digits));
    WriteField("exit_price",DoubleToString(g_exit_price,_Digits));
-   WriteField("entry_adverse_slippage_points",DoubleToString(g_entry_adverse_slippage_points,2));
-   WriteField("exit_adverse_slippage_points",DoubleToString(g_exit_adverse_slippage_points,2));
+   WriteField("close_reference_price",DoubleToString(g_close_reference_price,_Digits));
+   WriteField("cost_model_confirmed",InpCostModelConfirmed?"true":"false");
+   WriteField("entry_signed_slippage_points",DoubleToString(g_entry_signed_slippage_points,2));
+   WriteField("exit_signed_slippage_points",DoubleToString(g_exit_signed_slippage_points,2));
    WriteField("commission",DoubleToString(g_commission,2));
    WriteField("swap",DoubleToString(g_swap,2));
    WriteField("realized_profit",DoubleToString(g_realized_profit,2));
@@ -553,7 +555,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       g_fill_price=price;
       double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
       if(point>0.0)
-         g_entry_adverse_slippage_points=(InpSide==EXEC_BUY?(price-g_reference_price)/point:(g_reference_price-price)/point);
+         g_entry_signed_slippage_points=(InpSide==EXEC_BUY?(price-g_reference_price)/point:(g_reference_price-price)/point);
       LogEvent("ENTRY_DEAL",StringFormat("deal=%I64u price=%.*f volume=%.8f commission=%g",
                   trans.deal,_Digits,price,HistoryDealGetDouble(trans.deal,DEAL_VOLUME),commission));
      }
@@ -564,9 +566,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       if(point>0.0)
         {
          if(why==DEAL_REASON_SL)
-            g_exit_adverse_slippage_points=(InpSide==EXEC_BUY?(g_requested_sl-price)/point:(price-g_requested_sl)/point);
+            g_exit_signed_slippage_points=(InpSide==EXEC_BUY?(g_requested_sl-price)/point:(price-g_requested_sl)/point);
          else if(g_close_reference_price>0.0)
-            g_exit_adverse_slippage_points=(InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point);
+            g_exit_signed_slippage_points=(InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point);
         }
       g_exit_reason=(why==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":"POSITION_EXIT_DEAL");
       LogEvent("EXIT_DEAL",StringFormat("deal=%I64u reason=%s price=%.*f commission=%g swap=%g profit=%g",
