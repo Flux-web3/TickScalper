@@ -1,6 +1,6 @@
 # STR-01 Shared Execution Core — E1/E2 v0.1.0
 
-**Status: development source only. Not MetaEditor-compiled. Not integrated with STR-01/STR-02. No order is authorised by this package.**
+**Status: native MetaEditor build verified — the E1/E2 compile probe generated EX5 with 0 errors and 0 warnings. Native terminal ledger/runtime validation and strategy integration remain pending. No order is authorised by this compile-probe package.**
 
 This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
 
@@ -86,26 +86,31 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 - A post-fill risk/identity/market-data failure preserves UNKNOWN plus the observed position ID, and persists a HALT marker and ledger HALT event. The emergency close path remains separate and operator controlled.
 - No automated portfolio flattening occurs when the kill switch is activated; it blocks new risk. Existing positions remain subject to their server-side stops and the separately approved operator emergency procedure.
 - The adapter is not yet wired into STR-01 or STR-02.
-- The E0 harness has not yet passed MetaEditor compile and Tickmill DEMO terminal execution. E1/E2 must not be armed before those integration prerequisites are accepted.
+- The E0 harness has passed native MetaEditor compile and generated EX5 with 0 errors and 0 warnings. Tickmill-Demo terminal attach/preflight and paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance remain pending. E1/E2 must not be armed or connected to strategy intents before E0 DEMO acceptance and the separate E1/E2 runtime acceptance gates are complete.
 
 ## Build and validation
 
-1. Copy \`MQL5/Include/STR1/Execution/\` into the target terminal's \`MQL5/Include/STR1/Execution/\`.
-2. Open and compile \`MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5\` in MetaEditor attached to the intended Tickmill terminal.
-3. Require 0 errors and 0 warnings. Record MetaEditor build, terminal build, source commit, include-file SHA-256 values and compile transcript.
-4. Run the compile probe only after successful compile. It initializes/validates the file ledger, prints account identity and reports exact EURUSD/XAUUSD Market Watch execution/filling/order/contract metadata; it does not evaluate a trade intent or send an order.
-5. Complete the dedicated native multi-chart/multi-terminal contention tests, reservation crash/restart tests, risk-limit tests and the E0 DEMO order lifecycle before any adapter arming.
-6. Provide a compiled, hash-bound ZIP in ChatGPT only after the exact MQL5 build has produced its EX5 and passed the applicable test gates. GitHub remains the source/evidence record.
+**Native compile completed:** the reconciled PR #13 branch was compiled by MetaEditor/MT5 5.0.0.6324 in [GitHub Actions run 44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515). The E1/E2 compile probe and E0 harness each produced EX5 with 0 errors / 0 warnings. The compile probe remains a no-trade script.
 
-## Validation state
+1. The compiled E1/E2 shared include files are in the delivered package under `E1-E2/`. Their SHA-256 values are recorded in the package manifest.
+2. The no-trade probe was compiled; it has **not yet been executed** inside a native Tickmill terminal.
+3. When approved for a dedicated DEMO runtime check, copy the shared include folder into the terminal's `MQL5/Include/STR1/Execution/` and copy `STR1_ExecutionCore_CompileProbe.ex5` into `MQL5/Scripts/`. Run the probe only as a separate no-trade acceptance step. It initializes/validates the file ledger and prints account identity and exact EURUSD/XAUUSD Market Watch execution/filling/order/contract metadata; it does not evaluate a trade intent or send an order.
+4. Complete native ledger replay, malformed/tampered-row handling, restart/crash recovery, same-host two-chart/two-terminal lock contention, risk-boundary, HALT/CLEAR, emergency-close and manual-recovery tests.
+5. E0 Tickmill-Demo paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance remains required before any E1/E2 adapter arming or strategy-intent connection.
+6. The compiled, hash-bound ZIP is delivered with the GitHub build/evidence references. GitHub remains the canonical source/evidence record.
 
-- Python source-policy checks: **68/68 passed** in [PR #13 workflow run 44339030064](https://github.com/Flux-web3/TickScalper/actions/runs/44339030064) on the exact current PR head `13c554f2220e5d39e7078452f52d3ebf591fa26f`. Python `compileall` also passed. This includes the latest fill-confirmation change that preserves the observed broker position identifier for caller diagnostics when ownership/direction validation fails. This remains source-policy verification, not MetaEditor compilation or MT5/broker runtime acceptance.
-- MetaEditor compile: **NOT RUN**.
-- Compile probe execution: **NOT RUN**.
-- MT5 native concurrency/restart tests: **NOT RUN**.
-- Tickmill DEMO execution through E1 adapter: **NOT RUN**.
+## Validation state — 18 November 2026
+
+- Python source-policy suite: **74/74 passed**, including the direct no-trade probe regression, in [PR #13 run 44348993449](https://github.com/Flux-web3/TickScalper/actions/runs/44348993449).
+- Native MetaEditor build: **PASS — both E0 and E1/E2 compile probes generated EX5 with 0 errors / 0 warnings** in [run 44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515).
+- E0 EX5 SHA-256: `D547A7B6364F96542EC95F717145F34CC2C243A1864DDF81963952F1D0604A08`.
+- E1/E2 probe EX5 SHA-256: `D9108518859F66C6B1A109FADB5FFFCAFB7858C60037AAA2C174307930AB36FC`.
+- [Compiled artifact 14446713491](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515/artifacts/14446713491) contains the source, shared headers, compiler logs, both EX5 files and verified manifest.
+- Current PR #13 head: `45b3560a07b0a8a3c53b511b611fa81d75b7e2d5`; the branch is reconciled with the latest E0 baseline.
+- Native compile-probe execution: **NOT RUN**.
+- Native ledger replay, restart/crash, multi-chart/terminal lock contention and E1/E2 DEMO execution: **NOT RUN**.
+- E0 Tickmill-Demo paired order lifecycle: **NOT RUN**.
 - STR-01 / STR-02 integration: **NOT STARTED**.
-- EX5 and compiled ZIP: **NOT AVAILABLE**.
 - LIVE execution and community distribution: **NOT APPROVED**.
 
 See [E1/E2 build specification](../../../../docs/EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md).
