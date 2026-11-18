@@ -12,7 +12,7 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 6. Independently reconcile risk, margin, fill prices, commission, swap and P&L.
 7. Measure OrderCheck and OrderSend call durations separately, plus transaction-callback, position-poll detection (not precise fill timestamp) and close-call intervals; throttle repeated preflight-wait events so tick-rate logging does not dominate the measurements. Record terminal ping separately.
 8. Gather execution context per instrument in parallel: spread, session, volatility, quote age, symbol contract settings, account leverage/margin mode, required/free margin, rejection codes and deal slippage. Keep separate datasets and reconcile combined account exposure.
-9. Extend to rejection, partial-fill, stop-trigger, restart and disconnect scenarios only after the basic lifecycle passes.
+9. Extend to rejection, partial-fill, stop-trigger, restart, disconnect and EA-removal scenarios only after the basic lifecycle passes. Test EA removal while any position or pending order exists and while request/close state is UNKNOWN/CLOSING; include an unexpected/unowned position on the symbol. Each case must trigger manual intervention and preserve the unresolved state in evidence.
 10. Freeze reusable TradeIntent, RiskDecision, OrderRequest, ExecutionReport, PositionSnapshot and ExecutionEvent contracts before STR-01/STR-02 signal integration.
 
 ## Early-test constraints
