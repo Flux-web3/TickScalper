@@ -534,8 +534,9 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         loader = GOVERNOR.split("bool LoadLedger", 1)[1].split("bool AppendEvent", 1)[0]
         self.assertIn("m_persistent_halt=false", loader)
         self.assertIn("STR1HALT1", loader)
-        self.assertIn('halt_fields[1]=="HALT"', loader)
-        self.assertIn('halt_fields[1]=="CLEAR"', loader)
+        self.assertIn('halt_fields[1]!="HALT"', loader)
+        self.assertIn('halt_fields[1]!="CLEAR"', loader)
+        self.assertIn('m_persistent_halt=(halt_fields[1]=="HALT")', loader)
         self.assertIn("last_halt_event", loader)
         self.assertIn("LEDGER_CORRUPT_HALT_EVENT_LINE_", loader)
 
