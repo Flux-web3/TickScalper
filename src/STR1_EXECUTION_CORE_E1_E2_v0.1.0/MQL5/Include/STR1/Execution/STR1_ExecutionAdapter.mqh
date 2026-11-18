@@ -431,14 +431,6 @@ public:
       ulong observed_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
       ENUM_POSITION_TYPE observed_side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
       ulong observed_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
-      if(observed_magic!=intent.magic_number ||
-         observed_side!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
-        {
-         reason="POSITION_OWNERSHIP_OR_DIRECTION_MISMATCH";
-         string kill_reason="";
-         governor.EnableMasterKillSwitch("POST_FILL_POSITION_OWNERSHIP_MISMATCH",kill_reason);
-         return false;
-        }
       if(observed_position_id==0)
         {
          reason="POSITION_IDENTIFIER_MISSING_AFTER_FILL";
@@ -446,6 +438,16 @@ public:
          governor.MarkUnknown(intent.intent_id,state_reason);
          string kill_reason="";
          governor.EnableMasterKillSwitch("POST_FILL_POSITION_ID_MISSING",kill_reason);
+         return false;
+        }
+      if(observed_magic!=intent.magic_number ||
+         observed_side!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+        {
+         reason="POSITION_OWNERSHIP_OR_DIRECTION_MISMATCH";
+         string state_reason="";
+         governor.MarkUnknown(intent.intent_id,state_reason,observed_position_id);
+         string kill_reason="";
+         governor.EnableMasterKillSwitch("POST_FILL_POSITION_OWNERSHIP_MISMATCH",kill_reason);
          return false;
         }
 
