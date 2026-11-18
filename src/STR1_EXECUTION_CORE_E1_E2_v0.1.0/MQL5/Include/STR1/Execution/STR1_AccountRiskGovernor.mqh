@@ -245,6 +245,7 @@ private:
       if(!STR1_IsSafeToken(policy.policy_id,3,32) ||
          policy.expected_company=="" || policy.expected_server=="" ||
          policy.expected_account_currency=="" || policy.expected_account_login<=0 ||
+         policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
          policy.max_trade_risk_currency<=0.0 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
@@ -825,6 +826,13 @@ public:
         {
          reason="GOVERNOR_NOT_INITIALIZED";
          decision.reason_code=STR1_RISK_LEDGER_UNAVAILABLE;
+         decision.reason=reason;
+         return false;
+        }
+      if(MQLInfoInteger(MQL_TESTER))
+        {
+         reason="STRATEGY_TESTER_NOT_ALLOWED_FOR_E1_E2_DEMO_EXECUTION";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
          decision.reason=reason;
          return false;
         }
