@@ -7,13 +7,13 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 ## Hard restrictions
 
 - Tickmill DEMO only: exact DEMO account mode, Tickmill company token and exact Tickmill-Demo server. LIVE, CONTEST and Strategy Tester are refused.
-- Exact Market Watch symbol required; first instrument is EURUSD only.
+- The supported instrument families are EURUSD and XAUUSD (gold). Exact Market Watch symbol is required, including any suffix.
 - One market request maximum per unique Run ID. Do not run duplicate harness instances or concurrent writers in one terminal.
 - Default arming is OFF. An order requires both InpArmExecution=true and InpArmToken=ARM_STR1_DEMO_<RUN_ID>.
-- One symbol, one position, one order per run. Existing positions or pending orders on that symbol block entry.
+- One symbol, one position and one order per run. Run two instances concurrently: EURUSD and XAUUSD. Each requires its own unique Run ID, Magic Number, symbol lock and evidence bundle. Existing positions or pending orders on that symbol block entry.
 - Hard volume ceiling is 0.01 lot. Sizing rounds down to broker volume step.
 - Stop exposure is calculated with OrderCalcProfit plus explicit round-turn commission and adverse-slippage reserves. Minimum-volume overflow blocks entry.
-- Margin is estimated with OrderCalcMargin; projected use must be no more than 5% of free margin.
+- Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
 - The initial server-side stop is included in the OrderCheck and OrderSend request. The filled position and actual server-side stop must be confirmed before the hold timer starts.
 - One synchronous entry request only. Unknown outcomes are reconciled; entry is never retried. Close attempts are bounded. EA removal with an open position triggers urgent manual intervention.
 - No strategy signals, re-entry, grid, martingale, averaging, scale-in, trailing or multi-symbol behaviour.
@@ -33,15 +33,16 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 3. Attach with InpArmExecution=false. Verify identity and symbol metadata, then confirm zero orders.
 4. Run negative tests: wrong company/server/symbol/account mode, missing/duplicate Run ID, zero Magic Number, missing risk budget, volume cap, invalid stop/spread, wrong arm token and disabled permissions. Each must fail closed before order submission.
 5. Review all settings and verify the terminal is on the exact Tickmill DEMO server. Use a new Run ID and Magic Number.
-6. Run one supervised BUY lifecycle. Reconcile order/deal/position/protection/close.
-7. Run one supervised SELL lifecycle with a different Run ID and Magic Number.
-8. If manual intervention is raised or a position remains open, stop every test and resolve it in the DEMO terminal before resuming.
+6. Run EURUSD and XAUUSD concurrently in two separate chart instances with exact symbol, unique Run ID/Magic Number, and instrument-specific stop, spread, commission and slippage settings. Requests are independent and need not trigger at the exact same millisecond.
+7. Complete one paired BUY round, then a paired SELL round with fresh Run IDs and Magic Numbers. Reconcile each symbol and then combined account risk/margin.
+8. Allocate at most 50% of the approved combined loss budget to each instrument. No unrelated manual or EA positions/orders are allowed on the test account during pair runs.
+9. If either instance raises manual intervention or a position remains open, stop both test streams and resolve account state before resuming.
 
 **No test order is authorised by this source draft. MetaEditor compilation and negative tests come first.**
 
 ## Inputs
 
-InpExpectedSymbol must equal the precise EURUSD symbol string shown by Market Watch. InpRiskBudgetAccountCurrency is a small positive amount in the account deposit currency. There is no universal safe amount: account currency, contract terms, minimum volume and stop distance determine exposure.
+InpExpectedSymbol must equal the exact EURUSD or XAUUSD symbol string shown by Market Watch. Tickmill's published canonical gold symbol is XAUUSD, not ZAUUSD; an account suffix may be present. Each instrument has different contract, point/tick, volume-step, stop/freeze and spread settings; never copy EURUSD parameters to XAUUSD. InpRiskBudgetAccountCurrency is a small positive amount in the account deposit currency. There is no universal safe amount: account currency, contract terms, minimum volume and stop distance determine exposure.
 
 Set stop distance, maximum spread, commission reserve, slippage reserve, margin cap and deviation using verified Tickmill conditions. If minimum volume cannot fit risk and margin budgets, the correct result is no trade.
 
@@ -62,7 +63,8 @@ Preserve complete Experts and Journal logs, exact .set inputs, symbol specificat
 - [ ] Static review confirms DEMO-only, tester refusal, one-shot entry and no strategy wiring.
 - [ ] Unarmed attach sends no request.
 - [ ] Negative identity, risk, volume, margin, stop and permission tests fail closed.
-- [ ] BUY and SELL tested separately.
+- [ ] EURUSD and XAUUSD run concurrently with separate Run IDs and Magic Numbers.
+- [ ] Paired BUY and paired SELL rounds are reconciled independently and then at account level.
 - [ ] OrderCheck and OrderSend results reconcile with MT5 history.
 - [ ] Position direction, Magic Number, volume and attached server-side SL verified.
 - [ ] Close lifecycle ends flat with no pending order or residual exposure.
