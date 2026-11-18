@@ -58,6 +58,8 @@ Each run produces:
 - STR1_EXEC_<RunId>_summary.csv
 - STR1_EXEC_<RunId>_CONSUMED.lock
 
+The source creates one directory per Tester ID, then one bundle per unique Run ID. The summary includes the exact .set trade-risk values, commission/fee/slippage reserves, pre-entry Bid/Ask/spread/quote age, free margin/equity/balance, OrderCheck margin report, and separate OrderCheck/entry/close retcodes.
+
 The event CSV includes Tester ID, Run ID, event ID/sequence, server time and local monotonic microseconds. The summary records exact symbol contract properties and terminal build. Preserve complete Experts and Journal logs, exact .set inputs, symbol specification, account/server evidence with login identifiers redacted, terminal/MetaEditor builds, source commit, EX5 SHA-256, MT5 History reconciliation and screenshots of protected-position and final flat states.
 
 ## Acceptance gates
@@ -75,12 +77,12 @@ The event CSV includes Tester ID, Run ID, event ID/sequence, server time and loc
 - [ ] Entry and exit deals reconcile to the same stable MT5 position identifier.
 - [ ] EURUSD and XAUUSD run concurrently with separate Run IDs and Magic Numbers.
 - [ ] Paired BUY and paired SELL rounds are reconciled independently and then at account level.
-- [ ] OrderCheck and OrderSend results reconcile with MT5 history.
+- [ ] OrderCheck, entry and close retcodes are separately recorded; their account/history implications reconcile with MT5 History.
 - [ ] Position direction, Magic Number, volume and attached server-side SL verified.
-- [ ] Close lifecycle ends flat with a reconciled exit deal and no pending order or residual exposure.
+- [ ] Close lifecycle ends flat with complete position-history reconciliation, matching entry/exit volume and no pending order of any Magic Number on that symbol.
 - [ ] CTrade close retcodes are checked; timeout/connection/processing ambiguity is escalated instead of blindly retried.
 - [ ] Planned risk and margin independently recalculated.
-- [ ] Commission, swap, actual fill prices and realised P&L reconciled.
+- [ ] Commission, swap, DEAL_FEE, actual weighted fill/exit prices, signed slippage and realised P&L reconciled against full position history.
 - [ ] API-call, transaction-callback and terminal-ping metrics reported separately.
 - [ ] EX5 SHA-256 matches delivered binary and source revision.
 - [ ] Compiled ZIP delivered in ChatGPT with EX5, matching MQ5, settings, compile proof, logs, CSVs, manifest and status review.
