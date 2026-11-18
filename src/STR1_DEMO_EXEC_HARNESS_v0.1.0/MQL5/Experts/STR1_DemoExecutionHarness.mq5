@@ -774,8 +774,16 @@ void ReconcilePosition()
          g_position_confirm_us=GetMicrosecondCount(); SetState(ST_PROTECTED);
          LogEvent("POSITION_AND_SERVER_SL_CONFIRMED",StringFormat("ticket=%I64u volume=%.8f sl=%.*f",ticket,vol,_Digits,sl));
         }
-      else if(g_exit_deal>0 && g_entry_deal>0)
+      else if(PositionSelect(_Symbol))
         {
+         ManualIntervention("UNOWNED_POSITION_FOUND_WHILE_ENTRY_RECONCILIATION_EXPECTED");
+        }
+      else if(g_position_identifier>0)
+        {
+         // A fast SL/close may happen before the position timer poll, and the
+         // exit transaction callback is not required to have populated a
+         // cached exit-deal ticket. The stable position ID is the trigger:
+         // reconcile all deals directly from account history.
          CompleteFlatPosition("ROUND_TRIP_HISTORY_RECONCILED");
         }
       else if(g_send_return_us>0 && GetMicrosecondCount()-g_send_return_us>10000000)
