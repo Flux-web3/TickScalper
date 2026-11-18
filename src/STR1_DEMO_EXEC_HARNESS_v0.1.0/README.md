@@ -20,7 +20,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 
 ## Measurements
 
-Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; synchronous API duration; first trade-transaction callback interval; position-confirmation interval; actual volume, entry/exit price, signed adverse/favourable slippage points, commission, swap and realised deal P&L; close attempts.
+Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; separate OrderCheck and OrderSend call durations; first trade-transaction callback interval; position-confirmation interval; actual volume, entry/exit price, signed adverse/favourable slippage points, commission, swap and realised deal P&L; close attempts.
 
 Client-side timings are not pure network RTT, one-way broker latency or matching-engine latency. Terminal ping is a separate platform-reported measurement. Report them separately and use repeated samples by session.
 
