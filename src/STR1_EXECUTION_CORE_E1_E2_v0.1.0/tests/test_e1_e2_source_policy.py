@@ -353,8 +353,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
         self.assertIn("ACCOUNT_POLICY_BINDING_MISSING", binding)
         self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", binding)
-        self.assertIn("HasActiveReservations(rows)", binding)
-        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", binding)
+        self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
+        self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
         evaluate = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
         self.assertIn("ValidateAccountPolicyBinding(policy,rows,true,reason)", evaluate)
         self.assertIn("RebindAccountRiskPolicy", GOVERNOR)
@@ -368,7 +368,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("WriteAccountPolicyBinding(policy,reason)", rebind)
 
     def test_position_close_remains_available_without_new_entry_risk_policy_gate(self):
-        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("\\n   bool ", 1)[0]
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("\n   bool ", 1)[0]
         self.assertIn("AccountMatchesPolicy(policy)", visible)
         self.assertNotIn("ValidatePolicy(policy", visible)
         self.assertNotIn("policy_fingerprint", visible)
