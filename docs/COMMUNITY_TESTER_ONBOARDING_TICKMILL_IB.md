@@ -1,6 +1,6 @@
 # Tickmill Community Tester Onboarding — IB Registration & DEMO Setup
 
-**Priority: HIGH — mandatory registration entry point for all newly registering community testers.**  
+**Priority: VERY HIGH — mandatory registration entry point for all newly registering community testers.**  
 **Status: onboarding procedure only. Community execution testing remains closed until the owner approves a compiled build and release package.**
 
 ## 1. Start registration through the project IB link
