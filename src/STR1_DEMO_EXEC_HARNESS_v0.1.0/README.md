@@ -15,12 +15,13 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - Stop exposure is calculated with OrderCalcProfit plus explicit round-turn commission and adverse-slippage reserves. Minimum-volume overflow blocks entry.
 - Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
 - The initial server-side stop is included in the OrderCheck and OrderSend request. The filled position and actual server-side stop must be confirmed before the hold timer starts.
+- Market entry requires Fill-or-Kill (FOK). If the broker/symbol does not advertise FOK, the harness refuses to trade rather than falling back to IOC or RETURN. Unexpected partial fills or remainder orders raise manual intervention.
 - One synchronous entry request only. Unknown outcomes are reconciled; entry is never retried. Close attempts are bounded; an uncertain close outcome is never retried automatically and requires manual account reconciliation. A flat position without a matched exit deal is REVIEW, not PASS. EA removal with an open position triggers urgent manual intervention.
 - No strategy signals, re-entry, grid, martingale, averaging, scale-in or trailing. Each EA instance handles one chart symbol only; the supervised two-symbol test uses two independent instances and is not a production portfolio-risk engine.
 
 ## Measurements
 
-Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; separate OrderCheck and OrderSend call durations; first trade-transaction callback interval; position-confirmation interval; actual volume, entry/exit price, signed adverse/favourable slippage points, commission, swap and realised deal P&L; close attempts.
+Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; separate OrderCheck and OrderSend call durations; first trade-transaction callback interval; one-second position-poll detection interval (not a precise server fill timestamp); actual volume, entry/exit price, signed adverse/favourable slippage points, commission, swap and realised deal P&L; close attempts.
 
 Client-side timings are not pure network RTT, one-way broker latency or matching-engine latency. Terminal ping is a separate platform-reported measurement. Report them separately and use repeated samples by session.
 
@@ -65,6 +66,9 @@ Preserve complete Experts and Journal logs, exact .set inputs, symbol specificat
 - [ ] Negative identity, risk, volume, margin, stop and permission tests fail closed.
 - [ ] Armed execution refuses an unconfirmed commission/slippage cost model.
 - [ ] OrderCheck succeeds with both a true function result and the successful check-result retcode (zero).
+- [ ] FOK is supported for each instrument; any unexpected partial fill or working remainder is escalated and cannot pass.
+- [ ] A one-second management timer starts before arming; arm expiry is checked on the tick path.
+- [ ] Entry and exit deals reconcile to the same stable MT5 position identifier.
 - [ ] EURUSD and XAUUSD run concurrently with separate Run IDs and Magic Numbers.
 - [ ] Paired BUY and paired SELL rounds are reconciled independently and then at account level.
 - [ ] OrderCheck and OrderSend results reconcile with MT5 history.
