@@ -252,9 +252,14 @@ bool ValidateInputs(string &reason)
    if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0) { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
    if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01) { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
    if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
-   if(InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0) { reason="COST_RESERVES_CANNOT_BE_NEGATIVE"; return false; }
+   if(!MathIsValidNumber(InpRoundTurnCommissionReservePerLot) ||
+      !MathIsValidNumber(InpSlippageReservePerLot) ||
+      InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0)
+     { reason="COST_RESERVES_MUST_BE_FINITE_AND_NONNEGATIVE"; return false; }
    if(InpArmExecution && !InpCostModelConfirmed) { reason="COMMISSION_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
-   if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0) { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_AT_MOST_2_PERCENT"; return false; }
+   if(!MathIsValidNumber(InpMaxMarginUsePercent) ||
+      InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0)
+     { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_FINITE_AND_AT_MOST_2_PERCENT"; return false; }
    if(InpMaxDeviationPoints<0 || InpMaxDeviationPoints>50 ||
       InpMaxQuoteAgeSeconds<1 || InpMaxQuoteAgeSeconds>10 ||
       InpArmTimeoutSeconds<5 || InpArmTimeoutSeconds>300 ||
@@ -268,7 +273,10 @@ bool ValidateInputs(string &reason)
    double vmin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double vstep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
    double vmax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
-   if(point<=0.0 || tick_size<=0.0 || vmin<=0.0 || vstep<=0.0 || vmax<vmin)
+   if(!MathIsValidNumber(point) || !MathIsValidNumber(tick_size) ||
+      !MathIsValidNumber(vmin) || !MathIsValidNumber(vstep) ||
+      !MathIsValidNumber(vmax) || point<=0.0 || tick_size<=0.0 ||
+      vmin<=0.0 || vstep<=0.0 || vmax<vmin)
      { reason="INVALID_SYMBOL_CONTRACT_METADATA"; return false; }
    if(vmin>InpMaxVolumeLots) { reason="BROKER_MIN_VOLUME_EXCEEDS_HARNESS_CAP"; return false; }
    g_stops_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
