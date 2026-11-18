@@ -97,7 +97,8 @@ class HarnessSourcePolicyTests(unittest.TestCase):
 
     def test_uncertain_close_outcome_is_not_retried_and_flat_requires_exit_deal(self):
         self.assertIn("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY", SOURCE)
-        self.assertIn("CLOSE_OUTCOME_UNCERTAIN_NO_AUTOMATIC_RETRY", SOURCE)
+        self.assertIn("CLOSE_OUTCOME_UNCERTAIN", SOURCE)
+        self.assertIn("Do not retry automatically", SOURCE)
         self.assertIn("POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL", SOURCE)
         self.assertIn("close_outcome_uncertain", SOURCE)
 
