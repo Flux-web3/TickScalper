@@ -13,19 +13,24 @@ private:
       reason="";
       ZeroMemory(tick);
       if(!SymbolInfoTick(intent.symbol,tick) ||
-         tick.time<=0 || tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
+         tick.time<=0 ||
+         !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+         tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
         {
          reason="EXECUTION_QUOTE_INVALID";
          return false;
         }
       long age=(long)TimeTradeServer()-(long)tick.time;
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      if(point<=0.0 || age<0 || age>intent.max_quote_age_seconds)
+      if(!MathIsValidNumber(point) || point<=0.0 ||
+         age<0 || age>intent.max_quote_age_seconds)
         {
          reason="EXECUTION_QUOTE_STALE_OR_POINT_INVALID";
          return false;
         }
-      if((tick.ask-tick.bid)/point>(double)intent.max_spread_points)
+      double spread_points=(tick.ask-tick.bid)/point;
+      if(!MathIsValidNumber(spread_points) ||
+         spread_points>(double)intent.max_spread_points)
         {
          reason="EXECUTION_SPREAD_LIMIT";
          return false;
@@ -38,7 +43,9 @@ private:
         }
       entry=(intent.side==STR1_SIDE_BUY?tick.ask:tick.bid);
       double reference=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
-      if(reference<=0.0 ||
+      if(!MathIsValidNumber(reference) || !MathIsValidNumber(entry) ||
+         reference<=0.0 ||
+         !MathIsValidNumber(MathAbs(entry-reference)/point) ||
          MathAbs(entry-reference)/point>(double)policy.max_entry_deviation_points)
         {
          reason="ENTRY_PRICE_MOVED_BEYOND_INTENT_DEVIATION";
@@ -110,7 +117,12 @@ private:
       double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
       double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
-      if(point<=0.0 || tick_size<=0.0 || volume_min<=0.0 || volume_step<=0.0)
+      double volume_max=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MAX);
+      if(!MathIsValidNumber(point) || !MathIsValidNumber(tick_size) ||
+         !MathIsValidNumber(volume_min) || !MathIsValidNumber(volume_step) ||
+         !MathIsValidNumber(volume_max) ||
+         point<=0.0 || tick_size<=0.0 || volume_min<=0.0 ||
+         volume_step<=0.0 || volume_max<volume_min)
         {
          reason="SYMBOL_CONTRACT_METADATA_INVALID";
          return false;
@@ -127,12 +139,15 @@ private:
       double stop_reference=(intent.side==STR1_SIDE_BUY?tick.bid:tick.ask);
       long stops_level=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_STOPS_LEVEL);
       double stop_points=MathAbs(stop_reference-stop)/point;
-      if(stop<=0.0 ||
+      double stop_tick_units=stop/tick_size;
+      bool stop_tick_aligned=MathAbs(stop_tick_units-MathRound(stop_tick_units))<=1e-6;
+      if(!MathIsValidNumber(stop) || !MathIsValidNumber(stop_points) ||
+         stop<=0.0 || !stop_tick_aligned ||
          (intent.side==STR1_SIDE_BUY && stop>=tick.bid) ||
          (intent.side==STR1_SIDE_SELL && stop<=tick.ask) ||
          stop_points<(double)stops_level+1.0)
         {
-         reason="INITIAL_SERVER_STOP_INVALID_OR_BELOW_BROKER_MINIMUM";
+         reason="INITIAL_SERVER_STOP_INVALID_TICK_ALIGNMENT_OR_BELOW_BROKER_MINIMUM";
          return false;
         }
 
@@ -145,11 +160,35 @@ private:
          return false;
         }
       double estimated_risk=MathAbs(pnl)+
-         (policy.commission_reserve_per_lot+policy.slippage_reserve_per_lot+
-          policy.other_fee_reserve_per_lot)*decision.approved_volume;
+         (policy.commission_reserve_per_lot+policy.swap_reserve_per_lot+
+          policy.slippage_reserve_per_lot+policy.other_fee_reserve_per_lot)*decision.approved_volume;
       if(estimated_risk>decision.reserved_risk+0.01)
         {
          reason="PRICE_MOVEMENT_INCREASED_RISK_BEYOND_APPROVED_RESERVATION";
+         return false;
+        }
+
+      if(intent.take_profit_price>0.0)
+        {
+         double tp=intent.take_profit_price;
+         double tp_tick_units=tp/tick_size;
+         if(!MathIsValidNumber(tp) ||
+            MathAbs(tp_tick_units-MathRound(tp_tick_units))>1e-6 ||
+            (intent.side==STR1_SIDE_BUY && tp<=entry) ||
+            (intent.side==STR1_SIDE_SELL && tp>=entry))
+           {
+            reason="TAKE_PROFIT_PRICE_INVALID_OR_NOT_TICK_ALIGNED";
+            return false;
+           }
+        }
+
+      long trade_mode=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_MODE);
+      if(trade_mode==SYMBOL_TRADE_MODE_DISABLED ||
+         trade_mode==SYMBOL_TRADE_MODE_CLOSEONLY ||
+         (intent.side==STR1_SIDE_BUY && trade_mode==SYMBOL_TRADE_MODE_SHORTONLY) ||
+         (intent.side==STR1_SIDE_SELL && trade_mode==SYMBOL_TRADE_MODE_LONGONLY))
+        {
+         reason="SYMBOL_TRADE_MODE_PROHIBITS_REQUESTED_ENTRY";
          return false;
         }
 
@@ -383,14 +422,24 @@ public:
       return governor.MarkBrokerVisible(intent.intent_id,position_identifier,reason);
      }
 
-   bool CloseOwnedPositionOnce(const string intent_id,const string symbol,const ulong magic,
+   bool CloseOwnedPositionOnce(const string intent_id,const STR1_RiskPolicy &policy,
+                               const string symbol,const ulong magic,
                                const ulong position_ticket,const ulong deviation_points,
+                               const int max_spread_points,
                                CSTR1AccountRiskGovernor &governor,
                                STR1_ExecutionReport &report,string &reason)
      {
       reason="";
-      ZeroMemory(report);
-      if(MQLInfoInteger(MQL_TESTER) ||
+      STR1_ClearExecutionReport(report);
+      if(!governor.ValidateVisiblePosition(intent_id,symbol,magic,position_ticket,reason))
+        {
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="CLOSE_NOT_SUBMITTED_DURABLE_POSITION_VALIDATION_FAILED "+reason;
+         return false;
+        }
+      if(deviation_points>(ulong)policy.max_entry_deviation_points ||
+         max_spread_points<=0 ||
+         MQLInfoInteger(MQL_TESTER) ||
          AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
          !TerminalInfoInteger(TERMINAL_CONNECTED) ||
          !TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
@@ -423,7 +472,12 @@ public:
         }
 
       MqlTick tick;
-      if(!SymbolInfoTick(symbol,tick) || tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
+      if(!SymbolInfoTick(symbol,tick) || tick.time<=0 ||
+         !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+         tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
+         (long)TimeTradeServer()-(long)tick.time<0 ||
+         (long)TimeTradeServer()-(long)tick.time>3 ||
+         (tick.ask-tick.bid)/SymbolInfoDouble(symbol,SYMBOL_POINT)>(double)max_spread_points ||
          !FokAllowed(symbol))
         {
          reason="CLOSE_QUOTE_INVALID_OR_FOK_UNAVAILABLE";
