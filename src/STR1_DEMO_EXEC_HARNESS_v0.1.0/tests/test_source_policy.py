@@ -103,6 +103,15 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("EXISTING_POSITION_ON_SYMBOL", SOURCE)
         self.assertIn("EXISTING_PENDING_ORDER_ON_SYMBOL", SOURCE)
 
+    def test_position_and_order_enumeration_failures_block_entry(self):
+        exposure = SOURCE.split("bool ExistingExposure", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("POSITION_ENUMERATION_FAILED_FAIL_CLOSED", exposure)
+        self.assertIn("ORDER_ENUMERATION_FAILED_FAIL_CLOSED", exposure)
+        self.assertIn("if(ticket==0)", exposure)
+        pending = SOURCE.split("bool HasPendingOrderOnSymbol()", 1)[1].split("bool ReconcileClosedPositionHistory", 1)[0]
+        self.assertIn("if(ticket==0)", pending)
+        self.assertIn("return true;", pending)
+
     def test_unknown_request_is_reconciled_not_retried(self):
         self.assertIn("REQUEST_SENT_RECONCILIATION_REQUIRED", SOURCE)
         self.assertIn("No automatic entry retry.", SOURCE)
@@ -313,9 +322,13 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpMaxMarginUsePercent>2.0", SOURCE)
 
 
-    def test_deinit_surfaces_any_position_and_unresolved_request(self):
+    def test_deinit_surfaces_every_symbol_position_and_unresolved_request(self):
         deinit = SOURCE.split("void OnDeinit", 1)[1].split("void OnTick", 1)[0]
-        self.assertIn("if(PositionSelect(_Symbol))", deinit)
+        self.assertIn("for(int i=0;i<PositionsTotal();i++)", deinit)
+        self.assertIn("PositionGetTicket(i)", deinit)
+        self.assertIn("DEINIT_POSITION_ENUMERATION_FAILED_FAIL_CLOSED", deinit)
+        self.assertIn("symbol_position_count++", deinit)
+        self.assertIn("unowned_position_count++", deinit)
         self.assertIn("EA_REMOVED_WHILE_POSITION_OPEN_", deinit)
         self.assertIn("HasPendingOrderOnSymbol()", deinit)
         self.assertIn("g_state==ST_UNKNOWN || g_state==ST_CLOSING", deinit)
