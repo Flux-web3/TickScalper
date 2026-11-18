@@ -155,6 +155,14 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("TOTAL_EXIT_VOLUME_DOES_NOT_MATCH_TOTAL_ENTRY_VOLUME", SOURCE)
         self.assertIn("POSITION_HISTORY_RECONCILED", SOURCE)
 
+    def test_fast_exit_before_position_poll_reconciles_by_position_id(self):
+        reconcile=SOURCE.split("void ReconcilePosition()",1)[1].split("int OnInit()",1)[0]
+        unknown=reconcile.split("if(g_state==ST_UNKNOWN)",1)[1].split("if(g_state==ST_PROTECTED)",1)[0]
+        self.assertIn("else if(g_position_identifier>0)",unknown)
+        self.assertIn('CompleteFlatPosition("ROUND_TRIP_HISTORY_RECONCILED")',unknown)
+        self.assertIn("UNOWNED_POSITION_FOUND_WHILE_ENTRY_RECONCILIATION_EXPECTED",unknown)
+        self.assertNotIn("g_exit_deal>0 && g_entry_deal>0",unknown)
+
     def test_history_pass_requires_expected_close_ownership_and_reason(self):
         self.assertIn("exit_magic==InpMagicNumber", SOURCE)
         self.assertIn("UNEXPECTED_CLOSE_BY", SOURCE)
