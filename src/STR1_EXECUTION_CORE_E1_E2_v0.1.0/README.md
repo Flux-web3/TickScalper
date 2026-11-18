@@ -99,7 +99,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Validation state
 
-- Python source-policy checks: **68/68 passed** in [PR #13 workflow run 44338170106](https://github.com/Flux-web3/TickScalper/actions/runs/44338170106) on source commit `cf192c6fbb4cdf378c32a4c7158a9bd6d2c6d56b`. Python `compileall` also passed. The three later commits changed documentation only; the MQL5 source and test files are unchanged from the tested commit. This does not compile MQL5 or validate MT5/broker runtime.
+- Python source-policy checks: **68/68 passed** in [PR #13 workflow run 44339030064](https://github.com/Flux-web3/TickScalper/actions/runs/44339030064) on the exact current PR head `13c554f2220e5d39e7078452f52d3ebf591fa26f`. Python `compileall` also passed. This includes the latest fill-confirmation change that preserves the observed broker position identifier for caller diagnostics when ownership/direction validation fails. This remains source-policy verification, not MetaEditor compilation or MT5/broker runtime acceptance.
 - MetaEditor compile: **NOT RUN**.
 - Compile probe execution: **NOT RUN**.
 - MT5 native concurrency/restart tests: **NOT RUN**.
