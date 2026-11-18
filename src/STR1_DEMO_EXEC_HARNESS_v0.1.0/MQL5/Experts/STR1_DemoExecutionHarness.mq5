@@ -1019,15 +1019,25 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
 void OnDeinit(const int reason)
   {
    EventKillTimer();
-   if(SelectOwnedPosition())
+   // On removal, inspect the whole symbol rather than only our Magic Number.
+   // An unexpected/unowned position is still exposure and must be surfaced.
+   if(PositionSelect(_Symbol))
      {
-      LogEvent("DEINIT_OPEN_POSITION","Server-side SL remains the fallback; confirm and close exposure manually now.");
-      Alert("STR1 DEMO EXECUTION: OPEN POSITION STILL EXISTS. Verify and close it manually in MT5 now.");
-      g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN"; SetState(ST_MANUAL);
+      ulong current_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+      string ownership=(current_magic==InpMagicNumber ? "OWNED" : "UNOWNED");
+      LogEvent("DEINIT_OPEN_POSITION",ownership+" position remains; server-side SL is only a fallback. Reconcile and close manually now.");
+      Alert("STR1 DEMO EXECUTION: POSITION STILL EXISTS ON "+_Symbol+" ("+ownership+"). Verify and close/reconcile it manually in MT5 now.");
+      g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN_"+ownership; SetState(ST_MANUAL);
      }
    else if(HasPendingOrderOnSymbol())
      {
-      ManualIntervention("EA_REMOVED_WHILE_OWNED_ORDER_PENDING_RECONCILE_OR_CANCEL_IN_MT5_NOW");
+      ManualIntervention("EA_REMOVED_WHILE_SYMBOL_ORDER_PENDING_RECONCILE_OR_CANCEL_IN_MT5_NOW");
+     }
+   else if(g_state==ST_UNKNOWN || g_state==ST_CLOSING)
+     {
+      // A missing visible position/order does not resolve an ambiguous request.
+      // Never silently end the EA while server outcome/history is unresolved.
+      ManualIntervention("EA_REMOVED_WITH_UNRESOLVED_REQUEST_OR_CLOSE_STATE_CHECK_ACCOUNT_ORDERS_AND_HISTORY");
      }
    else if(g_state==ST_READY) { g_result="NOT_ARMED_NO_TRADE"; SetState(ST_COMPLETE); }
    else if(g_state==ST_ARMED) { g_result="ABORTED_BEFORE_ORDER"; g_last_error="EA_REMOVED_WHILE_ARMED"; SetState(ST_FAILED); }
