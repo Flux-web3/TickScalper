@@ -9,6 +9,21 @@ ADAPTER = (INCLUDE / "STR1_ExecutionAdapter.mqh").read_text(encoding="utf-8")
 
 
 class ExecutionCoreSourcePolicyTests(unittest.TestCase):
+    def test_complex_reservation_structs_are_copied_field_by_field(self):
+        self.assertIn("void CopyReservation", GOVERNOR)
+        self.assertIn("CopyReservation(rows[n],row)", GOVERNOR)
+        self.assertNotRegex(GOVERNOR, r"STR1_Reservation\\s+\\w+\\s*=\\s*rows\\[")
+        self.assertNotIn("rows[n]=row", GOVERNOR)
+        self.assertIn("STR1_ClearRiskDecision(decision)", GOVERNOR)
+        self.assertIn("STR1_ClearExecutionReport(report)", ADAPTER)
+
+    def test_ledger_schema_binds_policy_and_approved_volume(self):
+        self.assertIn('#define STR1_RISK_LEDGER_SCHEMA "STR1RISK2"', GOVERNOR)
+        self.assertIn("count!=12", GOVERNOR)
+        self.assertIn("row.approved_volume=StringToDouble(fields[8])", GOVERNOR)
+        self.assertIn("row.risk_policy_id=fields[9]", GOVERNOR)
+        self.assertIn("DoubleToString(row.approved_volume,8)", GOVERNOR)
+
     def test_versioned_contracts_exist(self):
         self.assertIn('STR1_EXEC_CONTRACT_VERSION "1.0.0"', CONTRACTS)
         self.assertIn('STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.1"', CONTRACTS)
@@ -61,6 +76,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_UNKNOWN", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_VISIBLE", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_CLOSING", GOVERNOR)
+        self.assertIn("ACCOUNT_KILL_SWITCH_ACTIVE_BEFORE_SUBMISSION", GOVERNOR)
 
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
