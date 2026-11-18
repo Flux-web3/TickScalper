@@ -1,0 +1,37 @@
+name: STR-01 Tester Journal Parser Tests
+
+on:
+  push:
+    branches:
+      - feature/str01-tester-coverage-probe-v0.1.0
+  pull_request:
+    paths:
+      - "src/STR1_TesterCoverageProbe_v0.1.0/Tools/**"
+      - "src/STR1_TesterCoverageProbe_v0.1.0/tests/**"
+      - ".github/workflows/test-str01-tester-journal-parser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parser-tests:
+    name: Python parser regression suite
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/STR1_TesterCoverageProbe_v0.1.0
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile-check parser and tests
+        run: python -m compileall -q Tools tests
+
+      - name: Run Journal parser regression tests
+        run: python -m unittest discover -s tests -v
