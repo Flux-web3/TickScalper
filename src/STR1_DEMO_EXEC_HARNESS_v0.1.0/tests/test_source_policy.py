@@ -53,6 +53,12 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpRoundTurnCommissionReservePerLot", SOURCE)
         self.assertIn("InpSlippageReservePerLot", SOURCE)
 
+    def test_nonfinite_cost_and_margin_inputs_fail_closed(self):
+        self.assertIn("MathIsValidNumber(InpRoundTurnCommissionReservePerLot)", SOURCE)
+        self.assertIn("MathIsValidNumber(InpSlippageReservePerLot)", SOURCE)
+        self.assertIn("MathIsValidNumber(InpMaxMarginUsePercent)", SOURCE)
+        self.assertIn("MathIsValidNumber(tick_size)", SOURCE)
+
     def test_exclusive_symbol_lock_and_run_consumption_exist(self):
         self.assertIn("g_symbol_lock=FileOpen", SOURCE)
         self.assertIn("ACTIVE_", SOURCE)
