@@ -41,10 +41,17 @@ class HarnessSourcePolicyTests(unittest.TestCase):
 
     def test_request_is_prechecked_and_submitted_once(self):
         self.assertIn("OrderCheck(request,check)", SOURCE)
+        self.assertIn("check.retcode!=0", SOURCE)
         self.assertIn("OrderSend(request,result)", SOURCE)
         self.assertEqual(SOURCE.count("OrderSend(request,result)"), 1)
         self.assertIn("g_order_attempted=true", SOURCE)
         self.assertNotIn("OrderSendAsync", SOURCE)
+
+    def test_armed_execution_requires_confirmed_cost_model(self):
+        self.assertIn("InpCostModelConfirmed=false", SOURCE)
+        self.assertIn("InpArmExecution && !InpCostModelConfirmed", SOURCE)
+        self.assertIn("InpRoundTurnCommissionReservePerLot", SOURCE)
+        self.assertIn("InpSlippageReservePerLot", SOURCE)
 
     def test_exclusive_symbol_lock_and_run_consumption_exist(self):
         self.assertIn("g_symbol_lock=FileOpen", SOURCE)
