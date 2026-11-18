@@ -1745,6 +1745,11 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+      if(!ValidateAccountPolicyBinding(policy,rows,false,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       int index=FindReservation(rows,intent.intent_id);
       if(index<0 || rows[index].state!=STR1_RESERVATION_RESERVED)
         {
