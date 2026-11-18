@@ -73,3 +73,52 @@ If the folder does not yet exist, create it by adding the file at the full path 
 The project owner will retrieve the committed files, preserve originals, validate the seven-file set and schemas, inspect event/poll/summary consistency, check hashes and manifest identity, and publish a separate review result under `audit/`.
 
 A successful upload is not the same as a passed technical validation. Do not label a session PASS before it has been reviewed.
+
+
+---
+
+## E0 Tickmill DEMO execution preflight — owner evidence upload
+
+**Use this section for the current E0 execution-harness test. It is different from the read-only observer workflow above.** The observer's seven CSV files (`raw_quotes.csv`, `feature_samples.csv`, etc.) are not produced by this E0 harness and must not be requested for this test.
+
+### Exact GitHub destination
+
+Upload each instrument/run separately to:
+
+`evidence/project-owner/runtime-execution-e0/<TESTER-ID>/<RUN-ID>/`
+
+Example:
+
+- `evidence/project-owner/runtime-execution-e0/OWNER-001/PRE-EURUSD-01/`
+- `evidence/project-owner/runtime-execution-e0/OWNER-001/PRE-XAUUSD-01/`
+
+Use one pseudonymous Tester ID for the operator and a different, never-reused Run ID for each chart attach. Keep EURUSD and XAUUSD in separate folders.
+
+### Files required in each run folder
+
+1. The original `STR1_EXEC_<RunID>_events.csv`.
+2. The original `STR1_EXEC_<RunID>_summary.csv`.
+3. The saved MT5 EA input file (`.set`) for that exact chart/run.
+4. The full MT5 **Experts** log and **Journal** log covering the attach and removal.
+5. A screenshot showing the chart symbol and the `READY_UNARMED` / identity messages. Hide the account number and any personal details.
+6. A short `test-notes.txt` with the terminal build, exact Market Watch symbol (including suffix), Tester ID, Run ID, date/time and the result: `READY_UNARMED` or the exact error.
+
+Do not rename, edit, re-save or combine the two original CSVs. Keep the original files unchanged. If a log or screenshot exposes an account/login number, make a redacted copy for upload and keep the unredacted original private. Never upload passwords, investor passwords, identity documents or credentials.
+
+### Upload steps
+
+1. Open the private [TickScalper GitHub repository](https://github.com/Flux-web3/TickScalper).
+2. Open the `evidence/project-owner/runtime-execution-e0/` folder and create your Tester ID and Run ID folders.
+3. Choose **Add file → Upload files**.
+4. Upload the six items listed above for that one run.
+5. Commit the upload with a message such as `Add OWNER-001 PRE-EURUSD-01 unarmed Tickmill DEMO preflight`.
+6. Repeat separately for XAUUSD with its own Run ID and folder.
+
+If the destination folders do not exist yet, create the directory path with the first uploaded file, then upload the remaining files into that same run folder.
+
+### What counts as a successful first preflight
+
+The Experts log must show `READY_UNARMED`; the summary must show `result=NOT_ARMED_NO_TRADE` and `arm_execution=false`. There must be **no order, deal or position** created. If the company, server, DEMO mode or exact symbol does not match, stop and upload the failure evidence. Do not change the account/server checks to make the EA load.
+
+**Do not arm BUY/SELL orders during this first preflight.** The project owner must review both instrument profiles and approve account-specific risk, stop, spread, commission, fee, slippage and margin inputs before the next stage.
+
