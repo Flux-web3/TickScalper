@@ -422,49 +422,49 @@ public:
          reason="CONFIRMATION_RISK_DECISION_INVALID";
          return false;
         }
-      if(!governor.ValidateSubmittedIntent(intent,policy,decision,reason))
-         return false;
       if(!PositionSelect(intent.symbol))
         {
          reason="POSITION_NOT_VISIBLE_YET";
          return false;
         }
-      if((ulong)PositionGetInteger(POSITION_MAGIC)!=intent.magic_number ||
-         PositionGetInteger(POSITION_TYPE)!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+
+      ulong observed_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+      ENUM_POSITION_TYPE observed_side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      ulong observed_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(observed_magic!=intent.magic_number ||
+         observed_side!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
         {
          reason="POSITION_OWNERSHIP_OR_DIRECTION_MISMATCH";
+         string kill_reason="";
+         governor.EnableMasterKillSwitch("POST_FILL_POSITION_OWNERSHIP_MISMATCH",kill_reason);
+         return false;
+        }
+      if(observed_position_id==0)
+        {
+         reason="POSITION_IDENTIFIER_MISSING_AFTER_FILL";
          string state_reason="";
          governor.MarkUnknown(intent.intent_id,state_reason);
+         string kill_reason="";
+         governor.EnableMasterKillSwitch("POST_FILL_POSITION_ID_MISSING",kill_reason);
          return false;
         }
-      if(PositionGetDouble(POSITION_SL)<=0.0)
+
+      // The broker position is visible and the owner can be identified. From
+      // this point, retain that stable identifier even if a later audit fails,
+      // so the operator can still close the protected position.
+      position_identifier=observed_position_id;
+      if(!governor.ValidateSubmittedIntent(intent,policy,decision,reason))
         {
-         reason="POSITION_HAS_NO_SERVER_SIDE_STOP";
          string state_reason="";
-         governor.MarkUnknown(intent.intent_id,state_reason);
+         governor.MarkUnknown(intent.intent_id,state_reason,position_identifier);
+         string kill_reason="";
+         governor.EnableMasterKillSwitch("POST_FILL_SUBMISSION_RECONCILIATION_FAILED",kill_reason);
          return false;
         }
-      position_identifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
-      if(position_identifier==0)
-        {
-         reason="POSITION_IDENTIFIER_MISSING";
+      if(!governor.ValidateFilledPositionRisk(intent,policy,decision,
+                                              position_identifier,reason))
          return false;
-        }
-      double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
-      double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
-      double live_volume=PositionGetDouble(POSITION_VOLUME);
-      double live_stop=PositionGetDouble(POSITION_SL);
-      if(!MathIsValidNumber(tick_size) || !MathIsValidNumber(volume_step) ||
-         !MathIsValidNumber(live_stop) || !MathIsValidNumber(live_volume) ||
-         tick_size<=0.0 || volume_step<=0.0 || live_volume<=0.0 ||
-         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
-         MathAbs(live_volume-decision.approved_volume)>volume_step*0.5)
-        {
-         reason="POSITION_VOLUME_OR_INITIAL_STOP_DOES_NOT_MATCH_APPROVED_RISK_DECISION";
-         string state_reason="";
-         governor.MarkUnknown(intent.intent_id,state_reason);
-         return false;
-        }
+
       return governor.MarkBrokerVisible(intent.intent_id,position_identifier,reason);
      }
 
