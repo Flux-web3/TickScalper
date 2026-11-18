@@ -541,6 +541,12 @@ private:
          return false;
         }
       STR1_Reservation row=rows[index];
+      if(action=="SUBMITTED" && KillSwitchExists())
+        {
+         reason="ACCOUNT_KILL_SWITCH_ACTIVE_BEFORE_SUBMISSION";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(action=="SUBMITTED" && rows[index].state!=STR1_RESERVATION_RESERVED)
         {
          reason="INVALID_RESERVATION_TRANSITION_TO_SUBMITTED";
