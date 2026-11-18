@@ -126,6 +126,25 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("ENTRY_DEAL_POSITION_ID_MISMATCH", SOURCE)
         self.assertIn("EXIT_DEAL_POSITION_ID_MISMATCH", SOURCE)
 
+    def test_closed_position_is_reconciled_from_complete_history(self):
+        self.assertIn("HistorySelectByPosition(g_position_identifier)", SOURCE)
+        self.assertIn("HistoryDealsTotal()", SOURCE)
+        self.assertIn("HistoryDealGetTicket(i)", SOURCE)
+        self.assertIn("TOTAL_ENTRY_VOLUME_DOES_NOT_MATCH_REQUESTED_VOLUME", SOURCE)
+        self.assertIn("TOTAL_EXIT_VOLUME_DOES_NOT_MATCH_TOTAL_ENTRY_VOLUME", SOURCE)
+        self.assertIn("POSITION_HISTORY_RECONCILED", SOURCE)
+
+    def test_history_pass_requires_expected_close_ownership_and_reason(self):
+        self.assertIn("exit_magic==InpMagicNumber", SOURCE)
+        self.assertIn("UNEXPECTED_CLOSE_BY", SOURCE)
+        self.assertIn("EXPERT_EXIT_MAGIC_MISMATCH", SOURCE)
+        self.assertIn("bool ReconcileClosedPositionHistory", SOURCE)
+
+    def test_other_execution_fees_are_in_risk_budget_and_history(self):
+        self.assertIn("InpOtherFeeReservePerLot", SOURCE)
+        self.assertIn("DEAL_FEE", SOURCE)
+        self.assertIn("WriteField(\"fee\"", SOURCE)
+
     def test_market_entries_require_fill_or_kill(self):
         self.assertIn("filling=ORDER_FILLING_FOK", SOURCE)
         self.assertIn("SYMBOL_FILLING_FOK", SOURCE)
