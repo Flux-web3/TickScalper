@@ -34,4 +34,4 @@ Request/retcode; order/deal/position identifiers; requested and filled volume; r
 Client-side request-call duration and callback timestamps are not pure network RTT or one-way broker processing time. Demo execution does not establish live liquidity or slippage. Harness P&L is not strategy evidence; there is no alpha logic.
 
 ## Pass criteria
-A PASS run reconciles request -> order/deal -> position -> server-side protection -> close -> flat, with no duplicate, unexplained position, protection gap, identity mismatch or risk/margin breach. Unknown request outcomes require reconciliation and may not be retried. Retain every failed and rejected attempt.
+A PASS run reconciles request -> order/deal -> position -> server-side protection -> close retcode -> exit deal -> flat, with no duplicate, unexplained position, protection gap, identity mismatch or risk/margin breach. A flat position without a matching exit deal is REVIEW, not PASS. An uncertain close result is not blindly retried. Unknown request outcomes require reconciliation and may not be retried. Retain every failed and rejected attempt.
