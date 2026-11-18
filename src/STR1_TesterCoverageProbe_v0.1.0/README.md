@@ -44,7 +44,8 @@ No FILE_COMMON is used. MT5 runs file operations during testing inside the testi
 | InpRunLabel | Unique 4–48 character label; letters, digits, _ and - only. Output collisions are rejected. |
 | InpExpectedSymbol | Expected exact tester symbol, including any broker suffix. The probe refuses a mismatch. |
 | InpExpectedServer | Exact expected server label; the EA refuses to initialise if the observed ACCOUNT_SERVER differs. |
-| InpExpectedCompanyToken | Required substring in ACCOUNT_COMPANY; the EA refuses to initialise if it is absent. |
+| InpExpectedCompanyToken | Required substring in ACCOUNT_COMPANY; the EA refuses to initialise if it is absent (case-insensitive). |
+| InpExpectedAccountMode | Defaults to REAL for the primary Tickmill LIVE run. Select DEMO only for a separately labelled development test, or ANY only for a deliberate diagnostic. A mismatch is refused. |
 | InpDeclaredTickModel | Operator label, normally EVERY_TICK_BASED_ON_REAL_TICKS; not API-verified. |
 | InpExpectedStart | Declared inclusive start time for comparison with the tester UI. |
 | InpExpectedEndExclusive | Declared exclusive end time. |
@@ -94,7 +95,7 @@ A zero spread is a valid Tickmill Raw observation when Bid and Ask coincide. The
 - [ ] Guard test: optimization/frame mode is refused.
 - [ ] Symbol mismatch is refused.
 - [ ] Single-pass tester smoke creates both CSV files with matching headers/rows.
-- [ ] Expected versus observed symbol/server/company values reviewed and explained.
+- [ ] Expected versus observed symbol/server/company/account-mode values reviewed and explained.
 - [ ] First/last delivered timestamps are inside the declared inclusive/exclusive window; no timestamp regression is present.
 - [ ] Journal has been saved and run-level absent/discarded minute summaries have been reconciled.
 - [ ] Tick-history boundary is recorded for the exact server/symbol/build.
