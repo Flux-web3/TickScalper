@@ -258,7 +258,7 @@ bool OpenOutputFiles()
      }
 
    ResetLastError();
-   g_summary_file=FileOpen(g_summary_path,FILE_WRITE|FILE_CSV|FILE_ANSI,',');
+   g_summary_file=FileOpen(g_summary_path,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,',');
    if(g_summary_file==INVALID_HANDLE)
      {
       PrintFormat("STR1 TESTER PROBE ERROR: OPEN_SUMMARY_FILE_FAILED path=%s error=%d",
