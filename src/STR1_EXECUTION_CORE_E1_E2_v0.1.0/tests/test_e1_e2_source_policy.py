@@ -560,6 +560,21 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("AppendHaltEvent(ledger_handle,\"CLEAR\",\"OPERATOR_CONFIRMED_CLEAR\",clear_reason)", clear)
         self.assertIn("m_persistent_halt=false", clear)
 
+    def test_emergency_halt_attempts_marker_files_when_lock_or_ledger_unavailable(self):
+        enable = GOVERNOR.split("bool EnableMasterKillSwitch", 1)[1].split("bool ClearMasterKillSwitch", 1)[0]
+        self.assertIn("if(!BeginTransaction(lock_handle,ledger_handle,error))", enable)
+        self.assertIn("bool marker_only=WriteKillSwitch(reason)", enable)
+        self.assertIn("EMERGENCY_HALT_MARKER_WRITTEN_LOCK_UNAVAILABLE_LEDGER_EVENT_PENDING", enable)
+        self.assertIn("EMERGENCY_HALT_MARKER_WRITTEN_LEDGER_CORRUPT_LEDGER_EVENT_UNAVAILABLE", enable)
+        self.assertIn("m_persistent_halt=true", enable)
+
+    def test_postfill_wrong_magic_or_side_preserves_observed_position_id(self):
+        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
+        self.assertLess(confirm.index("observed_position_id==0"),
+                        confirm.index("observed_magic!=intent.magic_number"))
+        self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,observed_position_id)", confirm)
+        self.assertIn('governor.EnableMasterKillSwitch("POST_FILL_POSITION_OWNERSHIP_MISMATCH"', confirm)
+
 
 if __name__ == "__main__":
     unittest.main()
