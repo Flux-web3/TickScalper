@@ -933,13 +933,12 @@ private:
               }
             if(PositionGetString(POSITION_SYMBOL)==row.symbol &&
                (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
-               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier &&
-               PositionGetDouble(POSITION_SL)>0.0)
+               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier)
                position_found=true;
            }
          if(!position_found)
            {
-            reason="CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_UNPROTECTED";
+            reason="CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_NOT_OWNED";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
@@ -966,13 +965,12 @@ private:
               }
             if(PositionGetString(POSITION_SYMBOL)==row.symbol &&
                (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
-               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==persisted_position_id &&
-               PositionGetDouble(POSITION_SL)>0.0)
+               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==persisted_position_id)
                found=true;
            }
          if(!found)
            {
-            reason="BROKER_VISIBLE_PROTECTED_POSITION_NOT_FOUND";
+            reason="BROKER_VISIBLE_OWNED_POSITION_NOT_FOUND";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
@@ -2226,6 +2224,82 @@ public:
       return AppendStateEvent("VISIBLE",intent_id,0,reason);
      }
 
+   bool RestoreVisibleAfterManualCloseReconciliation(const string intent_id,
+                                                      const string operator_confirmation,
+                                                      string &reason)
+     {
+      reason="";
+      if(operator_confirmation!="CONFIRM_CLOSE_REMAINS_OPEN")
+        {
+         reason="EXPLICIT_OPERATOR_CONFIRMATION_REQUIRED";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent_id);
+      if(index<0 ||
+         (rows[index].state!=STR1_RESERVATION_CLOSING &&
+          rows[index].state!=STR1_RESERVATION_UNKNOWN) ||
+         rows[index].position_identifier==0)
+        {
+         reason="MANUAL_CLOSE_RECONCILIATION_REQUIRES_CLOSING_OR_UNKNOWN_WITH_POSITION_ID";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+
+      bool position_found=false;
+      for(int i=0;i<PositionsTotal();i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0)
+           {
+            reason="MANUAL_CLOSE_RECONCILIATION_POSITION_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==row.symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
+            (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier)
+            position_found=true;
+        }
+      if(!position_found)
+        {
+         reason="MANUAL_CLOSE_RECONCILIATION_POSITION_NOT_FOUND";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      for(int i=0;i<OrdersTotal();i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason="MANUAL_CLOSE_RECONCILIATION_ORDER_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(OrderGetString(ORDER_SYMBOL)==row.symbol &&
+            (ulong)OrderGetInteger(ORDER_MAGIC)==row.magic_number)
+           {
+            reason="MANUAL_CLOSE_RECONCILIATION_MATCHING_ORDER_STILL_EXISTS";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
+
+      bool ok=AppendEvent(ledger_handle,"VISIBLE",row,row.position_identifier,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
    bool ValidateVisiblePosition(const string intent_id,const STR1_RiskPolicy &policy,
                                 const string symbol,const ulong magic,
                                 const ulong position_ticket,string &reason)
@@ -2254,7 +2328,6 @@ public:
       int index=FindReservation(rows,intent_id);
       if(index<0 ||
          (rows[index].state!=STR1_RESERVATION_VISIBLE &&
-          rows[index].state!=STR1_RESERVATION_CLOSING &&
           rows[index].state!=STR1_RESERVATION_UNKNOWN))
         {
          reason="ACTIVE_VISIBLE_RESERVATION_NOT_FOUND_FOR_CLOSE";
@@ -2269,10 +2342,9 @@ public:
                 (ulong)PositionGetInteger(POSITION_IDENTIFIER)==rows[index].position_identifier &&
                 rows[index].symbol==symbol &&
                 rows[index].magic_number==magic &&
-                rows[index].position_identifier>0 &&
-                PositionGetDouble(POSITION_SL)>0.0);
+                rows[index].position_identifier>0);
         }
-      if(!valid) reason="CLOSE_TARGET_DOES_NOT_MATCH_DURABLE_PROTECTED_POSITION";
+      if(!valid) reason="CLOSE_TARGET_DOES_NOT_MATCH_DURABLE_OWNED_POSITION";
       EndTransaction(lock_handle,ledger_handle);
       return valid;
      }
