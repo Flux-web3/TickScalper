@@ -583,6 +583,52 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("STR1_RESERVATION_UNKNOWN", state_guard)
         self.assertNotIn("STR1_RESERVATION_CLOSING", state_guard)
 
+    def test_ledger_replay_rejects_duplicate_closing_and_duplicate_visible_events(self):
+        ledger = GOVERNOR.split("bool ApplyLedgerLine", 1)[1].split("bool LoadLedger", 1)[0]
+        closing = ledger.split('else if(action=="CLOSING")', 1)[1].split('else if(action=="RELEASE")', 1)[0]
+        self.assertNotIn("prior_state!=STR1_RESERVATION_CLOSING", closing)
+        visible = ledger.split('else if(action=="VISIBLE")', 1)[1].split('else if(action=="CLOSING")', 1)[0]
+        self.assertNotIn("prior_state!=STR1_RESERVATION_VISIBLE", visible)
+        self.assertIn("LEDGER_INVALID_CLOSING_TRANSITION", closing)
+        self.assertIn("LEDGER_INVALID_VISIBLE_TRANSITION", visible)
+
+    def test_ledger_release_requires_zero_id_before_position_or_exact_flat_position_id(self):
+        ledger = GOVERNOR.split("bool ApplyLedgerLine", 1)[1].split("bool LoadLedger", 1)[0]
+        release = ledger.split('else if(action=="RELEASE")', 1)[1].split("else", 1)[0]
+        self.assertIn("pre_submission_release", release)
+        self.assertIn("flat_position_release", release)
+        self.assertIn("rows[index].position_identifier>0", release)
+        self.assertIn("event_position_id==rows[index].position_identifier", release)
+        self.assertIn("pre_submission_release && event_position_id!=0", release)
+        self.assertIn("LEDGER_INVALID_RELEASE_TRANSITION_OR_POSITION_ID", release)
+
+    def test_restore_after_definitive_close_failure_allows_missing_sl_but_requires_cancelling_order_absence(self):
+        restore = GOVERNOR.split("bool RestoreVisibleAfterCloseFailure", 1)[1].split("bool RestoreVisibleAfterManualCloseReconciliation", 1)[0]
+        self.assertIn('AppendStateEvent("VISIBLE",intent_id,0,reason,true)', restore)
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        visible = append.split('if(action=="VISIBLE")', 1)[1].split("if(!AppendEvent", 1)[0]
+        self.assertNotIn("POSITION_SL", visible)
+        self.assertIn("VISIBLE_POSITION_MATCHING_ORDER_STILL_EXISTS", visible)
+        self.assertIn("VISIBLE_POSITION_ORDER_ENUMERATION_FAILED", visible)
+
+    def test_only_close_recovery_can_restore_closing_state_to_visible(self):
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        visible_gate = append.split('if(action=="VISIBLE" &&', 1)[1].split(")", 1)[0]
+        self.assertIn("allow_closing_restore", visible_gate)
+        self.assertIn("rows[index].state==STR1_RESERVATION_CLOSING", visible_gate)
+        broker_visible = GOVERNOR.split("bool MarkBrokerVisible", 1)[1].split("bool MarkUnknown", 1)[0]
+        self.assertIn('AppendStateEvent("VISIBLE",intent_id,position_id,reason)', broker_visible)
+        self.assertNotIn("allow_closing_restore", broker_visible)
+        close_restore = GOVERNOR.split("bool RestoreVisibleAfterCloseFailure", 1)[1].split("bool RestoreVisibleAfterManualCloseReconciliation", 1)[0]
+        self.assertIn("allow_closing_restore", close_restore)
+
+    def test_kill_switch_clear_is_demo_terminal_only(self):
+        clear = GOVERNOR.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
+        self.assertIn("MQLInfoInteger(MQL_TESTER)", clear)
+        self.assertIn("ACCOUNT_TRADE_MODE_DEMO", clear)
+        self.assertIn("KILL_SWITCH_CLEAR_REQUIRES_DEMO_TERMINAL", clear)
+        self.assertIn('operator_confirmation!="CLEAR_STR1_ACCOUNT_KILL_SWITCH"', clear)
+
 
 if __name__ == "__main__":
     unittest.main()
