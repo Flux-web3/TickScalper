@@ -1950,6 +1950,28 @@ public:
          return false;
         }
 
+      // Compare the actual broker entry price with the immutable signal-side
+      // reference. A fill outside the configured price-deviation allowance
+      // is not silently accepted, even when its stop-risk still fits.
+      double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
+      double reference_price=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
+      double entry_deviation_points=(MathAbs(live_entry-reference_price)/point);
+      if(!MathIsValidNumber(point) || point<=0.0 ||
+         !MathIsValidNumber(reference_price) || reference_price<=0.0 ||
+         !MathIsValidNumber(entry_deviation_points) ||
+         entry_deviation_points>(double)policy.max_entry_deviation_points)
+        {
+         reason="POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION";
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_PRICE_DEVIATION_OVERRUN",halt_error);
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
       // New-entry policy must still be exactly the policy that reserved this
       // intent. A changed risk policy cannot retrospectively authorize a
       // larger fill, but the durable position ID remains available for close.
