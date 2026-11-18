@@ -1,0 +1,529 @@
+//+------------------------------------------------------------------+
+//| STR1_DemoExecutionHarness.mq5                                     |
+//| One-shot Tickmill DEMO order-lifecycle test; not a strategy.      |
+//+------------------------------------------------------------------+
+#property strict
+#property version "0.10"
+#property description "One-shot Tickmill DEMO execution harness; no signal wiring."
+
+#include <Trade/Trade.mqh>
+#define EXEC_BUILD "STR1_DEMO_EXEC_HARNESS_0.1.0"
+#define EXEC_SCHEMA "STR1_EXEC_SCHEMA_0.1"
+#define EXEC_FOLDER "TickScalper\\STR1_DEMO_EXECUTION"
+
+enum ENUM_EXEC_SIDE { EXEC_BUY=0, EXEC_SELL=1 };
+enum ENUM_EXEC_STATE { ST_INIT=0, ST_READY=1, ST_ARMED=2, ST_UNKNOWN=3, ST_PROTECTED=4, ST_CLOSING=5, ST_COMPLETE=6, ST_FAILED=7, ST_MANUAL=8 };
+
+input group "01 - Exact environment identity"
+input string InpExpectedCompanyToken="Tickmill";
+input string InpExpectedServer="Tickmill-Demo";
+input string InpExpectedSymbol="";
+input string InpRunId="";
+input ulong InpMagicNumber=0;
+
+input group "02 - Explicit one-shot arming"
+input bool InpArmExecution=false;
+input string InpArmToken="";
+input ENUM_EXEC_SIDE InpSide=EXEC_BUY;
+
+input group "03 - Strict risk and execution bounds"
+input double InpRiskBudgetAccountCurrency=0.0;
+input double InpMaxVolumeLots=0.01;
+input int InpStopDistancePoints=0;
+input int InpMaxSpreadPoints=0;
+input double InpRoundTurnCommissionReservePerLot=0.0;
+input double InpSlippageReservePerLot=0.0;
+input double InpMaxMarginUsePercent=5.0;
+input int InpMaxDeviationPoints=5;
+input int InpMaxQuoteAgeSeconds=3;
+input int InpArmTimeoutSeconds=60;
+input int InpHoldSeconds=15;
+input int InpMaxCloseAttempts=5;
+
+CTrade g_trade;
+int g_events=INVALID_HANDLE, g_summary=INVALID_HANDLE, g_lock=INVALID_HANDLE;
+ENUM_EXEC_STATE g_state=ST_INIT;
+string g_state_name="INIT", g_company="", g_server="", g_currency="";
+string g_prefix="", g_event_path="", g_summary_path="", g_lock_path="";
+string g_last_error="", g_exit_reason="", g_result="NOT_RUN";
+bool g_order_attempted=false, g_summary_written=false;
+ulong g_order_ticket=0, g_entry_deal=0, g_position_ticket=0, g_exit_deal=0;
+ulong g_send_start_us=0, g_send_return_us=0, g_first_tx_us=0;
+ulong g_position_confirm_us=0, g_close_start_us=0, g_close_return_us=0;
+ulong g_arm_start_us=0, g_last_close_us=0;
+int g_close_attempts=0;
+uint g_retcode=0;
+double g_requested_volume=0.0, g_reference_price=0.0, g_requested_sl=0.0;
+double g_planned_risk=0.0, g_margin_required=0.0, g_margin_use_pct=0.0;
+double g_fill_price=0.0, g_exit_price=0.0, g_filled_volume=0.0;
+double g_commission=0.0, g_swap=0.0, g_realized_profit=0.0;
+long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
+long g_execution_mode=0, g_fill_modes=0, g_ping_us=0;
+
+string StateText(ENUM_EXEC_STATE s)
+  {
+   switch(s)
+     {
+      case ST_READY: return "READY_UNARMED";
+      case ST_ARMED: return "ARMED_WAITING_FOR_QUOTE";
+      case ST_UNKNOWN: return "REQUEST_SENT_RECONCILIATION_REQUIRED";
+      case ST_PROTECTED: return "POSITION_AND_SERVER_SL_CONFIRMED";
+      case ST_CLOSING: return "CLOSING";
+      case ST_COMPLETE: return "COMPLETE";
+      case ST_FAILED: return "FAILED";
+      case ST_MANUAL: return "MANUAL_INTERVENTION_REQUIRED";
+     }
+   return "INIT";
+  }
+void SetState(ENUM_EXEC_STATE s) { g_state=s; g_state_name=StateText(s); }
+string SideText() { return InpSide==EXEC_BUY ? "BUY" : "SELL"; }
+string ExpectedArmToken() { return "ARM_STR1_DEMO_"+InpRunId; }
+bool ContainsToken(string value,string token)
+  {
+   StringToLower(value); StringToLower(token);
+   return token!="" && StringFind(value,token)>=0;
+  }
+bool ValidRunId(string value)
+  {
+   int n=StringLen(value);
+   if(n<6 || n>24) return false;
+   for(int i=0;i<n;i++)
+     {
+      ushort c=StringGetCharacter(value,i);
+      if(!((c>='0' && c<='9') || (c>='A' && c<='Z') ||
+           (c>='a' && c<='z') || c=='_' || c=='-')) return false;
+     }
+   return true;
+  }
+bool EnsureFolder(string folder)
+  {
+   ResetLastError();
+   if(FolderCreate(folder,FILE_COMMON)) return true;
+   int create_error=GetLastError();
+   ResetLastError();
+   bool is_file=FileIsExist(folder,FILE_COMMON);
+   int exists_error=GetLastError();
+   if(!is_file && exists_error==5018) return true;
+   PrintFormat("STR1 EXEC FOLDER ERROR %s create=%d exists=%d",folder,create_error,exists_error);
+   return false;
+  }
+void LogEvent(string event_name,string detail="")
+  {
+   string stamp=TimeToString(TimeTradeServer(),TIME_DATE|TIME_SECONDS);
+   PrintFormat("STR1 EXEC %s run=%s state=%s %s",event_name,InpRunId,g_state_name,detail);
+   if(g_events==INVALID_HANDLE) return;
+   uint n=FileWrite(g_events,EXEC_SCHEMA,EXEC_BUILD,InpRunId,stamp,event_name,
+                    g_state_name,_Symbol,SideText(),detail,(string)g_order_ticket,
+                    (string)g_entry_deal,(string)g_position_ticket,(string)g_exit_deal,
+                    DoubleToString(g_requested_volume,8),DoubleToString(g_reference_price,_Digits),
+                    DoubleToString(g_requested_sl,_Digits),(string)g_retcode);
+   if(n==0) PrintFormat("STR1 EXEC EVENT WRITE ERROR %d",GetLastError());
+   else FileFlush(g_events);
+  }
+void WriteField(string key,string value)
+  {
+   if(g_summary!=INVALID_HANDLE) FileWrite(g_summary,key,value);
+  }
+void WriteSummary()
+  {
+   if(g_summary_written || g_summary==INVALID_HANDLE) return;
+   g_summary_written=true;
+   WriteField("schema",EXEC_SCHEMA); WriteField("build_id",EXEC_BUILD);
+   WriteField("run_id",InpRunId); WriteField("state",g_state_name);
+   WriteField("result",g_result); WriteField("company",g_company);
+   WriteField("server",g_server); WriteField("account_mode","DEMO");
+   WriteField("account_currency",g_currency); WriteField("leverage",(string)g_leverage);
+   WriteField("margin_mode",(string)g_margin_mode); WriteField("symbol",_Symbol);
+   WriteField("direction",SideText()); WriteField("magic",(string)InpMagicNumber);
+   WriteField("execution_mode",(string)g_execution_mode); WriteField("fill_modes",(string)g_fill_modes);
+   WriteField("terminal_ping_us",(string)g_ping_us);
+   WriteField("stops_level_points",(string)g_stops_level); WriteField("freeze_level_points",(string)g_freeze_level);
+   WriteField("requested_volume",DoubleToString(g_requested_volume,8));
+   WriteField("reference_price",DoubleToString(g_reference_price,_Digits));
+   WriteField("requested_sl",DoubleToString(g_requested_sl,_Digits));
+   WriteField("planned_risk_account_currency",DoubleToString(g_planned_risk,2));
+   WriteField("margin_required",DoubleToString(g_margin_required,2));
+   WriteField("margin_use_percent",DoubleToString(g_margin_use_pct,4));
+   WriteField("filled_volume",DoubleToString(g_filled_volume,8));
+   WriteField("fill_price",DoubleToString(g_fill_price,_Digits));
+   WriteField("exit_price",DoubleToString(g_exit_price,_Digits));
+   WriteField("commission",DoubleToString(g_commission,2));
+   WriteField("swap",DoubleToString(g_swap,2));
+   WriteField("realized_profit",DoubleToString(g_realized_profit,2));
+   WriteField("order_ticket",(string)g_order_ticket); WriteField("entry_deal",(string)g_entry_deal);
+   WriteField("position_ticket",(string)g_position_ticket); WriteField("exit_deal",(string)g_exit_deal);
+   WriteField("last_retcode",(string)g_retcode);
+   WriteField("send_call_us",(string)(g_send_return_us>g_send_start_us?g_send_return_us-g_send_start_us:0));
+   WriteField("first_trade_transaction_us",(string)(g_first_tx_us>g_send_start_us?g_first_tx_us-g_send_start_us:0));
+   WriteField("position_confirm_us",(string)(g_position_confirm_us>g_send_start_us?g_position_confirm_us-g_send_start_us:0));
+   WriteField("close_call_us",(string)(g_close_return_us>g_close_start_us?g_close_return_us-g_close_start_us:0));
+   WriteField("close_attempts",IntegerToString(g_close_attempts));
+   WriteField("exit_reason",g_exit_reason); WriteField("last_error",g_last_error);
+   WriteField("latency_caveat","Client-observed intervals, not pure network RTT or one-way broker latency.");
+   WriteField("risk_caveat","Planned stop risk is not a guaranteed maximum; gaps, slippage and liquidity can exceed it.");
+   FileFlush(g_summary);
+  }
+void Fail(string reason)
+  {
+   g_last_error=reason; g_result="FAIL"; SetState(ST_FAILED);
+   LogEvent("RUN_FAILED",reason); WriteSummary();
+  }
+void ManualIntervention(string reason)
+  {
+   g_last_error=reason; g_result="MANUAL_INTERVENTION_REQUIRED"; SetState(ST_MANUAL);
+   LogEvent("MANUAL_INTERVENTION_REQUIRED",reason); WriteSummary();
+   Alert("STR1 DEMO EXECUTION: CHECK THE DEMO POSITION IMMEDIATELY. "+reason);
+  }
+bool OpenEvidence()
+  {
+   if(!EnsureFolder("TickScalper") || !EnsureFolder(EXEC_FOLDER)) return false;
+   g_prefix=EXEC_FOLDER+"\\STR1_EXEC_"+InpRunId;
+   g_event_path=g_prefix+"_events.csv"; g_summary_path=g_prefix+"_summary.csv";
+   g_lock_path=g_prefix+"_CONSUMED.lock";
+   if(FileIsExist(g_event_path,FILE_COMMON) || FileIsExist(g_summary_path,FILE_COMMON) ||
+      FileIsExist(g_lock_path,FILE_COMMON))
+     { Print("STR1 EXEC REFUSED: Run ID already used; supply a new Run ID."); return false; }
+   g_events=FileOpen(g_event_path,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,',');
+   g_summary=FileOpen(g_summary_path,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,',');
+   if(g_events==INVALID_HANDLE || g_summary==INVALID_HANDLE)
+     {
+      PrintFormat("STR1 EXEC EVIDENCE OPEN FAILED %d",GetLastError());
+      if(g_events!=INVALID_HANDLE) FileClose(g_events);
+      if(g_summary!=INVALID_HANDLE) FileClose(g_summary);
+      g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE; return false;
+     }
+   FileWrite(g_events,"schema","build_id","run_id","server_time","event","state","symbol",
+             "side","detail","order_ticket","entry_deal","position_ticket","exit_deal",
+             "requested_volume","reference_price","requested_sl","retcode");
+   FileWrite(g_summary,"field","value");
+   FileFlush(g_events); FileFlush(g_summary); return true;
+  }
+bool ConsumeRunId()
+  {
+   if(FileIsExist(g_lock_path,FILE_COMMON)) return false;
+   g_lock=FileOpen(g_lock_path,FILE_WRITE|FILE_TXT|FILE_COMMON);
+   if(g_lock==INVALID_HANDLE) return false;
+   FileWriteString(g_lock,EXEC_BUILD+"|"+InpRunId+"|"+(string)TimeTradeServer());
+   FileFlush(g_lock); FileClose(g_lock); g_lock=INVALID_HANDLE; return true;
+  }
+bool ValidateInputs(string &reason)
+  {
+   reason="";
+   if(MQLInfoInteger(MQL_TESTER)) { reason="STRATEGY_TESTER_NOT_ALLOWED"; return false; }
+   if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO) { reason="DEMO_ACCOUNT_REQUIRED"; return false; }
+   if(!ContainsToken(g_company,InpExpectedCompanyToken)) { reason="TICKMILL_COMPANY_TOKEN_MISMATCH"; return false; }
+   if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
+   if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
+   if(!ValidRunId(InpRunId)) { reason="RUN_ID_INVALID"; return false; }
+   if(InpMagicNumber==0) { reason="NONZERO_MAGIC_REQUIRED"; return false; }
+   if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0) { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
+   if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01) { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
+   if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
+   if(InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0) { reason="COST_RESERVES_CANNOT_BE_NEGATIVE"; return false; }
+   if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>5.0) { reason="MARGIN_USE_MUST_BE_AT_MOST_5_PERCENT"; return false; }
+   if(InpMaxDeviationPoints<0 || InpMaxQuoteAgeSeconds<1 || InpArmTimeoutSeconds<5 ||
+      InpHoldSeconds<5 || InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
+     { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
+   if(InpArmExecution && InpArmToken!=ExpectedArmToken()) { reason="ARM_TOKEN_MISMATCH"; return false; }
+
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   double vmin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   double vstep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double vmax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   if(point<=0.0 || tick_size<=0.0 || vmin<=0.0 || vstep<=0.0 || vmax<vmin)
+     { reason="INVALID_SYMBOL_CONTRACT_METADATA"; return false; }
+   if(vmin>InpMaxVolumeLots) { reason="BROKER_MIN_VOLUME_EXCEEDS_HARNESS_CAP"; return false; }
+   g_stops_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   g_freeze_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+   g_execution_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
+   g_fill_modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
+   long mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_MODE);
+   if(mode==SYMBOL_TRADE_MODE_DISABLED || mode==SYMBOL_TRADE_MODE_CLOSEONLY) { reason="SYMBOL_NOT_OPEN_FOR_NEW_TRADES"; return false; }
+   if(InpSide==EXEC_BUY && mode==SYMBOL_TRADE_MODE_SHORTONLY) { reason="SYMBOL_SHORT_ONLY"; return false; }
+   if(InpSide==EXEC_SELL && mode==SYMBOL_TRADE_MODE_LONGONLY) { reason="SYMBOL_LONG_ONLY"; return false; }
+   return true;
+  }
+bool ExistingExposure(string &reason)
+  {
+   reason="";
+   for(int i=0;i<PositionsTotal();i++)
+     { ulong t=PositionGetTicket(i); if(t>0 && PositionGetString(POSITION_SYMBOL)==_Symbol) { reason="EXISTING_POSITION_ON_SYMBOL"; return true; } }
+   for(int j=0;j<OrdersTotal();j++)
+     { ulong t=OrderGetTicket(j); if(t>0 && OrderGetString(ORDER_SYMBOL)==_Symbol) { reason="EXISTING_PENDING_ORDER_ON_SYMBOL"; return true; } }
+   return false;
+  }
+bool TradePermissions(string &reason)
+  {
+   reason="";
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED)) reason="TERMINAL_DISCONNECTED";
+   else if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)) reason="TERMINAL_ALGO_TRADING_OFF";
+   else if(!MQLInfoInteger(MQL_TRADE_ALLOWED)) reason="EA_ALLOW_ALGO_TRADING_OFF";
+   else if(!AccountInfoInteger(ACCOUNT_TRADE_ALLOWED)) reason="ACCOUNT_TRADE_DISABLED";
+   else if(!AccountInfoInteger(ACCOUNT_TRADE_EXPERT)) reason="EXPERT_TRADING_NOT_ALLOWED";
+   return reason=="";
+  }
+double RoundToTick(double price,bool round_up)
+  {
+   double size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(size<=0.0) return 0.0;
+   double units=price/size;
+   double v=(round_up?MathCeil(units-1e-10):MathFloor(units+1e-10))*size;
+   return NormalizeDouble(v,_Digits);
+  }
+bool FreshQuote(MqlTick &tick,string &reason)
+  {
+   reason=""; ZeroMemory(tick);
+   if(!SymbolInfoTick(_Symbol,tick)) { reason="SYMBOL_INFO_TICK_FAILED"; return false; }
+   if(tick.time<=0 || tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid) { reason="INVALID_OR_CROSSED_QUOTE"; return false; }
+   long age=(long)TimeTradeServer()-(long)tick.time;
+   if(age<0 || age>InpMaxQuoteAgeSeconds) { reason="STALE_OR_FUTURE_QUOTE"; return false; }
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   if(point<=0.0 || (tick.ask-tick.bid)/point>InpMaxSpreadPoints) { reason="SPREAD_ABOVE_LIMIT"; return false; }
+   return true;
+  }
+bool ChooseFilling(ENUM_ORDER_TYPE_FILLING &filling)
+  {
+   long modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
+   long execution=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
+   if((modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK) { filling=ORDER_FILLING_FOK; return true; }
+   if((modes & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC) { filling=ORDER_FILLING_IOC; return true; }
+   if(execution!=SYMBOL_TRADE_EXECUTION_MARKET) { filling=ORDER_FILLING_RETURN; return true; }
+   return false;
+  }
+bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,double &risk,double &margin,double &margin_pct)
+  {
+   ZeroMemory(request);
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   double vmin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   double vstep=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   double vmax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   if(point<=0.0 || vmin<=0.0 || vstep<=0.0) return false;
+   double entry=(InpSide==EXEC_BUY?tick.ask:tick.bid);
+   double raw_sl=(InpSide==EXEC_BUY?entry-InpStopDistancePoints*point:entry+InpStopDistancePoints*point);
+   double sl=RoundToTick(raw_sl,InpSide==EXEC_SELL);
+   if(sl<=0.0 || MathAbs(entry-sl)/point<(double)g_stops_level+1.0) return false;
+   ENUM_ORDER_TYPE_FILLING fill;
+   if(!ChooseFilling(fill)) return false;
+   ENUM_ORDER_TYPE type=(InpSide==EXEC_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   if(free_margin<=0.0) return false;
+   double candidate=MathMin(MathMin(InpMaxVolumeLots,vmax),0.01);
+   candidate=MathFloor(candidate/vstep+1e-9)*vstep;
+   int steps=(int)MathFloor((candidate-vmin)/vstep+1e-9);
+   if(steps<0) return false;
+
+   for(int i=0;i<=steps;i++)
+     {
+      double test=NormalizeDouble(candidate-i*vstep,8);
+      if(test<vmin-1e-9) break;
+      double pl=0.0;
+      if(!OrderCalcProfit(type,_Symbol,test,entry,sl,pl) || !MathIsValidNumber(pl) || pl>=0.0) continue;
+      double total_risk=MathAbs(pl)+(InpRoundTurnCommissionReservePerLot+InpSlippageReservePerLot)*test;
+      if(total_risk>InpRiskBudgetAccountCurrency) continue;
+      double required=0.0;
+      if(!OrderCalcMargin(type,_Symbol,test,entry,required) || !MathIsValidNumber(required) || required<=0.0) continue;
+      double usage=100.0*required/free_margin;
+      if(usage>InpMaxMarginUsePercent) continue;
+
+      request.action=TRADE_ACTION_DEAL; request.magic=InpMagicNumber; request.symbol=_Symbol;
+      request.volume=test; request.type=type; request.price=entry; request.sl=sl; request.tp=0.0;
+      request.deviation=(ulong)InpMaxDeviationPoints; request.type_filling=fill;
+      request.type_time=ORDER_TIME_GTC; request.comment="STR1_DEMO_"+InpRunId;
+      volume=test; risk=total_risk; margin=required; margin_pct=usage;
+      g_reference_price=entry; g_requested_sl=sl;
+      return true;
+     }
+   return false;
+  }
+bool SelectOwnedPosition()
+  {
+   if(!PositionSelect(_Symbol)) return false;
+   return (ulong)PositionGetInteger(POSITION_MAGIC)==InpMagicNumber;
+  }
+void BeginClose(string reason)
+  {
+   if(!SelectOwnedPosition())
+     { g_exit_reason=reason+"_ALREADY_FLAT"; g_result="REVIEW"; SetState(ST_COMPLETE); LogEvent("POSITION_ALREADY_FLAT",g_exit_reason); WriteSummary(); return; }
+   g_position_ticket=(ulong)PositionGetInteger(POSITION_TICKET);
+   SetState(ST_CLOSING); g_close_attempts++;
+   g_close_start_us=GetMicrosecondCount(); g_last_close_us=g_close_start_us;
+   LogEvent("CLOSE_REQUEST",reason);
+   bool ok=g_trade.PositionClose(g_position_ticket,(ulong)InpMaxDeviationPoints);
+   g_close_return_us=GetMicrosecondCount(); g_retcode=g_trade.ResultRetcode();
+   LogEvent("CLOSE_RETURN",StringFormat("ok=%s retcode=%u %s",ok?"true":"false",g_retcode,g_trade.ResultRetcodeDescription()));
+  }
+void SubmitOneOrder()
+  {
+   if(g_state!=ST_ARMED || g_order_attempted) return;
+   string permission="";
+   if(!TradePermissions(permission)) { LogEvent("ENTRY_BLOCKED",permission); return; }
+   MqlTick tick; string why="";
+   if(!FreshQuote(tick,why)) { LogEvent("ENTRY_WAIT",why); return; }
+   string exposure="";
+   if(ExistingExposure(exposure)) { Fail(exposure); return; }
+   MqlTradeRequest request; double volume=0.0,risk=0.0,margin=0.0,margin_pct=0.0;
+   if(!BuildRequest(tick,request,volume,risk,margin,margin_pct)) { Fail("NO_VOLUME_PASSES_RISK_MARGIN_STOP_AND_FILL_POLICY"); return; }
+   if(FileIsExist(g_lock_path,FILE_COMMON) || !ConsumeRunId()) { Fail("RUN_ID_ALREADY_CONSUMED_OR_LOCK_FAILED"); return; }
+
+   g_order_attempted=true; // Never retry an ambiguous request.
+   g_requested_volume=volume; g_planned_risk=risk; g_margin_required=margin; g_margin_use_pct=margin_pct;
+   g_send_start_us=GetMicrosecondCount();
+   LogEvent("ORDERCHECK_START",StringFormat("volume=%.8f risk=%.2f margin=%.2f use=%.3f%%",volume,risk,margin,margin_pct));
+   MqlTradeCheckResult check; ZeroMemory(check); ResetLastError();
+   bool check_ok=OrderCheck(request,check);
+   if(!check_ok)
+     {
+      g_retcode=check.retcode;
+      Fail("ORDERCHECK_FAILED retcode="+(string)check.retcode+" comment="+check.comment+" error="+(string)GetLastError());
+      return;
+     }
+   LogEvent("ORDERCHECK_PASSED",StringFormat("server_retcode=%u comment=%s",check.retcode,check.comment));
+
+   MqlTradeResult result; ZeroMemory(result); ResetLastError();
+   bool sent=OrderSend(request,result);
+   g_send_return_us=GetMicrosecondCount(); g_retcode=result.retcode;
+   g_order_ticket=result.order; g_entry_deal=result.deal; g_fill_price=result.price;
+   LogEvent("ORDERSEND_RETURN",StringFormat("api_ok=%s retcode=%u comment=%s api_us=%I64u",
+                                            sent?"true":"false",g_retcode,result.comment,g_send_return_us-g_send_start_us));
+   SetState(ST_UNKNOWN);
+   if(!sent || (g_retcode!=TRADE_RETCODE_DONE && g_retcode!=TRADE_RETCODE_DONE_PARTIAL && g_retcode!=TRADE_RETCODE_PLACED))
+      LogEvent("REQUEST_RECONCILIATION_REQUIRED","Outcome may be uncertain. Entry is never retried.");
+   else
+      LogEvent("REQUEST_ACCEPTED_WAITING_FOR_POSITION","Server response is not final position confirmation.");
+  }
+void ReconcilePosition()
+  {
+   if(g_state==ST_UNKNOWN)
+     {
+      if(SelectOwnedPosition())
+        {
+         long type=PositionGetInteger(POSITION_TYPE);
+         double sl=PositionGetDouble(POSITION_SL), vol=PositionGetDouble(POSITION_VOLUME);
+         ulong ticket=(ulong)PositionGetInteger(POSITION_TICKET);
+         bool direction_ok=((InpSide==EXEC_BUY && type==POSITION_TYPE_BUY) || (InpSide==EXEC_SELL && type==POSITION_TYPE_SELL));
+         double step=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+         bool stop_ok=(sl>0.0 && step>0.0 && MathAbs(sl-g_requested_sl)<=step*0.51);
+         if(!direction_ok || !stop_ok || vol<=0.0 || ticket==0)
+           { g_position_ticket=ticket; LogEvent("POSITION_PROTECTION_MISMATCH","Closing immediately."); BeginClose("PROTECTION_MISMATCH"); return; }
+         g_position_ticket=ticket; g_filled_volume=vol; g_fill_price=PositionGetDouble(POSITION_PRICE_OPEN);
+         g_position_confirm_us=GetMicrosecondCount(); SetState(ST_PROTECTED);
+         LogEvent("POSITION_AND_SERVER_SL_CONFIRMED",StringFormat("ticket=%I64u volume=%.8f sl=%.*f",ticket,vol,_Digits,sl));
+        }
+      else if(g_exit_deal>0 && g_entry_deal>0)
+        { g_result="PASS"; g_exit_reason="POSITION_OPENED_AND_CLOSED_BEFORE_POSITION_POLL"; SetState(ST_COMPLETE); LogEvent("ROUND_TRIP_RECONCILED",g_exit_reason); WriteSummary(); }
+      else if(g_send_return_us>0 && GetMicrosecondCount()-g_send_return_us>10000000)
+        ManualIntervention("REQUEST_SENT_BUT_NO_POSITION_OR_DEAL_RECONCILIATION_AFTER_10_SECONDS");
+      return;
+     }
+   if(g_state==ST_PROTECTED)
+     {
+      if(!SelectOwnedPosition())
+        {
+         if(g_exit_deal>0) { g_result="PASS"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_CONFIRMED",g_exit_reason); }
+         else { g_result="REVIEW"; g_exit_reason="POSITION_DISAPPEARED_WITHOUT_MATCHED_EXIT_DEAL"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_UNEXPLAINED",g_exit_reason); }
+         WriteSummary(); return;
+        }
+      double live_sl=PositionGetDouble(POSITION_SL), size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+      if(live_sl<=0.0 || size<=0.0 || MathAbs(live_sl-g_requested_sl)>size*0.51)
+        { BeginClose("SERVER_STOP_MISSING_OR_CHANGED"); return; }
+      if(GetMicrosecondCount()-g_position_confirm_us>=(ulong)InpHoldSeconds*1000000)
+        BeginClose("HOLD_INTERVAL_COMPLETE");
+      return;
+     }
+   if(g_state==ST_CLOSING)
+     {
+      if(!PositionSelect(_Symbol) || (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+        { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; SetState(ST_COMPLETE); LogEvent("CLOSE_CONFIRMED",g_exit_reason); WriteSummary(); return; }
+      if(g_close_attempts>=InpMaxCloseAttempts) { ManualIntervention("POSITION_STILL_OPEN_AFTER_MAX_CLOSE_ATTEMPTS"); return; }
+      if(GetMicrosecondCount()-g_last_close_us>=2000000) BeginClose("CLOSE_RETRY");
+     }
+  }
+
+int OnInit()
+  {
+   g_company=AccountInfoString(ACCOUNT_COMPANY); g_server=AccountInfoString(ACCOUNT_SERVER);
+   g_currency=AccountInfoString(ACCOUNT_CURRENCY); g_leverage=AccountInfoInteger(ACCOUNT_LEVERAGE);
+   g_margin_mode=AccountInfoInteger(ACCOUNT_MARGIN_MODE); g_ping_us=TerminalInfoInteger(TERMINAL_PING_LAST);
+   string reason="";
+   if(!ValidateInputs(reason)) { Print("STR1 EXEC REFUSED: "+reason); return INIT_PARAMETERS_INCORRECT; }
+   if(!OpenEvidence()) return INIT_FAILED;
+   g_trade.SetExpertMagicNumber(InpMagicNumber); g_trade.SetDeviationInPoints((ulong)InpMaxDeviationPoints);
+   g_trade.SetAsyncMode(false);
+   if(!g_trade.SetTypeFillingBySymbol(_Symbol)) { LogEvent("INIT_FAILED","FILL_POLICY_NOT_RESOLVED"); return INIT_FAILED; }
+   EventSetTimer(1);
+   if(InpArmExecution)
+     {
+      string permission="";
+      if(!TradePermissions(permission)) { LogEvent("INIT_FAILED",permission); return INIT_FAILED; }
+      g_arm_start_us=GetMicrosecondCount(); SetState(ST_ARMED);
+      LogEvent("ARMED","One market order maximum. No automatic entry retry.");
+      PrintFormat("STR1 EXEC ARMED DEMO run=%s token=%s side=%s risk=%g %s",
+                  InpRunId,ExpectedArmToken(),SideText(),InpRiskBudgetAccountCurrency,g_currency);
+     }
+   else { SetState(ST_READY); LogEvent("READY_UNARMED","InpArmExecution=false; no order can be sent."); }
+
+   PrintFormat("STR1 EXEC IDENTITY build=%s company=%s server=%s mode=DEMO symbol=%s leverage=1:%I64d margin_mode=%I64d ping_us=%I64d stops=%I64d freeze=%I64d execution=%I64d filling=%I64d",
+               EXEC_BUILD,g_company,g_server,_Symbol,g_leverage,g_margin_mode,g_ping_us,
+               g_stops_level,g_freeze_level,g_execution_mode,g_fill_modes);
+   Print("STR1 EXEC SAFETY: DEMO only; no Strategy Tester; one order; bounded risk and margin; initial server SL.");
+   return INIT_SUCCEEDED;
+  }
+void OnTick()
+  {
+   if(g_state==ST_ARMED) SubmitOneOrder();
+  }
+void OnTimer()
+  {
+   if(g_state==ST_ARMED)
+     {
+      if(GetMicrosecondCount()-g_arm_start_us>(ulong)InpArmTimeoutSeconds*1000000)
+        { g_result="NO_ORDER_TIMEOUT"; g_exit_reason="NO_ELIGIBLE_QUOTE_WITHIN_ARM_WINDOW"; SetState(ST_COMPLETE); LogEvent("ARM_TIMEOUT",g_exit_reason); WriteSummary(); }
+      return;
+     }
+   ReconcilePosition();
+  }
+void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &request,const MqlTradeResult &result)
+  {
+   if(trans.type!=TRADE_TRANSACTION_DEAL_ADD || trans.deal==0 || !HistoryDealSelect(trans.deal)) return;
+   if(HistoryDealGetString(trans.deal,DEAL_SYMBOL)!=_Symbol ||
+      (ulong)HistoryDealGetInteger(trans.deal,DEAL_MAGIC)!=InpMagicNumber) return;
+   if(g_first_tx_us==0 && g_send_start_us>0) g_first_tx_us=GetMicrosecondCount();
+   ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(trans.deal,DEAL_ENTRY);
+   ENUM_DEAL_REASON why=(ENUM_DEAL_REASON)HistoryDealGetInteger(trans.deal,DEAL_REASON);
+   double price=HistoryDealGetDouble(trans.deal,DEAL_PRICE);
+   double commission=HistoryDealGetDouble(trans.deal,DEAL_COMMISSION);
+   double swap=HistoryDealGetDouble(trans.deal,DEAL_SWAP);
+   double profit=HistoryDealGetDouble(trans.deal,DEAL_PROFIT);
+   g_commission+=commission; g_swap+=swap; g_realized_profit+=profit;
+   if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
+     {
+      if(g_entry_deal==0) g_entry_deal=trans.deal; g_fill_price=price;
+      LogEvent("ENTRY_DEAL",StringFormat("deal=%I64u price=%.*f volume=%.8f commission=%g",
+                  trans.deal,_Digits,price,HistoryDealGetDouble(trans.deal,DEAL_VOLUME),commission));
+     }
+   else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+     {
+      g_exit_deal=trans.deal; g_exit_price=price;
+      g_exit_reason=(why==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":"POSITION_EXIT_DEAL");
+      LogEvent("EXIT_DEAL",StringFormat("deal=%I64u reason=%s price=%.*f commission=%g swap=%g profit=%g",
+                  trans.deal,g_exit_reason,_Digits,price,commission,swap,profit));
+     }
+  }
+void OnDeinit(const int reason)
+  {
+   EventKillTimer();
+   if(SelectOwnedPosition())
+     {
+      LogEvent("DEINIT_OPEN_POSITION","Server-side SL remains the fallback; confirm and close exposure manually now.");
+      Alert("STR1 DEMO EXECUTION: OPEN POSITION STILL EXISTS. Verify and close it manually in MT5 now.");
+      g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN"; SetState(ST_MANUAL);
+     }
+   else if(g_state==ST_READY) { g_result="NOT_ARMED_NO_TRADE"; SetState(ST_COMPLETE); }
+   else if(g_state==ST_ARMED) { g_result="ABORTED_BEFORE_ORDER"; g_last_error="EA_REMOVED_WHILE_ARMED"; SetState(ST_FAILED); }
+   if(!g_summary_written && g_summary!=INVALID_HANDLE) WriteSummary();
+   if(g_events!=INVALID_HANDLE) FileClose(g_events);
+   if(g_summary!=INVALID_HANDLE) FileClose(g_summary);
+   g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE;
+  }
+//+------------------------------------------------------------------+
