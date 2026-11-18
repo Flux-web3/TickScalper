@@ -9,8 +9,8 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - Tickmill DEMO only: exact DEMO account mode, Tickmill company token and exact Tickmill-Demo server. LIVE, CONTEST and Strategy Tester are refused.
 - The supported instrument families are EURUSD and XAUUSD (gold). Exact Market Watch symbol is required, including any suffix.
 - One market request maximum per unique Run ID. Do not run duplicate harness instances or concurrent writers in one terminal.
-- Default arming is OFF. An order requires both InpArmExecution=true and InpArmToken=ARM_STR1_DEMO_<RUN_ID>.
-- One symbol, one position and one order per run. Run two instances concurrently: EURUSD and XAUUSD. Each requires its own unique Run ID, Magic Number, symbol lock and evidence bundle. Existing positions or pending orders on that symbol block entry.
+- Default arming is OFF. Unarmed metadata preflight needs no Magic Number or trade-risk/cost values. An order requires InpArmExecution=true, a non-zero unique Magic Number, confirmed cost model and InpArmToken=ARM_STR1_DEMO_<RUN_ID>.
+- One symbol, one position and one order per run. Run two instances concurrently: EURUSD and XAUUSD. Each requires its own unique Run ID, symbol lock and evidence bundle; an armed run additionally requires a unique non-zero Magic Number. Existing positions or pending orders on that symbol block entry.
 - Hard volume ceiling is 0.01 lot. Sizing rounds down to broker volume step.
 - Stop exposure is calculated with OrderCalcProfit plus explicit round-turn commission and adverse-slippage reserves. Minimum-volume overflow blocks entry.
 - Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
