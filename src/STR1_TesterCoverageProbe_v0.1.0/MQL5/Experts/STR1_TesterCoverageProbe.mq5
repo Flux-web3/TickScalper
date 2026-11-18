@@ -10,7 +10,15 @@
 input string   InpRunLabel              = "EURUSD_2020_2026_RT";
 input string   InpExpectedSymbol        = "EURUSD";
 input string   InpExpectedServer        = "Tickmill-Live";
+enum ENUM_PROBE_ACCOUNT_EXPECTATION
+  {
+   PROBE_ACCOUNT_ANY=0,
+   PROBE_ACCOUNT_DEMO=1,
+   PROBE_ACCOUNT_REAL=2
+  };
+
 input string   InpExpectedCompanyToken  = "Tickmill";
+input ENUM_PROBE_ACCOUNT_EXPECTATION InpExpectedAccountMode = PROBE_ACCOUNT_REAL;
 input string   InpDeclaredTickModel     = "EVERY_TICK_BASED_ON_REAL_TICKS";
 input datetime InpExpectedStart         = D'2020.01.01 00:00';
 input datetime InpExpectedEndExclusive  = D'2026.11.19 00:00';
@@ -152,6 +160,28 @@ bool ContainsCaseInsensitive(string haystack,string needle)
    return(StringFind(haystack,needle)>=0);
   }
 
+bool ExpectedAccountModeMatches(const long actual_mode)
+  {
+   if(InpExpectedAccountMode==PROBE_ACCOUNT_ANY)
+      return(true);
+   if(InpExpectedAccountMode==PROBE_ACCOUNT_DEMO)
+      return(actual_mode==ACCOUNT_TRADE_MODE_DEMO);
+   if(InpExpectedAccountMode==PROBE_ACCOUNT_REAL)
+      return(actual_mode==ACCOUNT_TRADE_MODE_REAL);
+   return(false);
+  }
+
+string ExpectedAccountModeName()
+  {
+   if(InpExpectedAccountMode==PROBE_ACCOUNT_ANY)
+      return("ANY");
+   if(InpExpectedAccountMode==PROBE_ACCOUNT_DEMO)
+      return("DEMO");
+   if(InpExpectedAccountMode==PROBE_ACCOUNT_REAL)
+      return("REAL");
+   return("UNKNOWN");
+  }
+
 string AccountModeName(const long mode)
   {
    if(mode==ACCOUNT_TRADE_MODE_DEMO)
@@ -259,7 +289,8 @@ bool OpenOutputFiles()
                    "expected_symbol","actual_symbol","symbol_match",
                    "expected_server","actual_server","server_match",
                    "expected_company_token","actual_company","company_token_match",
-                   "account_mode","terminal_build","is_tester","is_visual","is_optimization","is_forward",
+                   "account_mode","expected_account_mode","account_mode_match",
+                   "terminal_build","is_tester","is_visual","is_optimization","is_forward",
                    "expected_start_inclusive","expected_end_exclusive","observed_time_window_match",
                    "first_delivered_tick_time","first_delivered_tick_msc",
                    "last_delivered_tick_time","last_delivered_tick_msc",
@@ -394,7 +425,8 @@ void WriteSummary(const int deinit_reason)
                         InpExpectedSymbol,g_actual_symbol,BoolText(symbol_match),
                         InpExpectedServer,g_observed_server,BoolText(server_match),
                         InpExpectedCompanyToken,g_observed_company,BoolText(company_match),
-                        AccountModeName(g_account_mode),
+                        AccountModeName(g_account_mode),ExpectedAccountModeName(),
+                        BoolText(ExpectedAccountModeMatches(g_account_mode)),
                         IntegerToString((int)TerminalInfoInteger(TERMINAL_BUILD)),
                         BoolText((bool)MQLInfoInteger(MQL_TESTER)),
                         BoolText((bool)MQLInfoInteger(MQL_VISUAL_MODE)),
@@ -489,6 +521,12 @@ int OnInit()
      {
       PrintFormat("STR1 TESTER PROBE REFUSED: company token mismatch expected token=%s actual=%s",
                   InpExpectedCompanyToken,g_observed_company);
+      return(INIT_FAILED);
+     }
+   if(!ExpectedAccountModeMatches(g_account_mode))
+     {
+      PrintFormat("STR1 TESTER PROBE REFUSED: account mode mismatch expected=%s actual=%s",
+                  ExpectedAccountModeName(),AccountModeName(g_account_mode));
       return(INIT_FAILED);
      }
 
