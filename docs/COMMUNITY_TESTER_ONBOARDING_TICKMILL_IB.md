@@ -54,6 +54,7 @@ The project tests **EURUSD and gold (XAUUSD) in parallel**, not one instrument a
 
 - Maximum harness volume is 0.01 lot per order in v0.1.0; actual volume is rounded down to the broker step. If minimum volume cannot fit the risk and margin budget, no trade is allowed.
 - Each instance has a maximum projected margin use of **2.0% of free margin**. With one EURUSD and one XAUUSD instance, the combined target ceiling is **4.0%**, leaving headroom below 5%.
+- The initial harness requires **Fill-or-Kill (FOK)** for market entry. If either EURUSD or XAUUSD does not advertise FOK in its Symbol Specification, do not switch to IOC or RETURN; stop and send the exact Symbol Specification to the owner for review.
 - Split the owner-approved combined DEMO test loss budget between the two instruments, allocating no more than 50% to either instance. The owner supplies/approves the actual account-currency limits per test round.
 - No unrelated manual trades, pending orders or other EAs should be active on the dedicated test account during paired execution runs.
 - Each symbol has different contract and price properties. Do not copy EURUSD stop distance, spread limit, commission reserve, slippage reserve or volume assumptions into XAUUSD.
