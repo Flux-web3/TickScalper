@@ -61,6 +61,12 @@ int g_close_attempts=0;
 uint g_retcode=0;
 double g_requested_volume=0.0, g_reference_price=0.0, g_requested_sl=0.0;
 double g_planned_risk=0.0, g_margin_required=0.0, g_margin_use_pct=0.0;
+double g_entry_bid=0.0, g_entry_ask=0.0, g_entry_spread_points=0.0;
+double g_free_margin_before_request=0.0, g_equity_before_request=0.0, g_balance_before_request=0.0;
+double g_ordercheck_margin=0.0, g_ordercheck_margin_free=0.0, g_ordercheck_equity=0.0;
+long g_entry_quote_time_msc=0, g_entry_quote_age_seconds=0;
+uint g_ordercheck_retcode=0, g_entry_retcode=0, g_close_retcode=0;
+string g_ordercheck_comment="";
 double g_fill_price=0.0, g_exit_price=0.0, g_filled_volume=0.0;
 double g_close_reference_price=0.0;
 double g_commission=0.0, g_swap=0.0, g_fee=0.0, g_realized_profit=0.0;
@@ -70,6 +76,7 @@ int g_history_entry_deals=0, g_history_exit_deals=0;
 bool g_close_outcome_uncertain=false;
 long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
 long g_execution_mode=0, g_fill_modes=0, g_ping_us=0, g_symbol_trade_mode=0;
+double g_init_free_margin=0.0, g_init_equity=0.0, g_init_balance=0.0, g_init_margin_used=0.0;
 
 string StateText(ENUM_EXEC_STATE s)
   {
@@ -157,7 +164,12 @@ void WriteSummary()
    WriteField("result",g_result); WriteField("company",g_company);
    WriteField("server",g_server); WriteField("account_mode","DEMO");
    WriteField("account_currency",g_currency); WriteField("leverage",(string)g_leverage);
-   WriteField("margin_mode",(string)g_margin_mode); WriteField("symbol",_Symbol);
+   WriteField("margin_mode",(string)g_margin_mode);
+   WriteField("initial_free_margin",DoubleToString(g_init_free_margin,2));
+   WriteField("initial_equity",DoubleToString(g_init_equity,2));
+   WriteField("initial_balance",DoubleToString(g_init_balance,2));
+   WriteField("initial_margin_used",DoubleToString(g_init_margin_used,2));
+   WriteField("symbol",_Symbol);
    WriteField("direction",SideText()); WriteField("magic",(string)InpMagicNumber);
    WriteField("execution_mode",(string)g_execution_mode); WriteField("fill_modes",(string)g_fill_modes);
    WriteField("symbol_trade_mode",(string)g_symbol_trade_mode);
@@ -180,9 +192,27 @@ void WriteSummary()
    WriteField("max_spread_points",IntegerToString(InpMaxSpreadPoints));
    WriteField("risk_budget_account_currency",DoubleToString(InpRiskBudgetAccountCurrency,2));
    WriteField("max_volume_lots",DoubleToString(InpMaxVolumeLots,8));
+   WriteField("commission_reserve_per_lot",DoubleToString(InpRoundTurnCommissionReservePerLot,4));
+   WriteField("slippage_reserve_per_lot",DoubleToString(InpSlippageReservePerLot,4));
+   WriteField("other_fee_reserve_per_lot",DoubleToString(InpOtherFeeReservePerLot,4));
+   WriteField("max_margin_use_percent",DoubleToString(InpMaxMarginUsePercent,4));
+   WriteField("max_deviation_points",IntegerToString(InpMaxDeviationPoints));
+   WriteField("max_quote_age_seconds",IntegerToString(InpMaxQuoteAgeSeconds));
+   WriteField("arm_timeout_seconds",IntegerToString(InpArmTimeoutSeconds));
+   WriteField("hold_seconds",IntegerToString(InpHoldSeconds));
+   WriteField("max_close_attempts",IntegerToString(InpMaxCloseAttempts));
+   WriteField("arm_execution",InpArmExecution?"true":"false");
    WriteField("requested_volume",DoubleToString(g_requested_volume,8));
    WriteField("reference_price",DoubleToString(g_reference_price,_Digits));
    WriteField("requested_sl",DoubleToString(g_requested_sl,_Digits));
+   WriteField("entry_bid",DoubleToString(g_entry_bid,_Digits));
+   WriteField("entry_ask",DoubleToString(g_entry_ask,_Digits));
+   WriteField("entry_spread_points",DoubleToString(g_entry_spread_points,2));
+   WriteField("entry_quote_time_msc",(string)g_entry_quote_time_msc);
+   WriteField("entry_quote_age_seconds",(string)g_entry_quote_age_seconds);
+   WriteField("free_margin_before_request",DoubleToString(g_free_margin_before_request,2));
+   WriteField("equity_before_request",DoubleToString(g_equity_before_request,2));
+   WriteField("balance_before_request",DoubleToString(g_balance_before_request,2));
    WriteField("planned_risk_account_currency",DoubleToString(g_planned_risk,2));
    WriteField("margin_required",DoubleToString(g_margin_required,2));
    WriteField("margin_use_percent",DoubleToString(g_margin_use_pct,4));
@@ -206,6 +236,13 @@ void WriteSummary()
    WriteField("position_identifier",(string)g_position_identifier);
    WriteField("exit_deal",(string)g_exit_deal);
    WriteField("last_retcode",(string)g_retcode);
+   WriteField("ordercheck_retcode",(string)g_ordercheck_retcode);
+   WriteField("ordercheck_comment",g_ordercheck_comment);
+   WriteField("entry_retcode",(string)g_entry_retcode);
+   WriteField("close_retcode",(string)g_close_retcode);
+   WriteField("ordercheck_reported_margin",DoubleToString(g_ordercheck_margin,2));
+   WriteField("ordercheck_reported_free_margin",DoubleToString(g_ordercheck_margin_free,2));
+   WriteField("ordercheck_reported_equity",DoubleToString(g_ordercheck_equity,2));
    WriteField("close_outcome_uncertain",g_close_outcome_uncertain?"true":"false");
    WriteField("ordercheck_call_us",(string)(g_ordercheck_return_us>g_ordercheck_start_us?g_ordercheck_return_us-g_ordercheck_start_us:0));
    WriteField("ordersend_call_us",(string)(g_send_return_us>g_send_start_us?g_send_return_us-g_send_start_us:0));
@@ -480,6 +517,7 @@ void BeginClose(string reason)
    bool ok=g_trade.PositionClose(g_position_ticket,(ulong)InpMaxDeviationPoints);
    g_close_return_us=GetMicrosecondCount();
    g_retcode=g_trade.ResultRetcode();
+   g_close_retcode=g_retcode;
    bool close_accepted=(g_retcode==TRADE_RETCODE_DONE ||
                         g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
                         g_retcode==TRADE_RETCODE_PLACED);
@@ -524,10 +562,22 @@ void SubmitOneOrder()
    if(ExistingExposure(exposure)) { Fail(exposure); return; }
    MqlTradeRequest request; double volume=0.0,risk=0.0,margin=0.0,margin_pct=0.0;
    if(!BuildRequest(tick,request,volume,risk,margin,margin_pct)) { Fail("NO_VOLUME_PASSES_RISK_MARGIN_STOP_AND_FILL_POLICY"); return; }
+   g_entry_bid=tick.bid;
+   g_entry_ask=tick.ask;
+   g_entry_spread_points=(tick.ask-tick.bid)/SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   g_entry_quote_time_msc=tick.time_msc;
+   g_entry_quote_age_seconds=(long)TimeTradeServer()-(long)tick.time;
+   g_free_margin_before_request=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   g_equity_before_request=AccountInfoDouble(ACCOUNT_EQUITY);
+   g_balance_before_request=AccountInfoDouble(ACCOUNT_BALANCE);
    if(FileIsExist(g_lock_path,FILE_COMMON) || !ConsumeRunId()) { Fail("RUN_ID_ALREADY_CONSUMED_OR_LOCK_FAILED"); return; }
 
    g_order_attempted=true; // Never retry an ambiguous request.
    g_requested_volume=volume; g_planned_risk=risk; g_margin_required=margin; g_margin_use_pct=margin_pct;
+   LogEvent("ENTRY_PRECHECK_SNAPSHOT",StringFormat("bid=%.*f ask=%.*f spread_points=%.2f quote_time_msc=%I64d quote_age_sec=%I64d free_margin=%.2f equity=%.2f balance=%.2f leverage=1:%I64d execution_mode=%I64d fill_modes=%I64d",
+            _Digits,g_entry_bid,_Digits,g_entry_ask,g_entry_spread_points,g_entry_quote_time_msc,
+            g_entry_quote_age_seconds,g_free_margin_before_request,g_equity_before_request,
+            g_balance_before_request,g_leverage,g_execution_mode,g_fill_modes));
    LogEvent("ORDERCHECK_START",StringFormat("volume=%.8f risk=%.2f margin=%.2f use=%.3f%%",volume,risk,margin,margin_pct));
    MqlTradeCheckResult check; ZeroMemory(check); ResetLastError();
    g_ordercheck_start_us=GetMicrosecondCount();
@@ -535,6 +585,11 @@ void SubmitOneOrder()
    g_ordercheck_return_us=GetMicrosecondCount();
    // MQL5 OrderCheck returning true only confirms the basic structure check.
    // The server/check result code must also be zero before submission.
+   g_ordercheck_retcode=check.retcode;
+   g_ordercheck_comment=check.comment;
+   g_ordercheck_margin=check.margin;
+   g_ordercheck_margin_free=check.margin_free;
+   g_ordercheck_equity=check.equity;
    if(!check_ok || check.retcode!=0)
      {
       g_retcode=check.retcode;
@@ -547,6 +602,7 @@ void SubmitOneOrder()
    g_send_start_us=GetMicrosecondCount();
    bool sent=OrderSend(request,result);
    g_send_return_us=GetMicrosecondCount(); g_retcode=result.retcode;
+   g_entry_retcode=result.retcode;
    // OnTradeTransaction may fire before OrderSend returns. Never overwrite a
    // deal/price already captured by the callback with zero-valued result fields.
    if(result.order>0) g_order_ticket=result.order;
@@ -850,6 +906,10 @@ int OnInit()
    g_company=AccountInfoString(ACCOUNT_COMPANY); g_server=AccountInfoString(ACCOUNT_SERVER);
    g_currency=AccountInfoString(ACCOUNT_CURRENCY); g_leverage=AccountInfoInteger(ACCOUNT_LEVERAGE);
    g_margin_mode=AccountInfoInteger(ACCOUNT_MARGIN_MODE); g_ping_us=TerminalInfoInteger(TERMINAL_PING_LAST);
+   g_init_free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   g_init_equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   g_init_balance=AccountInfoDouble(ACCOUNT_BALANCE);
+   g_init_margin_used=AccountInfoDouble(ACCOUNT_MARGIN);
    string reason="";
    if(!ValidateInputs(reason)) { Print("STR1 EXEC REFUSED: "+reason); return INIT_PARAMETERS_INCORRECT; }
    if(!OpenEvidence()) return INIT_FAILED;
