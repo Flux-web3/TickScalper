@@ -19,15 +19,16 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 - Tickmill DEMO only; no LIVE mode.
 - EURUSD and XAUUSD tested concurrently; one chart-attached instance per instrument, one order and one position per run.
 - 0.01-lot hard ceiling; broker minimum lot must fit.
-- Positive account-currency loss budget with explicit commission/slippage reserves; allocate at most 50% of the combined demo-test loss budget to each instrument.
+- Positive account-currency loss budget with explicit commission/slippage reserves; the cost model must be confirmed before arming; allocate at most 50% of the combined demo-test loss budget to each instrument.
 - Initial server-side SL required in the entry request.
+- OrderCheck must pass both its boolean result and its check-result return code (zero) before OrderSend is called.
 - Per-instance margin no more than 2.0% of free margin; combined pair target no more than 4.0%.
 - Block stale quotes, excessive spread, permission faults and pre-existing exposure.
 - Auto-close after the short test hold; bounded retries; manual alert if not flat.
 - No grid, martingale, averaging, scale-in or automatic re-entry. Only the explicitly paired EURUSD/XAUUSD two-instance test is permitted; no other symbols or unrelated exposures.
 
 ## Metrics
-Request/retcode; order/deal/position identifiers; requested and filled volume; reference/fill/exit prices; attached SL; account currency; leverage and margin mode; margin/free-margin share; planned loss; commission/slippage reserve; actual commission, swap and realised P&L; spread and quote age; request-call time; first transaction callback time; position-confirmation time; close-call time; terminal ping; failure/rejection reasons.
+Request/retcode; order/deal/position identifiers; requested and filled volume; reference/fill/exit prices; attached SL; account currency; leverage and margin mode; margin/free-margin share; planned loss; commission/slippage reserve; actual commission, swap, signed entry/exit slippage and realised P&L; spread and quote age; request-call time; first transaction callback time; position-confirmation time; close-call time; terminal ping; failure/rejection reasons.
 
 ## Interpretation
 Client-side request-call duration and callback timestamps are not pure network RTT or one-way broker processing time. Demo execution does not establish live liquidity or slippage. Harness P&L is not strategy evidence; there is no alpha logic.
