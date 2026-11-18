@@ -110,6 +110,38 @@ Core 2 XAUUSD : real ticks discarded for 15 minutes of 100 total minute bars, ev
         self.assertEqual(result["coverage_status"], "MULTIPLE_SYMBOLS_REQUIRE_FILTER")
         self.assertIsNone(result["accepted_real_tick_minute_share"])
 
+    def test_journal_utf16le_bom_decodes_and_parses(self):
+        sample = (
+            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\\n"
+            "Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used\\n"
+        )
+        raw = b"\\xff\\xfe" + sample.encode("utf-16-le")
+        decoded, encoding = MODULE.decode_journal_bytes(raw)
+        self.assertEqual(encoding, "utf-16")
+        result = MODULE.parse_journal(
+            decoded,
+            symbol="EURUSD",
+            single_run_confirmed=True,
+        )
+        self.assertEqual(result["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
+        self.assertEqual(result["accepted_real_tick_minutes"], 70)
+
+    def test_journal_utf16le_without_bom_decodes_and_parses(self):
+        sample = (
+            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\\n"
+            "Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used\\n"
+        )
+        raw = sample.encode("utf-16-le")
+        decoded, encoding = MODULE.decode_journal_bytes(raw)
+        self.assertEqual(encoding, "utf-16-le")
+        result = MODULE.parse_journal(
+            decoded,
+            symbol="EURUSD",
+            single_run_confirmed=True,
+        )
+        self.assertEqual(result["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
+        self.assertEqual(result["accepted_real_tick_minutes"], 70)
+
     def test_coverage_requires_explicit_single_run_confirmation(self):
         sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
 Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
@@ -121,6 +153,18 @@ Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, ev
         confirmed = MODULE.parse_journal(sample, symbol="EURUSD", single_run_confirmed=True)
         self.assertEqual(confirmed["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
         self.assertEqual(confirmed["accepted_real_tick_minutes"], 70)
+
+    def test_requested_symbol_not_present_fails_closed(self):
+        sample = """Core 1 EURUSD.a : real ticks absent for 5 minutes of 100 total minute bars, every tick generation used
+Core 1 EURUSD.a : real ticks discarded for 10 minutes of 100 total minute bars, every tick generation used
+"""
+        result = MODULE.parse_journal(
+            sample,
+            symbol="EURUSD",
+            single_run_confirmed=True,
+        )
+        self.assertEqual(result["coverage_status"], "REQUESTED_SYMBOL_NOT_FOUND")
+        self.assertIsNone(result["accepted_real_tick_minute_share"])
 
     def test_unlabelled_journal_requires_explicit_symbol(self):
         sample = """real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
