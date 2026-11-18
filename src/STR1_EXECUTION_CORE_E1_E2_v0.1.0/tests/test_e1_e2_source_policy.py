@@ -81,7 +81,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_SUBMITTED", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_UNKNOWN", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_VISIBLE", GOVERNOR)
-        self.assertIn("CLOSE_ADMISSION_REQUIRES_VISIBLE_POSITION_AND_NO_CLOSE_IN_FLIGHT", GOVERNOR)
+        self.assertIn("CLOSE_ADMISSION_REQUIRES_RECONCILED_POSITION_AND_NO_CLOSE_IN_FLIGHT", GOVERNOR)
+        self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", GOVERNOR)
         self.assertIn("ACCOUNT_KILL_SWITCH_ACTIVE_BEFORE_SUBMISSION", GOVERNOR)
 
     def test_risk_policy_requires_explicit_positive_limits(self):
@@ -198,10 +199,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_position_visible_requires_magic_symbol_direction_stop_and_volume(self):
         block = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
-        for token in ("POSITION_MAGIC", "POSITION_TYPE", "POSITION_SL",
-                      "POSITION_IDENTIFIER", "tick_size", "volume_step"):
+        for token in ("POSITION_MAGIC", "POSITION_TYPE", "POSITION_IDENTIFIER",
+                      "governor.ValidateSubmittedIntent", "governor.ValidateFilledPositionRisk"):
             self.assertIn(token, block)
-        self.assertIn("POSITION_VOLUME", block)
+        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        for token in ("POSITION_SL", "POSITION_VOLUME", "POSITION_PRICE_OPEN",
+                      "POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
+                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
+                      "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
+            self.assertIn(token, filled)
 
     def test_close_requires_owned_protected_position_and_ordercheck(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
@@ -311,7 +321,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_close_state_transition_requires_visible_position_and_sl(self):
         append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("CLOSE_ADMISSION_REQUIRES_VISIBLE_POSITION_AND_NO_CLOSE_IN_FLIGHT", append)
+        self.assertIn("CLOSE_ADMISSION_REQUIRES_RECONCILED_POSITION_AND_NO_CLOSE_IN_FLIGHT", append)
+        self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", append)
         self.assertIn("CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_UNPROTECTED", append)
         self.assertIn("STR1_RESERVATION_VISIBLE", append)
 
@@ -436,6 +447,45 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("policy.master_enabled", submitted)
         self.assertNotIn("ValidatePolicy(policy", submitted)
         self.assertNotIn("ValidateAccountPolicyBinding", submitted)
+
+    def test_new_entries_require_price_bounded_request_or_instant_execution(self):
+        bounded = ADAPTER.split("bool PriceBoundedEntryExecution", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", bounded)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", bounded)
+        self.assertNotIn("SYMBOL_TRADE_EXECUTION_MARKET", bounded)
+        self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", bounded)
+        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        self.assertIn("PriceBoundedEntryExecution(intent.symbol)", build)
+        self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1", build)
+
+    def test_postfill_risk_validation_runs_before_position_becomes_visible(self):
+        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
+        self.assertLess(confirm.index("governor.ValidateFilledPositionRisk"),
+                        confirm.index("governor.MarkBrokerVisible"))
+        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        for token in ("OrderCalcProfit", "MeasureAccountExposure", "CalculateDailyNetPnl",
+                      "WriteKillSwitch", 'AppendEvent(ledger_handle,"UNKNOWN",row,position_id',
+                      "POSITION_IDENTIFIER", "POSITION_SL"):
+            self.assertIn(token, filled)
+
+    def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_new_entries(self):
+        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        for token in ("POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
+                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
+                      "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
+            self.assertIn(token, filled)
+        self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id', filled)
+        self.assertIn("WriteKillSwitch(breach)", filled)
+
+    def test_postfill_identity_failure_does_not_lose_the_observed_position_id(self):
+        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
+        self.assertIn("observed_position_id", confirm)
+        self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,position_identifier)", confirm)
+        self.assertIn("POST_FILL_POSITION_IDENTITY_MISMATCH", GOVERNOR)
 
 
 if __name__ == "__main__":
