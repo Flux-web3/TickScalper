@@ -55,27 +55,22 @@ jobs:
           # startup. This isolated portable launch has no broker account login,
           # no EA chart startup and no trade credentials.
           $terminalProcess = Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru
+          $headersReady = Join-Path $installRoot "MQL5\\Include\\Trade\\Trade.mqh"
           $headerDeadline = (Get-Date).AddMinutes(3)
-          $terminalDataDir = $null
-          do {
-            $terminalDataDir = Get-ChildItem (Join-Path $env:APPDATA "MetaQuotes\Terminal") -Directory -ErrorAction SilentlyContinue |
-              Where-Object { Test-Path (Join-Path $_.FullName "MQL5\Include\Trade\Trade.mqh") } |
-              Sort-Object LastWriteTime -Descending |
-              Select-Object -First 1
-            if ($terminalDataDir) { break }
+          while (-not (Test-Path $headersReady) -and (Get-Date) -lt $headerDeadline) {
             Start-Sleep -Seconds 3
-          } while ((Get-Date) -lt $headerDeadline)
-          if (-not $terminalDataDir) {
+          }
+          if (-not (Test-Path $headersReady)) {
             if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }
-            throw "MT5 first-start did not create a terminal data directory containing the standard Trade.mqh library."
+            throw "MT5 first-start did not unpack standard Trade.mqh under the installation MQL5 folder."
           }
           if (-not $terminalProcess.HasExited) {
             Stop-Process -Id $terminalProcess.Id -Force
             Wait-Process -Id $terminalProcess.Id -Timeout 20 -ErrorAction SilentlyContinue
           }
-          "MT5_DATA_DIR=$($terminalDataDir.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "TERMINAL_PATH=$($terminal.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_MQL5_ROOT=$installRoot\\MQL5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2 | Out-Null
           @(
             "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
@@ -92,11 +87,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $mql5Root = Join-Path $env:MT5_DATA_DIR "MQL5"
+          $mql5Root = Join-Path "C:\\MT5" "MQL5"
 
           $harness = "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/MQL5/Experts/STR1_DemoExecutionHarness.mq5"
           if (-not (Test-Path $harness)) { throw "E0 harness source missing" }
-          $e0Target = Join-Path $mql5Root "Experts\TickScalper"
+          $e0Target = Join-Path $mql5Root "Experts\\TickScalper"
           New-Item -ItemType Directory -Force $e0Target | Out-Null
           Copy-Item $harness (Join-Path $e0Target "STR1_DemoExecutionHarness.mq5") -Force
           Copy-Item $harness build-artifacts/E0/ -Force
@@ -104,13 +99,13 @@ jobs:
           $probe = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5"
           $includes = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
           if ((Test-Path $probe) -and (Test-Path $includes)) {
-            $includeTarget = Join-Path $mql5Root "Include\STR1\Execution"
+            $includeTarget = Join-Path $mql5Root "Include\\STR1\\Execution"
             $probeTarget = Join-Path $mql5Root "Scripts"
             New-Item -ItemType Directory -Force $includeTarget,$probeTarget | Out-Null
-            Copy-Item "$includes\*.mqh" $includeTarget -Force
+            Copy-Item "$includes\\*.mqh" $includeTarget -Force
             Copy-Item $probe (Join-Path $probeTarget "STR1_ExecutionCore_CompileProbe.mq5") -Force
             Copy-Item $probe build-artifacts/E1-E2/ -Force
-            Copy-Item "$includes\*.mqh" build-artifacts/E1-E2/ -Force
+            Copy-Item "$includes\\*.mqh" build-artifacts/E1-E2/ -Force
             "E1_E2_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           } else {
             "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
@@ -132,7 +127,9 @@ jobs:
             $ex5 = [System.IO.Path]::ChangeExtension($item.Path,".ex5")
             Remove-Item $logPath -Force -ErrorAction SilentlyContinue
             Remove-Item $ex5 -Force -ErrorAction SilentlyContinue
-            $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList ('/compile:"' + $item.Path + '" /log') -PassThru
+            $includeRoot = $env:MT5_MQL5_ROOT
+            $arguments = '/compile:"' + $item.Path + '" /include:"' + $includeRoot + '" /log'
+            $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList $arguments -Wait -PassThru
             $deadline = (Get-Date).AddMinutes(2)
             $log = ""
             do {
