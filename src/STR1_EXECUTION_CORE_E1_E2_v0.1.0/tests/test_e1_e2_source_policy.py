@@ -6,9 +6,24 @@ INCLUDE = ROOT / "MQL5" / "Include" / "STR1" / "Execution"
 CONTRACTS = (INCLUDE / "STR1_ExecutionContracts.mqh").read_text(encoding="utf-8")
 GOVERNOR = (INCLUDE / "STR1_AccountRiskGovernor.mqh").read_text(encoding="utf-8")
 ADAPTER = (INCLUDE / "STR1_ExecutionAdapter.mqh").read_text(encoding="utf-8")
+PROBE = (ROOT / "MQL5" / "Scripts" / "STR1_ExecutionCore_CompileProbe.mq5").read_text(encoding="utf-8")
 
 
 class ExecutionCoreSourcePolicyTests(unittest.TestCase):
+    def test_native_compile_probe_is_metadata_only_and_never_submits_orders(self):
+        self.assertIn('#property version "1.010"', PROBE)
+        self.assertIn('#include <STR1/Execution/STR1_ExecutionContracts.mqh>', PROBE)
+        self.assertIn('#include <STR1/Execution/STR1_AccountRiskGovernor.mqh>', PROBE)
+        self.assertIn('#include <STR1/Execution/STR1_ExecutionAdapter.mqh>', PROBE)
+        self.assertIn("CSTR1AccountRiskGovernor governor;", PROBE)
+        self.assertIn("governor.Init(reason)", PROBE)
+        self.assertIn('input string InpEURUSDSymbol="EURUSD";', PROBE)
+        self.assertIn('input string InpXAUUSDSymbol="XAUUSD";', PROBE)
+        self.assertIn("PrintSymbolProfile(InpEURUSDSymbol)", PROBE)
+        self.assertIn("PrintSymbolProfile(InpXAUUSDSymbol)", PROBE)
+        for broker_api in ("OrderCheck(", "OrderSend(", "PositionClose(", ".Buy(", ".Sell("):
+            self.assertNotIn(broker_api, PROBE)
+        self.assertIn("no OrderCheck, no OrderSend, no close call", PROBE)
     def test_complex_reservation_structs_are_copied_field_by_field(self):
         self.assertIn("void CopyReservation", GOVERNOR)
         self.assertIn("CopyReservation(rows[n],row)", GOVERNOR)
