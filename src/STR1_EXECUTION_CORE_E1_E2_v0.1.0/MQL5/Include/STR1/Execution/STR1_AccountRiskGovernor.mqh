@@ -3,7 +3,7 @@
 
 #include "STR1_ExecutionContracts.mqh"
 
-#define STR1_RISK_LEDGER_SCHEMA "STR1RISK3"
+#define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
 
 class CSTR1AccountRiskGovernor
@@ -49,7 +49,6 @@ private:
          policy.expected_server+"|"+policy.expected_account_currency+"|"+
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
-         (policy.master_enabled?"1":"0")+"|"+
          DoubleToString(policy.max_trade_risk_currency,12)+"|"+
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
@@ -63,6 +62,25 @@ private:
          DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
          DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
          (string)policy.max_entry_deviation_points;
+      return (string)AccountHash(serialized);
+     }
+
+   string IntentFingerprint(const STR1_TradeIntent &intent)
+     {
+      string serialized=intent.intent_id+"|"+intent.strategy_id+"|"+
+         intent.strategy_version+"|"+intent.symbol+"|"+
+         (string)intent.side+"|"+(string)intent.magic_number+"|"+
+         DoubleToString(intent.requested_volume,12)+"|"+
+         DoubleToString(intent.reference_bid,12)+"|"+
+         DoubleToString(intent.reference_ask,12)+"|"+
+         StringFormat("%I64d",intent.source_quote_time_msc)+"|"+
+         DoubleToString(intent.stop_loss_price,12)+"|"+
+         DoubleToString(intent.take_profit_price,12)+"|"+
+         DoubleToString(intent.max_risk_account_currency,12)+"|"+
+         (string)intent.max_spread_points+"|"+
+         (string)intent.max_quote_age_seconds+"|"+
+         StringFormat("%I64d",(long)intent.created_at)+"|"+
+         StringFormat("%I64d",(long)intent.expires_at);
       return (string)AccountHash(serialized);
      }
 
@@ -112,6 +130,7 @@ private:
       destination.approved_volume=source.approved_volume;
       destination.risk_policy_id=source.risk_policy_id;
       destination.risk_policy_fingerprint=source.risk_policy_fingerprint;
+      destination.intent_fingerprint=source.intent_fingerprint;
       destination.created_at=source.created_at;
       destination.updated_at=source.updated_at;
       destination.position_identifier=source.position_identifier;
@@ -146,7 +165,7 @@ private:
       string fields[];
       ushort separator=(ushort)StringGetCharacter("|",0);
       int count=StringSplit(line,separator,fields);
-      if(count!=13 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
+      if(count!=14 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
         {
          reason="LEDGER_ROW_SCHEMA_OR_WIDTH_INVALID";
          return false;
@@ -180,9 +199,10 @@ private:
          row.approved_volume=StringToDouble(fields[8]);
          row.risk_policy_id=fields[9];
          row.risk_policy_fingerprint=fields[10];
-         row.created_at=(datetime)StringToInteger(fields[11]);
+         row.intent_fingerprint=fields[11];
+         row.created_at=(datetime)StringToInteger(fields[12]);
          row.updated_at=row.created_at;
-         row.position_identifier=(ulong)StringToInteger(fields[12]);
+         row.position_identifier=(ulong)StringToInteger(fields[13]);
          if(row.magic_number==0 ||
             fields[5]!=(string)row.magic_number ||
             !MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0 ||
@@ -192,9 +212,10 @@ private:
             !STR1_IsSafeToken(row.symbol,3,32) ||
             !STR1_IsSafeToken(row.risk_policy_id,3,32) ||
             !STR1_IsSafeToken(row.risk_policy_fingerprint,1,24) ||
+            !STR1_IsSafeToken(row.intent_fingerprint,1,24) ||
             row.created_at<=0 ||
-            fields[11]!=StringFormat("%I64d",(long)row.created_at) ||
-            fields[12]!="0")
+            fields[12]!=StringFormat("%I64d",(long)row.created_at) ||
+            fields[13]!="0")
            {
             reason="LEDGER_RESERVATION_FIELDS_INVALID";
             return false;
@@ -224,18 +245,19 @@ private:
          fields[7]!=DoubleToString(rows[index].margin_currency,8) ||
          fields[8]!=DoubleToString(rows[index].approved_volume,8) ||
          fields[9]!=rows[index].risk_policy_id ||
-         fields[10]!=rows[index].risk_policy_fingerprint)
+         fields[10]!=rows[index].risk_policy_fingerprint ||
+         fields[11]!=rows[index].intent_fingerprint)
         {
          reason="LEDGER_IMMUTABLE_RESERVATION_FIELDS_CHANGED";
          return false;
         }
 
-      datetime event_time=(datetime)StringToInteger(fields[11]);
-      ulong event_position_id=(ulong)StringToInteger(fields[12]);
+      datetime event_time=(datetime)StringToInteger(fields[12]);
+      ulong event_position_id=(ulong)StringToInteger(fields[13]);
       if(event_time<=0 ||
-         fields[11]!=StringFormat("%I64d",(long)event_time) ||
+         fields[12]!=StringFormat("%I64d",(long)event_time) ||
          event_time<rows[index].updated_at ||
-         fields[12]!=(string)event_position_id)
+         fields[13]!=(string)event_position_id)
         {
          reason="LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC";
          return false;
@@ -347,7 +369,7 @@ private:
                   DoubleToString(row.risk_currency,8)+"|"+
                   DoubleToString(row.margin_currency,8)+"|"+
                   DoubleToString(row.approved_volume,8)+"|"+row.risk_policy_id+"|"+
-                  row.risk_policy_fingerprint+"|"+
+                  row.risk_policy_fingerprint+"|"+row.intent_fingerprint+"|"+
                   (string)TimeTradeServer()+"|"+(string)position_id;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
@@ -1124,6 +1146,7 @@ public:
       decision.intent_id=intent.intent_id;
       decision.policy_id=policy.policy_id;
       decision.policy_fingerprint=PolicyFingerprint(policy);
+      decision.intent_fingerprint=IntentFingerprint(intent);
       decision.decision_time=TimeTradeServer();
 
       if(!m_initialized)
@@ -1441,6 +1464,7 @@ public:
       row.approved_volume=approved_volume;
       row.risk_policy_id=policy.policy_id;
       row.risk_policy_fingerprint=PolicyFingerprint(policy);
+      row.intent_fingerprint=IntentFingerprint(intent);
       row.created_at=TimeTradeServer();
       row.updated_at=row.created_at;
       row.position_identifier=0;
@@ -1521,6 +1545,8 @@ public:
                   row.risk_policy_id==decision.policy_id &&
                   row.risk_policy_fingerprint==decision.policy_fingerprint &&
                   decision.policy_fingerprint==PolicyFingerprint(policy) &&
+                  row.intent_fingerprint==decision.intent_fingerprint &&
+                  decision.intent_fingerprint==IntentFingerprint(intent) &&
                   MathAbs(row.approved_volume-decision.approved_volume)<=epsilon &&
                   MathAbs(row.risk_currency-decision.calculated_stop_risk)<=0.01 &&
                   MathAbs(row.risk_currency-decision.reserved_risk)<=0.01 &&
