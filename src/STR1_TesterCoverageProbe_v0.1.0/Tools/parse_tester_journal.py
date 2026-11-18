@@ -71,6 +71,33 @@ def _line_matches_symbol(line: str, symbol: str | None) -> bool:
     return matches[-1].group("symbol").casefold() == symbol.casefold()
 
 
+def decode_journal_bytes(raw: bytes) -> tuple[str, str]:
+    """Decode a saved MT5 Journal without assuming a single Windows encoding."""
+    if raw.startswith((b"\\xff\\xfe", b"\\xfe\\xff")):
+        return raw.decode("utf-16"), "utf-16"
+
+    if raw.startswith(b"\\xef\\xbb\\xbf"):
+        return raw.decode("utf-8-sig"), "utf-8-sig"
+
+    # Some Windows logs can be UTF-16LE/BE without a byte-order mark.
+    if len(raw) >= 4 and len(raw) % 2 == 0:
+        sample = raw[: min(len(raw), 8192)]
+        even = sample[0::2]
+        odd = sample[1::2]
+        even_zero_ratio = even.count(0) / max(1, len(even))
+        odd_zero_ratio = odd.count(0) / max(1, len(odd))
+        if odd_zero_ratio > 0.20 and even_zero_ratio < 0.05:
+            return raw.decode("utf-16-le"), "utf-16-le"
+        if even_zero_ratio > 0.20 and odd_zero_ratio < 0.05:
+            return raw.decode("utf-16-be"), "utf-16-be"
+
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        # MT5/Windows installations may still produce a legacy ANSI log.
+        return raw.decode("cp1252"), "cp1252"
+
+
 def parse_journal(
     text: str,
     *,
@@ -201,6 +228,12 @@ def parse_journal(
         report["coverage_status"] = "MULTIPLE_SYMBOLS_REQUIRE_FILTER"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
+    elif symbol is not None and detected_symbols and symbol.casefold() not in {
+        detected.casefold() for detected in detected_symbols
+    }:
+        report["coverage_status"] = "REQUESTED_SYMBOL_NOT_FOUND"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
     elif conflicts["absent"] or conflicts["discarded"] or total_conflict:
         report["coverage_status"] = "CONFLICTING_JOURNAL_TOTALS"
         report["accepted_real_tick_minutes"] = None
@@ -298,7 +331,7 @@ def main() -> int:
 
     try:
         raw = args.journal.read_bytes()
-        text = raw.decode("utf-8-sig", errors="replace")
+        text, encoding = decode_journal_bytes(raw)
     except OSError as exc:
         print(f"ERROR: cannot read Journal: {exc}", file=sys.stderr)
         return 2
