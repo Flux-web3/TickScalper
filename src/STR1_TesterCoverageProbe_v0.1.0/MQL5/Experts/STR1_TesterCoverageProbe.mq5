@@ -63,7 +63,6 @@ ulong    g_exact_1000ms_snapshot_gaps=0;
 ulong    g_minutes_with_spread_change=0;
 ulong    g_minute_rows_written=0;
 ulong    g_file_write_errors=0;
-ulong    g_summary_write_errors=0;
 
 // First/last tick details.
 ulong    g_first_tick_msc=0;
@@ -261,7 +260,7 @@ bool OpenOutputFiles()
                    "expected_server","actual_server","server_match",
                    "expected_company_token","actual_company","company_token_match",
                    "account_mode","terminal_build","is_tester","is_visual","is_optimization","is_forward",
-                   "expected_start_inclusive","expected_end_exclusive",
+                   "expected_start_inclusive","expected_end_exclusive","observed_time_window_match",
                    "first_delivered_tick_time","first_delivered_tick_msc",
                    "last_delivered_tick_time","last_delivered_tick_msc",
                    "on_tick_calls","tick_snapshots_read","tick_read_failures","invalid_time_ticks",
@@ -371,7 +370,13 @@ void WriteSummary(const int deinit_reason)
    bool symbol_match=(InpExpectedSymbol=="" || InpExpectedSymbol==g_actual_symbol);
    bool server_match=(InpExpectedServer=="" || InpExpectedServer==g_observed_server);
    bool company_match=(InpExpectedCompanyToken=="" ||
-                       StringFind(g_observed_company,InpExpectedCompanyToken)>=0);
+                       ContainsCaseInsensitive(g_observed_company,InpExpectedCompanyToken));
+   ulong expected_start_msc=(ulong)InpExpectedStart*1000;
+   ulong expected_end_exclusive_msc=(ulong)InpExpectedEndExclusive*1000;
+   bool observed_time_window_match=(g_valid_time_snapshots>0 &&
+                                    g_first_tick_msc>=expected_start_msc &&
+                                    g_last_tick_msc<expected_end_exclusive_msc &&
+                                    g_last_tick_msc>=g_first_tick_msc);
    string status="FINALIZED_JOURNAL_AUDIT_REQUIRED";
    if(g_valid_time_snapshots==0)
       status="NO_TICKS_RECEIVED";
@@ -379,6 +384,10 @@ void WriteSummary(const int deinit_reason)
       status="MINUTE_FILE_WRITE_ERROR";
    else if(g_tick_read_failures>0 || g_invalid_time_ticks>0)
       status="TICK_SNAPSHOT_READ_ERROR";
+   else if(g_time_regressions>0)
+      status="TIME_ORDER_REVIEW_REQUIRED";
+   else if(!observed_time_window_match)
+      status="OBSERVED_WINDOW_MISMATCH";
 
    uint bytes=FileWrite(g_summary_file,
                         PROBE_SCHEMA,g_run_label,InpDeclaredTickModel,
@@ -392,6 +401,7 @@ void WriteSummary(const int deinit_reason)
                         BoolText((bool)MQLInfoInteger(MQL_OPTIMIZATION)),
                         BoolText((bool)MQLInfoInteger(MQL_FORWARD)),
                         TimeText(InpExpectedStart),TimeText(InpExpectedEndExclusive),
+                        BoolText(observed_time_window_match),
                         g_first_tick_time,ULongText(g_first_tick_msc),
                         g_last_tick_time,ULongText(g_last_tick_msc),
                         ULongText(g_on_tick_calls),ULongText(g_tick_snapshots_read),
@@ -413,7 +423,6 @@ void WriteSummary(const int deinit_reason)
                         IntegerToString(g_digits));
    if(bytes==0)
      {
-      g_summary_write_errors++;
       PrintFormat("STR1 TESTER PROBE ERROR: SUMMARY_WRITE_FAILED error=%d",GetLastError());
      }
 
@@ -429,6 +438,13 @@ int OnInit()
   {
    // The built-in tester supports EAs and indicators, not Scripts. This is an EA.
    // It must never be used as an online collector or a trading component.
+   // MQL_FRAME_MODE is mutually exclusive with MQL_TESTER; test it first
+   // so the refusal reason is explicit rather than hidden by the tester guard.
+   if(MQLInfoInteger(MQL_FRAME_MODE))
+     {
+      Print("STR1 TESTER PROBE REFUSED: optimization frame mode is not supported.");
+      return(INIT_PARAMETERS_INCORRECT);
+     }
    if(!MQLInfoInteger(MQL_TESTER))
      {
       Print("STR1 TESTER PROBE REFUSED: this program may run only inside MT5 Strategy Tester.");
@@ -437,11 +453,6 @@ int OnInit()
    if(MQLInfoInteger(MQL_OPTIMIZATION))
      {
       Print("STR1 TESTER PROBE REFUSED: optimisation is disabled because each pass needs isolated evidence files.");
-      return(INIT_PARAMETERS_INCORRECT);
-     }
-   if(MQLInfoInteger(MQL_FRAME_MODE))
-     {
-      Print("STR1 TESTER PROBE REFUSED: optimization frame mode is not supported.");
       return(INIT_PARAMETERS_INCORRECT);
      }
    if(!IsSafeRunLabel(InpRunLabel))
