@@ -50,6 +50,18 @@ The project tests **EURUSD and gold (XAUUSD) in parallel**, not one instrument a
 5. Each instance must use the tester's pseudonymous Tester ID, a different Run ID and Magic Number. InpTesterId must match the tester's evidence directory; each instrument must have separate settings (.set), event CSV, summary CSV and terminal logs.
 6. Both instances run independently. They are intended to be active in the same test window, but different symbols may receive their next eligible tick at different times; they are not an atomic pair order.
 
+## 4A. First attach — metadata-only preflight (no order)
+
+For the initial unarmed inspection on EURUSD and XAUUSD:
+1. Set the pseudonymous Tester ID, unique Run ID, exact Tickmill company/server and exact Market Watch symbol.
+2. Keep `InpArmExecution=false` and leave `InpArmToken` blank.
+3. `InpMagicNumber=0` is allowed for this unarmed metadata-only attach. Do not invent or reuse a Magic Number for the preflight.
+4. The risk budget, stop distance, spread limit, commission/fee/slippage reserves and FOK compatibility are not needed for this read-only metadata capture. No order can be submitted while unarmed.
+5. Attach one instance to EURUSD and one to XAUUSD, then preserve each summary and symbol specification. Use the exact suffix shown by Market Watch.
+6. The owner uses these snapshots to calculate instrument-specific stop, spread, commission/fee/slippage and risk settings. A non-zero unique Magic Number and all armed trade inputs become mandatory only in a later owner-approved order test.
+
+Do not change `InpArmExecution` to true during this preflight. The metadata capture is not an execution test and does not authorise an order.
+
 ## 5. Risk and account-isolation rules for paired tests
 
 - Maximum harness volume is 0.01 lot per order in v0.1.0; actual volume is rounded down to the broker step.
