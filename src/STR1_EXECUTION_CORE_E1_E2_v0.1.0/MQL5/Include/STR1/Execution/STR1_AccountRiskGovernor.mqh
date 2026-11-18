@@ -35,6 +35,12 @@ private:
       return (string)AccountHash(identity);
      }
 
+   bool SupportedSymbol(const string symbol)
+     {
+      // E1/E2 v0.1 scope: only Tickmill EURUSD/XAUUSD families, with suffixes.
+      return(StringFind(symbol,"EURUSD")==0 || StringFind(symbol,"XAUUSD")==0);
+     }
+
    string PolicyFingerprint(const STR1_RiskPolicy &policy)
      {
       string serialized=policy.policy_id+"|"+policy.expected_company+"|"+
@@ -379,19 +385,21 @@ private:
          policy.expected_account_currency=="" || policy.expected_account_login<=0 ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
          policy.max_trade_risk_currency<=0.0 ||
+         policy.max_order_volume_lots<=0.0 || policy.max_order_volume_lots>0.01 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
          policy.max_strategy_open_risk_currency<=0.0 ||
          policy.max_margin_use_percent_equity<=0.0 ||
-         policy.max_margin_use_percent_equity>100.0 ||
+         policy.max_margin_use_percent_equity>4.0 ||
          policy.max_daily_loss_currency<=0.0 ||
-         policy.max_open_positions<1 ||
+         policy.max_open_positions<1 || policy.max_open_positions>2 ||
          policy.commission_reserve_per_lot<0.0 ||
          policy.swap_reserve_per_lot<0.0 ||
          policy.slippage_reserve_per_lot<0.0 ||
          policy.other_fee_reserve_per_lot<0.0 ||
          policy.max_entry_deviation_points<0 ||
          !MathIsValidNumber(policy.max_trade_risk_currency) ||
+         !MathIsValidNumber(policy.max_order_volume_lots) ||
          !MathIsValidNumber(policy.max_total_open_risk_currency) ||
          !MathIsValidNumber(policy.max_symbol_open_risk_currency) ||
          !MathIsValidNumber(policy.max_strategy_open_risk_currency) ||
@@ -425,6 +433,7 @@ private:
          !STR1_IsSafeToken(intent.strategy_id,3,32) ||
          !STR1_IsSafeToken(intent.strategy_version,1,24) ||
          !STR1_IsSafeToken(intent.symbol,3,32) ||
+         !SupportedSymbol(intent.symbol) ||
          intent.magic_number==0 ||
          (intent.side!=STR1_SIDE_BUY && intent.side!=STR1_SIDE_SELL) ||
          intent.requested_volume<=0.0 ||
@@ -1315,7 +1324,7 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      double candidate=MathMin(intent.requested_volume,volume_max);
+      double candidate=MathMin(MathMin(intent.requested_volume,policy.max_order_volume_lots),volume_max);
       candidate=MathFloor(candidate/volume_step+1e-9)*volume_step;
       int steps=(int)MathFloor((candidate-volume_min)/volume_step+1e-9);
       if(steps<0 || steps>50000)
