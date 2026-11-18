@@ -17,9 +17,11 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("ARM_STR1_DEMO_", SOURCE)
 
     def test_run_identity_and_symbol_are_mandatory(self):
+        self.assertIn("ValidRunId(InpTesterId)", SOURCE)
         self.assertIn("ValidRunId(InpRunId)", SOURCE)
         self.assertIn("InpExpectedSymbol==", SOURCE)
         self.assertIn("InpMagicNumber==0", SOURCE)
+        self.assertIn('EXEC_FOLDER+"\\\\T_"+InpTesterId', SOURCE)
 
     def test_risk_budget_and_volume_are_bounded(self):
         self.assertIn("InpRiskBudgetAccountCurrency<=0.0", SOURCE)
@@ -159,8 +161,27 @@ class HarnessSourcePolicyTests(unittest.TestCase):
     def test_market_entries_require_fill_or_kill(self):
         self.assertIn("filling=ORDER_FILLING_FOK", SOURCE)
         self.assertIn("SYMBOL_FILLING_FOK", SOURCE)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", SOURCE)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", SOURCE)
         self.assertNotIn("filling=ORDER_FILLING_IOC", SOURCE)
         self.assertNotIn("filling=ORDER_FILLING_RETURN", SOURCE)
+
+    def test_events_have_stable_tester_identity_and_monotonic_order(self):
+        self.assertIn("InpTesterId", SOURCE)
+        self.assertIn("event_id=InpTesterId", SOURCE)
+        self.assertIn("g_event_sequence++", SOURCE)
+        self.assertIn("GetMicrosecondCount()", SOURCE)
+        self.assertIn('"local_monotonic_us"', SOURCE)
+        self.assertIn('"position_identifier"', SOURCE)
+
+    def test_symbol_contract_snapshot_is_recorded(self):
+        for field in ("SYMBOL_POINT", "SYMBOL_DIGITS", "SYMBOL_TRADE_TICK_SIZE",
+                      "SYMBOL_TRADE_TICK_VALUE_PROFIT", "SYMBOL_TRADE_TICK_VALUE_LOSS",
+                      "SYMBOL_TRADE_CONTRACT_SIZE", "SYMBOL_VOLUME_MIN",
+                      "SYMBOL_VOLUME_MAX", "SYMBOL_VOLUME_STEP",
+                      "SYMBOL_CURRENCY_BASE", "SYMBOL_CURRENCY_PROFIT",
+                      "SYMBOL_CURRENCY_MARGIN"):
+            self.assertIn(field, SOURCE)
 
     def test_partial_or_remainder_fills_escalate(self):
         self.assertIn("ENTRY_REMAINDER_ORDER_FOUND_AFTER_FILL_CANCEL_AND_RECONCILE_MANUALLY", SOURCE)
