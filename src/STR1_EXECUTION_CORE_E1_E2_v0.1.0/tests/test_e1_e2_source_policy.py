@@ -12,7 +12,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_complex_reservation_structs_are_copied_field_by_field(self):
         self.assertIn("void CopyReservation", GOVERNOR)
         self.assertIn("CopyReservation(rows[n],row)", GOVERNOR)
-        self.assertNotRegex(GOVERNOR, r"STR1_Reservation\\s+\\w+\\s*=\\s*rows\\[")
+        self.assertNotRegex(GOVERNOR, r"STR1_Reservation\s+\w+\s*=\s*rows\[")
         self.assertNotIn("rows[n]=row", GOVERNOR)
         self.assertIn("STR1_ClearRiskDecision(decision)", GOVERNOR)
         self.assertIn("STR1_ClearExecutionReport(report)", ADAPTER)
