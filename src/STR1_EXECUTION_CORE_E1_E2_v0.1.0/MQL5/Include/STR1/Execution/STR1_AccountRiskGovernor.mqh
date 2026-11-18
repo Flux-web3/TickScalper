@@ -1017,9 +1017,12 @@ private:
          reason="ACCOUNT_RISK_POLICY_BINDING_MISSING";
          return false;
         }
-      if(HasActiveReservations(rows) || PositionsTotal()>0 || OrdersTotal()>0)
+      // First binding is permitted only on a genuinely fresh account ledger.
+      // If the policy file is lost after prior use, require explicit operator
+      // rebind even if today's account happens to be flat.
+      if(ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0)
         {
-         reason="CANNOT_INITIAL_BIND_POLICY_WITH_EXISTING_RESERVATIONS_POSITIONS_OR_ORDERS";
+         reason="CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS";
          return false;
         }
       return WriteAccountPolicyBinding(policy,reason);
