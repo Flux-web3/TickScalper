@@ -6,22 +6,22 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 ## Staged sequence
 1. MetaEditor compile, static safety review and source/build/hash binding.
 2. Unarmed attach and identity-only verification.
-3. Negative preflight matrix: wrong environment, symbol, inputs, permissions and duplicate exposure.
-4. One supervised BUY lifecycle.
-5. One supervised SELL lifecycle with a new Run ID and Magic Number.
+3. Negative preflight matrix: wrong environment, unsupported symbol (not EURUSD/XAUUSD family), invalid inputs, permissions and duplicate same-symbol exposure.
+4. Attach two independent instances concurrently: EURUSD on one chart and XAUUSD on another. Use separate Run IDs and Magic Numbers.
+5. Complete a paired BUY round, then a paired SELL round using new identities for both instruments. The requests are independent and may trigger on different next-eligible ticks; this is not an atomic pair.
 6. Independently reconcile risk, margin, fill prices, commission, swap and P&L.
 7. Measure repeated client-call, transaction-callback and position-confirmation intervals; record terminal ping separately.
-8. Gather execution context in parallel: spread, session, volatility, quote age, symbol contract settings, account leverage/margin mode, required/free margin, rejection codes and deal slippage.
+8. Gather execution context per instrument in parallel: spread, session, volatility, quote age, symbol contract settings, account leverage/margin mode, required/free margin, rejection codes and deal slippage. Keep separate datasets and reconcile combined account exposure.
 9. Extend to rejection, partial-fill, stop-trigger, restart and disconnect scenarios only after the basic lifecycle passes.
 10. Freeze reusable TradeIntent, RiskDecision, OrderRequest, ExecutionReport, PositionSnapshot and ExecutionEvent contracts before STR-01/STR-02 signal integration.
 
 ## Early-test constraints
 - Tickmill DEMO only; no LIVE mode.
-- EURUSD only; one symbol, one order and one position per run.
+- EURUSD and XAUUSD tested concurrently; one chart-attached instance per instrument, one order and one position per run.
 - 0.01-lot hard ceiling; broker minimum lot must fit.
-- Positive account-currency loss budget with explicit commission/slippage reserves.
+- Positive account-currency loss budget with explicit commission/slippage reserves; allocate at most 50% of the combined demo-test loss budget to each instrument.
 - Initial server-side SL required in the entry request.
-- Projected margin no more than 5% of free margin.
+- Per-instance margin no more than 2.0% of free margin; combined pair target no more than 4.0%.
 - Block stale quotes, excessive spread, permission faults and pre-existing exposure.
 - Auto-close after the short test hold; bounded retries; manual alert if not flat.
 - No grid, martingale, averaging, scale-in, automatic re-entry or multi-symbol exposure.
