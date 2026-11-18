@@ -300,9 +300,10 @@ bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,do
    double vmax=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
    if(point<=0.0 || vmin<=0.0 || vstep<=0.0) return false;
    double entry=(InpSide==EXEC_BUY?tick.ask:tick.bid);
-   double raw_sl=(InpSide==EXEC_BUY?entry-InpStopDistancePoints*point:entry+InpStopDistancePoints*point);
+   double raw_sl=(InpSide==EXEC_BUY?tick.bid-InpStopDistancePoints*point:tick.ask+InpStopDistancePoints*point);
    double sl=RoundToTick(raw_sl,InpSide==EXEC_SELL);
-   if(sl<=0.0 || MathAbs(entry-sl)/point<(double)g_stops_level+1.0) return false;
+   double stop_reference=(InpSide==EXEC_BUY?tick.bid:tick.ask);
+   if(sl<=0.0 || MathAbs(stop_reference-sl)/point<(double)g_stops_level+1.0) return false;
    ENUM_ORDER_TYPE_FILLING fill;
    if(!ChooseFilling(fill)) return false;
    ENUM_ORDER_TYPE type=(InpSide==EXEC_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
@@ -411,7 +412,11 @@ void ReconcilePosition()
          LogEvent("POSITION_AND_SERVER_SL_CONFIRMED",StringFormat("ticket=%I64u volume=%.8f sl=%.*f",ticket,vol,_Digits,sl));
         }
       else if(g_exit_deal>0 && g_entry_deal>0)
-        { g_result="PASS"; g_exit_reason="POSITION_OPENED_AND_CLOSED_BEFORE_POSITION_POLL"; SetState(ST_COMPLETE); LogEvent("ROUND_TRIP_RECONCILED",g_exit_reason); WriteSummary(); }
+        {
+         g_result=(g_exit_reason=="SERVER_SIDE_STOP_LOSS"?"PASS":"REVIEW");
+         if(g_exit_reason=="") g_exit_reason="POSITION_CLOSED_BEFORE_POSITION_POLL_WITHOUT_EXIT_REASON";
+         SetState(ST_COMPLETE); LogEvent("ROUND_TRIP_RECONCILED",g_exit_reason); WriteSummary();
+        }
       else if(g_send_return_us>0 && GetMicrosecondCount()-g_send_return_us>10000000)
         ManualIntervention("REQUEST_SENT_BUT_NO_POSITION_OR_DEAL_RECONCILIATION_AFTER_10_SECONDS");
       return;
@@ -450,12 +455,12 @@ int OnInit()
    if(!OpenEvidence()) return INIT_FAILED;
    g_trade.SetExpertMagicNumber(InpMagicNumber); g_trade.SetDeviationInPoints((ulong)InpMaxDeviationPoints);
    g_trade.SetAsyncMode(false);
-   if(!g_trade.SetTypeFillingBySymbol(_Symbol)) { LogEvent("INIT_FAILED","FILL_POLICY_NOT_RESOLVED"); return INIT_FAILED; }
+   if(!g_trade.SetTypeFillingBySymbol(_Symbol)) { Fail("FILL_POLICY_NOT_RESOLVED"); return INIT_FAILED; }
    EventSetTimer(1);
    if(InpArmExecution)
      {
       string permission="";
-      if(!TradePermissions(permission)) { LogEvent("INIT_FAILED",permission); return INIT_FAILED; }
+      if(!TradePermissions(permission)) { Fail(permission); return INIT_FAILED; }
       g_arm_start_us=GetMicrosecondCount(); SetState(ST_ARMED);
       LogEvent("ARMED","One market order maximum. No automatic entry retry.");
       PrintFormat("STR1 EXEC ARMED DEMO run=%s token=%s side=%s risk=%g %s",
@@ -510,6 +515,18 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
                   trans.deal,g_exit_reason,_Digits,price,commission,swap,profit));
      }
   }
+bool HasOwnedPendingOrder()
+  {
+   for(int i=0;i<OrdersTotal();i++)
+     {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol &&
+         (ulong)OrderGetInteger(ORDER_MAGIC)==InpMagicNumber)
+         return true;
+     }
+   return false;
+  }
+
 void OnDeinit(const int reason)
   {
    EventKillTimer();
@@ -518,6 +535,10 @@ void OnDeinit(const int reason)
       LogEvent("DEINIT_OPEN_POSITION","Server-side SL remains the fallback; confirm and close exposure manually now.");
       Alert("STR1 DEMO EXECUTION: OPEN POSITION STILL EXISTS. Verify and close it manually in MT5 now.");
       g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN"; SetState(ST_MANUAL);
+     }
+   else if(HasOwnedPendingOrder())
+     {
+      ManualIntervention("EA_REMOVED_WHILE_OWNED_ORDER_PENDING_RECONCILE_OR_CANCEL_IN_MT5_NOW");
      }
    else if(g_state==ST_READY) { g_result="NOT_ARMED_NO_TRADE"; SetState(ST_COMPLETE); }
    else if(g_state==ST_ARMED) { g_result="ABORTED_BEFORE_ORDER"; g_last_error="EA_REMOVED_WHILE_ARMED"; SetState(ST_FAILED); }
