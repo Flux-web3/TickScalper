@@ -33,7 +33,7 @@ input int InpStopDistancePoints=0;
 input int InpMaxSpreadPoints=0;
 input double InpRoundTurnCommissionReservePerLot=0.0;
 input double InpSlippageReservePerLot=0.0;
-input double InpMaxMarginUsePercent=5.0;
+input double InpMaxMarginUsePercent=2.5;
 input int InpMaxDeviationPoints=5;
 input int InpMaxQuoteAgeSeconds=3;
 input int InpArmTimeoutSeconds=60;
@@ -82,6 +82,12 @@ bool ContainsToken(string value,string token)
   {
    StringToLower(value); StringToLower(token);
    return token!="" && StringFind(value,token)>=0;
+  }
+bool SupportedTestInstrument(string symbol)
+  {
+   // Tickmill canonical instruments: EURUSD and XAUUSD.
+   // Allow an account suffix after the canonical six-character prefix.
+   return(StringFind(symbol,"EURUSD")==0 || StringFind(symbol,"XAUUSD")==0);
   }
 bool ValidRunId(string value)
   {
@@ -228,13 +234,14 @@ bool ValidateInputs(string &reason)
    if(!ContainsToken(g_company,InpExpectedCompanyToken)) { reason="TICKMILL_COMPANY_TOKEN_MISMATCH"; return false; }
    if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
    if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
+   if(!SupportedTestInstrument(_Symbol)) { reason="ONLY_EURUSD_OR_XAUUSD_SUPPORTED"; return false; }
    if(!ValidRunId(InpRunId)) { reason="RUN_ID_INVALID"; return false; }
    if(InpMagicNumber==0) { reason="NONZERO_MAGIC_REQUIRED"; return false; }
    if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0) { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
    if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01) { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
    if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
    if(InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0) { reason="COST_RESERVES_CANNOT_BE_NEGATIVE"; return false; }
-   if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>5.0) { reason="MARGIN_USE_MUST_BE_AT_MOST_5_PERCENT"; return false; }
+   if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.5) { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_AT_MOST_2_5_PERCENT"; return false; }
    if(InpMaxDeviationPoints<0 || InpMaxQuoteAgeSeconds<1 || InpArmTimeoutSeconds<5 ||
       InpHoldSeconds<5 || InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
      { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
