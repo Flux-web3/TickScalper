@@ -61,7 +61,7 @@ Required fields:
 - requested and filled volume, fill count and weighted average fill price.
 - requested/reference quote and signed/adverse slippage.
 - commission, swap, realised P&L and account currency.
-- request-call duration, first transaction callback, final-fill/position-confirmation and close timings.
+- OrderCheck duration, OrderSend call duration, first transaction callback, final-fill/position-confirmation and close timings.
 - terminal ping sample, execution mode, fill mode and terminal build.
 - final lifecycle state: REJECTED, UNKNOWN, PARTIAL, FILLED, PROTECTED, CLOSING, FLAT or MANUAL_INTERVENTION_REQUIRED.
 
