@@ -101,6 +101,11 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL", SOURCE)
         self.assertIn('g_result="REVIEW"', SOURCE)
 
+    def test_unowned_position_is_not_mistaken_for_harness_flat_state(self):
+        self.assertIn("POSITION_MAGIC_OWNERSHIP_MISMATCH_DURING_CLOSE", SOURCE)
+        self.assertIn("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED", SOURCE)
+        self.assertIn("UNOWNED_POSITION_REMAINS_ON_SYMBOL_DURING_CLOSE", SOURCE)
+
     def test_uncertain_close_outcome_is_not_retried_and_flat_requires_exit_deal(self):
         self.assertIn("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY", SOURCE)
         self.assertIn("CLOSE_OUTCOME_UNCERTAIN", SOURCE)
