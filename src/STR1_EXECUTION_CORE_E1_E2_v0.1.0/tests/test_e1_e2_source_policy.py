@@ -341,7 +341,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("rows[index].state!=STR1_RESERVATION_SUBMITTED", submitted)
         self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", submitted)
         self.assertIn("row.intent_fingerprint==decision.intent_fingerprint", submitted)
-        self.assertIn("ValidateAccountPolicyBinding(policy,rows,false,reason)", submitted)
+        self.assertIn("row.risk_policy_fingerprint==decision.policy_fingerprint", submitted)
+        self.assertIn("AccountMatchesPolicy(policy)", submitted)
+        self.assertNotIn("ValidateAccountPolicyBinding", submitted)
+        self.assertNotIn("decision.policy_id!=policy.policy_id", submitted)
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
         self.assertIn("governor.ValidateSubmittedIntent(intent,policy,decision,reason)", confirm)
 
@@ -365,7 +368,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("WriteAccountPolicyBinding(policy,reason)", rebind)
 
     def test_position_close_remains_available_without_new_entry_risk_policy_gate(self):
-        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("\\n   bool ", 1)[0]
         self.assertIn("AccountMatchesPolicy(policy)", visible)
         self.assertNotIn("ValidatePolicy(policy", visible)
         self.assertNotIn("policy_fingerprint", visible)
@@ -423,6 +426,15 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "swap_reserve_per_lot", "slippage_reserve_per_lot",
                       "other_fee_reserve_per_lot"):
             self.assertIn(field, fingerprint)
+
+    def test_inflight_trade_reconciliation_uses_immutable_prior_policy_after_settings_change(self):
+        submitted = GOVERNOR.split("bool ValidateSubmittedIntent", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        self.assertIn("row.risk_policy_fingerprint==decision.policy_fingerprint", submitted)
+        self.assertIn("row.intent_fingerprint==decision.intent_fingerprint", submitted)
+        self.assertIn("AccountMatchesPolicy(policy)", submitted)
+        self.assertNotIn("policy.master_enabled", submitted)
+        self.assertNotIn("ValidatePolicy(policy", submitted)
+        self.assertNotIn("ValidateAccountPolicyBinding", submitted)
 
 
 if __name__ == "__main__":
