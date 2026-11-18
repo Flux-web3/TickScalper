@@ -4,7 +4,7 @@
 #include "STR1_ExecutionContracts.mqh"
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK1"
-#define STR1_RISK_MAX_LEDGER_ROWS 256
+#define STR1_RISK_MAX_LEDGER_ROWS 50000
 
 class CSTR1AccountRiskGovernor
   {
@@ -402,6 +402,7 @@ private:
             double delta=MathMax(0.0,actual_risk-reserved);
             total_risk+=reserved+delta;
             if(symbol==proposed_symbol) symbol_risk+=reserved+delta;
+            open_position_count++;
            }
          else
            {
@@ -509,6 +510,30 @@ private:
          return false;
         }
       STR1_Reservation row=rows[index];
+      if(action=="SUBMITTED" && rows[index].state!=STR1_RESERVATION_RESERVED)
+        {
+         reason="INVALID_RESERVATION_TRANSITION_TO_SUBMITTED";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(action=="UNKNOWN" &&
+         rows[index].state!=STR1_RESERVATION_SUBMITTED &&
+         rows[index].state!=STR1_RESERVATION_UNKNOWN)
+        {
+         reason="INVALID_RESERVATION_TRANSITION_TO_UNKNOWN";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(action=="VISIBLE" &&
+         rows[index].state!=STR1_RESERVATION_RESERVED &&
+         rows[index].state!=STR1_RESERVATION_SUBMITTED &&
+         rows[index].state!=STR1_RESERVATION_UNKNOWN &&
+         rows[index].state!=STR1_RESERVATION_VISIBLE)
+        {
+         reason="INVALID_RESERVATION_TRANSITION_TO_VISIBLE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(action=="VISIBLE")
         {
          if(position_id==0)
@@ -663,18 +688,7 @@ public:
         }
       m_account_key=BuildAccountKey();
       string folder="TickScalper\\SharedRisk";
-      if(!FolderCreate("TickScalper",FILE_COMMON) &&
-         !FileIsExist("TickScalper",FILE_COMMON))
-        {
-         reason="COMMON_FOLDER_ROOT_CREATE_FAILED";
-         return false;
-        }
-      if(!FolderCreate(folder,FILE_COMMON) &&
-         !FileIsExist(folder,FILE_COMMON))
-        {
-         reason="COMMON_FOLDER_CREATE_FAILED";
-         return false;
-        }
+      // FileOpen with FILE_WRITE creates the required subfolders in FILE_COMMON.
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_ledger_path=folder+"\\"+m_account_key+".events";
       m_kill_path=folder+"\\"+m_account_key+".kill";
@@ -813,6 +827,16 @@ public:
       if(!LoadLedger(ledger_handle,rows,reason))
         {
          decision.reason_code=STR1_RISK_LEDGER_CORRUPT;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      // Recheck under the same exclusive account lock to close the race with
+      // an operator or another EA enabling the persistent master kill switch.
+      if(KillSwitchExists())
+        {
+         reason="PERSISTENT_ACCOUNT_KILL_SWITCH_ACTIVE";
+         decision.reason_code=STR1_RISK_KILL_SWITCH;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
