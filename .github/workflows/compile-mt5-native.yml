@@ -1,0 +1,132 @@
+name: TickScalper Native MetaEditor Build
+
+on:
+  push:
+    branches:
+      - feature/str01-demo-execution-harness-v0.1.0
+      - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
+  pull_request:
+    paths:
+      - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
+      - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
+      - ".github/workflows/compile-mt5-native.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  metaeditor-build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install official MetaTrader 5 and MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          $installRoot = "C:\MT5"
+          Invoke-WebRequest "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe" -OutFile $installer
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "MetaQuotes") {
+            throw "MetaTrader installer signature is invalid or not signed by MetaQuotes: $($signature.Status)"
+          }
+          $setup = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "MetaTrader setup failed: $($setup.ExitCode)" }
+          $meta = Get-ChildItem $installRoot -Filter "metaeditor64.exe" -Recurse -File | Select-Object -First 1
+          $terminal = Get-ChildItem $installRoot -Filter "terminal64.exe" -Recurse -File | Select-Object -First 1
+          if (-not $meta -or -not $terminal) { throw "MetaEditor or terminal64.exe missing after installation" }
+          "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "TERMINAL_PATH=$($terminal.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2 | Out-Null
+          @(
+            "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
+            "Installer signer: $($signature.SignerCertificate.Subject)"
+            "MetaEditor version: $($meta.VersionInfo.FileVersion)"
+            "Terminal version: $($terminal.VersionInfo.FileVersion)"
+            "Source commit: $env:GITHUB_SHA"
+          ) | Set-Content build-artifacts/build-environment.txt -Encoding utf8
+
+      - name: Stage sources and includes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $harness = "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/MQL5/Experts/STR1_DemoExecutionHarness.mq5"
+          if (-not (Test-Path $harness)) { throw "E0 harness source missing" }
+          New-Item -ItemType Directory -Force "C:\MT5\MQL5\Experts\TickScalper" | Out-Null
+          Copy-Item $harness "C:\MT5\MQL5\Experts\TickScalper\STR1_DemoExecutionHarness.mq5" -Force
+          Copy-Item $harness build-artifacts/E0/ -Force
+          $probe = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5"
+          $includes = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
+          if ((Test-Path $probe) -and (Test-Path $includes)) {
+            New-Item -ItemType Directory -Force "C:\MT5\MQL5\Include\STR1\Execution" | Out-Null
+            Copy-Item "$includes\*.mqh" "C:\MT5\MQL5\Include\STR1\Execution\" -Force
+            Copy-Item $probe "C:\MT5\MQL5\Scripts\STR1_ExecutionCore_CompileProbe.mq5" -Force
+            Copy-Item $probe build-artifacts/E1-E2/ -Force
+            Copy-Item "$includes\*.mqh" build-artifacts/E1-E2/ -Force
+            "E1_E2_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          } else {
+            "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          }
+
+      - name: Compile with native MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $items = @(
+            @{ Name="E0_STR1_DemoExecutionHarness"; Path="C:\MT5\MQL5\Experts\TickScalper\STR1_DemoExecutionHarness.mq5"; Dir="build-artifacts/E0" }
+          )
+          if ($env:E1_E2_PRESENT -eq "true") {
+            $items += @{ Name="E1E2_ExecutionCore_CompileProbe"; Path="C:\MT5\MQL5\Scripts\STR1_ExecutionCore_CompileProbe.mq5"; Dir="build-artifacts/E1-E2" }
+          }
+          $results = @()
+          foreach ($item in $items) {
+            $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList ('/compile:"' + $item.Path + '" /log') -Wait -PassThru
+            $logPath = $item.Path + ".log"
+            if (-not (Test-Path $logPath)) { throw "MetaEditor log missing for $($item.Name)" }
+            $log = Get-Content $logPath -Raw -Encoding Unicode
+            Copy-Item $logPath (Join-Path $item.Dir ($item.Name + ".log")) -Force
+            $errors = [regex]::Match($log,"Result:\s*(\d+)\s+errors?").Groups[1].Value
+            $warnings = [regex]::Match($log,"Result:\s*\d+\s+errors?,\s*(\d+)\s+warnings?").Groups[1].Value
+            if ($log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?" -or [int]$errors -ne 0 -or [int]$warnings -ne 0) {
+              throw "$($item.Name) compile failed the 0-error/0-warning gate. See uploaded compiler log."
+            }
+            $ex5 = [System.IO.Path]::ChangeExtension($item.Path,".ex5")
+            if (-not (Test-Path $ex5)) { throw "EX5 missing for $($item.Name)" }
+            Copy-Item $ex5 $item.Dir -Force
+            $results += [pscustomobject]@{
+              Name=$item.Name; Errors=[int]$errors; Warnings=[int]$warnings
+              MetaEditorExitCode=$proc.ExitCode
+              EX5SHA256=(Get-FileHash $ex5 -Algorithm SHA256).Hash
+            }
+          }
+          $results | ConvertTo-Json -Depth 4 | Set-Content build-artifacts/compile-results.json -Encoding utf8
+          $results | Format-Table -AutoSize
+
+      - name: Write manifest and package
+        if: success()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = (Resolve-Path build-artifacts).Path
+          $manifest = [ordered]@{
+            source_commit=$env:GITHUB_SHA
+            run_id=$env:GITHUB_RUN_ID
+            metaeditor_version=(Get-Item $env:METAEDITOR_PATH).VersionInfo.FileVersion
+            terminal_version=(Get-Item $env:TERMINAL_PATH).VersionInfo.FileVersion
+            compile_results=(Get-Content build-artifacts/compile-results.json -Raw | ConvertFrom-Json)
+            files=@(Get-ChildItem $root -Recurse -File | Where-Object { $_.Name -notin @("manifest.json","TickScalper_MT5_build.zip") } | ForEach-Object {
+              [ordered]@{ path=$_.FullName.Substring($root.Length+1).Replace("\","/"); sha256=(Get-FileHash $_.FullName -Algorithm SHA256).Hash; bytes=$_.Length }
+            })
+          }
+          $manifest | ConvertTo-Json -Depth 8 | Set-Content build-artifacts/manifest.json -Encoding utf8
+          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
+
+      - name: Upload logs, EX5 binaries and package
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickScalper-MetaEditor-build
+          path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 30
