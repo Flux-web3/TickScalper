@@ -69,7 +69,8 @@ Preserve complete Experts and Journal logs, exact .set inputs, symbol specificat
 - [ ] Paired BUY and paired SELL rounds are reconciled independently and then at account level.
 - [ ] OrderCheck and OrderSend results reconcile with MT5 history.
 - [ ] Position direction, Magic Number, volume and attached server-side SL verified.
-- [ ] Close lifecycle ends flat with no pending order or residual exposure.
+- [ ] Close lifecycle ends flat with a reconciled exit deal and no pending order or residual exposure.
+- [ ] CTrade close retcodes are checked; timeout/connection/processing ambiguity is escalated instead of blindly retried.
 - [ ] Planned risk and margin independently recalculated.
 - [ ] Commission, swap, actual fill prices and realised P&L reconciled.
 - [ ] API-call, transaction-callback and terminal-ping metrics reported separately.
