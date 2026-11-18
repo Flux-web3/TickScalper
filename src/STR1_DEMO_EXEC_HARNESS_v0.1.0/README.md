@@ -15,7 +15,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - Stop exposure is calculated with OrderCalcProfit plus explicit round-turn commission and adverse-slippage reserves. Minimum-volume overflow blocks entry.
 - Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
 - The initial server-side stop is included in the OrderCheck and OrderSend request. The filled position and actual server-side stop must be confirmed before the hold timer starts.
-- Market entry requires Fill-or-Kill (FOK). If the broker/symbol does not advertise FOK, the harness refuses to trade rather than falling back to IOC or RETURN. Unexpected partial fills or remainder orders raise manual intervention.
+- Market entry requires Fill-or-Kill (FOK). Request/Instant execution modes permit FOK by execution mode; Market/Exchange modes require the explicit SYMBOL_FILLING_FOK flag. If FOK is not permitted, the harness refuses to trade rather than falling back to IOC or RETURN. Unexpected partial fills or remainder orders raise manual intervention.
 - One synchronous entry request only. Unknown outcomes are reconciled; entry is never retried. Close attempts are bounded; an uncertain close outcome is never retried automatically and requires manual account reconciliation. A flat position without a matched exit deal is REVIEW, not PASS. EA removal with an open position triggers urgent manual intervention.
 - No strategy signals, re-entry, grid, martingale, averaging, scale-in or trailing. Each EA instance handles one chart symbol only; the supervised two-symbol test uses two independent instances and is not a production portfolio-risk engine.
 
@@ -43,6 +43,8 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 ## Inputs
 
+Set InpTesterId to a pseudonymous 6–24 character identifier matching your evidence folder (for example TESTER-001 or OWNER-001). It is mandatory and is written to every event and summary. Use a unique InpRunId for each instrument/direction test; never reuse a Run ID.
+
 InpExpectedSymbol must equal the exact EURUSD or XAUUSD symbol string shown by Market Watch. Tickmill's published canonical gold symbol is XAUUSD, not ZAUUSD; an account suffix may be present. Each instrument has different contract, point/tick, volume-step, stop/freeze and spread settings; never copy EURUSD parameters to XAUUSD. InpRiskBudgetAccountCurrency is a small positive amount in the account deposit currency. There is no universal safe amount: account currency, contract terms, minimum volume and stop distance determine exposure.
 
 Set stop distance, maximum spread, commission reserve, slippage reserve, margin cap and deviation using verified Tickmill conditions. Set InpCostModelConfirmed=true only after the commission/slippage assumptions have been checked for that DEMO account and symbol. An armed order is refused while this flag is false. If minimum volume cannot fit risk and margin budgets, the correct result is no trade.
@@ -56,12 +58,14 @@ Each run produces:
 - STR1_EXEC_<RunId>_summary.csv
 - STR1_EXEC_<RunId>_CONSUMED.lock
 
-Preserve complete Experts and Journal logs, exact .set inputs, symbol specification, account/server evidence with login identifiers redacted, terminal/MetaEditor builds, source commit, EX5 SHA-256, MT5 History reconciliation and screenshots of protected-position and final flat states.
+The event CSV includes Tester ID, Run ID, event ID/sequence, server time and local monotonic microseconds. The summary records exact symbol contract properties and terminal build. Preserve complete Experts and Journal logs, exact .set inputs, symbol specification, account/server evidence with login identifiers redacted, terminal/MetaEditor builds, source commit, EX5 SHA-256, MT5 History reconciliation and screenshots of protected-position and final flat states.
 
 ## Acceptance gates
 
 - [ ] MetaEditor: zero errors and zero warnings; exact build numbers recorded.
 - [ ] Static review confirms DEMO-only, tester refusal, one-shot entry and no strategy wiring.
+- [ ] Tester ID is non-empty, pseudonymous and consistent with the evidence directory.
+- [ ] Event CSV header/rows reconcile, event sequence is monotonic and symbol contract snapshot is captured.
 - [ ] Unarmed attach sends no request.
 - [ ] Negative identity, risk, volume, margin, stop and permission tests fail closed.
 - [ ] Armed execution refuses an unconfirmed commission/slippage cost model.
