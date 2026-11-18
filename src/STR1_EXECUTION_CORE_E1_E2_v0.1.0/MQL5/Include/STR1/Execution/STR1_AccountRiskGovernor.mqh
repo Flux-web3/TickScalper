@@ -166,6 +166,7 @@ private:
       if(action=="SUBMITTED") rows[index].state=STR1_RESERVATION_SUBMITTED;
       else if(action=="UNKNOWN") rows[index].state=STR1_RESERVATION_UNKNOWN;
       else if(action=="VISIBLE") rows[index].state=STR1_RESERVATION_VISIBLE;
+      else if(action=="CLOSING") rows[index].state=STR1_RESERVATION_CLOSING;
       else if(action=="RELEASE") rows[index].state=STR1_RESERVATION_RELEASED;
       else
         {
@@ -554,19 +555,28 @@ private:
       if(action=="UNKNOWN" &&
          rows[index].state!=STR1_RESERVATION_SUBMITTED &&
          rows[index].state!=STR1_RESERVATION_UNKNOWN &&
-         rows[index].state!=STR1_RESERVATION_VISIBLE)
+         rows[index].state!=STR1_RESERVATION_VISIBLE &&
+         rows[index].state!=STR1_RESERVATION_CLOSING)
         {
          reason="INVALID_RESERVATION_TRANSITION_TO_UNKNOWN";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
       if(action=="VISIBLE" &&
-         rows[index].state!=STR1_RESERVATION_RESERVED &&
          rows[index].state!=STR1_RESERVATION_SUBMITTED &&
          rows[index].state!=STR1_RESERVATION_UNKNOWN &&
          rows[index].state!=STR1_RESERVATION_VISIBLE)
         {
          reason="INVALID_RESERVATION_TRANSITION_TO_VISIBLE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(action=="CLOSING" &&
+         rows[index].state!=STR1_RESERVATION_VISIBLE &&
+         rows[index].state!=STR1_RESERVATION_UNKNOWN &&
+         rows[index].state!=STR1_RESERVATION_CLOSING)
+        {
+         reason="INVALID_RESERVATION_TRANSITION_TO_CLOSING";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1240,6 +1250,11 @@ public:
    bool MarkBrokerVisible(const string intent_id,const ulong position_id,string &reason)
      {
       return AppendStateEvent("VISIBLE",intent_id,position_id,reason);
+     }
+
+   bool MarkClosing(const string intent_id,string &reason)
+     {
+      return AppendStateEvent("CLOSING",intent_id,0,reason);
      }
 
    bool ReleasePreSend(const string intent_id,string &reason)
