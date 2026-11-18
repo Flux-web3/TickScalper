@@ -45,7 +45,7 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 Set InpTesterId to a pseudonymous 6–24 character identifier matching your evidence folder (for example TESTER-001 or OWNER-001). It is mandatory and is written to every event and summary. Use a unique InpRunId for each instrument/direction test; never reuse a Run ID.
 
-InpExpectedSymbol must equal the exact EURUSD or XAUUSD symbol string shown by Market Watch. Tickmill's published canonical gold symbol is XAUUSD, not ZAUUSD; an account suffix may be present. Each instrument has different contract, point/tick, volume-step, stop/freeze and spread settings; never copy EURUSD parameters to XAUUSD. InpRiskBudgetAccountCurrency is a small positive amount in the account deposit currency **for armed runs only**. During an unarmed metadata preflight, the risk budget, stop distance, spread limit, commission/slippage/fee reserves and margin cap are not required to be populated because no order can be submitted. There is no universal safe amount: account currency, contract terms, minimum volume and stop distance determine exposure.
+InpExpectedSymbol must equal the exact EURUSD or XAUUSD symbol string shown by Market Watch. Tickmill's published canonical gold symbol is XAUUSD, not ZAUUSD; an account suffix may be present. Each instrument has different contract, point/tick, volume-step, stop/freeze and spread settings; never copy EURUSD parameters to XAUUSD. InpRiskBudgetAccountCurrency is a small positive amount in the account deposit currency **for armed runs only**. During an unarmed metadata preflight, the Magic Number, risk budget, stop distance, spread limit, commission/slippage/fee reserves, margin cap and arm token are not required to be populated because no order can be submitted. A non-zero Magic Number and every trade-specific input become mandatory only for an armed run. There is no universal safe amount: account currency, contract terms, minimum volume and stop distance determine exposure.
 
 After the unarmed preflight has recorded the exact symbol contract, set stop distance, maximum spread, commission reserve, other-fee reserve, slippage reserve, margin cap and deviation using verified Tickmill conditions. Set InpCostModelConfirmed=true only after the commission/fee/slippage assumptions have been checked for that DEMO account and symbol. An armed order is refused while this flag is false. If minimum volume cannot fit risk and margin budgets, the correct result is no trade.
 
@@ -68,7 +68,7 @@ The event CSV includes Tester ID, Run ID, event ID/sequence, server time and loc
 - [ ] Static review confirms DEMO-only, tester refusal, one-shot entry and no strategy wiring.
 - [ ] Tester ID is non-empty, pseudonymous and consistent with the evidence directory.
 - [ ] Event CSV header/rows reconcile, event sequence is monotonic and symbol contract snapshot is captured.
-- [ ] Unarmed attach sends no request and can capture symbol metadata with trade-risk inputs unset.
+- [ ] Unarmed attach sends no request and can capture symbol metadata with Magic Number and trade-risk inputs unset.
 - [ ] Negative identity, risk, volume, margin, stop and permission tests fail closed.
 - [ ] Armed execution refuses an unconfirmed commission/slippage cost model.
 - [ ] OrderCheck succeeds with both a true function result and the successful check-result retcode (zero).
