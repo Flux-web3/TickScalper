@@ -102,6 +102,16 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("void LogWaitEvent", SOURCE)
         self.assertIn("now-g_last_wait_log_us>=1000000", SOURCE)
 
+    def test_early_trade_callback_fields_are_not_overwritten_by_empty_result(self):
+        self.assertIn("if(result.deal>0) g_entry_deal=result.deal;", SOURCE)
+        self.assertIn("if(result.price>0.0) g_fill_price=result.price;", SOURCE)
+        self.assertNotIn("g_entry_deal=result.deal;", SOURCE)
+
+    def test_arm_deadline_is_enforced_on_tick_not_only_timer(self):
+        submit = SOURCE.split("void SubmitOneOrder()", 1)[1].split("bool HasOwnedPendingOrder()", 1)[0]
+        self.assertIn("ARM_WINDOW_EXPIRED_BEFORE_ELIGIBLE_TICK", submit)
+        self.assertIn("InpArmTimeoutSeconds*1000000", submit)
+
     def test_no_live_or_external_network_path(self):
         self.assertNotIn("OrderSendAsync", SOURCE)
         self.assertNotIn("WebRequest(", SOURCE)
