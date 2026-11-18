@@ -107,6 +107,20 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn('g_exit_reason=="EXPERT_CLOSE"', SOURCE)
         self.assertIn('"UNEXPECTED_EXIT_"+EnumToString(why)', SOURCE)
 
+    def test_market_entries_require_fill_or_kill(self):
+        self.assertIn("filling=ORDER_FILLING_FOK", SOURCE)
+        self.assertIn("SYMBOL_FILLING_FOK", SOURCE)
+        self.assertNotIn("filling=ORDER_FILLING_IOC", SOURCE)
+        self.assertNotIn("filling=ORDER_FILLING_RETURN", SOURCE)
+
+    def test_partial_or_remainder_fills_escalate(self):
+        self.assertIn("ENTRY_REMAINDER_ORDER_FOUND_AFTER_FILL_CANCEL_AND_RECONCILE_MANUALLY", SOURCE)
+        self.assertIn("PARTIAL_OR_MISMATCHED_FILL_VOLUME_RECONCILE_MANUALLY", SOURCE)
+        self.assertIn("g_retcode==TRADE_RETCODE_DONE_PARTIAL", SOURCE)
+
+    def test_protected_flat_state_requires_expected_exit_reason(self):
+        self.assertIn("POSITION_DISAPPEARED_WITHOUT_EXPECTED_EXIT_DEAL", SOURCE)
+
     def test_unowned_position_is_not_mistaken_for_harness_flat_state(self):
         self.assertIn("POSITION_MAGIC_OWNERSHIP_MISMATCH_DURING_CLOSE", SOURCE)
         self.assertIn("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED", SOURCE)
