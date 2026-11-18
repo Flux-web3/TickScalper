@@ -1,0 +1,425 @@
+#ifndef STR1_EXECUTION_ADAPTER_MQH
+#define STR1_EXECUTION_ADAPTER_MQH
+
+#include "STR1_ExecutionContracts.mqh"
+#include "STR1_AccountRiskGovernor.mqh"
+
+class CSTR1ExecutionAdapter
+  {
+private:
+   bool CurrentQuote(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
+                     MqlTick &tick,double &entry,string &reason)
+     {
+      reason="";
+      ZeroMemory(tick);
+      if(!SymbolInfoTick(intent.symbol,tick) ||
+         tick.time<=0 || tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
+        {
+         reason="EXECUTION_QUOTE_INVALID";
+         return false;
+        }
+      long age=(long)TimeTradeServer()-(long)tick.time;
+      double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
+      if(point<=0.0 || age<0 || age>intent.max_quote_age_seconds)
+        {
+         reason="EXECUTION_QUOTE_STALE_OR_POINT_INVALID";
+         return false;
+        }
+      if((tick.ask-tick.bid)/point>(double)intent.max_spread_points)
+        {
+         reason="EXECUTION_SPREAD_LIMIT";
+         return false;
+        }
+      if(tick.time_msc<intent.source_quote_time_msc ||
+         tick.time_msc-intent.source_quote_time_msc>(long)intent.max_quote_age_seconds*1000)
+        {
+         reason="INTENT_SOURCE_QUOTE_TOO_OLD";
+         return false;
+        }
+      entry=(intent.side==STR1_SIDE_BUY?tick.ask:tick.bid);
+      double reference=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
+      if(reference<=0.0 ||
+         MathAbs(entry-reference)/point>(double)policy.max_entry_deviation_points)
+        {
+         reason="ENTRY_PRICE_MOVED_BEYOND_INTENT_DEVIATION";
+         return false;
+        }
+      return true;
+     }
+
+   bool FokAllowed(const string symbol)
+     {
+      long execution=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
+      long modes=SymbolInfoInteger(symbol,SYMBOL_FILLING_MODE);
+      return(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
+             execution==SYMBOL_TRADE_EXECUTION_INSTANT ||
+             (modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
+     }
+
+   bool TradePermissions(string &reason)
+     {
+      reason="";
+      if(!TerminalInfoInteger(TERMINAL_CONNECTED)) reason="TERMINAL_DISCONNECTED";
+      else if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)) reason="TERMINAL_ALGO_TRADING_OFF";
+      else if(!MQLInfoInteger(MQL_TRADE_ALLOWED)) reason="EA_ALLOW_ALGO_TRADING_OFF";
+      else if(!AccountInfoInteger(ACCOUNT_TRADE_ALLOWED)) reason="ACCOUNT_TRADE_DISABLED";
+      else if(!AccountInfoInteger(ACCOUNT_TRADE_EXPERT)) reason="EXPERT_TRADING_NOT_ALLOWED";
+      return(reason=="");
+     }
+
+   bool ValidateIntentDecision(const STR1_TradeIntent &intent,
+                               const STR1_RiskDecision &decision,string &reason)
+     {
+      reason="";
+      if(!decision.allowed || decision.reason_code!=STR1_RISK_ALLOW)
+        {
+         reason="RISK_DECISION_NOT_ALLOW";
+         return false;
+        }
+      if(intent.intent_id=="" || decision.intent_id!=intent.intent_id ||
+         decision.approved_volume<=0.0 || decision.reserved_risk<=0.0 ||
+         decision.required_margin<=0.0 || intent.magic_number==0)
+        {
+         reason="RISK_DECISION_OR_INTENT_BINDING_INVALID";
+         return false;
+        }
+      return true;
+     }
+
+   bool BuildMarketRequest(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
+                           const STR1_RiskDecision &decision,MqlTradeRequest &request,
+                           string &reason)
+     {
+      reason="";
+      ZeroMemory(request);
+      if(!ValidateIntentDecision(intent,decision,reason)) return false;
+      if(!TradePermissions(reason)) return false;
+
+      MqlTick tick;
+      double entry=0.0;
+      if(!CurrentQuote(intent,policy,tick,entry,reason)) return false;
+      if(!FokAllowed(intent.symbol))
+        {
+         reason="FOK_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE";
+         return false;
+        }
+
+      double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
+      double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
+      double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
+      double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+      if(point<=0.0 || tick_size<=0.0 || volume_min<=0.0 || volume_step<=0.0)
+        {
+         reason="SYMBOL_CONTRACT_METADATA_INVALID";
+         return false;
+        }
+      if(decision.approved_volume<volume_min-1e-9 ||
+         MathAbs(decision.approved_volume/volume_step-
+                 MathRound(decision.approved_volume/volume_step))>1e-6)
+        {
+         reason="APPROVED_VOLUME_NOT_ON_BROKER_VOLUME_STEP";
+         return false;
+        }
+
+      double stop=intent.stop_loss_price;
+      double stop_reference=(intent.side==STR1_SIDE_BUY?tick.bid:tick.ask);
+      long stops_level=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_STOPS_LEVEL);
+      double stop_points=MathAbs(stop_reference-stop)/point;
+      if(stop<=0.0 ||
+         (intent.side==STR1_SIDE_BUY && stop>=tick.bid) ||
+         (intent.side==STR1_SIDE_SELL && stop<=tick.ask) ||
+         stop_points<(double)stops_level+1.0)
+        {
+         reason="INITIAL_SERVER_STOP_INVALID_OR_BELOW_BROKER_MINIMUM";
+         return false;
+        }
+
+      ENUM_ORDER_TYPE order_type=(intent.side==STR1_SIDE_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+      double pnl=0.0;
+      if(!OrderCalcProfit(order_type,intent.symbol,decision.approved_volume,entry,stop,pnl) ||
+         !MathIsValidNumber(pnl) || pnl>=0.0)
+        {
+         reason="EXECUTION_STOP_RISK_RECALCULATION_FAILED";
+         return false;
+        }
+      double estimated_risk=MathAbs(pnl)+
+         (policy.commission_reserve_per_lot+policy.slippage_reserve_per_lot+
+          policy.other_fee_reserve_per_lot)*decision.approved_volume;
+      if(estimated_risk>decision.reserved_risk+0.01)
+        {
+         reason="PRICE_MOVEMENT_INCREASED_RISK_BEYOND_APPROVED_RESERVATION";
+         return false;
+        }
+
+      double margin=0.0;
+      if(!OrderCalcMargin(order_type,intent.symbol,decision.approved_volume,entry,margin) ||
+         !MathIsValidNumber(margin) || margin<=0.0 ||
+         margin>decision.required_margin+0.01)
+        {
+         reason="MARGIN_RECALCULATION_EXCEEDS_APPROVED_RESERVATION";
+         return false;
+        }
+
+      request.action=TRADE_ACTION_DEAL;
+      request.magic=intent.magic_number;
+      request.symbol=intent.symbol;
+      request.volume=decision.approved_volume;
+      request.type=order_type;
+      request.price=entry;
+      request.sl=stop;
+      request.tp=intent.take_profit_price;
+      request.deviation=(ulong)policy.max_entry_deviation_points;
+      request.type_filling=ORDER_FILLING_FOK;
+      request.type_time=ORDER_TIME_GTC;
+      request.comment="S1_"+StringSubstr(intent.intent_id,0,24);
+      return true;
+     }
+
+   bool IsUncertainRetcode(const uint retcode,const bool api_ok)
+     {
+      if(!api_ok) return true;
+      return(retcode==TRADE_RETCODE_TIMEOUT ||
+             retcode==TRADE_RETCODE_CONNECTION ||
+             retcode==TRADE_RETCODE_ERROR ||
+             retcode==TRADE_RETCODE_DONE_PARTIAL ||
+             retcode==TRADE_RETCODE_PLACED);
+     }
+
+public:
+   CSTR1ExecutionAdapter(void) {}
+
+   bool SubmitMarketOnce(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
+                         const STR1_RiskDecision &decision,
+                         CSTR1AccountRiskGovernor &governor,
+                         STR1_ExecutionReport &report,string &reason)
+     {
+      reason="";
+      ZeroMemory(report);
+      report.intent_id=intent.intent_id;
+      report.symbol=intent.symbol;
+      report.side=intent.side;
+      report.requested_volume=decision.approved_volume;
+      report.source_quote_time_msc=intent.source_quote_time_msc;
+
+      MqlTradeRequest request;
+      if(!BuildMarketRequest(intent,policy,decision,request,reason))
+        {
+         string release_reason="";
+         governor.ReleaseDefinitiveRejection(intent.intent_id,release_reason);
+         report.state=(release_reason==""?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note=(release_reason==""?"NO_ORDER_SENT_RESERVATION_RELEASED":
+                                     "PRE_SEND_BLOCK_RESERVATION_RELEASE_FAILED "+release_reason);
+         return false;
+        }
+
+      MqlTradeCheckResult check;
+      ZeroMemory(check);
+      ulong check_start=GetMicrosecondCount();
+      bool check_ok=OrderCheck(request,check);
+      ulong check_end=GetMicrosecondCount();
+      report.order_check_call_us=check_end-check_start;
+      report.order_check_ok=check_ok;
+      report.order_check_retcode=check.retcode;
+      if(!check_ok || check.retcode!=0)
+        {
+         reason="ORDERCHECK_FAILED retcode="+(string)check.retcode+" "+check.comment;
+         string release_reason="";
+         bool released=governor.ReleaseDefinitiveRejection(intent.intent_id,release_reason);
+         report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note=(released?"ORDERCHECK_FAILED_NO_ORDER_SENT":
+                                     "ORDERCHECK_FAILED_BUT_RESERVATION_NOT_RELEASED "+release_reason);
+         return false;
+        }
+
+      // Persist SUBMITTED before the one and only OrderSend. A crash between
+      // these operations retains the reservation and requires reconciliation.
+      if(!governor.MarkSubmitted(intent.intent_id,reason))
+        {
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="SUBMISSION_STATE_COULD_NOT_BE_PERSISTED_NO_ORDER_SENT "+reason;
+         return false;
+        }
+
+      MqlTradeResult result;
+      ZeroMemory(result);
+      ulong send_start=GetMicrosecondCount();
+      bool api_ok=OrderSend(request,result);
+      ulong send_end=GetMicrosecondCount();
+      report.order_send_call_us=send_end-send_start;
+      report.trade_retcode=result.retcode;
+      report.trade_comment=result.comment;
+      report.order_ticket=result.order;
+      report.deal_ticket=result.deal;
+      report.filled_volume=result.volume;
+      report.fill_price=result.price;
+      report.request_quote_time_msc=(long)TimeTradeServer()*1000;
+
+      if(result.retcode==TRADE_RETCODE_DONE || result.retcode==TRADE_RETCODE_PLACED)
+        {
+         report.state=STR1_EXEC_SUBMITTED;
+         report.reconciliation_note=(result.retcode==TRADE_RETCODE_DONE?
+                                     "SERVER_REPORTED_DONE_AWAIT_POSITION_AND_HISTORY_RECONCILIATION":
+                                     "SERVER_REPORTED_PLACED_AWAIT_ORDER_OR_POSITION_RECONCILIATION");
+         return api_ok;
+        }
+
+      if(IsUncertainRetcode(result.retcode,api_ok))
+        {
+         string state_reason="";
+         governor.MarkUnknown(intent.intent_id,state_reason);
+         report.state=STR1_EXEC_UNKNOWN;
+         report.reconciliation_note="OUTCOME_UNKNOWN_RESERVATION_RETAINED_NO_AUTOMATIC_RETRY "+state_reason;
+         reason="ORDER_SEND_OUTCOME_UNKNOWN api_ok="+(api_ok?"true":"false")+
+                " retcode="+(string)result.retcode+" "+result.comment;
+         return false;
+        }
+
+      string release_reason="";
+      bool released=governor.ReleaseDefinitiveRejection(intent.intent_id,release_reason);
+      report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+      report.reconciliation_note=(released?"DEFINITIVE_SERVER_REJECTION_RESERVATION_RELEASED":
+                                  "DEFINITIVE_REJECTION_BUT_RESERVATION_RELEASE_FAILED "+release_reason);
+      reason="ORDER_SEND_REJECTED retcode="+(string)result.retcode+" "+result.comment;
+      return false;
+     }
+
+   bool ConfirmPositionVisible(const STR1_TradeIntent &intent,
+                               CSTR1AccountRiskGovernor &governor,
+                               ulong &position_identifier,string &reason)
+     {
+      reason="";
+      position_identifier=0;
+      if(!PositionSelect(intent.symbol))
+        {
+         reason="POSITION_NOT_VISIBLE_YET";
+         return false;
+        }
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=intent.magic_number ||
+         PositionGetInteger(POSITION_TYPE)!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+        {
+         reason="POSITION_OWNERSHIP_OR_DIRECTION_MISMATCH";
+         return false;
+        }
+      if(PositionGetDouble(POSITION_SL)<=0.0)
+        {
+         reason="POSITION_HAS_NO_SERVER_SIDE_STOP";
+         return false;
+        }
+      position_identifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(position_identifier==0)
+        {
+         reason="POSITION_IDENTIFIER_MISSING";
+         return false;
+        }
+      return governor.MarkBrokerVisible(intent.intent_id,position_identifier,reason);
+     }
+
+   bool CloseOwnedPositionOnce(const string symbol,const ulong magic,
+                               const ulong position_ticket,const ulong deviation_points,
+                               STR1_ExecutionReport &report,string &reason)
+     {
+      reason="";
+      ZeroMemory(report);
+      if(!TerminalInfoInteger(TERMINAL_CONNECTED) ||
+         !TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
+         !MQLInfoInteger(MQL_TRADE_ALLOWED) ||
+         !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ||
+         !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+        {
+         reason="TRADE_PERMISSION_BLOCKED_BEFORE_CLOSE";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+      if(!PositionSelectByTicket(position_ticket))
+        {
+         reason="POSITION_TICKET_NOT_FOUND";
+         report.state=STR1_EXEC_REJECTED;
+         return false;
+        }
+      if(PositionGetString(POSITION_SYMBOL)!=symbol ||
+         (ulong)PositionGetInteger(POSITION_MAGIC)!=magic)
+        {
+         reason="POSITION_SYMBOL_OR_MAGIC_OWNERSHIP_MISMATCH";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+      if(PositionGetDouble(POSITION_SL)<=0.0)
+        {
+         reason="POSITION_PROTECTION_MISSING_ESCALATE";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+
+      MqlTick tick;
+      if(!SymbolInfoTick(symbol,tick) || tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
+         !FokAllowed(symbol))
+        {
+         reason="CLOSE_QUOTE_INVALID_OR_FOK_UNAVAILABLE";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+      ENUM_POSITION_TYPE pos_type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      MqlTradeRequest request;
+      ZeroMemory(request);
+      request.action=TRADE_ACTION_DEAL;
+      request.position=position_ticket;
+      request.magic=magic;
+      request.symbol=symbol;
+      request.volume=PositionGetDouble(POSITION_VOLUME);
+      request.type=(pos_type==POSITION_TYPE_BUY?ORDER_TYPE_SELL:ORDER_TYPE_BUY);
+      request.price=(pos_type==POSITION_TYPE_BUY?tick.bid:tick.ask);
+      request.deviation=deviation_points;
+      request.type_filling=ORDER_FILLING_FOK;
+      request.type_time=ORDER_TIME_GTC;
+      request.comment="STR1_CLOSE";
+
+      MqlTradeCheckResult check;
+      ZeroMemory(check);
+      bool check_ok=OrderCheck(request,check);
+      report.order_check_ok=check_ok;
+      report.order_check_retcode=check.retcode;
+      if(!check_ok || check.retcode!=0)
+        {
+         reason="CLOSE_ORDERCHECK_FAILED "+(string)check.retcode+" "+check.comment;
+         report.state=STR1_EXEC_REJECTED;
+         return false;
+        }
+
+      MqlTradeResult result;
+      ZeroMemory(result);
+      ulong start=GetMicrosecondCount();
+      bool sent=OrderSend(request,result);
+      report.order_send_call_us=GetMicrosecondCount()-start;
+      report.trade_retcode=result.retcode;
+      report.trade_comment=result.comment;
+      report.order_ticket=result.order;
+      report.deal_ticket=result.deal;
+      report.filled_volume=result.volume;
+      report.fill_price=result.price;
+      if(result.retcode==TRADE_RETCODE_DONE || result.retcode==TRADE_RETCODE_PLACED)
+        {
+         report.state=STR1_EXEC_CLOSING;
+         report.reconciliation_note="CLOSE_REQUEST_ACCEPTED_RECONCILE_POSITION_AND_HISTORY";
+         return sent;
+        }
+      if(IsUncertainRetcode(result.retcode,sent))
+        {
+         report.state=STR1_EXEC_UNKNOWN;
+         report.reconciliation_note="CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY";
+         reason="CLOSE_OUTCOME_UNKNOWN retcode="+(string)result.retcode+" "+result.comment;
+         return false;
+        }
+      report.state=STR1_EXEC_MANUAL_INTERVENTION;
+      report.reconciliation_note="CLOSE_REJECTED_POSITION_MAY_REMAIN_OPEN_CHECK_MANUALLY";
+      reason="CLOSE_REJECTED retcode="+(string)result.retcode+" "+result.comment;
+      return false;
+     }
+
+   bool ReleaseAfterFlatHistory(const string intent_id,const ulong position_identifier,
+                                CSTR1AccountRiskGovernor &governor,string &reason)
+     {
+      return governor.ReleaseAfterFlatHistory(intent_id,position_identifier,reason);
+     }
+  };
+
+#endif // STR1_EXECUTION_ADAPTER_MQH
