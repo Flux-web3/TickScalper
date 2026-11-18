@@ -47,14 +47,15 @@ The project tests **EURUSD and gold (XAUUSD) in parallel**, not one instrument a
 2. Open each instrument's Specification and record the exact symbol name (including any suffix), digits, point, trade tick size/value, contract size, minimum/maximum/step volume, stops level, freeze level, execution mode, permitted filling mode, sessions and current commission/spread conditions.
 3. Tickmill's published canonical gold symbol is **XAUUSD**. The user typo "ZAUUSD" is not the standard Tickmill gold symbol. If the connected account displays a different gold alias, stop and have the owner review it rather than renaming or guessing.
 4. Open one EURUSD chart and one XAUUSD chart. The approved build will use one separately configured EA instance per chart.
-5. Each instance must use a different Run ID and Magic Number. Save separate settings (.set), event CSV, summary CSV and terminal logs for each instrument.
+5. Each instance must use the tester's pseudonymous Tester ID, a different Run ID and Magic Number. InpTesterId must match the tester's evidence directory; each instrument must have separate settings (.set), event CSV, summary CSV and terminal logs.
 6. Both instances run independently. They are intended to be active in the same test window, but different symbols may receive their next eligible tick at different times; they are not an atomic pair order.
 
 ## 5. Risk and account-isolation rules for paired tests
 
-- Maximum harness volume is 0.01 lot per order in v0.1.0; actual volume is rounded down to the broker step. If minimum volume cannot fit the risk and margin budget, no trade is allowed.
+- Maximum harness volume is 0.01 lot per order in v0.1.0; actual volume is rounded down to the broker step.
+- Every event is recorded with Tester ID, Run ID, event ID/sequence, server time and local monotonic microseconds. Preserve event files unchanged. If minimum volume cannot fit the risk and margin budget, no trade is allowed.
 - Each instance has a maximum projected margin use of **2.0% of free margin**. With one EURUSD and one XAUUSD instance, the combined target ceiling is **4.0%**, leaving headroom below 5%.
-- The initial harness requires **Fill-or-Kill (FOK)** for market entry. If either EURUSD or XAUUSD does not advertise FOK in its Symbol Specification, do not switch to IOC or RETURN; stop and send the exact Symbol Specification to the owner for review.
+- The initial harness requires **Fill-or-Kill (FOK)** for market entry. Request/Instant execution modes permit FOK by mode; Market/Exchange modes must advertise FOK in the Symbol Specification. If FOK is unavailable, do not switch to IOC or RETURN; stop and send the exact Symbol Specification and execution mode to the owner for review.
 - Split the owner-approved combined DEMO test loss budget between the two instruments, allocating no more than 50% to either instance. The owner supplies/approves the actual account-currency limits per test round.
 - No unrelated manual trades, pending orders or other EAs should be active on the dedicated test account during paired execution runs.
 - Each symbol has different contract and price properties. Do not copy EURUSD stop distance, spread limit, commission reserve, slippage reserve or volume assumptions into XAUUSD.
@@ -67,6 +68,7 @@ Before a test run, submit the following non-secret setup metadata:
 
 - Pseudonymous Tester ID (not a real name).
 - Exact Tickmill company and DEMO server names as shown in MT5.
+- Exact InpTesterId pseudonym that will be entered into both instrument instances.
 - Account product label (Raw Demo or Classic Demo), base currency and leverage.
 - Exact EURUSD and XAUUSD Market Watch symbol names.
 - Terminal build and MetaEditor build.
