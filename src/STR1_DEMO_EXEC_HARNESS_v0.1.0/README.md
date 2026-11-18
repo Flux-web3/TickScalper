@@ -16,7 +16,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
 - The initial server-side stop is included in the OrderCheck and OrderSend request. The filled position and actual server-side stop must be confirmed before the hold timer starts.
 - One synchronous entry request only. Unknown outcomes are reconciled; entry is never retried. Close attempts are bounded. EA removal with an open position triggers urgent manual intervention.
-- No strategy signals, re-entry, grid, martingale, averaging, scale-in, trailing or multi-symbol behaviour.
+- No strategy signals, re-entry, grid, martingale, averaging, scale-in or trailing. Each EA instance handles one chart symbol only; the supervised two-symbol test uses two independent instances and is not a production portfolio-risk engine.
 
 ## Measurements
 
