@@ -62,6 +62,7 @@ double g_fill_price=0.0, g_exit_price=0.0, g_filled_volume=0.0;
 double g_close_reference_price=0.0;
 double g_commission=0.0, g_swap=0.0, g_realized_profit=0.0;
 double g_entry_signed_slippage_points=0.0, g_exit_signed_slippage_points=0.0;
+bool g_close_outcome_uncertain=false;
 long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
 long g_execution_mode=0, g_fill_modes=0, g_ping_us=0;
 
@@ -168,6 +169,7 @@ void WriteSummary()
    WriteField("order_ticket",(string)g_order_ticket); WriteField("entry_deal",(string)g_entry_deal);
    WriteField("position_ticket",(string)g_position_ticket); WriteField("exit_deal",(string)g_exit_deal);
    WriteField("last_retcode",(string)g_retcode);
+   WriteField("close_outcome_uncertain",g_close_outcome_uncertain?"true":"false");
    WriteField("ordercheck_call_us",(string)(g_ordercheck_return_us>g_ordercheck_start_us?g_ordercheck_return_us-g_ordercheck_start_us:0));
    WriteField("ordersend_call_us",(string)(g_send_return_us>g_send_start_us?g_send_return_us-g_send_start_us:0));
    WriteField("first_trade_transaction_us",(string)(g_first_tx_us>g_send_start_us?g_first_tx_us-g_send_start_us:0));
@@ -392,8 +394,22 @@ void BeginClose(string reason)
    LogEvent("CLOSE_REQUEST",reason);
    g_close_start_us=GetMicrosecondCount(); g_last_close_us=g_close_start_us;
    bool ok=g_trade.PositionClose(g_position_ticket,(ulong)InpMaxDeviationPoints);
-   g_close_return_us=GetMicrosecondCount(); g_retcode=g_trade.ResultRetcode();
-   LogEvent("CLOSE_RETURN",StringFormat("ok=%s retcode=%u %s",ok?"true":"false",g_retcode,g_trade.ResultRetcodeDescription()));
+   g_close_return_us=GetMicrosecondCount();
+   g_retcode=g_trade.ResultRetcode();
+   bool close_accepted=(g_retcode==TRADE_RETCODE_DONE ||
+                        g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
+                        g_retcode==TRADE_RETCODE_PLACED);
+   g_close_outcome_uncertain=(g_retcode==TRADE_RETCODE_TIMEOUT ||
+                              g_retcode==TRADE_RETCODE_CONNECTION ||
+                              g_retcode==TRADE_RETCODE_ERROR);
+   LogEvent("CLOSE_RETURN",StringFormat("api_ok=%s accepted=%s uncertain=%s retcode=%u %s call_us=%I64u",
+               ok?"true":"false",close_accepted?"true":"false",
+               g_close_outcome_uncertain?"true":"false",g_retcode,
+               g_trade.ResultRetcodeDescription(),g_close_return_us-g_close_start_us));
+   if(g_close_outcome_uncertain)
+      LogEvent("CLOSE_OUTCOME_UNCERTAIN","Do not retry automatically; reconcile account history and position state.");
+   else if(!close_accepted)
+      LogEvent("CLOSE_REQUEST_REJECTED","A bounded retry may be considered only after confirming no close order is pending.");
   }
 void LogWaitEvent(const string event_name,const string reason)
   {
@@ -533,11 +549,22 @@ void ReconcilePosition()
    if(g_state==ST_CLOSING)
      {
       if(!PositionSelect(_Symbol) || (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
-        { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; SetState(ST_COMPLETE); LogEvent("CLOSE_CONFIRMED",g_exit_reason); WriteSummary(); return; }
+        {
+         if(g_exit_deal>0)
+           { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; }
+         else
+           { g_result="REVIEW"; g_exit_reason="POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL"; }
+         SetState(ST_COMPLETE); LogEvent("CLOSE_CONFIRMED",g_exit_reason); WriteSummary(); return;
+        }
       if(HasOwnedPendingOrder())
         {
          if(GetMicrosecondCount()-g_last_close_us>10000000)
             ManualIntervention("CLOSE_ORDER_REMAINS_PENDING_AFTER_10_SECONDS");
+         return;
+        }
+      if(g_close_outcome_uncertain)
+        {
+         ManualIntervention("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY");
          return;
         }
       if(g_close_attempts>=InpMaxCloseAttempts) { ManualIntervention("POSITION_STILL_OPEN_AFTER_MAX_CLOSE_ATTEMPTS"); return; }
