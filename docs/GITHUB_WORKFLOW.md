@@ -99,9 +99,10 @@ Use one pseudonymous Tester ID for the operator and a different, never-reused Ru
 1. The original `STR1_EXEC_<RunID>_events.csv`.
 2. The original `STR1_EXEC_<RunID>_summary.csv`.
 3. The saved MT5 EA input file (`.set`) for that exact chart/run.
-4. The full MT5 **Experts** log and **Journal** log covering the attach and removal.
-5. A screenshot showing the chart symbol and the `READY_UNARMED` / identity messages. Hide the account number and any personal details.
-6. A short `test-notes.txt` with the terminal build, exact Market Watch symbol (including suffix), Tester ID, Run ID, date/time and the result: `READY_UNARMED` or the exact error.
+4. The complete MT5 **Experts** log for the attach and removal.
+5. The complete MT5 **Journal** log for the same period.
+6. A screenshot showing the chart symbol and the `READY_UNARMED` / identity messages. Hide the account number and any personal details.
+7. A short `test-notes.txt` with the terminal build, exact Market Watch symbol (including suffix), Tester ID, Run ID, date/time and the result: `READY_UNARMED` or the exact error.
 
 Do not rename, edit, re-save or combine the two original CSVs. Keep the original files unchanged. If a log or screenshot exposes an account/login number, make a redacted copy for upload and keep the unredacted original private. Never upload passwords, investor passwords, identity documents or credentials.
 
