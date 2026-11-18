@@ -5,8 +5,8 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 
 ## Staged sequence
 1. MetaEditor compile, static safety review and source/build/hash binding. Enter a unique pseudonymous Tester ID in each harness instance.
-2. Unarmed attach to both EURUSD and XAUUSD charts with a pseudonymous Tester ID; collect exact contract/fill/execution metadata without setting trade-risk inputs.
-3. Negative preflight matrix: wrong environment, unsupported symbol (not EURUSD/XAUUSD family), missing identity, permissions and duplicate same-symbol exposure. Separately verify unarmed metadata preflight is not blocked by unset risk/stop/spread/cost inputs, while the armed path fails closed when any required trade input is missing or invalid.
+2. Unarmed attach to both EURUSD and XAUUSD charts with a pseudonymous Tester ID; collect exact contract/fill/execution metadata without setting a Magic Number or trade-risk inputs.
+3. Negative preflight matrix: wrong environment, unsupported symbol (not EURUSD/XAUUSD family), missing identity, permissions and duplicate same-symbol exposure. Separately verify unarmed metadata preflight is not blocked by an unset Magic Number or risk/stop/spread/cost inputs, while the armed path fails closed if the Magic Number or any required trade input is missing or invalid.
 4. Attach two independent instances concurrently: EURUSD on one chart and XAUUSD on another. Use separate Run IDs and Magic Numbers.
 5. Complete a paired BUY round, then a paired SELL round using new identities for both instruments. The requests are independent and may trigger on different next-eligible ticks; this is not an atomic pair.
 6. Independently reconcile risk, margin, fill prices, commission, swap and P&L.
