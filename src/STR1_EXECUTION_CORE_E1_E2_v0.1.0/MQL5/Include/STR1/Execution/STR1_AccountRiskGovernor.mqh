@@ -807,10 +807,11 @@ private:
         }
       if(action=="CLOSING")
         {
-         if(rows[index].state!=STR1_RESERVATION_VISIBLE ||
+         if((rows[index].state!=STR1_RESERVATION_VISIBLE &&
+             rows[index].state!=STR1_RESERVATION_UNKNOWN) ||
             row.position_identifier==0)
            {
-            reason="CLOSE_ADMISSION_REQUIRES_VISIBLE_POSITION_AND_NO_CLOSE_IN_FLIGHT";
+            reason="CLOSE_ADMISSION_REQUIRES_RECONCILED_POSITION_AND_NO_CLOSE_IN_FLIGHT";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
@@ -1662,9 +1663,9 @@ public:
       return AppendStateEvent("SUBMITTED",intent_id,0,reason);
      }
 
-   bool MarkUnknown(const string intent_id,string &reason)
+   bool MarkUnknown(const string intent_id,string &reason,const ulong position_id=0)
      {
-      return AppendStateEvent("UNKNOWN",intent_id,0,reason);
+      return AppendStateEvent("UNKNOWN",intent_id,position_id,reason);
      }
 
    bool ValidateSubmittedIntent(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
