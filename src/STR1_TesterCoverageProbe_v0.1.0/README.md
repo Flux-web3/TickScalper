@@ -86,7 +86,7 @@ Example (run from this folder):
 
 The parser requires the operator to explicitly add `--confirm-single-run` after checking that the supplied file is the complete Journal for exactly one Strategy Tester run. This prevents a plausible-looking percentage being calculated from a combined log that may contain more than one run. If a category is genuinely unreported and the complete Journal confirms it should be zero, the operator may additionally add `--assume-unreported-zero`; the output labels this as `CALCULATED_WITH_OPERATOR_ASSUMPTION`. Neither override is the default.
 
-Thirteen parser regression tests are included under tests/. The latest GitHub Actions run passed 13/13 tests (Python 3.12) and compileall for Tools and tests. The parser fails closed on missing/conflicting summary categories, repeated run-level summaries, multi-symbol logs without an exact symbol filter, unlabelled logs without an explicit symbol, and missing single-run confirmation. It has not yet been run against the actual Tickmill LIVE tester Journal.
+Sixteen parser regression tests are included under tests/. The latest GitHub Actions run passed 16/16 tests (Python 3.12) and compileall for Tools and tests. The parser detects UTF-8/UTF-16 BOMs, UTF-16 without a BOM and legacy Windows ANSI fallback. The parser fails closed on missing/conflicting summary categories, repeated run-level summaries, multi-symbol logs without an exact symbol filter, unlabelled logs without an explicit symbol, and missing single-run confirmation. It has not yet been run against the actual Tickmill LIVE tester Journal.
 
 ## Raw account spread considerations
 
@@ -131,7 +131,7 @@ Do not create or label a source-only archive as a compiled ZIP. If no EX5 exists
 ## Known development gaps before accepting v0.1.0
 
 - MetaEditor compile and MT5 tester runs have **not** yet been performed.
-- The Journal parser's 13 regression tests pass in GitHub Actions (Python 3.12); it has not yet been exercised against the actual Tickmill LIVE tester Journal.
+- The Journal parser's 16 regression tests pass in GitHub Actions (Python 3.12); it has not yet been exercised against the actual Tickmill LIVE tester Journal.
 - The expected date window/model are manual declarations, not read directly from the Strategy Tester.
 - The probe produces minute aggregates, not a lossless raw tick archive. A separate archive downloader is a different workstream.
 - A long-run stress test is required to confirm per-minute file I/O and agent disk usage are acceptable.
