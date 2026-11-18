@@ -2,6 +2,30 @@
 
 Use this repository instead of attaching large evidence bundles in chat.
 
+## Community tester registration — mandatory Tickmill IB-link step
+
+**Priority: very high.** For every new community tester who needs a Tickmill account for this project, start registration through the project owner's exact Tickmill IB/referral URL before entering account details:
+
+https://my.tickmill.com?utm_campaign=ib_link&utm_content=IB63002520&utm_medium=Open+Account&utm_source=link&lp=https%3a%2f%2fmy.tickmill.com%2fen%2fsign-up
+
+Do not remove, rewrite, shorten or replace the query parameters. Do not substitute a generic Tickmill sign-up URL.
+
+### Tester registration and MT5 DEMO setup
+
+1. Open the exact IB link above and complete Tickmill Client Area registration. This is an Introducing Broker referral link; testers should be told that account attribution may support the project owner's IB partnership. Do not promise a specific rebate, discount or account benefit unless Tickmill confirms the applicable terms.
+2. Complete any identity/profile verification requested by Tickmill. Requirements, approval and account availability are determined by Tickmill and the tester's jurisdiction.
+3. Create a **MetaTrader 5 DEMO** trading account in the Tickmill Client Area. Do not create or fund a LIVE account for this testing round.
+4. Download MT5 using the official Tickmill-provided platform route or the official MetaTrader distribution.
+5. In MT5, use **File → Login to Trade Account**, enter the DEMO account number and password, and select the exact **Tickmill-Demo** server.
+6. Confirm the terminal is connected to Tickmill-Demo and the account mode is DEMO before installing or attaching any project EA. A DEMO account number or server must not be inferred from a screenshot or assumed from the terminal title.
+7. In Market Watch, enable both **EURUSD** and **XAUUSD** (gold). Use the exact symbol text shown by the tester's account, including any suffix. Do not substitute ZAUUSD for canonical XAUUSD unless Tickmill's own Market Watch explicitly names it that way.
+8. Keep the MT5 terminal and account credentials private. Never send passwords, investor passwords, full account numbers or identity documents to the project team. Evidence must redact account/login identifiers.
+9. Wait for a project-approved compiled EA package and version-specific instructions. Do not install the current development-source harness or enable automated trading merely because a source ZIP or GitHub branch exists.
+
+**Existing Tickmill clients:** do not create duplicate profiles to force referral attribution. Check with Tickmill support/Client Area whether the existing client relationship can be associated with the IB. The supplied referral URL should be used as the starting point for new registrations; attribution is not claimed as confirmed until the tester/IB records can verify it.
+
+Tickmill's public demo guide describes the sequence as completing the form, downloading the platform, connecting to the Demo server and logging in. The platform's actual available account types, server label and onboarding requirements remain subject to Tickmill's current Client Area and jurisdictional checks.
+
 ## Before uploading
 
 1. Confirm you are uploading to the private repository `Flux-web3/TickScalper`.
