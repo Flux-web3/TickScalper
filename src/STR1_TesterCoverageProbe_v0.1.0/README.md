@@ -82,7 +82,7 @@ Example (run from this folder):
  
     python Tools/parse_tester_journal.py path/to/TesterJournal.log --symbol EURUSD --output evidence/EURUSD_coverage.json
 
-Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Nine parser regression tests are included under tests/ and passed in GitHub Actions (Python 3.12, 9/9); the workflow also ran compileall on Tools and tests. The parser has not yet been run against the actual Tickmill LIVE tester Journal.
+Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Eleven parser regression tests are included under tests/. The latest GitHub Actions run covers the suite; its result is tracked in PR #9. The workflow also runs compileall on Tools and tests. The parser fails closed on missing/conflicting summary categories, repeated run-level summaries and multi-symbol logs without an exact symbol filter. It has not yet been run against the actual Tickmill LIVE tester Journal.
 
 ## Raw account spread considerations
 
@@ -98,6 +98,7 @@ A zero spread is a valid Tickmill Raw observation when Bid and Ask coincide. The
 - [ ] Expected versus observed symbol/server/company/account-mode values reviewed and explained.
 - [ ] First/last delivered timestamps are inside the declared inclusive/exclusive window; no timestamp regression is present.
 - [ ] Journal has been saved and run-level absent/discarded minute summaries have been reconciled.
+- [ ] Parser was run on a single complete per-run Journal file with the exact symbol filter (including any broker suffix); no multi-symbol or repeated-run ambiguity remains.
 - [ ] Tick-history boundary is recorded for the exact server/symbol/build.
 - [ ] Real-tick minute share is calculated only when totals are sufficient and consistent.
 - [ ] Spread/timing diagnostics are interpreted as corroboration, not a per-tick source label.
