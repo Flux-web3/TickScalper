@@ -396,8 +396,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_account_policy_binding_first_write_requires_clean_account(self):
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
         self.assertIn("allow_first_bind", binding)
-        self.assertIn("HasActiveReservations(rows)", binding)
-        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", binding)
+        self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
+        self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
         self.assertIn("WriteAccountPolicyBinding(policy,reason)", binding)
 
     def test_policy_rebind_is_operator_confirmed_and_prohibits_live_exposure(self):
