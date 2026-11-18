@@ -13,7 +13,7 @@ private:
       reason="";
       ZeroMemory(tick);
       if(!SymbolInfoTick(intent.symbol,tick) ||
-         tick.time<=0 ||
+         tick.time<=0 || tick.time_msc<=0 ||
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
         {
@@ -124,9 +124,10 @@ private:
 
    bool BuildMarketRequest(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
                            const STR1_RiskDecision &decision,MqlTradeRequest &request,
-                           string &reason)
+                           long &request_quote_time_msc,string &reason)
      {
       reason="";
+      request_quote_time_msc=0;
       ZeroMemory(request);
       if(!ValidateIntentDecision(intent,policy,decision,reason)) return false;
       if(!TradePermissions(reason)) return false;
@@ -252,6 +253,9 @@ private:
       request.type_filling=ORDER_FILLING_FOK;
       request.type_time=ORDER_TIME_GTC;
       request.comment="S1_"+StringSubstr(intent.intent_id,0,24);
+      // Preserve the exact millisecond timestamp of the quote used to build
+      // the request; whole-second server time is not sufficient for execution analysis.
+      request_quote_time_msc=tick.time_msc;
       return true;
      }
 
@@ -323,7 +327,8 @@ public:
         }
 
       MqlTradeRequest request;
-      if(!BuildMarketRequest(intent,policy,decision,request,reason))
+      long request_quote_time_msc=0;
+      if(!BuildMarketRequest(intent,policy,decision,request,request_quote_time_msc,reason))
         {
          string release_reason="";
          governor.ReleasePreSend(intent.intent_id,release_reason);
@@ -332,6 +337,7 @@ public:
                                      "PRE_SEND_BLOCK_RESERVATION_RELEASE_FAILED "+release_reason);
          return false;
         }
+      report.request_quote_time_msc=request_quote_time_msc;
 
       MqlTradeCheckResult check;
       ZeroMemory(check);
@@ -376,7 +382,6 @@ public:
       report.deal_ticket=result.deal;
       report.filled_volume=result.volume;
       report.fill_price=result.price;
-      report.request_quote_time_msc=(long)TimeTradeServer()*1000;
 
       if(api_ok && result.retcode==TRADE_RETCODE_DONE)
         {
