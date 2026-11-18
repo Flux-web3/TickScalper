@@ -392,9 +392,35 @@ bool ExistingExposure(string &reason)
   {
    reason="";
    for(int i=0;i<PositionsTotal();i++)
-     { ulong t=PositionGetTicket(i); if(t>0 && PositionGetString(POSITION_SYMBOL)==_Symbol) { reason="EXISTING_POSITION_ON_SYMBOL"; return true; } }
+     {
+      ulong ticket=PositionGetTicket(i);
+      // A failed enumeration is unknown exposure, not an empty account.
+      if(ticket==0)
+        {
+         reason="POSITION_ENUMERATION_FAILED_FAIL_CLOSED error="+(string)GetLastError();
+         return true;
+        }
+      if(PositionGetString(POSITION_SYMBOL)==_Symbol)
+        {
+         reason="EXISTING_POSITION_ON_SYMBOL";
+         return true;
+        }
+     }
    for(int j=0;j<OrdersTotal();j++)
-     { ulong t=OrderGetTicket(j); if(t>0 && OrderGetString(ORDER_SYMBOL)==_Symbol) { reason="EXISTING_PENDING_ORDER_ON_SYMBOL"; return true; } }
+     {
+      ulong ticket=OrderGetTicket(j);
+      // A failed enumeration is unknown pending exposure, not a clear symbol.
+      if(ticket==0)
+        {
+         reason="ORDER_ENUMERATION_FAILED_FAIL_CLOSED error="+(string)GetLastError();
+         return true;
+        }
+      if(OrderGetString(ORDER_SYMBOL)==_Symbol)
+        {
+         reason="EXISTING_PENDING_ORDER_ON_SYMBOL";
+         return true;
+        }
+     }
    return false;
   }
 bool TradePermissions(string &reason)
@@ -690,11 +716,13 @@ bool HasPendingOrderOnSymbol()
   {
    // This harness is a one-symbol/one-order test. Any pending order on the
    // symbol invalidates the assumed isolated state, even if another Magic
-   // Number owns it. Never claim flat/pass while any order remains.
+   // Number owns it. Enumeration failure is treated as an unresolved order.
    for(int i=0;i<OrdersTotal();i++)
      {
       ulong ticket=OrderGetTicket(i);
-      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol)
+      if(ticket==0)
+         return true;
+      if(OrderGetString(ORDER_SYMBOL)==_Symbol)
          return true;
      }
    return false;
@@ -1090,19 +1118,48 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
 void OnDeinit(const int reason)
   {
    EventKillTimer();
-   // On removal, inspect the whole symbol rather than only our Magic Number.
-   // An unexpected/unowned position is still exposure and must be surfaced.
-   if(PositionSelect(_Symbol))
+   // Enumerate every position on this symbol. PositionSelect(symbol) alone
+   // can conceal additional hedging-mode positions and must not be treated as
+   // a complete account-exposure scan.
+   int symbol_position_count=0;
+   int unowned_position_count=0;
+   bool position_enumeration_failed=false;
+   ulong first_symbol_ticket=0;
+   for(int i=0;i<PositionsTotal();i++)
      {
-      ulong current_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
-      string ownership=(current_magic==InpMagicNumber ? "OWNED" : "UNOWNED");
-      LogEvent("DEINIT_OPEN_POSITION",ownership+" position remains; server-side SL is only a fallback. Reconcile and close manually now.");
-      Alert("STR1 DEMO EXECUTION: POSITION STILL EXISTS ON "+_Symbol+" ("+ownership+"). Verify and close/reconcile it manually in MT5 now.");
-      g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN_"+ownership; SetState(ST_MANUAL);
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0)
+        {
+         position_enumeration_failed=true;
+         break;
+        }
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol)
+         continue;
+      symbol_position_count++;
+      if(first_symbol_ticket==0)
+         first_symbol_ticket=ticket;
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+         unowned_position_count++;
+     }
+
+   if(position_enumeration_failed)
+     {
+      ManualIntervention("DEINIT_POSITION_ENUMERATION_FAILED_FAIL_CLOSED_RECONCILE_ACCOUNT_MANUALLY");
+     }
+   else if(symbol_position_count>0)
+     {
+      string ownership=(unowned_position_count>0?"UNOWNED_PRESENT":"OWNED");
+      string detail=StringFormat("%s positions=%d unowned=%d first_ticket=%I64u",
+                                 ownership,symbol_position_count,unowned_position_count,first_symbol_ticket);
+      LogEvent("DEINIT_OPEN_POSITION",detail+" position remains; server-side SL is only a fallback. Reconcile and close manually now.");
+      Alert("STR1 DEMO EXECUTION: "+(string)symbol_position_count+" POSITION(S) STILL EXIST ON "+_Symbol+" ("+ownership+"). Verify and close/reconcile them manually in MT5 now.");
+      g_result="MANUAL_INTERVENTION_REQUIRED";
+      g_last_error="EA_REMOVED_WHILE_POSITION_OPEN_"+ownership;
+      SetState(ST_MANUAL);
      }
    else if(HasPendingOrderOnSymbol())
      {
-      ManualIntervention("EA_REMOVED_WHILE_SYMBOL_ORDER_PENDING_RECONCILE_OR_CANCEL_IN_MT5_NOW");
+      ManualIntervention("EA_REMOVED_WHILE_SYMBOL_ORDER_PENDING_OR_ENUMERATION_FAILED_RECONCILE_OR_CANCEL_IN_MT5_NOW");
      }
    else if(g_state==ST_UNKNOWN || g_state==ST_CLOSING)
      {
