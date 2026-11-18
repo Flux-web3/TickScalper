@@ -65,6 +65,13 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("return true;",validator[unarmed:unarmed+80])
         self.assertIn("SYMBOL_TRADE_TICK_SIZE",validator)
 
+    def test_unarmed_preflight_does_not_require_magic_number(self):
+        validator=SOURCE.split("bool ValidateInputs",1)[1].split("bool ExistingExposure",1)[0]
+        magic_check=validator.index("InpArmExecution && InpMagicNumber==0")
+        unarmed_return=validator.index("if(!InpArmExecution)")
+        self.assertGreater(magic_check,unarmed_return)
+        self.assertIn("NONZERO_MAGIC_REQUIRED_FOR_ARMED_EXECUTION",validator)
+
     def test_cTrade_close_uses_the_same_verified_fok_policy(self):
         init=SOURCE.split("int OnInit()",1)[1].split("void OnTick()",1)[0]
         self.assertIn("if(InpArmExecution)",init)
