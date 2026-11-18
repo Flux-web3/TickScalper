@@ -92,17 +92,19 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 **Latest source-policy and native compile evidence — 18 November 2026:**
 
-- E0 source-policy: **51/51 passed**, [run 44366209675](https://github.com/Flux-web3/TickScalper/actions/runs/44366209675).
-- E1/E2 source-policy: **75/75 passed**, [run 44366209493](https://github.com/Flux-web3/TickScalper/actions/runs/44366209493).
-- Native MetaEditor / MT5 5.0.0.6324: E0 harness and E1/E2 compile probe each generated EX5 with **0 errors / 0 warnings**, [run 44366209444](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444).
-- E0 harness EX5 SHA-256: `EB0D91A2D5FD637572E011FDCF66C89FAC216E624431B6375BB0D5C09C1E068A`.
-- E1/E2 compile-probe EX5 SHA-256: `9D8536E4F2A9B2E33B2B6D343C363C69F2D454F9B97BB3E45EA0BE2E478705EA`.
-- Build package: [artifact 14455584636](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444/artifacts/14455584636). The manifest binds the E0/E1/E2 source, compiler logs and generated EX5 files. Build-context commit: `dafc715b1f1f09984ba8e1dd9e4d095b352f7c5b`; PR #14 head: `f42420030c5ae432a2136bd2f0b13e58b64e33f7`.
+- E0 source-policy: **52/52 passed**, [run 44371752520](https://github.com/Flux-web3/TickScalper/actions/runs/44371752520).
+- E1/E2 source-policy: **75/75 passed**, [run 44371752627](https://github.com/Flux-web3/TickScalper/actions/runs/44371752627).
+- Native MetaEditor / MT5 5.0.0.6324: E0 harness and E1/E2 compile probe each generated EX5 with **0 errors / 0 warnings**, [run 44371752485](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485).
+- E0 harness EX5 SHA-256: `94A41EB56D89FD17902EA35E487061C05A45304E72D8F1DA612D0B25A52117AE`.
+- E1/E2 compile-probe EX5 SHA-256: `08BC4C612D30E2EA1845085B0D7CECEAC6EBB54F7559FE095F92B7176D82E207`.
+- Build package: [artifact 14458124455](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485/artifacts/14458124455). Its 11 manifest file hashes/byte counts were independently recomputed after download and matched. Artifact ZIP SHA-256: `7838f867e35b2ae87919927bb7cfb05959fa1aed37146e3a3a4ede282d992f74`.
+- Build-context commit: `53f2ec574b46af5ec3045098e23002a6726b941a`; PR #14 tested head: `6239d55a73633b5aec910ca21ebd18728b1537cb`; PR #13 base: `bde3c6df479e4538346da10088b347725e98bdf5`.
+- MetaEditor CLI returned exit code `1` for each single-file compile, which is the expected count of successfully compiled files. The workflow derives success from the compiler log's zero-error/zero-warning Result line and verifies a fresh EX5 exists; it does not require exit code zero. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
 - PR #14 remains open against PR #13's branch; PR #13 remains open against the E0 branch. Neither is merged into `main`.
 
 ### Quote timestamp correction in PR #14
 
-The E1 adapter now validates that the source tick has a positive `time_msc`, captures the exact `MqlTick.time_msc` used to construct the market request, and stores it in `STR1_ExecutionReport.request_quote_time_msc` before `OrderCheck()`. The previous whole-second approximation `TimeTradeServer()*1000` has been removed. This makes the request quote reference precise to the feed timestamp; it does not make local OrderSend duration a pure network-latency measurement.
+The E1 adapter validates that the source tick has a positive `time_msc`, captures the exact `MqlTick.time_msc` used to construct the market request, and stores it in `STR1_ExecutionReport.request_quote_time_msc` before `OrderCheck()`. The previous whole-second approximation `TimeTradeServer()*1000` has been removed. This makes the request quote reference precise to the feed timestamp; it does not make local OrderSend duration a pure network-latency measurement.
 
 ### Native runtime acceptance still outstanding
 
