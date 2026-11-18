@@ -19,7 +19,7 @@ Core 1 EURUSD : 2026.05.25 00:00 - 2026.07.10 00:00 real ticks absent for 62 min
 Core 1 EURUSD : 2026.05.25 00:00 - 2026.07.10 00:00 real ticks discarded for 33584 minutes of 46252 total minute bars, every tick generation used
 Tester EURUSD: ticks data begins from 2026.03.30 00:00
 """
-        result = MODULE.parse_journal(sample, symbol="EURUSD")
+        result = MODULE.parse_journal(sample, symbol="EURUSD", single_run_confirmed=True)
         self.assertEqual(result["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
         self.assertEqual(result["total_minute_bars"], 46252)
         self.assertEqual(result["generated_tick_minutes"], 33646)
@@ -33,6 +33,7 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
         result = MODULE.parse_journal(
             "Core 1 EURUSD : real ticks discarded for 100 minutes of 1000 total minute bars, every tick generation used",
             symbol="EURUSD",
+            single_run_confirmed=True,
         )
         self.assertEqual(result["coverage_status"], "ABSENT_MINUTE_SUMMARY_NOT_REPORTED")
         self.assertIsNone(result["accepted_real_tick_minute_share"])
@@ -42,6 +43,7 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
             "Core 1 EURUSD : real ticks discarded for 100 minutes of 1000 total minute bars, every tick generation used",
             symbol="EURUSD",
             assume_unreported_zero=True,
+            single_run_confirmed=True,
         )
         self.assertEqual(result["coverage_status"], "CALCULATED_WITH_OPERATOR_ASSUMPTION")
         self.assertEqual(result["real_ticks_absent_minutes"], 0)
@@ -91,6 +93,7 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
             "Core 1 EURUSD.a : real ticks absent for 5 minutes of 100 total minute bars, every tick generation used\n"
             "Core 1 EURUSD.a : real ticks discarded for 15 minutes of 100 total minute bars, every tick generation used",
             symbol="EURUSD.a",
+            single_run_confirmed=True,
         )
         self.assertEqual(result["real_ticks_absent_minutes"], 5)
         self.assertEqual(result["real_ticks_discarded_minutes"], 15)
@@ -104,6 +107,18 @@ Core 2 XAUUSD : real ticks discarded for 15 minutes of 100 total minute bars, ev
         result = MODULE.parse_journal(sample)
         self.assertEqual(result["coverage_status"], "MULTIPLE_SYMBOLS_REQUIRE_FILTER")
         self.assertIsNone(result["accepted_real_tick_minute_share"])
+
+    def test_coverage_requires_explicit_single_run_confirmation(self):
+        sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
+Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
+"""
+        unconfirmed = MODULE.parse_journal(sample, symbol="EURUSD")
+        self.assertEqual(unconfirmed["coverage_status"], "SINGLE_RUN_CONFIRMATION_REQUIRED")
+        self.assertIsNone(unconfirmed["accepted_real_tick_minute_share"])
+
+        confirmed = MODULE.parse_journal(sample, symbol="EURUSD", single_run_confirmed=True)
+        self.assertEqual(confirmed["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
+        self.assertEqual(confirmed["accepted_real_tick_minutes"], 70)
 
     def test_unlabelled_journal_requires_explicit_symbol(self):
         sample = """real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
