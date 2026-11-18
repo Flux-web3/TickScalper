@@ -103,6 +103,7 @@ private:
          decision.approved_volume<=0.0 || !MathIsValidNumber(decision.approved_volume) ||
          decision.reserved_risk<=0.0 || !MathIsValidNumber(decision.reserved_risk) ||
          decision.required_margin<=0.0 || !MathIsValidNumber(decision.required_margin) ||
+         decision.intent_fingerprint=="" ||
          intent.magic_number==0 || intent.expires_at<=now)
         {
          reason="RISK_DECISION_OR_INTENT_BINDING_INVALID_OR_EXPIRED";
@@ -393,6 +394,7 @@ public:
      }
 
    bool ConfirmPositionVisible(const STR1_TradeIntent &intent,
+                               const STR1_RiskPolicy &policy,
                                const STR1_RiskDecision &decision,
                                CSTR1AccountRiskGovernor &governor,
                                ulong &position_identifier,string &reason)
@@ -405,6 +407,8 @@ public:
          reason="CONFIRMATION_RISK_DECISION_INVALID";
          return false;
         }
+      if(!governor.ValidateSubmittedIntent(intent,policy,decision,reason))
+         return false;
       if(!PositionSelect(intent.symbol))
         {
          reason="POSITION_NOT_VISIBLE_YET";
@@ -421,6 +425,8 @@ public:
       if(PositionGetDouble(POSITION_SL)<=0.0)
         {
          reason="POSITION_HAS_NO_SERVER_SIDE_STOP";
+         string state_reason="";
+         governor.MarkUnknown(intent.intent_id,state_reason);
          return false;
         }
       position_identifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
