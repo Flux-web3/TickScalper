@@ -77,7 +77,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_SUBMITTED", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_UNKNOWN", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_VISIBLE", GOVERNOR)
-        self.assertIn("INVALID_RESERVATION_TRANSITION_TO_CLOSING", GOVERNOR)
+        self.assertIn("CLOSE_ADMISSION_REQUIRES_VISIBLE_POSITION_AND_NO_CLOSE_IN_FLIGHT", GOVERNOR)
         self.assertIn("ACCOUNT_KILL_SWITCH_ACTIVE_BEFORE_SUBMISSION", GOVERNOR)
 
     def test_risk_policy_requires_explicit_positive_limits(self):
@@ -147,7 +147,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         block = GOVERNOR.split("double candidate=MathMin(MathMin(intent.requested_volume", 1)[1].split("STR1_Reservation row", 1)[0]
         self.assertIn("MathFloor(candidate/volume_step", block)
         self.assertIn("volume_min+step*volume_step", block)
-        self.assertIn("OrderCalcProfit", block)
+        stop_calc = GOVERNOR.split("bool CalculateStopRisk", 1)[1].split("bool CalculateExistingStopRisk", 1)[0]
+        self.assertIn("OrderCalcProfit", stop_calc)
         self.assertIn("OrderCalcMargin", block)
 
     def test_risk_and_margin_are_both_constrained_before_reservation(self):
