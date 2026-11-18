@@ -69,6 +69,22 @@ private:
       if(lock_handle!=INVALID_HANDLE) FileClose(lock_handle);
      }
 
+   void CopyReservation(STR1_Reservation &destination,const STR1_Reservation &source)
+     {
+      destination.intent_id=source.intent_id;
+      destination.strategy_id=source.strategy_id;
+      destination.symbol=source.symbol;
+      destination.magic_number=source.magic_number;
+      destination.state=source.state;
+      destination.risk_currency=source.risk_currency;
+      destination.margin_currency=source.margin_currency;
+      destination.approved_volume=source.approved_volume;
+      destination.risk_policy_id=source.risk_policy_id;
+      destination.created_at=source.created_at;
+      destination.updated_at=source.updated_at;
+      destination.position_identifier=source.position_identifier;
+     }
+
    int FindReservation(STR1_Reservation &rows[],const string intent_id)
      {
       for(int i=0;i<ArraySize(rows);i++)
@@ -151,7 +167,7 @@ private:
             reason="LEDGER_MEMORY_ALLOCATION_FAILED";
             return false;
            }
-         rows[n]=row;
+         CopyReservation(rows[n],row);
          return true;
         }
 
@@ -540,7 +556,8 @@ private:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      STR1_Reservation row=rows[index];
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
       if(action=="SUBMITTED" && KillSwitchExists())
         {
          reason="ACCOUNT_KILL_SWITCH_ACTIVE_BEFORE_SUBMISSION";
@@ -891,7 +908,7 @@ public:
                            STR1_RiskDecision &decision,string &reason)
      {
       reason="";
-      ZeroMemory(decision);
+      STR1_ClearRiskDecision(decision);
       decision.intent_id=intent.intent_id;
       decision.policy_id=policy.policy_id;
       decision.decision_time=TimeTradeServer();
