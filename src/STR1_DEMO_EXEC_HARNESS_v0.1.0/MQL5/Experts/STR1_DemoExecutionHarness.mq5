@@ -250,8 +250,11 @@ bool ValidateInputs(string &reason)
    if(InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0) { reason="COST_RESERVES_CANNOT_BE_NEGATIVE"; return false; }
    if(InpArmExecution && !InpCostModelConfirmed) { reason="COMMISSION_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
    if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0) { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_AT_MOST_2_PERCENT"; return false; }
-   if(InpMaxDeviationPoints<0 || InpMaxDeviationPoints>50 || InpMaxQuoteAgeSeconds<1 ||
-      InpHoldSeconds<5 || InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
+   if(InpMaxDeviationPoints<0 || InpMaxDeviationPoints>50 ||
+      InpMaxQuoteAgeSeconds<1 || InpMaxQuoteAgeSeconds>10 ||
+      InpArmTimeoutSeconds<5 || InpArmTimeoutSeconds>300 ||
+      InpHoldSeconds<5 || InpHoldSeconds>120 ||
+      InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
      { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
    if(InpArmExecution && InpArmToken!=ExpectedArmToken()) { reason="ARM_TOKEN_MISMATCH"; return false; }
 
@@ -441,6 +444,17 @@ void SubmitOneOrder()
    else
       LogEvent("REQUEST_ACCEPTED_WAITING_FOR_POSITION","Server response is not final position confirmation.");
   }
+bool HasOwnedPendingOrder()
+  {
+   for(int i=0;i<OrdersTotal();i++)
+     {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol &&
+         (ulong)OrderGetInteger(ORDER_MAGIC)==InpMagicNumber)
+         return true;
+     }
+   return false;
+  }
 void ReconcilePosition()
   {
    if(g_state==ST_UNKNOWN)
@@ -466,7 +480,12 @@ void ReconcilePosition()
          SetState(ST_COMPLETE); LogEvent("ROUND_TRIP_RECONCILED",g_exit_reason); WriteSummary();
         }
       else if(g_send_return_us>0 && GetMicrosecondCount()-g_send_return_us>10000000)
-        ManualIntervention("REQUEST_SENT_BUT_NO_POSITION_OR_DEAL_RECONCILIATION_AFTER_10_SECONDS");
+        {
+         if(HasOwnedPendingOrder())
+            ManualIntervention("ENTRY_ORDER_REMAINS_PENDING_AFTER_10_SECONDS");
+         else
+            ManualIntervention("REQUEST_SENT_BUT_NO_POSITION_OR_DEAL_RECONCILIATION_AFTER_10_SECONDS");
+        }
       return;
      }
    if(g_state==ST_PROTECTED)
@@ -488,6 +507,12 @@ void ReconcilePosition()
      {
       if(!PositionSelect(_Symbol) || (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
         { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; SetState(ST_COMPLETE); LogEvent("CLOSE_CONFIRMED",g_exit_reason); WriteSummary(); return; }
+      if(HasOwnedPendingOrder())
+        {
+         if(GetMicrosecondCount()-g_last_close_us>10000000)
+            ManualIntervention("CLOSE_ORDER_REMAINS_PENDING_AFTER_10_SECONDS");
+         return;
+        }
       if(g_close_attempts>=InpMaxCloseAttempts) { ManualIntervention("POSITION_STILL_OPEN_AFTER_MAX_CLOSE_ATTEMPTS"); return; }
       if(GetMicrosecondCount()-g_last_close_us>=2000000) BeginClose("CLOSE_RETRY");
      }
@@ -574,17 +599,6 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
       LogEvent("EXIT_DEAL",StringFormat("deal=%I64u reason=%s price=%.*f commission=%g swap=%g profit=%g",
                   trans.deal,g_exit_reason,_Digits,price,commission,swap,profit));
      }
-  }
-bool HasOwnedPendingOrder()
-  {
-   for(int i=0;i<OrdersTotal();i++)
-     {
-      ulong ticket=OrderGetTicket(i);
-      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol &&
-         (ulong)OrderGetInteger(ORDER_MAGIC)==InpMagicNumber)
-         return true;
-     }
-   return false;
   }
 void OnDeinit(const int reason)
   {
