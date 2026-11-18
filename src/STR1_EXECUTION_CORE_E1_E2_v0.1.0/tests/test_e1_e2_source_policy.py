@@ -275,6 +275,45 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn('StringFind(symbol,"XAUUSD")==0', symbols)
         self.assertIn("!SupportedSymbol(intent.symbol)", GOVERNOR)
 
+    def test_account_partition_and_policy_fingerprint_use_64_bit_hashing(self):
+        account_hash = GOVERNOR.split("ulong AccountHash", 1)[1].split("string BuildAccountKey", 1)[0]
+        self.assertIn("1469598103934665603", account_hash)
+        self.assertIn("1099511628211", account_hash)
+        self.assertNotIn("0xFFFFFFFF", account_hash)
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
+        self.assertIn("max_order_volume_lots", fingerprint)
+
+    def test_profit_locking_existing_stop_does_not_make_risk_calculation_fail(self):
+        existing = GOVERNOR.split("bool CalculateExistingStopRisk", 1)[1].split("int FindMatchingActive", 1)[0]
+        self.assertIn("risk=MathMax(0.0,-pnl)", existing)
+        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
+        self.assertIn("CalculateExistingStopRisk", measure)
+        self.assertIn("EXISTING_POSITION_TICKET_READ_FAILED", measure)
+
+    def test_close_is_exclusively_admitted_before_ordercheck_and_send(self):
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertLess(close.index("governor.MarkClosing"), close.index("OrderCheck(request,check)"))
+        self.assertLess(close.index("governor.MarkClosing"), close.index("OrderSend(request,result)"))
+        self.assertNotIn("governor.MarkClosing", close[close.index("if(sent && result.retcode==TRADE_RETCODE_DONE)"):])
+
+    def test_close_unknown_keeps_closing_lock_and_never_retries(self):
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        unknown = close.split("if(!sent || result.retcode==TRADE_RETCODE_PLACED", 1)[1]
+        self.assertIn("RESERVATION_REMAINS_CLOSING", unknown)
+        self.assertNotIn("governor.MarkUnknown", unknown)
+        self.assertIn("RestoreVisibleAfterCloseFailure", close)
+
+    def test_close_state_transition_requires_visible_position_and_sl(self):
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        self.assertIn("CLOSE_ADMISSION_REQUIRES_VISIBLE_POSITION_AND_NO_CLOSE_IN_FLIGHT", append)
+        self.assertIn("CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_UNPROTECTED", append)
+        self.assertIn("STR1_RESERVATION_VISIBLE", append)
+
+    def test_market_order_mode_is_verified(self):
+        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        self.assertIn("SYMBOL_ORDER_MARKET", build)
+        self.assertIn("SYMBOL_MARKET_ORDER_MODE_NOT_ALLOWED", build)
+
 
 if __name__ == "__main__":
     unittest.main()
