@@ -51,7 +51,7 @@ After the unarmed preflight has recorded the exact symbol contract, set stop dis
 
 ## Evidence output
 
-Common Files folder: Terminal\Common\Files\TickScalper\STR1_DEMO_EXECUTION\
+Common Files root: Terminal\Common\Files\TickScalper\STR1_DEMO_EXECUTION\T_<TesterId>\
 
 Each run produces:
 - STR1_EXEC_<RunId>_events.csv
