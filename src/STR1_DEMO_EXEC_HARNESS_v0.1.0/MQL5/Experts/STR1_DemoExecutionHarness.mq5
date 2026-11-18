@@ -232,6 +232,7 @@ void ManualIntervention(string reason)
 bool OpenEvidence()
   {
    if(!EnsureFolder("TickScalper") || !EnsureFolder(EXEC_FOLDER)) return false;
+   if(!EnsureFolder(EXEC_FOLDER+"\\T_"+InpTesterId)) return false;
    g_symbol_lock_path=EXEC_FOLDER+"\\ACTIVE_"+_Symbol+".lock";
    ResetLastError();
    g_symbol_lock=FileOpen(g_symbol_lock_path,FILE_WRITE|FILE_TXT|FILE_COMMON);
@@ -239,7 +240,7 @@ bool OpenEvidence()
      { PrintFormat("STR1 EXEC REFUSED: another harness may already own this symbol lock; error=%d",GetLastError()); return false; }
    FileWriteString(g_symbol_lock,EXEC_BUILD+"|"+g_server+"|"+_Symbol+"|"+InpRunId);
    FileFlush(g_symbol_lock);
-   g_prefix=EXEC_FOLDER+"\\STR1_EXEC_"+InpRunId;
+   g_prefix=EXEC_FOLDER+"\\T_"+InpTesterId+"\\STR1_EXEC_"+InpRunId;
    g_event_path=g_prefix+"_events.csv"; g_summary_path=g_prefix+"_summary.csv";
    g_lock_path=g_prefix+"_CONSUMED.lock";
    if(FileIsExist(g_event_path,FILE_COMMON) || FileIsExist(g_summary_path,FILE_COMMON) ||
