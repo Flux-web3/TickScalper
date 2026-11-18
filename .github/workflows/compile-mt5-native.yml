@@ -79,7 +79,7 @@ jobs:
             "MetaEditor version: $($meta.VersionInfo.FileVersion)"
             "Terminal version: $($terminal.VersionInfo.FileVersion)"
             "MQL5 include root: $installRoot\MQL5"
-            "Standard Trade.mqh present: $((Test-Path (Join-Path $terminalDataDir.FullName 'MQL5\Include\Trade\Trade.mqh')))"
+            "Standard Trade.mqh present: $(Test-Path $headersReady)"
             "Source commit: $env:GITHUB_SHA"
           ) | Set-Content build-artifacts/build-environment.txt -Encoding utf8
 
@@ -105,7 +105,7 @@ jobs:
             Copy-Item "$includes\*.mqh" $includeTarget -Force
             Copy-Item $probe (Join-Path $probeTarget "STR1_ExecutionCore_CompileProbe.mq5") -Force
             Copy-Item $probe build-artifacts/E1-E2/ -Force
-            Copy-Item "$includes\\*.mqh" build-artifacts/E1-E2/ -Force
+            Copy-Item "$includes\*.mqh" build-artifacts/E1-E2/ -Force
             "E1_E2_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           } else {
             "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
@@ -116,10 +116,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $items = @(
-            @{ Name="E0_STR1_DemoExecutionHarness"; Path=(Join-Path $env:MT5_DATA_DIR "MQL5\Experts\TickScalper\STR1_DemoExecutionHarness.mq5"); Dir="build-artifacts/E0" }
+            @{ Name="E0_STR1_DemoExecutionHarness"; Path=(Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper\STR1_DemoExecutionHarness.mq5"); Dir="build-artifacts/E0" }
           )
           if ($env:E1_E2_PRESENT -eq "true") {
-            $items += @{ Name="E1E2_ExecutionCore_CompileProbe"; Path=(Join-Path $env:MT5_DATA_DIR "MQL5\Scripts\STR1_ExecutionCore_CompileProbe.mq5"); Dir="build-artifacts/E1-E2" }
+            $items += @{ Name="E1E2_ExecutionCore_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_ExecutionCore_CompileProbe.mq5"); Dir="build-artifacts/E1-E2" }
           }
           $results = @()
           foreach ($item in $items) {
