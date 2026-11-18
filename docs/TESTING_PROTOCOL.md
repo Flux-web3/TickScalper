@@ -1,6 +1,6 @@
 ## E0 source-policy status update — 18 November 2026, 12:22 WAT
 
-The current Draft PR #10 head is `92d2ba60dc1b2d494bf2b6a01b1b71a393bad8bd`; current execution-harness source blob is `6f30a5052bfb380ec37e9d8fb76d50f3fae9b77e`.
+The current Draft PR #10 head is `120846376a4dc6c1e7e2c233d85273175d1bee1c`; current execution-harness source blob is `1329f937ce3973eca9db7b0293b219bac8be2319`.
 
 GitHub Actions completed successfully on that exact PR head: Python `compileall` passed and **47 source-policy regression tests passed**. The suite covers the DEMO/server/tester guards, unarmed metadata-only preflight, armed risk/cost controls, EURUSD/XAUUSD, FOK execution-mode policy, initial SL, one-shot OrderSend, OrderCheck retcode, timers/deadline, position ID and full-history reconciliation, order/close retcodes, pending-order rejection, complete symbol/account evidence and timing telemetry.
 
