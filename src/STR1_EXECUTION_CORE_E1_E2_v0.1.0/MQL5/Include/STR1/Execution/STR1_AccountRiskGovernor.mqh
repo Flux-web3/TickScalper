@@ -818,8 +818,13 @@ private:
          for(int p=0;p<PositionsTotal();p++)
            {
             ulong ticket=PositionGetTicket(p);
-            if(ticket>0 &&
-               PositionGetString(POSITION_SYMBOL)==row.symbol &&
+            if(ticket==0)
+              {
+               reason="CLOSE_ADMISSION_POSITION_ENUMERATION_FAILED";
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+            if(PositionGetString(POSITION_SYMBOL)==row.symbol &&
                (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
                (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier &&
                PositionGetDouble(POSITION_SL)>0.0)
@@ -846,8 +851,13 @@ private:
          for(int i=0;i<PositionsTotal();i++)
            {
             ulong ticket=PositionGetTicket(i);
-            if(ticket>0 &&
-               PositionGetString(POSITION_SYMBOL)==row.symbol &&
+            if(ticket==0)
+              {
+               reason="VISIBLE_POSITION_ENUMERATION_FAILED";
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+            if(PositionGetString(POSITION_SYMBOL)==row.symbol &&
                (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
                (ulong)PositionGetInteger(POSITION_IDENTIFIER)==persisted_position_id &&
                PositionGetDouble(POSITION_SL)>0.0)
