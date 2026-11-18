@@ -90,6 +90,7 @@ struct STR1_RiskPolicy
    ENUM_ACCOUNT_TRADE_MODE expected_account_mode;
    bool                master_enabled;
    double              max_trade_risk_currency;
+   double              max_order_volume_lots;
    double              max_total_open_risk_currency;
    double              max_symbol_open_risk_currency;
    double              max_strategy_open_risk_currency;
