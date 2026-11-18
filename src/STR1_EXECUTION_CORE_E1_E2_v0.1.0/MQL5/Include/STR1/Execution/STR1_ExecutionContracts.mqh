@@ -151,6 +151,8 @@ struct STR1_Reservation
    ENUM_STR1_RESERVATION_STATE state;
    double                    risk_currency;
    double                    margin_currency;
+   double                    approved_volume;
+   string                    risk_policy_id;
    datetime                  created_at;
    datetime                  updated_at;
    ulong                     position_identifier;
