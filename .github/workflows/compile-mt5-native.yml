@@ -59,7 +59,7 @@ jobs:
           $terminalDataDir = $null
           do {
             $terminalDataDir = Get-ChildItem (Join-Path $env:APPDATA "MetaQuotes\Terminal") -Directory -ErrorAction SilentlyContinue |
-              Where-Object { Test-Path (Join-Path $_.FullName "MQL5\\Include\\Trade\\Trade.mqh") } |
+              Where-Object { Test-Path (Join-Path $_.FullName "MQL5\Include\Trade\Trade.mqh") } |
               Sort-Object LastWriteTime -Descending |
               Select-Object -First 1
             if ($terminalDataDir) { break }
@@ -91,7 +91,6 @@ jobs:
       - name: Stage sources and includes
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
           $ErrorActionPreference = "Stop"
           $mql5Root = Join-Path $env:MT5_DATA_DIR "MQL5"
 
