@@ -197,7 +197,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY", ADAPTER)
         self.assertNotIn("for(", ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0])
 
-    def test_position_visible_requires_magic_symbol_direction_stop_and_volume(self):
+    def test_filled_position_acceptance_requires_identity_stop_and_volume(self):
         block = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
         for token in ("POSITION_MAGIC", "POSITION_TYPE", "POSITION_IDENTIFIER",
                       "governor.ValidateSubmittedIntent", "governor.ValidateFilledPositionRisk",
@@ -214,11 +214,15 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
             self.assertIn(token, filled)
 
-    def test_close_requires_owned_protected_position_and_ordercheck(self):
+    def test_close_requires_owned_position_but_not_protective_stop_and_ordercheck(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        for token in ("POSITION_MAGIC", "POSITION_SL", "OrderCheck(request,check)",
+        for token in ("POSITION_MAGIC", "POSITION_IDENTIFIER", "OrderCheck(request,check)",
                       "OrderSend(request,result)", "ORDER_FILLING_FOK"):
             self.assertIn(token, close)
+        self.assertNotIn("POSITION_SL", close)
+        self.assertNotIn("POSITION_PROTECTION_MISSING_ESCALATE", close)
+        validate = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
+        self.assertNotIn("POSITION_SL", validate)
 
     def test_reservation_release_requires_flat_history(self):
         verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
@@ -320,7 +324,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("governor.MarkUnknown", unknown)
         self.assertIn("RestoreVisibleAfterCloseFailure", close)
 
-    def test_close_state_transition_requires_visible_position_and_sl(self):
+    def test_close_state_transition_requires_owned_visible_or_unknown_position_not_sl(self):
         append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
         self.assertIn("CLOSE_ADMISSION_REQUIRES_RECONCILED_POSITION_AND_NO_CLOSE_IN_FLIGHT", append)
         self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", append)
@@ -558,6 +562,26 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
         self.assertIn("AppendHaltEvent(ledger_handle,\"CLEAR\",\"OPERATOR_CONFIRMED_CLEAR\",clear_reason)", clear)
         self.assertIn("m_persistent_halt=false", clear)
+
+    def test_emergency_close_of_unprotected_position_remains_available_under_halt(self):
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("governor.ValidateVisiblePosition", close)
+        self.assertIn("governor.MarkClosing", close)
+        self.assertNotIn("POSITION_SL", close)
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
+        self.assertNotIn("POSITION_SL", visible)
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        closing = append.split('if(action=="CLOSING")', 1)[1].split('if(action=="VISIBLE")', 1)[0]
+        self.assertNotIn("POSITION_SL", closing)
+
+    def test_ambiguous_close_requires_manual_reconciliation_before_retry(self):
+        manual = GOVERNOR.split("bool RestoreVisibleAfterManualCloseReconciliation", 1)[1].split("bool MarkBrokerVisible", 1)[0]
+        self.assertIn('operator_confirmation!="CONFIRM_CLOSE_REMAINS_OPEN"', manual)
+        self.assertIn("STR1_RESERVATION_CLOSING", manual)
+        self.assertIn("STR1_RESERVATION_UNKNOWN", manual)
+        self.assertIn("row.position_identifier", manual)
+        self.assertIn("MANUAL_CLOSE_RECONCILIATION_MATCHING_ORDER_STILL_EXISTS", manual)
+        self.assertIn('AppendEvent(ledger_handle,"VISIBLE",row,row.position_identifier,reason)', manual)
 
 
 if __name__ == "__main__":
