@@ -298,7 +298,6 @@ private:
         {
          if((prior_state!=STR1_RESERVATION_SUBMITTED &&
              prior_state!=STR1_RESERVATION_UNKNOWN &&
-             prior_state!=STR1_RESERVATION_VISIBLE &&
              prior_state!=STR1_RESERVATION_CLOSING) ||
             event_position_id==0)
            {
@@ -310,8 +309,7 @@ private:
       else if(action=="CLOSING")
         {
          if((prior_state!=STR1_RESERVATION_VISIBLE &&
-             prior_state!=STR1_RESERVATION_UNKNOWN &&
-             prior_state!=STR1_RESERVATION_CLOSING) ||
+             prior_state!=STR1_RESERVATION_UNKNOWN) ||
             event_position_id==0)
            {
             reason="LEDGER_INVALID_CLOSING_TRANSITION";
@@ -321,9 +319,17 @@ private:
         }
       else if(action=="RELEASE")
         {
-         if(prior_state==STR1_RESERVATION_RELEASED)
+         bool pre_submission_release=(prior_state==STR1_RESERVATION_RESERVED ||
+                                      prior_state==STR1_RESERVATION_SUBMITTED);
+         bool flat_position_release=(prior_state==STR1_RESERVATION_VISIBLE ||
+                                     prior_state==STR1_RESERVATION_CLOSING ||
+                                     prior_state==STR1_RESERVATION_UNKNOWN) &&
+                                    rows[index].position_identifier>0 &&
+                                    event_position_id==rows[index].position_identifier;
+         if((!pre_submission_release && !flat_position_release) ||
+            (pre_submission_release && event_position_id!=0))
            {
-            reason="LEDGER_DUPLICATE_RELEASE_EVENT";
+            reason="LEDGER_INVALID_RELEASE_TRANSITION_OR_POSITION_ID";
             return false;
            }
          rows[index].state=STR1_RESERVATION_RELEASED;
@@ -860,7 +866,7 @@ private:
      }
 
    bool AppendStateEvent(const string action,const string intent_id,const ulong position_id,
-                         string &reason)
+                         string &reason,const bool allow_closing_restore=false)
      {
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
@@ -904,8 +910,7 @@ private:
       if(action=="VISIBLE" &&
          rows[index].state!=STR1_RESERVATION_SUBMITTED &&
          rows[index].state!=STR1_RESERVATION_UNKNOWN &&
-         rows[index].state!=STR1_RESERVATION_VISIBLE &&
-         rows[index].state!=STR1_RESERVATION_CLOSING)
+         !(allow_closing_restore && rows[index].state==STR1_RESERVATION_CLOSING))
         {
          reason="INVALID_RESERVATION_TRANSITION_TO_VISIBLE";
          EndTransaction(lock_handle,ledger_handle);
@@ -973,6 +978,23 @@ private:
             reason="BROKER_VISIBLE_OWNED_POSITION_NOT_FOUND";
             EndTransaction(lock_handle,ledger_handle);
             return false;
+           }
+         for(int j=0;j<OrdersTotal();j++)
+           {
+            ulong order_ticket=OrderGetTicket(j);
+            if(order_ticket==0)
+              {
+               reason="VISIBLE_POSITION_ORDER_ENUMERATION_FAILED";
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+            if(OrderGetString(ORDER_SYMBOL)==row.symbol &&
+               (ulong)OrderGetInteger(ORDER_MAGIC)==row.magic_number)
+              {
+               reason="VISIBLE_POSITION_MATCHING_ORDER_STILL_EXISTS";
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
            }
         }
       if(!AppendEvent(ledger_handle,action,row,persisted_position_id,reason))
@@ -1392,6 +1414,12 @@ public:
       if(!m_initialized)
         {
          error="GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      if(MQLInfoInteger(MQL_TESTER) ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+        {
+         error="KILL_SWITCH_CLEAR_REQUIRES_DEMO_TERMINAL";
          return false;
         }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
@@ -2221,7 +2249,7 @@ public:
 
    bool RestoreVisibleAfterCloseFailure(const string intent_id,string &reason)
      {
-      return AppendStateEvent("VISIBLE",intent_id,0,reason);
+      return AppendStateEvent("VISIBLE",intent_id,0,reason,true);
      }
 
    bool RestoreVisibleAfterManualCloseReconciliation(const string intent_id,
