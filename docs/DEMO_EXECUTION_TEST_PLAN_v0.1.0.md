@@ -5,8 +5,8 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 
 ## Staged sequence
 1. MetaEditor compile, static safety review and source/build/hash binding. Enter a unique pseudonymous Tester ID in each harness instance.
-2. Unarmed attach and identity-only verification.
-3. Negative preflight matrix: wrong environment, unsupported symbol (not EURUSD/XAUUSD family), invalid inputs, permissions and duplicate same-symbol exposure.
+2. Unarmed attach to both EURUSD and XAUUSD charts with a pseudonymous Tester ID; collect exact contract/fill/execution metadata without setting trade-risk inputs.
+3. Negative preflight matrix: wrong environment, unsupported symbol (not EURUSD/XAUUSD family), missing identity, permissions and duplicate same-symbol exposure. Separately verify unarmed metadata preflight is not blocked by unset risk/stop/spread/cost inputs, while the armed path fails closed when any required trade input is missing or invalid.
 4. Attach two independent instances concurrently: EURUSD on one chart and XAUUSD on another. Use separate Run IDs and Magic Numbers.
 5. Complete a paired BUY round, then a paired SELL round using new identities for both instruments. The requests are independent and may trigger on different next-eligible ticks; this is not an atomic pair.
 6. Independently reconcile risk, margin, fill prices, commission, swap and P&L.
@@ -22,10 +22,11 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 - Positive account-currency loss budget with explicit commission/slippage reserves; the cost model must be confirmed before arming; allocate at most 50% of the combined demo-test loss budget to each instrument.
 - Initial server-side SL required in the entry request.
 - Market entry is FOK-only. Request/Instant execution modes permit FOK by mode; Market/Exchange modes require the explicit SYMBOL_FILLING_FOK flag. If FOK is unsupported, no order is sent. Any unexpected partial fill or working remainder order requires manual reconciliation.
+- Unarmed metadata-only preflight does not require risk budget, stop/spread or cost-model values; these are mandatory when arming.
 - Entry and exit deals must share the same stable position identifier.
 - The one-second position-management timer must start successfully before arming; arm deadline is also checked before submission on every tick.
 - OrderCheck must pass both its boolean result and its check-result return code (zero) before OrderSend is called.
-- Per-instance margin no more than 2.0% of free margin; combined pair target no more than 4.0%.
+- Per-instance margin no more than 2.0% of free margin; combined pair target no more than 4.0%. This is not a hard account-level cap until the shared account risk governor is implemented.
 - Block stale quotes, excessive spread, permission faults and pre-existing exposure.
 - Auto-close after the short test hold; bounded retries only for definitive close rejections after checking pending orders; an uncertain close outcome (timeout/connection/processing error) stops automatic retries and requires manual account/history reconciliation; a flat position without a matched exit deal is REVIEW, not PASS.
 - No grid, martingale, averaging, scale-in or automatic re-entry. Only the explicitly paired EURUSD/XAUUSD two-instance test is permitted; no other symbols or unrelated exposures.
