@@ -1,0 +1,85 @@
+from pathlib import Path
+import unittest
+
+SOURCE = (Path(__file__).resolve().parents[1] / "MQL5" / "Experts" / "STR1_DemoExecutionHarness.mq5").read_text(encoding="utf-8")
+
+
+class HarnessSourcePolicyTests(unittest.TestCase):
+    def test_strict_and_demo_only_guards_exist(self):
+        self.assertIn("#property strict", SOURCE)
+        self.assertIn("ACCOUNT_TRADE_MODE_DEMO", SOURCE)
+        self.assertIn('InpExpectedServer!="Tickmill-Demo"', SOURCE)
+        self.assertIn("MQLInfoInteger(MQL_TESTER)", SOURCE)
+
+    def test_order_is_unarmed_by_default_and_requires_token(self):
+        self.assertIn("input bool InpArmExecution=false;", SOURCE)
+        self.assertIn("InpArmToken!=ExpectedArmToken()", SOURCE)
+        self.assertIn("ARM_STR1_DEMO_", SOURCE)
+
+    def test_run_identity_and_symbol_are_mandatory(self):
+        self.assertIn("ValidRunId(InpRunId)", SOURCE)
+        self.assertIn("InpExpectedSymbol==", SOURCE)
+        self.assertIn("InpMagicNumber==0", SOURCE)
+
+    def test_risk_budget_and_volume_are_bounded(self):
+        self.assertIn("InpRiskBudgetAccountCurrency<=0.0", SOURCE)
+        self.assertIn("InpMaxVolumeLots>0.01", SOURCE)
+        self.assertIn("MathFloor(candidate/vstep", SOURCE)
+        self.assertIn("OrderCalcProfit", SOURCE)
+
+    def test_margin_is_calculated_and_capped(self):
+        self.assertIn("OrderCalcMargin", SOURCE)
+        self.assertIn("InpMaxMarginUsePercent>5.0", SOURCE)
+
+    def test_initial_server_stop_is_in_the_request(self):
+        self.assertIn("request.sl=sl", SOURCE)
+        self.assertIn("TRADE_ACTION_DEAL", SOURCE)
+        self.assertIn("SYMBOL_TRADE_STOPS_LEVEL", SOURCE)
+        self.assertIn("tick.bid-InpStopDistancePoints*point", SOURCE)
+        self.assertIn("tick.ask+InpStopDistancePoints*point", SOURCE)
+
+    def test_request_is_prechecked_and_submitted_once(self):
+        self.assertIn("OrderCheck(request,check)", SOURCE)
+        self.assertIn("OrderSend(request,result)", SOURCE)
+        self.assertEqual(SOURCE.count("OrderSend(request,result)"), 1)
+        self.assertIn("g_order_attempted=true", SOURCE)
+        self.assertNotIn("OrderSendAsync", SOURCE)
+
+    def test_exclusive_symbol_lock_and_run_consumption_exist(self):
+        self.assertIn("g_symbol_lock=FileOpen", SOURCE)
+        self.assertIn("ACTIVE_", SOURCE)
+        self.assertIn("CONSUMED.lock", SOURCE)
+        self.assertIn("another harness may already own this symbol lock", SOURCE)
+
+    def test_existing_symbol_exposure_blocks_entry(self):
+        self.assertIn("EXISTING_POSITION_ON_SYMBOL", SOURCE)
+        self.assertIn("EXISTING_PENDING_ORDER_ON_SYMBOL", SOURCE)
+
+    def test_unknown_request_is_reconciled_not_retried(self):
+        self.assertIn("REQUEST_SENT_RECONCILIATION_REQUIRED", SOURCE)
+        self.assertIn("No automatic entry retry.", SOURCE)
+        self.assertIn("REQUEST_RECONCILIATION_REQUIRED", SOURCE)
+
+    def test_position_stop_is_verified_and_close_is_bounded(self):
+        self.assertIn("POSITION_AND_SERVER_SL_CONFIRMED", SOURCE)
+        self.assertIn("PositionClose(g_position_ticket", SOURCE)
+        self.assertIn("InpMaxCloseAttempts", SOURCE)
+        self.assertIn("MANUAL_INTERVENTION_REQUIRED", SOURCE)
+
+    def test_transaction_and_account_metrics_are_captured(self):
+        self.assertIn("OnTradeTransaction", SOURCE)
+        self.assertIn("ACCOUNT_LEVERAGE", SOURCE)
+        self.assertIn("ACCOUNT_MARGIN_MODE", SOURCE)
+        self.assertIn("TERMINAL_PING_LAST", SOURCE)
+        self.assertIn("DEAL_COMMISSION", SOURCE)
+        self.assertIn("DEAL_SWAP", SOURCE)
+        self.assertIn("DEAL_PROFIT", SOURCE)
+
+    def test_no_live_or_external_network_path(self):
+        self.assertNotIn("OrderSendAsync", SOURCE)
+        self.assertNotIn("WebRequest(", SOURCE)
+        self.assertNotIn("SocketCreate(", SOURCE)
+
+
+if __name__ == "__main__":
+    unittest.main()
