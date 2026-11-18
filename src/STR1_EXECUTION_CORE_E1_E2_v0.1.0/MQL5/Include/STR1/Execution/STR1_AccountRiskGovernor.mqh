@@ -51,6 +51,7 @@ private:
          (string)policy.expected_account_mode+"|"+
          (policy.master_enabled?"1":"0")+"|"+
          DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+         DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_strategy_open_risk_currency,12)+"|"+
