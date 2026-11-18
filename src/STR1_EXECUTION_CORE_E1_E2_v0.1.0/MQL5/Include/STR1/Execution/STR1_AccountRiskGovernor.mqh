@@ -1674,7 +1674,6 @@ public:
       if(!m_initialized || !decision.allowed ||
          decision.reason_code!=STR1_RISK_ALLOW ||
          decision.intent_id!=intent.intent_id ||
-         decision.policy_id!=policy.policy_id ||
          decision.intent_fingerprint!=IntentFingerprint(intent))
         {
          reason="SUBMITTED_INTENT_DECISION_BINDING_INVALID";
@@ -1695,11 +1694,9 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!ValidateAccountPolicyBinding(policy,rows,false,reason))
-        {
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
+      // The submitted request's durable policy/intent fingerprints are the
+      // admission evidence. Do not require the mutable current policy file
+      // to remain unchanged to reconcile an already-sent broker request.
       int index=FindReservation(rows,intent.intent_id);
       if(index<0 ||
          (rows[index].state!=STR1_RESERVATION_SUBMITTED &&
