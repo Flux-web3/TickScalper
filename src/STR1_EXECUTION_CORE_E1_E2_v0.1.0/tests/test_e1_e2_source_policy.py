@@ -351,7 +351,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_account_wide_policy_binding_prevents_divergent_chart_policies(self):
         self.assertIn('m_policy_path=folder+"\\\\"+m_account_key+".policy"', GOVERNOR)
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
-        self.assertIn("ACCOUNT_POLICY_BINDING_MISSING", binding)
+        self.assertIn("ACCOUNT_POLICY_BINDING_MISSING", GOVERNOR)
+        self.assertIn("allow_first_bind", binding)
         self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", binding)
         self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
         self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
