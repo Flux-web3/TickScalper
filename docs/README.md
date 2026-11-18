@@ -5,7 +5,9 @@ This directory contains concise repository-side reference documents.
 ## Canonical references
 
 - [Current testing protocol](TESTING_PROTOCOL.md)
-- [GitHub upload workflow](GITHUB_WORKFLOW.md)
+- [GitHub upload workflow and Tickmill community onboarding](GITHUB_WORKFLOW.md)
+- [DEMO execution test plan](DEMO_EXECUTION_TEST_PLAN_v0.1.0.md)
+- [Strategy-to-execution contract](STRATEGY_EXECUTION_CONTRACT_v0.1.0.md)
 - [Notion setup and first validation guide](https://app.notion.com/p/4131ae148ede81ed87e5de61fc5811cd)
 - [Notion Stage 1 specification and acceptance gate](https://app.notion.com/p/4141ae148ede818fab36d009d3f48c71)
 
