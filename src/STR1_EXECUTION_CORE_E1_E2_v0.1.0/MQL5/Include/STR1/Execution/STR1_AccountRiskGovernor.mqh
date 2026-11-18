@@ -1270,14 +1270,15 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      STR1_Reservation row=rows[index];
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
       double epsilon=0.00000001;
       bool match=(row.strategy_id==intent.strategy_id &&
                   row.symbol==intent.symbol &&
                   row.magic_number==intent.magic_number &&
                   row.risk_policy_id==decision.policy_id &&
                   MathAbs(row.approved_volume-decision.approved_volume)<=epsilon &&
-                  MathAbs(row.approved_volume-decision.approved_volume)<=epsilon &&
+                  MathAbs(row.risk_currency-decision.calculated_stop_risk)<=0.01 &&
                   MathAbs(row.risk_currency-decision.reserved_risk)<=0.01 &&
                   MathAbs(row.margin_currency-decision.required_margin)<=0.01);
       if(KillSwitchExists()) match=false;
@@ -1315,7 +1316,8 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      STR1_Reservation row=rows[index];
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
       if(HasMatchingPositionOrOrder(row.symbol,row.magic_number))
         {
          reason="CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS";
@@ -1350,7 +1352,8 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      STR1_Reservation row=rows[index];
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
       if(HasMatchingPositionOrOrder(row.symbol,row.magic_number))
         {
          reason="CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS";
@@ -1383,7 +1386,8 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      STR1_Reservation row=rows[index];
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
       if(position_id==0 || row.position_identifier==0 ||
          row.position_identifier!=position_id)
         {
