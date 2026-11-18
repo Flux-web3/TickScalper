@@ -17,7 +17,8 @@ input datetime InpExpectedEndExclusive  = D'2026.01.01 00:00';
 
 // Output is written to the Strategy Tester agent's own MQL5/Files sandbox.
 // No FILE_COMMON is used: separate tester agents must not append to one file.
-#define PROBE_FOLDER "TickScalper\\STR1_TesterCoverageProbe"
+#define PROBE_ROOT_FOLDER "TickScalper"
+#define PROBE_FOLDER PROBE_ROOT_FOLDER+"\\STR1_TesterCoverageProbe"
 #define PROBE_SCHEMA "STR1_TESTER_COVERAGE_SCHEMA_0_1"
 
 int      g_minute_file=INVALID_HANDLE;
@@ -55,13 +56,14 @@ ulong    g_ask_flag_snapshot_without_change=0;
 ulong    g_bid_snapshot_change_without_flag=0;
 ulong    g_ask_snapshot_change_without_flag=0;
 ulong    g_unknown_flag_snapshots=0;
-ulong    g_same_millisecond_adjacent_snapshots_snapshots=0;
+ulong    g_same_millisecond_adjacent_snapshots=0;
 ulong    g_time_regressions=0;
 ulong    g_snapshots_on_whole_second=0;
 ulong    g_exact_1000ms_snapshot_gaps=0;
 ulong    g_minutes_with_spread_change=0;
 ulong    g_minute_rows_written=0;
 ulong    g_file_write_errors=0;
+ulong    g_summary_write_errors=0;
 
 // First/last tick details.
 ulong    g_first_tick_msc=0;
@@ -169,17 +171,34 @@ void CloseFiles()
      }
   }
 
+bool EnsureFolderExists(const string folder_name)
+  {
+   ResetLastError();
+   if(FolderCreate(folder_name))
+      return(true);
+
+   int create_error=GetLastError();
+
+   // FileIsExist() returns false with error 5018 when the path is a directory.
+   ResetLastError();
+   bool file_exists=FileIsExist(folder_name);
+   int existence_error=GetLastError();
+   if(!file_exists && existence_error==5018)
+      return(true);
+
+   PrintFormat("STR1 TESTER PROBE ERROR: CREATE_FOLDER_FAILED folder=%s create_error=%d existence_error=%d file_exists=%s",
+               folder_name,create_error,existence_error,BoolText(file_exists));
+   return(false);
+  }
+
 bool OpenOutputFiles()
   {
-   // FileOpen cannot create a directory tree. Create it inside this tester
-   // agent's sandbox (FolderCreate returns true if it already exists).
-   ResetLastError();
-   if(!FolderCreate(PROBE_FOLDER))
-     {
-      PrintFormat("STR1 TESTER PROBE ERROR: CREATE_OUTPUT_FOLDER_FAILED folder=%s error=%d",
-                  PROBE_FOLDER,GetLastError());
+   // FolderCreate does not recursively create parent directories.
+   // Create the parent first, then its child, in the tester agent's sandbox.
+   if(!EnsureFolderExists(PROBE_ROOT_FOLDER))
       return(false);
-     }
+   if(!EnsureFolderExists(PROBE_FOLDER))
+      return(false);
 
    string prefix=PROBE_FOLDER+"\\TCP_"+g_run_label;
    g_minute_path=prefix+"_minute.csv";
@@ -346,7 +365,13 @@ void WriteSummary(const int deinit_reason)
    bool server_match=(InpExpectedServer=="" || InpExpectedServer==g_observed_server);
    bool company_match=(InpExpectedCompanyToken=="" ||
                        StringFind(g_observed_company,InpExpectedCompanyToken)>=0);
-   string status=(g_valid_time_snapshots==0 ? "NO_TICKS_RECEIVED" : "FINALIZED_JOURNAL_AUDIT_REQUIRED");
+   string status="FINALIZED_JOURNAL_AUDIT_REQUIRED";
+   if(g_valid_time_snapshots==0)
+      status="NO_TICKS_RECEIVED";
+   else if(g_file_write_errors>0 || g_minute_rows_written!=g_active_minutes)
+      status="MINUTE_FILE_WRITE_ERROR";
+   else if(g_tick_read_failures>0 || g_invalid_time_ticks>0)
+      status="TICK_SNAPSHOT_READ_ERROR";
 
    uint bytes=FileWrite(g_summary_file,
                         PROBE_SCHEMA,g_run_label,InpDeclaredTickModel,
@@ -380,7 +405,10 @@ void WriteSummary(const int deinit_reason)
                         DoubleToString(g_point,10),DoubleToString(g_tick_size,10),
                         IntegerToString(g_digits));
    if(bytes==0)
+     {
+      g_summary_write_errors++;
       PrintFormat("STR1 TESTER PROBE ERROR: SUMMARY_WRITE_FAILED error=%d",GetLastError());
+     }
 
    FileFlush(g_minute_file);
    FileFlush(g_summary_file);
@@ -489,6 +517,7 @@ void OnTick()
      {
       g_tick_read_failures++;
       g_previous_quote_valid=false;
+      g_previous_tick_msc=0;
       return;
      }
    g_tick_snapshots_read++;
@@ -497,6 +526,7 @@ void OnTick()
      {
       g_invalid_time_ticks++;
       g_previous_quote_valid=false;
+      g_previous_tick_msc=0;
       return;
      }
 
