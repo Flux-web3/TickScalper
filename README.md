@@ -9,7 +9,7 @@ The first execution test scope is two separate harness instances in one Tickmill
 
 Future new community testers must register through the exact project IB link in the [Tickmill community onboarding guide](docs/COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md) before creating a new Tickmill account. Community distribution remains closed until an owner-approved compiled package is released.
 
-Automated source-policy CI has passed for the harness revisions tested so far, including the 40-test policy suite. This is not MQL5 compilation or broker execution evidence. The historical Strategy Tester/data-coverage work and observer quality investigation continue in parallel; they do not block mechanical DEMO order-lifecycle tests, but they remain necessary for historical strategy-performance claims.
+Automated source-policy CI passed on current Draft PR #10 head `92d2ba60dc1b2d494bf2b6a01b1b71a393bad8bd`: Python `compileall` passed and all **47 source-policy tests passed**. This is not MQL5 compilation or broker execution evidence. The latest source blob is `6f30a5052bfb380ec37e9d8fb76d50f3fae9b77e`; MetaEditor compile, EX5 production, MT5 runtime and broker order evidence remain NOT RUN. The historical Strategy Tester/data-coverage work and observer quality investigation continue in parallel; they do not block mechanical DEMO order-lifecycle tests, but they remain necessary for historical strategy-performance claims.
 
 ---
 
