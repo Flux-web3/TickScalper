@@ -348,9 +348,6 @@ bool ValidateInputs(string &reason)
      { reason="SYMBOL_SHORT_ONLY"; return false; }
    if(InpSide==EXEC_SELL && g_symbol_trade_mode==SYMBOL_TRADE_MODE_LONGONLY)
      { reason="SYMBOL_LONG_ONLY"; return false; }
-   ENUM_ORDER_TYPE_FILLING initial_filling;
-   if(!ChooseFilling(initial_filling))
-     { reason="FOK_FILLING_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE"; return false; }
    return true;
   }
 bool ExistingExposure(string &reason)
