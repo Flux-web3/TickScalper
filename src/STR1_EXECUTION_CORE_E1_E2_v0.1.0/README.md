@@ -90,27 +90,36 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Build and validation
 
-**Native compile completed:** the reconciled PR #13 branch was compiled by MetaEditor/MT5 5.0.0.6324 in [GitHub Actions run 44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515). The E1/E2 compile probe and E0 harness each produced EX5 with 0 errors / 0 warnings. The compile probe remains a no-trade script.
+**Latest source-policy and native compile evidence — 18 November 2026:**
 
-1. The compiled E1/E2 shared include files are in the delivered package under `E1-E2/`. Their SHA-256 values are recorded in the package manifest.
-2. The no-trade probe was compiled; it has **not yet been executed** inside a native Tickmill terminal.
-3. When approved for a dedicated DEMO runtime check, copy the shared include folder into the terminal's `MQL5/Include/STR1/Execution/` and copy `STR1_ExecutionCore_CompileProbe.ex5` into `MQL5/Scripts/`. Run the probe only as a separate no-trade acceptance step. It initializes/validates the file ledger and prints account identity and exact EURUSD/XAUUSD Market Watch execution/filling/order/contract metadata; it does not evaluate a trade intent or send an order.
-4. Complete native ledger replay, malformed/tampered-row handling, restart/crash recovery, same-host two-chart/two-terminal lock contention, risk-boundary, HALT/CLEAR, emergency-close and manual-recovery tests.
-5. E0 Tickmill-Demo paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance remains required before any E1/E2 adapter arming or strategy-intent connection.
-6. The compiled, hash-bound ZIP is delivered with the GitHub build/evidence references. GitHub remains the canonical source/evidence record.
+- E0 source-policy: **51/51 passed**, [run 44366209675](https://github.com/Flux-web3/TickScalper/actions/runs/44366209675).
+- E1/E2 source-policy: **75/75 passed**, [run 44366209493](https://github.com/Flux-web3/TickScalper/actions/runs/44366209493).
+- Native MetaEditor / MT5 5.0.0.6324: E0 harness and E1/E2 compile probe each generated EX5 with **0 errors / 0 warnings**, [run 44366209444](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444).
+- E0 harness EX5 SHA-256: `EB0D91A2D5FD637572E011FDCF66C89FAC216E624431B6375BB0D5C09C1E068A`.
+- E1/E2 compile-probe EX5 SHA-256: `9D8536E4F2A9B2E33B2B6D343C363C69F2D454F9B97BB3E45EA0BE2E478705EA`.
+- Build package: [artifact 14455584636](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444/artifacts/14455584636). The manifest binds the E0/E1/E2 source, compiler logs and generated EX5 files. Build-context commit: `dafc715b1f1f09984ba8e1dd9e4d095b352f7c5b`; PR #14 head: `f42420030c5ae432a2136bd2f0b13e58b64e33f7`.
+- PR #14 remains open against PR #13's branch; PR #13 remains open against the E0 branch. Neither is merged into `main`.
 
-## Validation state — 18 November 2026
+### Quote timestamp correction in PR #14
 
-- Python source-policy suite: **74/74 passed**, including the direct no-trade probe regression, in [PR #13 run 44348993449](https://github.com/Flux-web3/TickScalper/actions/runs/44348993449).
-- Native MetaEditor build: **PASS — both E0 and E1/E2 compile probes generated EX5 with 0 errors / 0 warnings** in [run 44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515).
-- E0 EX5 SHA-256: `D547A7B6364F96542EC95F717145F34CC2C243A1864DDF81963952F1D0604A08`.
-- E1/E2 probe EX5 SHA-256: `D9108518859F66C6B1A109FADB5FFFCAFB7858C60037AAA2C174307930AB36FC`.
-- [Compiled artifact 14446713491](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515/artifacts/14446713491) contains the source, shared headers, compiler logs, both EX5 files and verified manifest.
-- Current PR #13 head: `45b3560a07b0a8a3c53b511b611fa81d75b7e2d5`; the branch is reconciled with the latest E0 baseline.
-- Native compile-probe execution: **NOT RUN**.
-- Native ledger replay, restart/crash, multi-chart/terminal lock contention and E1/E2 DEMO execution: **NOT RUN**.
-- E0 Tickmill-Demo paired order lifecycle: **NOT RUN**.
-- STR-01 / STR-02 integration: **NOT STARTED**.
+The E1 adapter now validates that the source tick has a positive `time_msc`, captures the exact `MqlTick.time_msc` used to construct the market request, and stores it in `STR1_ExecutionReport.request_quote_time_msc` before `OrderCheck()`. The previous whole-second approximation `TimeTradeServer()*1000` has been removed. This makes the request quote reference precise to the feed timestamp; it does not make local OrderSend duration a pure network-latency measurement.
+
+### Native runtime acceptance still outstanding
+
+1. The no-trade compile probe has been compiled, but has **not yet been executed** inside the actual Tickmill-Demo terminal.
+2. Run native ledger initialization/replay, malformed/tampered-row handling, restart/crash recovery, and same-host two-chart/two-terminal lock contention.
+3. Run risk-boundary, stale-quote, pending-order, missing-stop, HALT/CLEAR, emergency-close and manual-recovery tests.
+4. Complete the E0 Tickmill-Demo unarmed preflight/negative matrix and paired EURUSD/XAUUSD BUY/SELL lifecycle before connecting STR-01 or STR-02 trade intents to E1/E2.
+
+The E1/E2 compile probe remains a **no-trade script**. It initializes/validates the ledger and reports account/symbol metadata but does not evaluate a trade intent or send an order. Source-policy tests are regression checks over source text; they are not substitutes for runtime MT5 tests.
+
+## Validation boundary
+
+The current evidence establishes source-policy regression coverage and successful native MQL5 compilation/code generation on a Windows MetaEditor runner. It does not establish broker-connected execution, FILE_COMMON runtime locking/recovery, demo/live execution parity, strategy performance, profitability, or LIVE readiness.
+
+- E1/E2 adapter integration with STR-01: **NOT STARTED**.
+- E1/E2 terminal ledger/restart/concurrency tests: **NOT RUN**.
+- E0 Tickmill-Demo attach/preflight and paired order lifecycle: **NOT RUN**.
 - LIVE execution and community distribution: **NOT APPROVED**.
 
 See [E1/E2 build specification](../../../../docs/EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md).
