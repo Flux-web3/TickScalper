@@ -200,7 +200,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_position_visible_requires_magic_symbol_direction_stop_and_volume(self):
         block = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
         for token in ("POSITION_MAGIC", "POSITION_TYPE", "POSITION_IDENTIFIER",
-                      "governor.ValidateSubmittedIntent", "governor.ValidateFilledPositionRisk"):
+                      "governor.ValidateSubmittedIntent", "governor.ValidateFilledPositionRisk",
+                      "observed_position_id"):
             self.assertIn(token, block)
         filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
         for token in ("POSITION_SL", "POSITION_VOLUME", "POSITION_PRICE_OPEN",
@@ -362,7 +363,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_account_wide_policy_binding_prevents_divergent_chart_policies(self):
         self.assertIn('m_policy_path=folder+"\\\\"+m_account_key+".policy"', GOVERNOR)
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
-        self.assertIn("ACCOUNT_POLICY_BINDING_MISSING", GOVERNOR)
+        self.assertIn("ACCOUNT_RISK_POLICY_BINDING_MISSING", GOVERNOR)
         self.assertIn("allow_first_bind", binding)
         self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", binding)
         self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
@@ -486,6 +487,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("observed_position_id", confirm)
         self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,position_identifier)", confirm)
         self.assertIn("POST_FILL_POSITION_IDENTITY_MISMATCH", GOVERNOR)
+        self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason)', GOVERNOR)
 
     def test_price_bounded_execution_is_required_only_for_new_entries(self):
         bounded = ADAPTER.split("bool PriceBoundedEntryExecution", 1)[1].split("bool TradePermissions", 1)[0]
@@ -518,7 +520,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
                       "POST_FILL_DAILY_LOSS_LIMIT_REACHED",
-                      "WriteKillSwitch(breach)"):
+                      "PersistAccountHalt(ledger_handle,breach,halt_error)"):
             self.assertIn(token, filled)
         self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id', filled)
 
