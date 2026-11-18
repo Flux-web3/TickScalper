@@ -509,15 +509,7 @@ private:
          reason="EXISTING_STOP_RISK_INPUT_INVALID";
          return false;
         }
-      if(order_type==ORDER_TYPE_BUY && stop>=entry)
-        {
-         // A stop above entry locks profit; its stop-out loss component is zero.
-        }
-      else if(order_type==ORDER_TYPE_SELL && stop<=entry)
-        {
-         // A stop below entry locks profit; its stop-out loss component is zero.
-        }
-      else if(order_type!=ORDER_TYPE_BUY && order_type!=ORDER_TYPE_SELL)
+      if(order_type!=ORDER_TYPE_BUY && order_type!=ORDER_TYPE_SELL)
         {
          reason="EXISTING_POSITION_TYPE_INVALID";
          return false;
@@ -575,7 +567,11 @@ private:
       for(int i=0;i<PositionsTotal();i++)
         {
          ulong ticket=PositionGetTicket(i);
-         if(ticket==0) continue;
+         if(ticket==0)
+           {
+            reason="EXISTING_POSITION_TICKET_READ_FAILED";
+            return false;
+           }
          string symbol=PositionGetString(POSITION_SYMBOL);
          ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
          ENUM_POSITION_TYPE pos_type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
