@@ -209,10 +209,6 @@ def parse_journal(
         report["coverage_status"] = "REPEATED_RUN_SUMMARY_LINES"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
-    elif not single_run_confirmed:
-        report["coverage_status"] = "SINGLE_RUN_CONFIRMATION_REQUIRED"
-        report["accepted_real_tick_minutes"] = None
-        report["accepted_real_tick_minute_share"] = None
     elif chosen["absent"] is None and chosen["discarded"] is None and not assume_unreported_zero:
         report["coverage_status"] = "NO_RUN_LEVEL_TICK_CLASSIFICATION_FOUND"
         report["accepted_real_tick_minutes"] = None
@@ -247,6 +243,10 @@ def parse_journal(
             accepted = total - generated
             if total <= 0 or absent_count < 0 or discarded_count < 0 or accepted < 0:
                 report["coverage_status"] = "INVALID_JOURNAL_MINUTE_COUNTS"
+                report["accepted_real_tick_minutes"] = None
+                report["accepted_real_tick_minute_share"] = None
+            elif not single_run_confirmed:
+                report["coverage_status"] = "SINGLE_RUN_CONFIRMATION_REQUIRED"
                 report["accepted_real_tick_minutes"] = None
                 report["accepted_real_tick_minute_share"] = None
             else:
