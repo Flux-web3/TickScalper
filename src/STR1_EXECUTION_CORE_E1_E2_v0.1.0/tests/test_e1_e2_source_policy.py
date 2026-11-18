@@ -645,5 +645,18 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn('operator_confirmation!="CLEAR_STR1_ACCOUNT_KILL_SWITCH"', clear)
 
 
+    def test_execution_report_uses_exact_request_quote_milliseconds(self):
+        quote = ADAPTER.split("bool CurrentQuote", 1)[1].split("bool FokAllowed", 1)[0]
+        builder = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
+        self.assertIn("tick.time_msc<=0", quote)
+        self.assertIn("long &request_quote_time_msc", ADAPTER)
+        self.assertIn("request_quote_time_msc=tick.time_msc", builder)
+        self.assertIn("report.request_quote_time_msc=request_quote_time_msc", submit)
+        self.assertNotIn("TimeTradeServer()*1000", submit)
+        self.assertLess(submit.index("report.request_quote_time_msc=request_quote_time_msc"),
+                        submit.index("OrderCheck(request,check)"))
+
+
 if __name__ == "__main__":
     unittest.main()
