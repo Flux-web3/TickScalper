@@ -30,7 +30,7 @@ Under the terminal's shared data folder:
 
 `Terminal\Common\Files\TickScalper\STR1_TesterCoverageProbe\`
 
-In MT5, open **File → Open Shared Data Folder**, then open `Files/TickScalper/STR1_TesterCoverageProbe`.
+The EA prints `TERMINAL_COMMONDATA_PATH` in the Strategy Tester Journal. Copy that full path into Windows File Explorer and open `Files\TickScalper\STR1_TesterCoverageProbe` beneath it.
 
 - `TCP_<RunLabel>_minute.csv` — one row per active minute, including spread range and quote/timing counters.
 - `TCP_<RunLabel>_summary.csv` — one run-level summary.
