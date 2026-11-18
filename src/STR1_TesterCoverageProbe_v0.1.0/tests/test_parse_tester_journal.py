@@ -111,11 +111,10 @@ Core 2 XAUUSD : real ticks discarded for 15 minutes of 100 total minute bars, ev
         self.assertIsNone(result["accepted_real_tick_minute_share"])
 
     def test_journal_utf16le_bom_decodes_and_parses(self):
-        sample = (
-            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\\n"
-            "Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used\\n"
-        )
-        raw = b"\\xff\\xfe" + sample.encode("utf-16-le")
+        sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
+Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
+"""
+        raw = bytes.fromhex("fffe") + sample.encode("utf-16-le")
         decoded, encoding = MODULE.decode_journal_bytes(raw)
         self.assertEqual(encoding, "utf-16")
         result = MODULE.parse_journal(
@@ -127,10 +126,9 @@ Core 2 XAUUSD : real ticks discarded for 15 minutes of 100 total minute bars, ev
         self.assertEqual(result["accepted_real_tick_minutes"], 70)
 
     def test_journal_utf16le_without_bom_decodes_and_parses(self):
-        sample = (
-            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\\n"
-            "Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used\\n"
-        )
+        sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
+Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
+"""
         raw = sample.encode("utf-16-le")
         decoded, encoding = MODULE.decode_journal_bytes(raw)
         self.assertEqual(encoding, "utf-16-le")
