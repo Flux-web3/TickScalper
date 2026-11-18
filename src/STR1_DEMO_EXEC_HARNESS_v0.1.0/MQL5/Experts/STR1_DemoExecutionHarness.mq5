@@ -634,7 +634,12 @@ int OnInit()
    g_trade.SetExpertMagicNumber(InpMagicNumber); g_trade.SetDeviationInPoints((ulong)InpMaxDeviationPoints);
    g_trade.SetAsyncMode(false);
    if(!g_trade.SetTypeFillingBySymbol(_Symbol)) { Fail("FILL_POLICY_NOT_RESOLVED"); return INIT_FAILED; }
-   EventSetTimer(1);
+   ResetLastError();
+   if(!EventSetTimer(1))
+     {
+      Fail("REQUIRED_ONE_SECOND_MANAGEMENT_TIMER_COULD_NOT_BE_STARTED error="+(string)GetLastError());
+      return INIT_FAILED;
+     }
    if(InpArmExecution)
      {
       string permission="";
