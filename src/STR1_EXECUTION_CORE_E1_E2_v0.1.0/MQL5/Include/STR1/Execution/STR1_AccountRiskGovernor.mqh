@@ -13,6 +13,7 @@ private:
    string m_lock_path;
    string m_ledger_path;
    string m_kill_path;
+   string m_policy_path;
    bool   m_initialized;
 
    // 64-bit non-cryptographic FNV-style hash. Used for file partitioning
@@ -904,19 +905,131 @@ private:
       return false;
      }
 
+   bool HasActiveReservations(STR1_Reservation &rows[])
+     {
+      for(int i=0;i<ArraySize(rows);i++)
+         if(rows[i].state!=STR1_RESERVATION_RELEASED)
+            return true;
+      return false;
+     }
+
+   bool ReadAccountPolicyBinding(string &fingerprint,string &policy_id,string &reason)
+     {
+      fingerprint="";
+      policy_id="";
+      reason="";
+      ResetLastError();
+      int handle=FileOpen(m_policy_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle==INVALID_HANDLE)
+        {
+         reason="ACCOUNT_POLICY_BINDING_READ_FAILED error="+(string)GetLastError();
+         return false;
+        }
+      string line=FileReadString(handle);
+      bool has_extra=!FileIsEnding(handle);
+      if(has_extra)
+        {
+         string extra=FileReadString(handle);
+         reason="ACCOUNT_POLICY_BINDING_HAS_EXTRA_RECORDS";
+         FileClose(handle);
+         return false;
+        }
+      FileClose(handle);
+      string fields[];
+      ushort separator=(ushort)StringGetCharacter("|",0);
+      int count=StringSplit(line,separator,fields);
+      if(count!=3 || fields[0]!="STR1POLICY1" ||
+         !STR1_IsSafeToken(fields[1],1,24) ||
+         !STR1_IsSafeToken(fields[2],3,32))
+        {
+         reason="ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID";
+         return false;
+        }
+      fingerprint=fields[1];
+      policy_id=fields[2];
+      return true;
+     }
+
+   bool WriteAccountPolicyBinding(const STR1_RiskPolicy &policy,string &reason)
+     {
+      reason="";
+      string line="STR1POLICY1|"+PolicyFingerprint(policy)+"|"+policy.policy_id;
+      ResetLastError();
+      int handle=FileOpen(m_policy_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle==INVALID_HANDLE)
+        {
+         reason="ACCOUNT_POLICY_BINDING_WRITE_OPEN_FAILED error="+(string)GetLastError();
+         return false;
+        }
+      ResetLastError();
+      uint written=FileWriteString(handle,line+"\r\n");
+      if(written==0)
+        {
+         reason="ACCOUNT_POLICY_BINDING_WRITE_FAILED error="+(string)GetLastError();
+         FileClose(handle);
+         return false;
+        }
+      FileFlush(handle);
+      FileClose(handle);
+
+      string saved_fingerprint="",saved_policy_id="",read_reason="";
+      if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,read_reason) ||
+         saved_fingerprint!=PolicyFingerprint(policy) ||
+         saved_policy_id!=policy.policy_id)
+        {
+         reason="ACCOUNT_POLICY_BINDING_READBACK_FAILED "+read_reason;
+         return false;
+        }
+      return true;
+     }
+
+   bool ValidateAccountPolicyBinding(const STR1_RiskPolicy &policy,
+                                     STR1_Reservation &rows[],
+                                     const bool allow_first_bind,string &reason)
+     {
+      reason="";
+      if(FileIsExist(m_policy_path,FILE_COMMON))
+        {
+         string saved_fingerprint="",saved_policy_id="";
+         if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,reason))
+            return false;
+         if(saved_fingerprint!=PolicyFingerprint(policy) ||
+            saved_policy_id!=policy.policy_id)
+           {
+            reason="ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND";
+            return false;
+           }
+         return true;
+        }
+
+      if(!allow_first_bind)
+        {
+         reason="ACCOUNT_RISK_POLICY_BINDING_MISSING";
+         return false;
+        }
+      if(HasActiveReservations(rows) || PositionsTotal()>0 || OrdersTotal()>0)
+        {
+         reason="CANNOT_INITIAL_BIND_POLICY_WITH_EXISTING_RESERVATIONS_POSITIONS_OR_ORDERS";
+         return false;
+        }
+      return WriteAccountPolicyBinding(policy,reason);
+     }
+
    bool HasMatchingPositionOrOrder(const string symbol,const ulong magic)
      {
       for(int i=0;i<PositionsTotal();i++)
         {
          ulong ticket=PositionGetTicket(i);
-         if(ticket>0 && PositionGetString(POSITION_SYMBOL)==symbol &&
+         if(ticket==0) return true; // Unknown enumeration state is treated as still exposed.
+         if(PositionGetString(POSITION_SYMBOL)==symbol &&
             (ulong)PositionGetInteger(POSITION_MAGIC)==magic)
             return true;
         }
       for(int j=0;j<OrdersTotal();j++)
         {
          ulong ticket=OrderGetTicket(j);
-         if(ticket>0 && OrderGetString(ORDER_SYMBOL)==symbol &&
+         if(ticket==0) return true; // Unknown enumeration state is treated as still exposed.
+         if(OrderGetString(ORDER_SYMBOL)==symbol &&
             (ulong)OrderGetInteger(ORDER_MAGIC)==magic)
             return true;
         }
