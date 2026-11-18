@@ -322,5 +322,32 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("EA_REMOVED_WITH_UNRESOLVED_REQUEST_OR_CLOSE_STATE", deinit)
 
 
+    def test_close_retries_are_limited_to_explicit_transient_rejections(self):
+        helper = SOURCE.split("bool IsCloseRetryableRejectRetcode", 1)[1].split("void BeginClose", 1)[0]
+        retry_switch = helper.split("switch", 1)[1].split("return false;", 1)[0]
+        for retcode in ("TRADE_RETCODE_REQUOTE", "TRADE_RETCODE_PRICE_CHANGED",
+                        "TRADE_RETCODE_PRICE_OFF"):
+            self.assertIn(retcode, retry_switch)
+        for retcode in ("TRADE_RETCODE_DONE_PARTIAL", "TRADE_RETCODE_PLACED",
+                        "TRADE_RETCODE_TIMEOUT", "TRADE_RETCODE_CONNECTION",
+                        "TRADE_RETCODE_ERROR"):
+            self.assertNotIn(retcode, retry_switch)
+
+        close = SOURCE.split("if(g_state==ST_CLOSING)", 1)[1].split("int OnInit()", 1)[0]
+        self.assertIn("if(g_close_retcode==TRADE_RETCODE_DONE)", close)
+        self.assertIn("CLOSE_REPORTED_DONE_BUT_POSITION_STILL_OPEN_AFTER_10_SECONDS", close)
+        self.assertIn("CLOSE_REJECTION_NOT_ON_TRANSIENT_RETRY_WHITELIST", close)
+        self.assertIn("IsCloseRetryableRejectRetcode(g_close_retcode)", close)
+
+    def test_partial_placed_and_unknown_close_outcomes_are_never_auto_retried(self):
+        begin = SOURCE.split("void BeginClose", 1)[1].split("void LogWaitEvent", 1)[0]
+        self.assertIn("g_retcode==TRADE_RETCODE_DONE_PARTIAL", begin)
+        self.assertIn("g_retcode==TRADE_RETCODE_PLACED", begin)
+        self.assertIn("!close_complete && !retryable_rejection && !known_rejection", begin)
+        reconcile = SOURCE.split("if(g_state==ST_CLOSING)", 1)[1].split("int OnInit()", 1)[0]
+        self.assertLess(reconcile.index("if(g_close_outcome_uncertain)"),
+                        reconcile.index("if(g_close_attempts>=InpMaxCloseAttempts)"))
+
+
 if __name__ == "__main__":
     unittest.main()
