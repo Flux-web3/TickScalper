@@ -278,8 +278,11 @@ public:
       // these operations retains the reservation and requires reconciliation.
       if(!governor.MarkSubmitted(intent.intent_id,reason))
         {
-         report.state=STR1_EXEC_MANUAL_INTERVENTION;
-         report.reconciliation_note="SUBMISSION_STATE_COULD_NOT_BE_PERSISTED_NO_ORDER_SENT "+reason;
+         string release_reason="";
+         bool released=governor.ReleasePreSend(intent.intent_id,release_reason);
+         report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note="SUBMISSION_ADMISSION_BLOCKED_NO_ORDER_SENT "+
+                                   reason+" release="+release_reason;
          return false;
         }
 
