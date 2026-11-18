@@ -10,7 +10,7 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 4. Attach two independent instances concurrently: EURUSD on one chart and XAUUSD on another. Use separate Run IDs and Magic Numbers.
 5. Complete a paired BUY round, then a paired SELL round using new identities for both instruments. The requests are independent and may trigger on different next-eligible ticks; this is not an atomic pair.
 6. Independently reconcile risk, margin, fill prices, commission, swap and P&L.
-7. Measure repeated client-call, transaction-callback and position-confirmation intervals; record terminal ping separately.
+7. Measure OrderCheck and OrderSend call durations separately, plus transaction-callback, position-confirmation and close-call intervals; throttle repeated preflight-wait events so tick-rate logging does not dominate the measurements. Record terminal ping separately.
 8. Gather execution context per instrument in parallel: spread, session, volatility, quote age, symbol contract settings, account leverage/margin mode, required/free margin, rejection codes and deal slippage. Keep separate datasets and reconcile combined account exposure.
 9. Extend to rejection, partial-fill, stop-trigger, restart and disconnect scenarios only after the basic lifecycle passes.
 10. Freeze reusable TradeIntent, RiskDecision, OrderRequest, ExecutionReport, PositionSnapshot and ExecutionEvent contracts before STR-01/STR-02 signal integration.
