@@ -246,11 +246,6 @@ private:
    bool ValidatePolicy(const STR1_RiskPolicy &policy,string &reason)
      {
       reason="";
-      if(!policy.master_enabled)
-        {
-         reason="MASTER_TRADING_DISABLED";
-         return false;
-        }
       if(!STR1_IsSafeToken(policy.policy_id,3,32) ||
          policy.expected_company=="" || policy.expected_server=="" ||
          policy.expected_account_currency=="" || policy.expected_account_login<=0 ||
@@ -582,7 +577,8 @@ private:
         }
       if(action=="VISIBLE")
         {
-         if(position_id==0)
+         if(position_id==0 ||
+            (row.position_identifier>0 && row.position_identifier!=position_id))
            {
             reason="POSITION_IDENTIFIER_REQUIRED";
             EndTransaction(lock_handle,ledger_handle);
@@ -820,6 +816,11 @@ public:
          error="GOVERNOR_NOT_INITIALIZED";
          return false;
         }
+      if(reason=="")
+        {
+         error="KILL_SWITCH_REASON_REQUIRED";
+         return false;
+        }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,error)) return false;
       STR1_Reservation rows[];
@@ -963,6 +964,14 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+      if(!policy.master_enabled)
+        {
+         reason="MASTER_TRADING_DISABLED";
+         decision.reason_code=STR1_RISK_MASTER_DISABLED;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(!FindRowsAndCheckDuplicate(rows,intent,reason))
         {
          if(StringFind(reason,"INTENT_ID")>=0)
@@ -987,7 +996,14 @@ public:
       decision.daily_net_pnl=daily_net;
       if(daily_net<=-policy.max_daily_loss_currency)
         {
-         WriteKillSwitch("DAILY_LOSS_LIMIT_REACHED");
+         if(!WriteKillSwitch("DAILY_LOSS_LIMIT_REACHED"))
+           {
+            reason="DAILY_LOSS_LIMIT_REACHED_AND_PERSISTENT_KILL_SWITCH_WRITE_FAILED";
+            decision.reason_code=STR1_RISK_LEDGER_UNAVAILABLE;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
          reason="DAILY_NET_PNL_LIMIT_REACHED";
          decision.reason_code=STR1_RISK_DAILY_LOSS_LIMIT;
          decision.reason=reason;
@@ -1335,13 +1351,23 @@ public:
          return false;
         }
       int index=FindReservation(rows,intent_id);
-      if(index<0 || rows[index].state==STR1_RESERVATION_RELEASED)
+      if(index<0 ||
+         (rows[index].state!=STR1_RESERVATION_VISIBLE &&
+          rows[index].state!=STR1_RESERVATION_CLOSING &&
+          rows[index].state!=STR1_RESERVATION_UNKNOWN))
         {
-         reason="ACTIVE_RESERVATION_NOT_FOUND";
+         reason="FLAT_RELEASE_REQUIRES_VISIBLE_CLOSING_OR_UNKNOWN_RESERVATION";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
       STR1_Reservation row=rows[index];
+      if(position_id==0 || row.position_identifier==0 ||
+         row.position_identifier!=position_id)
+        {
+         reason="FLAT_RELEASE_POSITION_IDENTIFIER_DOES_NOT_MATCH_DURABLE_RESERVATION";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(!VerifyFlatHistory(position_id,row.symbol,row.magic_number,reason))
         {
          EndTransaction(lock_handle,ledger_handle);
