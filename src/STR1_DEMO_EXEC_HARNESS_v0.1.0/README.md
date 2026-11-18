@@ -12,7 +12,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - The supported instrument families are EURUSD and XAUUSD (gold). Exact Market Watch symbol is required, including any suffix.
 - One market request maximum per unique Run ID. Do not run duplicate harness instances or concurrent writers in one terminal.
 - Default arming is OFF. Unarmed metadata preflight needs no Magic Number or trade-risk/cost values. An order requires InpArmExecution=true, a non-zero unique Magic Number, confirmed cost model and InpArmToken=ARM_STR1_DEMO_<RUN_ID>.
-- One symbol, one position and one order per run. Run two instances concurrently: EURUSD and XAUUSD. Each requires its own unique Run ID, symbol lock and evidence bundle; an armed run additionally requires a unique non-zero Magic Number. Existing positions or pending orders on that symbol block entry.
+- One symbol, one position and one order per run. Run two instances concurrently: EURUSD and XAUUSD. Each requires its own unique Run ID, symbol lock and evidence bundle; an armed run additionally requires a unique non-zero Magic Number. Existing positions or pending orders on that symbol block entry. Failed position/order enumeration now also blocks entry as unknown exposure; EA removal enumerates every position on the chart symbol, including additional hedging-mode positions, and fails to manual intervention if enumeration is incomplete.
 - Hard volume ceiling is 0.01 lot. Sizing rounds down to broker volume step.
 - Stop exposure is calculated with OrderCalcProfit plus explicit round-turn commission and adverse-slippage reserves. Minimum-volume overflow blocks entry.
 - Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
@@ -31,13 +31,15 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 ## Current acceptance status — 18 November 2026
 
-- E0 source-policy CI: **PASS — 51/51** in [run 44366209675](https://github.com/Flux-web3/TickScalper/actions/runs/44366209675).
-- E1/E2 source-policy CI: **PASS — 75/75** in [run 44366209493](https://github.com/Flux-web3/TickScalper/actions/runs/44366209493).
-- Native MetaEditor 5.0.0.6324: **PASS — E0 and E1/E2 compile probe both generated EX5 with 0 errors / 0 warnings** in [run 44366209444](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444).
-- E0 EX5 SHA-256: `EB0D91A2D5FD637572E011FDCF66C89FAC216E624431B6375BB0D5C09C1E068A`.
-- E1/E2 compile-probe EX5 SHA-256: `9D8536E4F2A9B2E33B2B6D343C363C69F2D454F9B97BB3E45EA0BE2E478705EA`.
-- [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) head: `f42420030c5ae432a2136bd2f0b13e58b64e33f7`, stacked on PR #13 head `bde3c6df479e4538346da10088b347725e98bdf5`. Both PRs remain open; neither change is merged into `main`.
-- [Build artifact 14455584636](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444/artifacts/14455584636) contains both compile targets, MQ5 sources, shared headers, compiler logs and manifest. Manifest build-context commit: `dafc715b1f1f09984ba8e1dd9e4d095b352f7c5b`.
+- E0 source-policy CI: **PASS — 52/52** in [run 44371752520](https://github.com/Flux-web3/TickScalper/actions/runs/44371752520).
+- E1/E2 source-policy CI: **PASS — 75/75** in [run 44371752627](https://github.com/Flux-web3/TickScalper/actions/runs/44371752627).
+- Native MetaEditor 5.0.0.6324: **PASS — E0 and E1/E2 compile probe both generated EX5 with 0 errors / 0 warnings** in [run 44371752485](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485).
+- E0 EX5 SHA-256: `94A41EB56D89FD17902EA35E487061C05A45304E72D8F1DA612D0B25A52117AE`.
+- E1/E2 compile-probe EX5 SHA-256: `08BC4C612D30E2EA1845085B0D7CECEAC6EBB54F7559FE095F92B7176D82E207`.
+- [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) tested head: `6239d55a73633b5aec910ca21ebd18728b1537cb`, stacked on PR #13 head `bde3c6df479e4538346da10088b347725e98bdf5`. PR #13 and PR #14 remain open; neither is merged into `main`.
+- [Build artifact 14458124455](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485/artifacts/14458124455) contains E0/E1/E2 sources, both EX5 files, compiler logs, JSON results and manifest. Manifest build-context commit: `53f2ec574b46af5ec3045098e23002a6726b941a`. Artifact ZIP SHA-256: `7838f867e35b2ae87919927bb7cfb05959fa1aed37146e3a3a4ede282d992f74`.
+- The 11 manifest file hashes and byte counts were independently recomputed after download: **11/11 matched**.
+- MetaEditor CLI exit code was `1` for each single-file compile. This is expected: MetaEditor returns the number of successfully compiled files (one per invocation); the decisive checks are the compiler log's `Result: 0 errors, 0 warnings` and the freshly generated EX5. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
 - MT5 local Tickmill terminal attach / load / unarmed metadata preflight: **NOT RUN**.
 - Tickmill-Demo negative preflight matrix: **NOT RUN**.
 - Paired EURUSD/XAUUSD DEMO BUY and SELL lifecycle, including history reconciliation: **NOT RUN**.
@@ -46,7 +48,7 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 ## Compile and test sequence
 
-1. **Latest native compile:** MetaEditor / MT5 5.0.0.6324 compiled the PR #14 E0 harness and E1/E2 compile probe with 0 errors and 0 warnings. The exact PR build is [run 44366209444](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444); its source commit is GitHub's PR merge-context commit `dafc715b1f1f09984ba8e1dd9e4d095b352f7c5b`, built from PR #14 head `f42420030c5ae432a2136bd2f0b13e58b64e33f7` plus PR #13 base `bde3c6df479e4538346da10088b347725e98bdf5`. E0 EX5 SHA-256: `EB0D91A2D5FD637572E011FDCF66C89FAC216E624431B6375BB0D5C09C1E068A`; E1/E2 probe EX5 SHA-256: `9D8536E4F2A9B2E33B2B6D343C363C69F2D454F9B97BB3E45EA0BE2E478705EA`. Download the [compiled artifact 14455584636](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444/artifacts/14455584636). The package manifest lists individual file hashes. This is a Windows-hosted compiler build; local Tickmill terminal load and runtime acceptance are still separate gates.
+1. **Latest native compile:** MetaEditor / MT5 5.0.0.6324 compiled the final E0 harness and E1/E2 compile probe with 0 errors and 0 warnings in [run 44371752485](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485). Build-context commit: `53f2ec574b46af5ec3045098e23002a6726b941a`, representing PR #14 head `6239d55a73633b5aec910ca21ebd18728b1537cb` plus PR #13 base `bde3c6df479e4538346da10088b347725e98bdf5`. E0 EX5 SHA-256: `94A41EB56D89FD17902EA35E487061C05A45304E72D8F1DA612D0B25A52117AE`; E1/E2 probe EX5 SHA-256: `08BC4C612D30E2EA1845085B0D7CECEAC6EBB54F7559FE095F92B7176D82E207`. Download the [compiled artifact 14458124455](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485/artifacts/14458124455). Its 11 source/binary/log/manifest entries were independently verified against their recorded SHA-256 and byte counts. MetaEditor returns exit code 1 for a single successfully compiled file; the workflow correctly checks the result line and a fresh EX5, not an assumed zero exit code. Local Tickmill terminal load and runtime acceptance remain separate gates.
 2. Complete static source review: DEMO-only, tester refusal, one-shot entry, bounded close retries, no strategy wiring and no LIVE branch.
 3. Attach with InpArmExecution=false. Verify identity and symbol metadata, then confirm zero orders.
 4. Run negative tests: wrong company/server/symbol/account mode, missing/duplicate Tester ID or Run ID, zero Magic Number, missing risk budget, volume cap, invalid stop/spread/cost model, wrong arm token and disabled permissions. Trade-specific invalid inputs must block only the armed path; unarmed preflight must remain able to capture identity and symbol metadata without those risk inputs.
