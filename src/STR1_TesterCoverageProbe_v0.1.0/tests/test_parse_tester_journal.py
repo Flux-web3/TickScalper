@@ -73,6 +73,7 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
             "Core 1 EURUSD : real ticks absent for 20 minutes of 1000 total minute bars, every tick generation used\n"
             "Core 1 EURUSD : real ticks discarded for 30 minutes of 1000 total minute bars, every tick generation used",
             symbol="EURUSD",
+            single_run_confirmed=True,
         )
         self.assertEqual(result["real_ticks_absent_minutes"], 20)
         self.assertEqual(result["real_ticks_discarded_minutes"], 30)
@@ -83,6 +84,7 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
             "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\n"
             "Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used",
             symbol="EURUSD",
+            single_run_confirmed=True,
         )
         self.assertEqual(result["real_ticks_absent_minutes"], 10)
         self.assertEqual(result["real_ticks_discarded_minutes"], 20)
