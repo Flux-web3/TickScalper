@@ -13,9 +13,9 @@ Automated source-policy CI passed on current Draft PR #10 head `120846376a4dc6c1
 
 ---
 
-# TickScalper — STR-01 Observer
+# TickScalper — STR-01 observer lineage and current test tracks
 
-**Current project status:** v0.3.0 Exness evidence archived; v0.4.0 source snapshot is historical and was never run; active development is the v0.4.1 Tickmill DEMO/LIVE read-only observer (draft-only, not compiled)  
+**Current project status:** v0.3.0 Exness evidence is archived; v0.4.0 is an unrun historical source snapshot; v0.4.1 is the predecessor observer candidate; v0.4.2 is the current read-only observer candidate on Draft PR #8; the separate one-shot Tickmill DEMO execution harness is source-only on Draft PR #10. PR #9 separately covers Strategy Tester historical coverage. None of these PRs is merged or a community release.  
 **Repository visibility:** Private  
 **Instrument:** EURUSD family (current test symbol EURUSDm)  
 **Active account profiles:** Tickmill MT5 LIVE is the primary v0.4.1 read-only data-collection profile; DEMO remains supported as an optional, separately labelled profile; Exness v0.3.0 is historical evidence only  
@@ -33,7 +33,11 @@ STR-01 is **not a trading bot or an automated trading strategy**. It must not pl
 
 **Corrected v0.4.0 history:** the owner confirms STR-01 v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness runtime capture, session or exporter output exists. The merged v0.4.0 source on `feature/str01-v0.4.0` is preserved as an unrun historical source snapshot, not an Exness test result. Its old Exness runtime plan is superseded.
 
-**Active development target:** STR-01 v0.4.1 Tickmill LIVE-first (DEMO retained) read-only successor on [draft PR #7](https://github.com/Flux-web3/TickScalper/pull/7), branch [`feature/str01-v0.4.1-tickmill-demo`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo), with dedicated source tree `src/STR1_v0.4.1/MQL5/`. Build ID: `STR1_OBSERVER_0.4.1_TICKMILL_READONLY`. It is a read-only source candidate. Static review is complete, but MetaEditor compile, native MT5 test execution and Tickmill LIVE-first observer runtime/reconciliation (DEMO optional) have **not** been performed. It has no EX5 binary or release approval.
+**Historical predecessor:** STR-01 v0.4.1 Tickmill LIVE-first (DEMO retained) observer candidate remains on [Draft PR #7](https://github.com/Flux-web3/TickScalper/pull/7), branch [`feature/str01-v0.4.1-tickmill-demo`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo), with dedicated source tree `src/STR1_v0.4.1/MQL5/`. It is retained as the predecessor/base for v0.4.2 and is not the current observer candidate.
+
+**Current read-only observer candidate:** STR-01 v0.4.2 is in [Draft PR #8](https://github.com/Flux-web3/TickScalper/pull/8), branch [`feature/str01-v0.4.2-inputs-dropdown`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.2-inputs-dropdown), Build ID `STR1_OBSERVER_0.4.2_TICKMILL_READONLY`. The observer remains read-only and is not approved for community distribution. Its 17 Nov compile/native-test/observer evidence is summarized in `src/STR1_v0.4.2/README.md` and the release manifest; unresolved release gates remain tracked in PR #8 and Notion Page 18.
+
+**Separate DEMO execution candidate:** the strategy-independent one-shot harness supporting EURUSD and XAUUSD is in [Draft PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It remains source-only, uncompiled, unarmed and not approved for community distribution.
 
 | Gate | v0.3.0 outcome |
 |---|---|
@@ -48,7 +52,7 @@ STR-01 is **not a trading bot or an automated trading strategy**. It must not pl
 | v0.3.0 community pilot | **NO-GO** |
 | v0.4.0 community pilot | Not authorised; only after internal release gates pass |
 
-See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md), [Tickmill successor specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md), [STR-01 strategy specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md) and [current testing protocol](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/TESTING_PROTOCOL.md).
+See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md), [current v0.4.2 observer candidate](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.2-inputs-dropdown/src/STR1_v0.4.2), [strategy-to-execution contract](docs/STRATEGY_EXECUTION_CONTRACT_v0.1.0.md), [DEMO execution test plan](docs/DEMO_EXECUTION_TEST_PLAN_v0.1.0.md), and [community tester onboarding](docs/COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md).
 
 ## Key findings that drive v0.4.0
 
@@ -58,8 +62,8 @@ See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/
 
 ## Repository map
 
-- `docs/` — v0.3.0 archived evidence protocol and historical v0.4.0 source-scope note; active v0.4.1 strategy/observer specifications are in draft PR #7.
-- Original v0.4.0 source is retained as an unrun historical snapshot on `feature/str01-v0.4.0`; active Tickmill successor is on `feature/str01-v0.4.1-tickmill-demo`.
+- `docs/` — current execution/onboarding procedures and repository testing protocol; v0.4.2 observer specifications are in Draft PR #8; v0.4.1 predecessor specifications remain in Draft PR #7.
+- Original v0.4.0 source is retained as an unrun historical snapshot on `feature/str01-v0.4.0`; v0.4.1 is the predecessor on `feature/str01-v0.4.1-tickmill-demo`; the current read-only observer candidate is v0.4.2 on `feature/str01-v0.4.2-inputs-dropdown`.
 - `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and manifests.
 - `evidence/project-owner/` — owner-side compile, test, log and runtime evidence.
 - `evidence/<TESTER-ID>/<RUN-ID>/` — tester-owned original files for a single capture.
@@ -68,9 +72,11 @@ See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/
 
 Start with:
 1. [Current testing protocol](docs/TESTING_PROTOCOL.md)
-2. [Tickmill DEMO successor and strategy specifications](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo/docs)
-3. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
-4. [Security rules](SECURITY.md)
+2. [Current v0.4.2 observer candidate and specifications](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.2-inputs-dropdown/src/STR1_v0.4.2)
+3. [DEMO execution plan and strategy-to-execution contract](docs/DEMO_EXECUTION_TEST_PLAN_v0.1.0.md)
+4. [Tickmill community tester onboarding and IB registration](docs/COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md)
+5. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
+6. [Security rules](SECURITY.md)
 
 ## Canonical project instructions
 
@@ -81,7 +87,7 @@ The Notion pages govern tester procedures and acceptance criteria. The repositor
 
 ## Safety and privacy
 
-- Active v0.4.1 observation supports both Tickmill MT5 profiles: LIVE is the primary data-collection path; DEMO remains available as an optional, separately labelled profile. The selected profile must match `ACCOUNT_TRADE_MODE`. Exact `ACCOUNT_COMPANY`, `ACCOUNT_SERVER` and EURUSD symbol suffix must be pinned from the terminal.
+- Current v0.4.2 observation supports both Tickmill MT5 profiles: LIVE is the primary data-collection path; DEMO remains available as an optional, separately labelled profile. The selected profile must match `ACCOUNT_TRADE_MODE`. Exact `ACCOUNT_COMPANY`, `ACCOUNT_SERVER` and EURUSD symbol suffix must be pinned from the terminal.
 - Do not run the original v0.4.0 Exness-only source; it is unrun historical lineage, not the active observer.
 - The observer is read-only on both DEMO and LIVE. Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked; no order or position APIs exist in the observer.
 - Preserve DEMO and LIVE quote datasets separately. Tickmill says demo price updates may differ from live and demo does not reproduce slippage. A LIVE observer capture records live-account quotes but does not measure fills or slippage.
