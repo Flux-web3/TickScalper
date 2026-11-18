@@ -125,6 +125,43 @@ Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, ev
         self.assertEqual(result["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
         self.assertEqual(result["accepted_real_tick_minutes"], 70)
 
+    def test_journal_utf16be_bom_decodes_and_parses(self):
+        sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
+Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
+"""
+        raw = bytes.fromhex("feff") + sample.encode("utf-16-be")
+        decoded, encoding = MODULE.decode_journal_bytes(raw)
+        self.assertEqual(encoding, "utf-16")
+        result = MODULE.parse_journal(
+            decoded,
+            symbol="EURUSD",
+            single_run_confirmed=True,
+        )
+        self.assertEqual(result["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
+        self.assertEqual(result["accepted_real_tick_minutes"], 70)
+
+    def test_journal_utf8_bom_decodes_and_parses(self):
+        sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
+Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
+"""
+        raw = bytes.fromhex("efbbbf") + sample.encode("utf-8")
+        decoded, encoding = MODULE.decode_journal_bytes(raw)
+        self.assertEqual(encoding, "utf-8-sig")
+        result = MODULE.parse_journal(
+            decoded,
+            symbol="EURUSD",
+            single_run_confirmed=True,
+        )
+        self.assertEqual(result["coverage_status"], "CALCULATED_FROM_RUN_SUMMARY_LINES")
+        self.assertEqual(result["accepted_real_tick_minutes"], 70)
+
+    def test_journal_cp1252_fallback_decodes_ansi_diagnostics(self):
+        diagnostic = "Broker label: Café"
+        raw = diagnostic.encode("cp1252")
+        decoded, encoding = MODULE.decode_journal_bytes(raw)
+        self.assertEqual(encoding, "cp1252")
+        self.assertIn("Café", decoded)
+
     def test_journal_utf16le_without_bom_decodes_and_parses(self):
         sample = """Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used
 Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used
