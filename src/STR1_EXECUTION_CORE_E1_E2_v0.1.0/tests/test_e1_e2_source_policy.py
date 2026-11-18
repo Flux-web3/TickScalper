@@ -50,13 +50,17 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED", GOVERNOR)
         self.assertIn("ACTIVE_SYMBOL_ALREADY_RESERVED", GOVERNOR)
         self.assertIn("FindActiveMagicSymbol", GOVERNOR)
+        self.assertIn("ValidateReservedIntent", GOVERNOR)
+        self.assertIn("row.approved_volume", GOVERNOR)
+        self.assertIn("row.risk_policy_id", GOVERNOR)
 
     def test_reservation_state_transitions_are_explicit(self):
-        for state in ("RESERVE", "SUBMITTED", "UNKNOWN", "VISIBLE", "RELEASE"):
+        for state in ("RESERVE", "SUBMITTED", "UNKNOWN", "VISIBLE", "CLOSING", "RELEASE"):
             self.assertIn('"' + state + '"', GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_SUBMITTED", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_UNKNOWN", GOVERNOR)
         self.assertIn("INVALID_RESERVATION_TRANSITION_TO_VISIBLE", GOVERNOR)
+        self.assertIn("INVALID_RESERVATION_TRANSITION_TO_CLOSING", GOVERNOR)
 
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
@@ -144,7 +148,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_ordercheck_and_ordersend_are_not_confused_with_fills(self):
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
         self.assertIn("SERVER_REPORTED_DONE_AWAIT_POSITION_AND_HISTORY_RECONCILIATION", submit)
-        self.assertIn("SERVER_REPORTED_PLACED_AWAIT_ORDER_OR_POSITION_RECONCILIATION", submit)
+        self.assertIn("result.retcode==TRADE_RETCODE_PLACED", submit)
+        self.assertIn("IsDefinitiveRejectionRetcode(result.retcode)", submit)
         self.assertIn("STR1_EXEC_UNKNOWN", submit)
 
     def test_order_send_is_one_shot_per_adapter_method(self):
@@ -155,7 +160,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("OrderSendAsync", ADAPTER)
 
     def test_entry_requires_initial_stop_and_fok(self):
-        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsUncertainRetcode", 1)[0]
+        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
         self.assertIn("request.sl=stop", build)
         self.assertIn("request.type_filling=ORDER_FILLING_FOK", build)
         self.assertIn("FOK_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE", build)
@@ -192,6 +197,37 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("OrderSend(request,result)", ADAPTER)
         self.assertIn("STRATEGY_TESTER_NOT_ALLOWED_FOR_DEMO_EXECUTION", ADAPTER)
         self.assertIn("DEMO_ACCOUNT_REQUIRED", ADAPTER)
+
+    def test_durable_reservation_binds_intent_volume_and_policy(self):
+        validate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
+        for token in ("row.strategy_id==intent.strategy_id", "row.symbol==intent.symbol",
+                      "row.magic_number==intent.magic_number", "row.risk_policy_id==decision.policy_id",
+                      "row.approved_volume-decision.approved_volume",
+                      "row.risk_currency-decision.reserved_risk"):
+            self.assertIn(token, validate)
+
+    def test_unknown_or_closing_reservations_cannot_be_released_as_definitive_rejection(self):
+        release = GOVERNOR.split("bool ReleaseDefinitiveRejection", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("IsDefinitiveRejectionRetcode(retcode)", release)
+        self.assertIn("rows[index].state!=STR1_RESERVATION_SUBMITTED", release)
+        presend = GOVERNOR.split("bool ReleasePreSend", 1)[1].split("bool ReleaseDefinitiveRejection", 1)[0]
+        self.assertIn("rows[index].state!=STR1_RESERVATION_RESERVED", presend)
+
+    def test_unknown_and_closing_events_preserve_position_identifier(self):
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        self.assertIn("persisted_position_id=(position_id>0?position_id:row.position_identifier)", append)
+        self.assertIn('action=="CLOSING"', append)
+
+    def test_kill_switch_is_checked_at_submission_admission_point(self):
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        self.assertIn('action=="SUBMITTED" && KillSwitchExists()', append)
+        self.assertIn("ACCOUNT_KILL_SWITCH_ACTIVE_BEFORE_SUBMISSION", append)
+
+    def test_flat_release_requires_visible_closing_or_unknown_and_matching_position_id(self):
+        release = GOVERNOR.split("bool ReleaseAfterFlatHistory", 1)[1].split("public:", 1)[0]
+        self.assertIn("STR1_RESERVATION_VISIBLE", release)
+        self.assertIn("STR1_RESERVATION_CLOSING", release)
+        self.assertIn("row.position_identifier!=position_id", release)
 
 
 if __name__ == "__main__":
