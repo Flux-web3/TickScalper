@@ -48,6 +48,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_duplicate_intents_are_never_reused_and_magic_symbol_is_unique(self):
         self.assertIn("INTENT_ID_ALREADY_SEEN_NEVER_REUSE", GOVERNOR)
         self.assertIn("ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED", GOVERNOR)
+        self.assertIn("ACTIVE_SYMBOL_ALREADY_RESERVED", GOVERNOR)
         self.assertIn("FindActiveMagicSymbol", GOVERNOR)
 
     def test_reservation_state_transitions_are_explicit(self):
@@ -60,7 +61,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
         for field in ("max_trade_risk_currency", "max_total_open_risk_currency",
-                      "max_symbol_open_risk_currency", "max_margin_use_percent_equity",
+                      "max_symbol_open_risk_currency", "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions"):
             self.assertIn(field, validate)
         self.assertIn("MASTER_TRADING_DISABLED", GOVERNOR)
@@ -81,11 +82,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_pending_orders_block_new_risk_until_reconciled(self):
         self.assertIn("OrdersTotal()>0", GOVERNOR)
         self.assertIn("PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION", GOVERNOR)
+        self.assertIn("SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE", GOVERNOR)
 
     def test_reservations_are_included_in_account_and_symbol_risk(self):
         measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
         self.assertIn("rows[r].risk_currency", measure)
         self.assertIn("rows[r].symbol==proposed_symbol", measure)
+        self.assertIn("rows[r].strategy_id==proposed_strategy", measure)
+        self.assertIn("strategy_risk", measure)
         self.assertIn("rows[r].margin_currency", measure)
         self.assertIn("ACCOUNT_MARGIN", measure)
         self.assertIn("MathMax(0.0,actual_risk-reserved)", measure)
@@ -127,6 +131,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("policy.max_trade_risk_currency", block)
         self.assertIn("policy.max_total_open_risk_currency", block)
         self.assertIn("policy.max_symbol_open_risk_currency", block)
+        self.assertIn("policy.max_strategy_open_risk_currency", block)
 
     def test_reservation_is_durable_before_execution(self):
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
