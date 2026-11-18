@@ -2234,6 +2234,12 @@ public:
          reason="EXPLICIT_OPERATOR_CONFIRMATION_REQUIRED";
          return false;
         }
+      if(MQLInfoInteger(MQL_TESTER) ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+        {
+         reason="MANUAL_CLOSE_RECONCILIATION_REQUIRES_DEMO_TERMINAL";
+         return false;
+        }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
       STR1_Reservation rows[];
