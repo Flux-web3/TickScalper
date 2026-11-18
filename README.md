@@ -1,3 +1,18 @@
+# Current owner direction — separate observer and DEMO execution tracks — 18 November 2026
+
+The repository now carries two distinct engineering tracks. Do not conflate their safety rules, binaries or evidence:
+
+1. **Read-only observer / historical-data track:** the STR-01 v0.4.2 candidate remains separate in [Draft PR #8](https://github.com/Flux-web3/TickScalper/pull/8). The observer does not place, modify or close orders; keep its Algo Trading restrictions in force.
+2. **DEMO execution track:** the one-shot, strategy-independent Tickmill DEMO harness is in [Draft PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It is a development source candidate only, not yet MetaEditor-compiled or runtime-tested, and has no EX5 binary. No order is approved by this draft and it must not be distributed to community testers.
+
+The first execution test scope is two separate harness instances in one Tickmill-Demo terminal: **EURUSD and XAUUSD**, each with its own exact Market Watch symbol, Tester ID, Run ID, Magic Number, settings and evidence. Paired BUY and SELL rounds are independent orders, not an atomic hedge. The first harness is restricted to FOK market entry, 0.01-lot maximum per order, explicit risk/cost settings, server-side SL and a per-instance 2.0% margin-use cap. This does not yet provide a production account-level portfolio risk governor.
+
+Future new community testers must register through the exact project IB link in the [Tickmill community onboarding guide](docs/COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md) before creating a new Tickmill account. Community distribution remains closed until an owner-approved compiled package is released.
+
+Automated source-policy CI has passed for the harness revisions tested so far, including the 40-test policy suite. This is not MQL5 compilation or broker execution evidence. The historical Strategy Tester/data-coverage work and observer quality investigation continue in parallel; they do not block mechanical DEMO order-lifecycle tests, but they remain necessary for historical strategy-performance claims.
+
+---
+
 # TickScalper — STR-01 Observer
 
 **Current project status:** v0.3.0 Exness evidence archived; v0.4.0 source snapshot is historical and was never run; active development is the v0.4.1 Tickmill DEMO/LIVE read-only observer (draft-only, not compiled)  
