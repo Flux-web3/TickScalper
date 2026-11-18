@@ -18,7 +18,7 @@ enum ENUM_PROBE_ACCOUNT_EXPECTATION
   };
 
 input string   InpExpectedCompanyToken  = "Tickmill";
-input ENUM_PROBE_ACCOUNT_EXPECTATION InpExpectedAccountMode = PROBE_ACCOUNT_REAL;
+input ENUM_PROBE_ACCOUNT_EXPECTATION InpExpectedAccountMode = PROBE_ACCOUNT_ANY;
 input string   InpDeclaredTickModel     = "EVERY_TICK_BASED_ON_REAL_TICKS";
 input datetime InpExpectedStart         = D'2020.01.01 00:00';
 input datetime InpExpectedEndExclusive  = D'2026.11.18 00:00';
