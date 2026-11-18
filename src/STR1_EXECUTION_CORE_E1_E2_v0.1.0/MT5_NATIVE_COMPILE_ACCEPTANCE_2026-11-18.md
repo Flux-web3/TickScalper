@@ -5,25 +5,25 @@
 **PASS — E0: 52/52 source-policy tests; E1/E2: 75/75 source-policy tests; native MetaEditor compiled E0 and E1/E2 targets with 0 errors and 0 warnings.**
 
 - PR #14: https://github.com/Flux-web3/TickScalper/pull/14
-- PR #14 tested head: `6239d55a73633b5aec910ca21ebd18728b1537cb`
+- PR #14 tested head: `c5ba5e6de29b61990309939997e8afabc23dd1df`
 - PR #14 base (PR #13 head): `bde3c6df479e4538346da10088b347725e98bdf5`
-- PR #14 merge-context build commit: `53f2ec574b46af5ec3045098e23002a6726b941a`
+- PR #14 merge-context build commit: `01a22a26d9b2380e4ff24164ff595d39def7e372`
 - PR #14 remains open and unmerged; PR #13 also remains open and unmerged.
-- E0 source-policy: [run 44371752520](https://github.com/Flux-web3/TickScalper/actions/runs/44371752520), 52 tests, `OK`.
-- E1/E2 source-policy: [run 44371752627](https://github.com/Flux-web3/TickScalper/actions/runs/44371752627), 75 tests, `OK`.
-- Native MetaEditor: [run 44371752485](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485), full workflow success.
-- MetaEditor / MT5: 5.0.0.6324.
+- E0 source-policy: [run 44372866158](https://github.com/Flux-web3/TickScalper/actions/runs/44372866158), 52 tests, `OK`.
+- E1/E2 source-policy: [run 44372865886](https://github.com/Flux-web3/TickScalper/actions/runs/44372865886), 75 tests, `OK`.
+- Native MetaEditor: [run 44372865964](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964), full workflow success.
+- MetaEditor / MT5: 5.0.0.6325.
 
 ## Compile results
 
 | Target | Compiler result | EX5 SHA-256 |
 | --- | --- | --- |
-| E0 `STR1_DemoExecutionHarness` | 0 errors / 0 warnings | `94A41EB56D89FD17902EA35E487061C05A45304E72D8F1DA612D0B25A52117AE` |
-| E1/E2 `STR1_ExecutionCore_CompileProbe` | 0 errors / 0 warnings | `08BC4C612D30E2EA1845085B0D7CECEAC6EBB54F7559FE095F92B7176D82E207` |
+| E0 `STR1_DemoExecutionHarness` | 0 errors / 0 warnings | `25CE488CFC3EE4346D0927CAE8B0CFF7C1791AB7090A3F9F3E5BED45903040BF` |
+| E1/E2 `STR1_ExecutionCore_CompileProbe` | 0 errors / 0 warnings | `5F03D5EC4D17D30370AE719724DBB34DFA836E7D8213C6DA7451B248B47CB41F` |
 
-Build artifact: [14458124455](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485/artifacts/14458124455).
+Build artifact: [14459642297](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964/artifacts/14459642297).
 
-The package includes the E0 MQ5 and EX5, E0 compiler log, E1/E2 compile probe MQ5 and EX5, all three E1/E2 shared headers, E1/E2 compiler log, compile-results JSON, build environment and manifest. MetaEditor produced `Result: 0 errors, 0 warnings` for each target. The manifest has 11 file entries; all 11 hashes and byte counts were independently recomputed after download and matched. Artifact ZIP SHA-256: `7838f867e35b2ae87919927bb7cfb05959fa1aed37146e3a3a4ede282d992f74`.
+The package includes the E0 MQ5 and EX5, E0 compiler log, E1/E2 compile probe MQ5 and EX5, all three E1/E2 shared headers, E1/E2 compiler log, compile-results JSON, build environment and manifest. MetaEditor produced `Result: 0 errors, 0 warnings` for each target. The manifest has 11 file entries; all 11 hashes and byte counts were independently recomputed after download and matched. Artifact ZIP SHA-256: `fee031cd388a2c4500218e54bc5921599e142df427b62452b7ed56e32fc28e52`.
 
 MetaEditor returned process exit code `1` for each single-file compile. This is expected: the MetaEditor CLI exit code is the count of successfully compiled files, so one successful target returns one. The build workflow does not incorrectly treat this as a failure; it requires the compiler result line to state 0 errors / 0 warnings and requires a freshly generated EX5. See [MetaEditor external compiler documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
 
