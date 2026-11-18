@@ -514,12 +514,9 @@ public:
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          return false;
         }
-      if(PositionGetDouble(POSITION_SL)<=0.0)
-        {
-         reason="POSITION_PROTECTION_MISSING_ESCALATE";
-         report.state=STR1_EXEC_MANUAL_INTERVENTION;
-         return false;
-        }
+      // Emergency close is a risk-reducing action: an owned position remains
+      // closable even if its protective SL has been removed or rejected.
+      // A server-side SL remains mandatory for entry and post-fill acceptance.
 
       MqlTick tick;
       double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
