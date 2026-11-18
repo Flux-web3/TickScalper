@@ -508,6 +508,13 @@ bool HasOwnedPendingOrder()
      }
    return false;
   }
+bool ExitDealIsExpected()
+  {
+   return(g_exit_deal>0 &&
+          (g_exit_reason=="SERVER_SIDE_STOP_LOSS" ||
+           g_exit_reason=="EXPERT_CLOSE"));
+  }
+
 void ReconcilePosition()
   {
    if(g_state==ST_UNKNOWN)
@@ -528,7 +535,7 @@ void ReconcilePosition()
         }
       else if(g_exit_deal>0 && g_entry_deal>0)
         {
-         g_result=(g_exit_reason=="SERVER_SIDE_STOP_LOSS"?"PASS":"REVIEW");
+         g_result=(ExitDealIsExpected()?"PASS":"REVIEW");
          if(g_exit_reason=="") g_exit_reason="POSITION_CLOSED_BEFORE_POSITION_POLL_WITHOUT_EXIT_REASON";
          SetState(ST_COMPLETE); LogEvent("ROUND_TRIP_RECONCILED",g_exit_reason); WriteSummary();
         }
@@ -545,7 +552,7 @@ void ReconcilePosition()
      {
       if(!PositionSelect(_Symbol))
         {
-         if(g_exit_deal>0) { g_result="PASS"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_CONFIRMED",g_exit_reason); }
+         if(ExitDealIsExpected()) { g_result="PASS"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_CONFIRMED",g_exit_reason); }
          else { g_result="REVIEW"; g_exit_reason="POSITION_DISAPPEARED_WITHOUT_MATCHED_EXIT_DEAL"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_UNEXPLAINED",g_exit_reason); }
          WriteSummary(); return;
         }
@@ -562,7 +569,7 @@ void ReconcilePosition()
      {
       if(!PositionSelect(_Symbol))
         {
-         if(g_exit_deal>0)
+         if(ExitDealIsExpected())
            { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; }
          else
            { g_result="REVIEW"; g_exit_reason="POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL"; }
@@ -663,7 +670,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
          else if(g_close_reference_price>0.0)
             g_exit_signed_slippage_points=(InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point);
         }
-      g_exit_reason=(why==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":"POSITION_EXIT_DEAL");
+      g_exit_reason=(why==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":
+                     why==DEAL_REASON_EXPERT?"EXPERT_CLOSE":
+                     "UNEXPECTED_EXIT_"+EnumToString(why));
       LogEvent("EXIT_DEAL",StringFormat("deal=%I64u reason=%s price=%.*f commission=%g swap=%g profit=%g",
                   trans.deal,g_exit_reason,_Digits,price,commission,swap,profit));
      }
