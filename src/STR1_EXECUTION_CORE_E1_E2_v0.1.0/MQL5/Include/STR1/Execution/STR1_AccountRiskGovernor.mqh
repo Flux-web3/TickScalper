@@ -85,6 +85,14 @@ private:
       return -1;
      }
 
+   int FindActiveSymbolReservation(STR1_Reservation &rows[],const string symbol)
+     {
+      for(int i=0;i<ArraySize(rows);i++)
+         if(rows[i].state!=STR1_RESERVATION_RELEASED && rows[i].symbol==symbol)
+            return i;
+      return -1;
+     }
+
    bool ApplyLedgerLine(const string line,STR1_Reservation &rows[],string &reason)
      {
       string fields[];
@@ -240,6 +248,7 @@ private:
          policy.max_trade_risk_currency<=0.0 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
+         policy.max_strategy_open_risk_currency<=0.0 ||
          policy.max_margin_use_percent_equity<=0.0 ||
          policy.max_margin_use_percent_equity>100.0 ||
          policy.max_daily_loss_currency<=0.0 ||
@@ -251,6 +260,7 @@ private:
          !MathIsValidNumber(policy.max_trade_risk_currency) ||
          !MathIsValidNumber(policy.max_total_open_risk_currency) ||
          !MathIsValidNumber(policy.max_symbol_open_risk_currency) ||
+         !MathIsValidNumber(policy.max_strategy_open_risk_currency) ||
          !MathIsValidNumber(policy.max_margin_use_percent_equity) ||
          !MathIsValidNumber(policy.max_daily_loss_currency) ||
          !MathIsValidNumber(policy.commission_reserve_per_lot) ||
@@ -341,13 +351,15 @@ private:
      }
 
    bool MeasureAccountExposure(STR1_Reservation &rows[],const STR1_RiskPolicy &policy,
-                               const string proposed_symbol,double &total_risk,
-                               double &symbol_risk,double &margin_used,
+                               const string proposed_symbol,const string proposed_strategy,
+                               double &total_risk,double &symbol_risk,
+                               double &strategy_risk,double &margin_used,
                                int &open_position_count,string &reason)
      {
       reason="";
       total_risk=0.0;
       symbol_risk=0.0;
+      strategy_risk=0.0;
       margin_used=AccountInfoDouble(ACCOUNT_MARGIN);
       open_position_count=0;
 
@@ -402,6 +414,8 @@ private:
             double delta=MathMax(0.0,actual_risk-reserved);
             total_risk+=reserved+delta;
             if(symbol==proposed_symbol) symbol_risk+=reserved+delta;
+            if(rows[reservation_index].strategy_id==proposed_strategy)
+               strategy_risk+=reserved+delta;
             open_position_count++;
            }
          else
@@ -419,6 +433,8 @@ private:
          total_risk+=rows[r].risk_currency;
          if(rows[r].symbol==proposed_symbol)
             symbol_risk+=rows[r].risk_currency;
+         if(rows[r].strategy_id==proposed_strategy)
+            strategy_risk+=rows[r].risk_currency;
          margin_used+=rows[r].margin_currency;
          open_position_count++;
         }
@@ -486,6 +502,11 @@ private:
       if(FindActiveMagicSymbol(rows,intent.symbol,intent.magic_number)>=0)
         {
          reason="ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED";
+         return false;
+        }
+      if(FindActiveSymbolReservation(rows,intent.symbol)>=0)
+        {
+         reason="ACTIVE_SYMBOL_ALREADY_RESERVED";
          return false;
         }
       return true;
@@ -869,8 +890,12 @@ public:
         }
       if(!FindRowsAndCheckDuplicate(rows,intent,reason))
         {
-         decision.reason_code=(StringFind(reason,"INTENT_ID")>=0?
-                               STR1_RISK_DUPLICATE_INTENT:STR1_RISK_DUPLICATE_MAGIC_SYMBOL);
+         if(StringFind(reason,"INTENT_ID")>=0)
+            decision.reason_code=STR1_RISK_DUPLICATE_INTENT;
+         else if(StringFind(reason,"SYMBOL")>=0)
+            decision.reason_code=STR1_RISK_SYMBOL_ALREADY_EXPOSED;
+         else
+            decision.reason_code=STR1_RISK_DUPLICATE_MAGIC_SYMBOL;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
@@ -895,10 +920,11 @@ public:
          return false;
         }
 
-      double current_risk=0.0,symbol_risk=0.0,margin_used=0.0;
+      double current_risk=0.0,symbol_risk=0.0,strategy_risk=0.0,margin_used=0.0;
       int open_count=0;
-      if(!MeasureAccountExposure(rows,policy,intent.symbol,current_risk,
-                                 symbol_risk,margin_used,open_count,reason))
+      if(!MeasureAccountExposure(rows,policy,intent.symbol,intent.strategy_id,
+                                 current_risk,symbol_risk,strategy_risk,
+                                 margin_used,open_count,reason))
         {
          decision.reason_code=(StringFind(reason,"PENDING_ORDER")>=0?
                                STR1_RISK_PENDING_ORDER_PRESENT:
@@ -909,6 +935,14 @@ public:
         }
       decision.account_risk_before=current_risk;
       decision.symbol_risk_before=symbol_risk;
+      if(PositionSelect(intent.symbol))
+        {
+         reason="SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE";
+         decision.reason_code=STR1_RISK_SYMBOL_ALREADY_EXPOSED;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(open_count>=policy.max_open_positions)
         {
          reason="MAX_OPEN_POSITION_COUNT_REACHED";
@@ -970,6 +1004,8 @@ public:
                              policy.max_total_open_risk_currency-current_risk);
       available_risk=MathMin(available_risk,
                              policy.max_symbol_open_risk_currency-symbol_risk);
+      available_risk=MathMin(available_risk,
+                             policy.max_strategy_open_risk_currency-strategy_risk);
       if(equity<=0.0 || available_margin<=0.0)
         {
          reason="ACCOUNT_EQUITY_OR_MARGIN_BUDGET_EXHAUSTED";
@@ -981,8 +1017,12 @@ public:
       if(available_risk<=0.0)
         {
          reason="TOTAL_OR_SYMBOL_RISK_BUDGET_EXHAUSTED";
-         decision.reason_code=(policy.max_total_open_risk_currency-current_risk<=0.0?
-                               STR1_RISK_TOTAL_RISK_LIMIT:STR1_RISK_SYMBOL_RISK_LIMIT);
+         if(policy.max_total_open_risk_currency-current_risk<=0.0)
+            decision.reason_code=STR1_RISK_TOTAL_RISK_LIMIT;
+         else if(policy.max_symbol_open_risk_currency-symbol_risk<=0.0)
+            decision.reason_code=STR1_RISK_SYMBOL_RISK_LIMIT;
+         else
+            decision.reason_code=STR1_RISK_STRATEGY_RISK_LIMIT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
