@@ -561,9 +561,13 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
      {
       g_exit_deal=trans.deal; g_exit_price=price;
       double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
-      if(point>0.0 && g_close_reference_price>0.0)
-         g_exit_adverse_slippage_points=(g_close_reference_price>0.0 && g_position_ticket>0 ?
-            (InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point) : 0.0);
+      if(point>0.0)
+        {
+         if(why==DEAL_REASON_SL)
+            g_exit_adverse_slippage_points=(InpSide==EXEC_BUY?(g_requested_sl-price)/point:(price-g_requested_sl)/point);
+         else if(g_close_reference_price>0.0)
+            g_exit_adverse_slippage_points=(InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point);
+        }
       g_exit_reason=(why==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":"POSITION_EXIT_DEAL");
       LogEvent("EXIT_DEAL",StringFormat("deal=%I64u reason=%s price=%.*f commission=%g swap=%g profit=%g",
                   trans.deal,g_exit_reason,_Digits,price,commission,swap,profit));
