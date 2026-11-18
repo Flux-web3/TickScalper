@@ -1147,6 +1147,7 @@ public:
       m_lock_path="";
       m_ledger_path="";
       m_kill_path="";
+      m_policy_path="";
       m_initialized=false;
      }
 
@@ -1167,6 +1168,7 @@ public:
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_ledger_path=folder+"\\"+m_account_key+".events";
       m_kill_path=folder+"\\"+m_account_key+".kill";
+      m_policy_path=folder+"\\"+m_account_key+".policy";
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
       STR1_Reservation rows[];
@@ -1177,6 +1179,40 @@ public:
      }
 
    bool IsInitialized(void) { return m_initialized; }
+
+   bool RebindAccountRiskPolicy(const STR1_RiskPolicy &policy,
+                                const string operator_confirmation,string &reason)
+     {
+      reason="";
+      if(operator_confirmation!="REBIND_STR1_ACCOUNT_RISK_POLICY")
+        {
+         reason="EXPLICIT_OPERATOR_CONFIRMATION_REQUIRED";
+         return false;
+        }
+      if(!m_initialized || MQLInfoInteger(MQL_TESTER) ||
+         !ValidatePolicy(policy,reason) || !AccountMatchesPolicy(policy))
+        {
+         if(reason=="") reason="GOVERNOR_OR_DEMO_ACCOUNT_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(HasActiveReservations(rows) || PositionsTotal()>0 || OrdersTotal()>0)
+        {
+         reason="POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      bool ok=WriteAccountPolicyBinding(policy,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
 
    bool EnableMasterKillSwitch(const string reason,string &error)
      {
@@ -1340,6 +1376,13 @@ public:
         {
          reason="MASTER_TRADING_DISABLED";
          decision.reason_code=STR1_RISK_MASTER_DISABLED;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(!ValidateAccountPolicyBinding(policy,rows,true,reason))
+        {
+         decision.reason_code=STR1_RISK_INVALID_POLICY;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
@@ -1635,6 +1678,11 @@ public:
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
       STR1_Reservation rows[];
       if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(!ValidateAccountPolicyBinding(policy,rows,false,reason))
         {
          EndTransaction(lock_handle,ledger_handle);
          return false;
