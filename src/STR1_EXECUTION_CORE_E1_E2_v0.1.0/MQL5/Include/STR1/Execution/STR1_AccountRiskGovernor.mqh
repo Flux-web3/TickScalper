@@ -933,13 +933,12 @@ private:
               }
             if(PositionGetString(POSITION_SYMBOL)==row.symbol &&
                (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
-               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier &&
-               PositionGetDouble(POSITION_SL)>0.0)
+               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier)
                position_found=true;
            }
          if(!position_found)
            {
-            reason="CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_UNPROTECTED";
+            reason="CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_NOT_OWNED";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
@@ -2240,10 +2239,9 @@ public:
                 (ulong)PositionGetInteger(POSITION_IDENTIFIER)==rows[index].position_identifier &&
                 rows[index].symbol==symbol &&
                 rows[index].magic_number==magic &&
-                rows[index].position_identifier>0 &&
-                PositionGetDouble(POSITION_SL)>0.0);
+                rows[index].position_identifier>0);
         }
-      if(!valid) reason="CLOSE_TARGET_DOES_NOT_MATCH_DURABLE_PROTECTED_POSITION";
+      if(!valid) reason="CLOSE_TARGET_DOES_NOT_MATCH_DURABLE_OWNED_POSITION";
       EndTransaction(lock_handle,ledger_handle);
       return valid;
      }
