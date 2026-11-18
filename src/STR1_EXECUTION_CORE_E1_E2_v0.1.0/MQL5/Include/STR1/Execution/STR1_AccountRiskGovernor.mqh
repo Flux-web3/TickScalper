@@ -177,18 +177,96 @@ private:
          return false;
         }
 
-      rows[index].updated_at=(datetime)StringToInteger(fields[10]);
-      rows[index].position_identifier=(ulong)StringToInteger(fields[11]);
-      if(action=="SUBMITTED") rows[index].state=STR1_RESERVATION_SUBMITTED;
-      else if(action=="UNKNOWN") rows[index].state=STR1_RESERVATION_UNKNOWN;
-      else if(action=="VISIBLE") rows[index].state=STR1_RESERVATION_VISIBLE;
-      else if(action=="CLOSING") rows[index].state=STR1_RESERVATION_CLOSING;
-      else if(action=="RELEASE") rows[index].state=STR1_RESERVATION_RELEASED;
+      // All identity/risk fields are immutable across lifecycle events. Reject
+      // tampered or partially rewritten rows instead of silently trusting them.
+      if(fields[3]!=rows[index].strategy_id ||
+         fields[4]!=rows[index].symbol ||
+         (ulong)StringToInteger(fields[5])!=rows[index].magic_number ||
+         MathAbs(StringToDouble(fields[6])-rows[index].risk_currency)>0.00000001 ||
+         MathAbs(StringToDouble(fields[7])-rows[index].margin_currency)>0.00000001 ||
+         MathAbs(StringToDouble(fields[8])-rows[index].approved_volume)>0.00000001 ||
+         fields[9]!=rows[index].risk_policy_id)
+        {
+         reason="LEDGER_IMMUTABLE_RESERVATION_FIELDS_CHANGED";
+         return false;
+        }
+
+      datetime event_time=(datetime)StringToInteger(fields[10]);
+      ulong event_position_id=(ulong)StringToInteger(fields[11]);
+      if(event_time<=0 || event_time<rows[index].updated_at)
+        {
+         reason="LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC";
+         return false;
+        }
+      if(rows[index].position_identifier>0 &&
+         event_position_id!=rows[index].position_identifier)
+        {
+         reason="LEDGER_POSITION_IDENTIFIER_CHANGED";
+         return false;
+        }
+
+      ENUM_STR1_RESERVATION_STATE prior_state=rows[index].state;
+      if(action=="SUBMITTED")
+        {
+         if(prior_state!=STR1_RESERVATION_RESERVED || event_position_id!=0)
+           {
+            reason="LEDGER_INVALID_SUBMITTED_TRANSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_SUBMITTED;
+        }
+      else if(action=="UNKNOWN")
+        {
+         if(prior_state!=STR1_RESERVATION_SUBMITTED &&
+            prior_state!=STR1_RESERVATION_UNKNOWN &&
+            prior_state!=STR1_RESERVATION_VISIBLE &&
+            prior_state!=STR1_RESERVATION_CLOSING)
+           {
+            reason="LEDGER_INVALID_UNKNOWN_TRANSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_UNKNOWN;
+        }
+      else if(action=="VISIBLE")
+        {
+         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
+             prior_state!=STR1_RESERVATION_UNKNOWN &&
+             prior_state!=STR1_RESERVATION_VISIBLE) ||
+            event_position_id==0)
+           {
+            reason="LEDGER_INVALID_VISIBLE_TRANSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_VISIBLE;
+        }
+      else if(action=="CLOSING")
+        {
+         if((prior_state!=STR1_RESERVATION_VISIBLE &&
+             prior_state!=STR1_RESERVATION_UNKNOWN &&
+             prior_state!=STR1_RESERVATION_CLOSING) ||
+            event_position_id==0)
+           {
+            reason="LEDGER_INVALID_CLOSING_TRANSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_CLOSING;
+        }
+      else if(action=="RELEASE")
+        {
+         if(prior_state==STR1_RESERVATION_RELEASED)
+           {
+            reason="LEDGER_DUPLICATE_RELEASE_EVENT";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_RELEASED;
+        }
       else
         {
          reason="LEDGER_UNKNOWN_EVENT_TYPE";
          return false;
         }
+      rows[index].updated_at=event_time;
+      rows[index].position_identifier=event_position_id;
       return true;
      }
 
