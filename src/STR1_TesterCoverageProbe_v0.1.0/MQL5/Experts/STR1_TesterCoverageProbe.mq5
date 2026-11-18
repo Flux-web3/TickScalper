@@ -13,7 +13,7 @@ input string   InpExpectedServer        = "Tickmill-Live";
 input string   InpExpectedCompanyToken  = "Tickmill";
 input string   InpDeclaredTickModel     = "EVERY_TICK_BASED_ON_REAL_TICKS";
 input datetime InpExpectedStart         = D'2020.01.01 00:00';
-input datetime InpExpectedEndExclusive  = D'2026.01.01 00:00';
+input datetime InpExpectedEndExclusive  = D'2026.11.19 00:00';
 
 // Output is written to the Strategy Tester agent's own MQL5/Files sandbox.
 // No FILE_COMMON is used: separate tester agents must not append to one file.
@@ -144,6 +144,13 @@ bool IsSafeRunLabel(const string value)
          return(false);
      }
    return(true);
+  }
+
+bool ContainsCaseInsensitive(string haystack,string needle)
+  {
+   StringToLower(haystack);
+   StringToLower(needle);
+   return(StringFind(haystack,needle)>=0);
   }
 
 string AccountModeName(const long mode)
@@ -397,7 +404,7 @@ void WriteSummary(const int deinit_reason)
                         ULongText(g_bid_flag_snapshot_without_change),ULongText(g_ask_flag_snapshot_without_change),
                         ULongText(g_bid_snapshot_change_without_flag),ULongText(g_ask_snapshot_change_without_flag),
                         ULongText(g_unknown_flag_snapshots),
-                        ULongText(g_same_millisecond_adjacent_snapshots_snapshots),ULongText(g_time_regressions),
+                        ULongText(g_same_millisecond_adjacent_snapshots),ULongText(g_time_regressions),
                         ULongText(g_snapshots_on_whole_second),ULongText(g_exact_1000ms_snapshot_gaps),
                         ULongText(g_minutes_with_spread_change),
                         ULongText(g_minute_rows_written),ULongText(g_file_write_errors),
@@ -467,7 +474,7 @@ int OnInit()
       return(INIT_FAILED);
      }
    if(InpExpectedCompanyToken!="" &&
-      StringFind(g_observed_company,InpExpectedCompanyToken)<0)
+      !ContainsCaseInsensitive(g_observed_company,InpExpectedCompanyToken))
      {
       PrintFormat("STR1 TESTER PROBE REFUSED: company token mismatch expected token=%s actual=%s",
                   InpExpectedCompanyToken,g_observed_company);
@@ -561,7 +568,7 @@ void OnTick()
      {
       if(tick.time_msc==g_previous_tick_msc)
         {
-         g_same_millisecond_adjacent_snapshots_snapshots++;
+         g_same_millisecond_adjacent_snapshots++;
          g_minute_same_msc++;
         }
       else if(tick.time_msc<g_previous_tick_msc)
