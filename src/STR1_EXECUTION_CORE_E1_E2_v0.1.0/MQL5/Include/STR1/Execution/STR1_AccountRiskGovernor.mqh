@@ -13,8 +13,10 @@ private:
    string m_lock_path;
    string m_ledger_path;
    string m_kill_path;
+   string m_halt_path;
    string m_policy_path;
    bool   m_initialized;
+   bool   m_persistent_halt;
 
    // 64-bit non-cryptographic FNV-style hash. Used for file partitioning
    // and configuration identity only; it is not an authentication primitive.
@@ -339,6 +341,7 @@ private:
    bool LoadLedger(const int ledger_handle,STR1_Reservation &rows[],string &reason)
      {
       reason="";
+      m_persistent_halt=false;
       ArrayResize(rows,0);
       if(!FileSeek(ledger_handle,0,SEEK_SET))
         {
@@ -346,11 +349,34 @@ private:
          return false;
         }
       int line_number=0;
+      datetime last_halt_event=0;
       while(!FileIsEnding(ledger_handle))
         {
          string line=FileReadString(ledger_handle);
          line_number++;
          if(line=="") continue;
+
+         if(StringFind(line,"STR1HALT1|")==0)
+           {
+            string halt_fields[];
+            ushort separator=(ushort)StringGetCharacter("|",0);
+            int count=StringSplit(line,separator,halt_fields);
+            datetime event_time=(datetime)StringToInteger(halt_fields[2]);
+            if(count!=4 || halt_fields[0]!="STR1HALT1" ||
+               (halt_fields[1]!="HALT" && halt_fields[1]!="CLEAR") ||
+               event_time<=0 ||
+               halt_fields[2]!=StringFormat("%I64d",(long)event_time) ||
+               event_time<last_halt_event ||
+               !STR1_IsSafeToken(halt_fields[3],1,64))
+              {
+               reason="LEDGER_CORRUPT_HALT_EVENT_LINE_"+(string)line_number;
+               return false;
+              }
+            last_halt_event=event_time;
+            m_persistent_halt=(halt_fields[1]=="HALT");
+            continue;
+           }
+
          if(!ApplyLedgerLine(line,rows,reason))
            {
             reason="LEDGER_CORRUPT_LINE_"+(string)line_number+"_"+reason;
@@ -388,20 +414,90 @@ private:
       return true;
      }
 
+   bool AppendHaltEvent(const int ledger_handle,const string action,
+                         const string reason,string &error)
+     {
+      error="";
+      if(action!="HALT" && action!="CLEAR")
+        {
+         error="INVALID_HALT_EVENT_ACTION";
+         return false;
+        }
+      if(!STR1_IsSafeToken(reason,1,64))
+        {
+         error="HALT_EVENT_REASON_MUST_BE_SAFE_TOKEN";
+         return false;
+        }
+      string line="STR1HALT1|"+action+"|"+
+                  StringFormat("%I64d",(long)TimeTradeServer())+"|"+reason;
+      if(!FileSeek(ledger_handle,0,SEEK_END))
+        {
+         error="HALT_EVENT_APPEND_SEEK_FAILED";
+         return false;
+        }
+      ResetLastError();
+      uint written=FileWriteString(ledger_handle,line+"\r\n");
+      if(written==0)
+        {
+         error="HALT_EVENT_APPEND_WRITE_FAILED error="+(string)GetLastError();
+         return false;
+        }
+      FileFlush(ledger_handle);
+      m_persistent_halt=(action=="HALT");
+      return true;
+     }
+
+   bool PersistAccountHalt(const int ledger_handle,const string reason,string &error)
+     {
+      error="";
+      // Set the in-memory latch before performing I/O. If persistence fails,
+      // this EA instance still denies subsequent risk admissions.
+      m_persistent_halt=true;
+      bool marker_written=WriteKillSwitch(reason);
+      string ledger_error="";
+      bool ledger_written=AppendHaltEvent(ledger_handle,"HALT",reason,ledger_error);
+      if(!marker_written && !ledger_written)
+        {
+         m_persistent_halt=true;
+         error="HALT_MARKER_AND_LEDGER_APPEND_BOTH_FAILED "+ledger_error;
+         return false;
+        }
+      m_persistent_halt=true;
+      return true;
+     }
+
    bool KillSwitchExists()
      {
-      return FileIsExist(m_kill_path,FILE_COMMON);
+      return(m_persistent_halt ||
+             FileIsExist(m_kill_path,FILE_COMMON) ||
+             FileIsExist(m_halt_path,FILE_COMMON));
      }
 
    bool WriteKillSwitch(const string reason)
      {
+      string record="STR1_ACCOUNT_KILL_SWITCH|"+(string)TimeTradeServer()+"|"+reason+"\r\n";
+      bool primary=false,secondary=false;
       ResetLastError();
       int handle=FileOpen(m_kill_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
-      if(handle==INVALID_HANDLE) return false;
-      FileWriteString(handle,"STR1_ACCOUNT_KILL_SWITCH|"+(string)TimeTradeServer()+"|"+reason+"\r\n");
-      FileFlush(handle);
-      FileClose(handle);
-      return true;
+      if(handle!=INVALID_HANDLE)
+        {
+         ResetLastError();
+         uint written=FileWriteString(handle,record);
+         FileFlush(handle);
+         FileClose(handle);
+         primary=(written>0 && FileIsExist(m_kill_path,FILE_COMMON));
+        }
+      ResetLastError();
+      handle=FileOpen(m_halt_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle!=INVALID_HANDLE)
+        {
+         ResetLastError();
+         uint written=FileWriteString(handle,record);
+         FileFlush(handle);
+         FileClose(handle);
+         secondary=(written>0 && FileIsExist(m_halt_path,FILE_COMMON));
+        }
+      return(primary || secondary);
      }
 
    bool ValidatePolicy(const STR1_RiskPolicy &policy,string &reason)
@@ -1161,8 +1257,10 @@ public:
       m_lock_path="";
       m_ledger_path="";
       m_kill_path="";
+      m_halt_path="";
       m_policy_path="";
       m_initialized=false;
+      m_persistent_halt=false;
      }
 
    bool Init(string &reason)
@@ -1182,6 +1280,7 @@ public:
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_ledger_path=folder+"\\"+m_account_key+".events";
       m_kill_path=folder+"\\"+m_account_key+".kill";
+      m_halt_path=folder+"\\"+m_account_key+".halt";
       m_policy_path=folder+"\\"+m_account_key+".policy";
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
