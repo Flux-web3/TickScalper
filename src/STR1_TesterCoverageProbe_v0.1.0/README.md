@@ -47,7 +47,7 @@ The Strategy Tester agent still writes its Journal/logs in the tester agent loca
 | InpExpectedSymbol | Expected exact tester symbol, including any broker suffix. The probe refuses a mismatch. |
 | InpExpectedServer | Exact expected server label; the EA refuses to initialise if the observed ACCOUNT_SERVER differs. |
 | InpExpectedCompanyToken | Required substring in ACCOUNT_COMPANY; the EA refuses to initialise if it is absent (case-insensitive). |
-| InpExpectedAccountMode | Defaults to REAL for the primary Tickmill LIVE run. Select DEMO only for a separately labelled development test, or ANY only for a deliberate diagnostic. A mismatch is refused. |
+| InpExpectedAccountMode | Defaults to ANY because MT5 does not clearly specify how ACCOUNT_TRADE_MODE is exposed in every tester-agent setup. The observed mode is recorded. After a smoke run confirms it is reliable on the target build, you may select REAL or DEMO for a stricter guard. The exact Tickmill-Live server and Tickmill company checks remain enforced. |
 | InpDeclaredTickModel | Operator label, normally EVERY_TICK_BASED_ON_REAL_TICKS; not API-verified. |
 | InpExpectedStart | Declared inclusive start time for comparison with the tester UI. |
 | InpExpectedEndExclusive | Declared exclusive end time. |
