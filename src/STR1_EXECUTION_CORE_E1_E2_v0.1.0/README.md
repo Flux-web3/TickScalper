@@ -95,7 +95,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Validation state
 
-- Python source-policy checks: 43-test suite implemented; latest CI run requires rerun after correcting the reported stale assertions (see PR #12 checks).
+- Python source-policy checks: **43/43 passed** on the current PR #12 head in [GitHub Actions Run 44331191899](https://github.com/Flux-web3/TickScalper/actions/runs/44331191899). This is source-policy verification only, not MQL5 compilation or MT5 runtime evidence.
 - MetaEditor compile: **NOT RUN**.
 - Compile probe execution: **NOT RUN**.
 - MT5 native concurrency/restart tests: **NOT RUN**.
