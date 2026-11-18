@@ -96,10 +96,17 @@ A zero spread is a valid Tickmill Raw observation when Bid and Ask coincide. The
 
 - [ ] MetaEditor compile passes; exact source commit, EX5 hash and MT5/MetaEditor builds recorded.
 - [ ] Guard test: launching outside Strategy Tester is refused.
-- [ ] Guard test: optimization/frame mode is refused.
+- [ ] Guard test: optimization mode is refused.
+- [ ] Guard test: frame mode is refused (or its tester-specific behaviour is documented for the terminal build).
+- [ ] Empty/invalid Run Label is refused.
 - [ ] Symbol mismatch is refused.
-- [ ] Single-pass tester smoke creates both CSV files with matching headers/rows.
+- [ ] Server mismatch is refused.
+- [ ] Company-token mismatch is refused.
+- [ ] Expected account-mode DEMO/REAL mismatch is refused when a strict mode is selected; default ANY is recorded and reviewed.
+- [ ] Reusing an existing Run Label is refused; neither existing CSV is overwritten.
+- [ ] Single-pass tester smoke creates both CSV files in the common Files folder with matching headers/rows.
 - [ ] Expected versus observed symbol/server/company/account-mode values reviewed and explained.
+- [ ] No order, position, SL/TP or account mutation appears in the tester Journal or source audit.
 - [ ] First/last delivered timestamps are inside the declared inclusive/exclusive window; no timestamp regression is present.
 - [ ] Journal has been saved and run-level absent/discarded minute summaries have been reconciled.
 - [ ] Parser was run on a single complete per-run Journal file with the exact symbol filter (including any broker suffix); no multi-symbol or repeated-run ambiguity remains.
