@@ -1782,6 +1782,8 @@ public:
          return false;
         }
 
+      // The actual broker position must be the exact position opened by this
+      // reservation. If ownership cannot be proved, block the account.
       bool exact_position=false;
       if(PositionSelect(intent.symbol))
         {
@@ -1793,8 +1795,11 @@ public:
       if(!exact_position)
         {
          reason="POST_FILL_POSITION_ID_MAGIC_SYMBOL_OR_DIRECTION_MISMATCH";
-         WriteKillSwitch("POST_FILL_POSITION_IDENTITY_MISMATCH");
-         AppendEvent(ledger_handle,"UNKNOWN",row,0,reason);
+         bool kill_written=WriteKillSwitch("POST_FILL_POSITION_IDENTITY_MISMATCH");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,0,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1813,8 +1818,26 @@ public:
          MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51)
         {
          reason="POST_FILL_VOLUME_OR_SERVER_STOP_DOES_NOT_MATCH_APPROVED_INTENT";
-         WriteKillSwitch("POST_FILL_VOLUME_OR_STOP_MISMATCH");
-         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         bool kill_written=WriteKillSwitch("POST_FILL_VOLUME_OR_STOP_MISMATCH");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // New-entry policy must still be exactly the policy that reserved this
+      // intent. A changed risk policy cannot retrospectively authorize a
+      // larger fill, but the durable position ID remains available for close.
+      if(decision.policy_fingerprint!=PolicyFingerprint(policy))
+        {
+         reason="POST_FILL_POLICY_SNAPSHOT_CHANGED";
+         bool kill_written=WriteKillSwitch("POST_FILL_POLICY_SNAPSHOT_CHANGED");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1826,8 +1849,11 @@ public:
                                     live_entry,live_stop,stop_risk,calc_reason))
         {
          reason="POST_FILL_STOP_RISK_CALCULATION_FAILED_"+calc_reason;
-         WriteKillSwitch("POST_FILL_STOP_RISK_UNCOMPUTABLE");
-         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         bool kill_written=WriteKillSwitch("POST_FILL_STOP_RISK_UNCOMPUTABLE");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1840,8 +1866,11 @@ public:
          (long)TimeTradeServer()-(long)tick.time>30)
         {
          reason="POST_FILL_CURRENT_QUOTE_INVALID_OR_STALE";
-         WriteKillSwitch("POST_FILL_MARKET_DATA_UNAVAILABLE");
-         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         bool kill_written=WriteKillSwitch("POST_FILL_MARKET_DATA_UNAVAILABLE");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1851,8 +1880,11 @@ public:
          !MathIsValidNumber(floating_pnl))
         {
          reason="POST_FILL_FLOATING_PNL_CALCULATION_FAILED";
-         WriteKillSwitch("POST_FILL_FLOATING_PNL_UNCOMPUTABLE");
-         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         bool kill_written=WriteKillSwitch("POST_FILL_FLOATING_PNL_UNCOMPUTABLE");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1869,8 +1901,11 @@ public:
                                  margin_used,open_count,reason))
         {
          reason="POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE_"+reason;
-         WriteKillSwitch("POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE");
-         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         bool kill_written=WriteKillSwitch("POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1887,18 +1922,19 @@ public:
          !MathIsValidNumber(margin_limit) ||
          !CalculateDailyNetPnl(daily_net,calc_reason))
         {
-         reason="POST_FILL_ACCOUNT_LIMIT_OR_DAILY_PNL_UNMEASURABLE "+calc_reason;
-         WriteKillSwitch("POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE");
-         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         reason="POST_FILL_ACCOUNT_LIMIT_OR_DAILY_PNL_UNMEASURABLE_"+calc_reason;
+         bool kill_written=WriteKillSwitch("POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE");
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
 
       string breach="";
-      if(decision.policy_fingerprint!=PolicyFingerprint(policy))
-         breach="POST_FILL_POLICY_SNAPSHOT_CHANGED";
-      else if(actual_position_risk>row.risk_currency+0.01 ||
-              actual_position_risk>policy.max_trade_risk_currency+0.01)
+      if(actual_position_risk>row.risk_currency+0.01 ||
+         actual_position_risk>policy.max_trade_risk_currency+0.01)
          breach="POST_FILL_SINGLE_TRADE_RISK_OVERRUN";
       else if(total_risk>policy.max_total_open_risk_currency+0.01)
          breach="POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN";
@@ -1915,9 +1951,9 @@ public:
 
       if(breach!="")
         {
-         string kill_reason="POST_FILL_RISK_GOVERNOR_BREACH_"+breach;
-         bool kill_written=WriteKillSwitch(kill_reason);
-         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,reason);
+         bool kill_written=WriteKillSwitch(breach);
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason=breach+
                 " kill_switch_written="+(kill_written?"true":"false")+
                 " reservation_event_written="+(event_written?"true":"false");
