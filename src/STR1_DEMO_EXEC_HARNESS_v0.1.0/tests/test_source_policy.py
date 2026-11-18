@@ -315,3 +315,11 @@ class HarnessSourcePolicyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_deinit_surfaces_any_position_and_unresolved_request(self):
+        deinit = SOURCE.split("void OnDeinit", 1)[1].split("void OnTick", 1)[0]
+        self.assertIn("if(PositionSelect(_Symbol))", deinit)
+        self.assertIn("EA_REMOVED_WHILE_POSITION_OPEN_", deinit)
+        self.assertIn("HasPendingOrderOnSymbol()", deinit)
+        self.assertIn("g_state==ST_UNKNOWN || g_state==ST_CLOSING", deinit)
+        self.assertIn("EA_REMOVED_WITH_UNRESOLVED_REQUEST_OR_CLOSE_STATE", deinit)
