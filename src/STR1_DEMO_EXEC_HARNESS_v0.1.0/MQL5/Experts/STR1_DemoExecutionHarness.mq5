@@ -18,6 +18,7 @@ input group "01 - Exact environment identity"
 input string InpExpectedCompanyToken="Tickmill";
 input string InpExpectedServer="Tickmill-Demo";
 input string InpExpectedSymbol="";
+input string InpTesterId="";
 input string InpRunId="";
 input ulong InpMagicNumber=0;
 
@@ -50,6 +51,7 @@ string g_prefix="", g_event_path="", g_summary_path="", g_lock_path="", g_symbol
 string g_last_error="", g_exit_reason="", g_result="NOT_RUN";
 bool g_order_attempted=false, g_summary_written=false;
 ulong g_order_ticket=0, g_entry_deal=0, g_position_ticket=0, g_position_identifier=0, g_exit_deal=0;
+ulong g_event_sequence=0;
 ulong g_ordercheck_start_us=0, g_ordercheck_return_us=0;
 ulong g_send_start_us=0, g_send_return_us=0, g_first_tx_us=0;
 ulong g_position_confirm_us=0, g_close_start_us=0, g_close_return_us=0;
@@ -125,13 +127,18 @@ bool EnsureFolder(string folder)
 void LogEvent(string event_name,string detail="")
   {
    string stamp=TimeToString(TimeTradeServer(),TIME_DATE|TIME_SECONDS);
-   PrintFormat("STR1 EXEC %s run=%s state=%s %s",event_name,InpRunId,g_state_name,detail);
+   ulong monotonic_us=GetMicrosecondCount();
+   g_event_sequence++;
+   string event_id=InpTesterId+"_"+InpRunId+"_"+(string)g_event_sequence;
+   PrintFormat("STR1 EXEC %s id=%s state=%s %s",event_name,event_id,g_state_name,detail);
    if(g_events==INVALID_HANDLE) return;
-   uint n=FileWrite(g_events,EXEC_SCHEMA,EXEC_BUILD,InpRunId,stamp,event_name,
+   uint n=FileWrite(g_events,EXEC_SCHEMA,EXEC_BUILD,InpTesterId,InpRunId,
+                    event_id,(string)g_event_sequence,stamp,(string)monotonic_us,event_name,
                     g_state_name,_Symbol,SideText(),detail,(string)g_order_ticket,
-                    (string)g_entry_deal,(string)g_position_ticket,(string)g_exit_deal,
-                    DoubleToString(g_requested_volume,8),DoubleToString(g_reference_price,_Digits),
-                    DoubleToString(g_requested_sl,_Digits),(string)g_retcode);
+                    (string)g_entry_deal,(string)g_position_ticket,(string)g_position_identifier,
+                    (string)g_exit_deal,DoubleToString(g_requested_volume,8),
+                    DoubleToString(g_reference_price,_Digits),DoubleToString(g_requested_sl,_Digits),
+                    (string)g_retcode);
    if(n==0) PrintFormat("STR1 EXEC EVENT WRITE ERROR %d",GetLastError());
    else FileFlush(g_events);
   }
@@ -144,7 +151,9 @@ void WriteSummary()
    if(g_summary_written || g_summary==INVALID_HANDLE) return;
    g_summary_written=true;
    WriteField("schema",EXEC_SCHEMA); WriteField("build_id",EXEC_BUILD);
-   WriteField("run_id",InpRunId); WriteField("state",g_state_name);
+   WriteField("tester_id",InpTesterId); WriteField("run_id",InpRunId);
+   WriteField("event_count",(string)g_event_sequence);
+   WriteField("state",g_state_name);
    WriteField("result",g_result); WriteField("company",g_company);
    WriteField("server",g_server); WriteField("account_mode","DEMO");
    WriteField("account_currency",g_currency); WriteField("leverage",(string)g_leverage);
@@ -153,6 +162,23 @@ void WriteSummary()
    WriteField("execution_mode",(string)g_execution_mode); WriteField("fill_modes",(string)g_fill_modes);
    WriteField("terminal_ping_us",(string)g_ping_us);
    WriteField("stops_level_points",(string)g_stops_level); WriteField("freeze_level_points",(string)g_freeze_level);
+   WriteField("terminal_build",(string)TerminalInfoInteger(TERMINAL_BUILD));
+   WriteField("point",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_POINT),_Digits));
+   WriteField("digits",IntegerToString((int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS)));
+   WriteField("tick_size",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE),_Digits));
+   WriteField("tick_value_profit",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE_PROFIT),8));
+   WriteField("tick_value_loss",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_VALUE_LOSS),8));
+   WriteField("contract_size",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_TRADE_CONTRACT_SIZE),4));
+   WriteField("volume_min",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN),8));
+   WriteField("volume_max",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX),8));
+   WriteField("volume_step",DoubleToString(SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP),8));
+   WriteField("currency_base",SymbolInfoString(_Symbol,SYMBOL_CURRENCY_BASE));
+   WriteField("currency_profit",SymbolInfoString(_Symbol,SYMBOL_CURRENCY_PROFIT));
+   WriteField("currency_margin",SymbolInfoString(_Symbol,SYMBOL_CURRENCY_MARGIN));
+   WriteField("stop_distance_points",IntegerToString(InpStopDistancePoints));
+   WriteField("max_spread_points",IntegerToString(InpMaxSpreadPoints));
+   WriteField("risk_budget_account_currency",DoubleToString(InpRiskBudgetAccountCurrency,2));
+   WriteField("max_volume_lots",DoubleToString(InpMaxVolumeLots,8));
    WriteField("requested_volume",DoubleToString(g_requested_volume,8));
    WriteField("reference_price",DoubleToString(g_reference_price,_Digits));
    WriteField("requested_sl",DoubleToString(g_requested_sl,_Digits));
@@ -235,8 +261,9 @@ bool OpenEvidence()
       g_symbol_lock=INVALID_HANDLE;
       return false;
      }
-   FileWrite(g_events,"schema","build_id","run_id","server_time","event","state","symbol",
-             "side","detail","order_ticket","entry_deal","position_ticket","exit_deal",
+   FileWrite(g_events,"schema","build_id","tester_id","run_id","event_id","event_sequence",
+             "server_time","local_monotonic_us","event","state","symbol","side","detail",
+             "order_ticket","entry_deal","position_ticket","position_identifier","exit_deal",
              "requested_volume","reference_price","requested_sl","retcode");
    FileWrite(g_summary,"field","value");
    FileFlush(g_events); FileFlush(g_summary); return true;
@@ -258,6 +285,7 @@ bool ValidateInputs(string &reason)
    if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
    if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
    if(!SupportedTestInstrument(_Symbol)) { reason="ONLY_EURUSD_OR_XAUUSD_SUPPORTED"; return false; }
+   if(!ValidRunId(InpTesterId)) { reason="TESTER_ID_REQUIRED_AND_MUST_BE_6_TO_24_SAFE_CHARACTERS"; return false; }
    if(!ValidRunId(InpRunId)) { reason="RUN_ID_INVALID"; return false; }
    if(InpMagicNumber==0) { reason="NONZERO_MAGIC_REQUIRED"; return false; }
    if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0) { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
@@ -346,7 +374,13 @@ bool ChooseFilling(ENUM_ORDER_TYPE_FILLING &filling)
    // RETURN may leave a remainder order working. Both violate this one-shot
    // position lifecycle unless separately supported and reconciled.
    long modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
-   if((modes & SYMBOL_FILLING_FOK)!=SYMBOL_FILLING_FOK)
+   long execution=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
+   // Request and Instant execution permit FOK regardless of the symbol flag.
+   // Market and Exchange execution require the explicit FOK symbol flag.
+   bool fok_allowed=(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                     execution==SYMBOL_TRADE_EXECUTION_INSTANT ||
+                     (modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
+   if(!fok_allowed)
       return false;
    filling=ORDER_FILLING_FOK;
    return true;
