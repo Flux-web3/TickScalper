@@ -20,7 +20,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 
 ## Measurements
 
-Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; synchronous API duration; first trade-transaction callback interval; position-confirmation interval; actual volume, entry/exit price, commission, swap and realised deal P&L; close attempts.
+Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; synchronous API duration; first trade-transaction callback interval; position-confirmation interval; actual volume, entry/exit price, signed adverse/favourable slippage points, commission, swap and realised deal P&L; close attempts.
 
 Client-side timings are not pure network RTT, one-way broker latency or matching-engine latency. Terminal ping is a separate platform-reported measurement. Report them separately and use repeated samples by session.
 
@@ -44,7 +44,7 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 InpExpectedSymbol must equal the exact EURUSD or XAUUSD symbol string shown by Market Watch. Tickmill's published canonical gold symbol is XAUUSD, not ZAUUSD; an account suffix may be present. Each instrument has different contract, point/tick, volume-step, stop/freeze and spread settings; never copy EURUSD parameters to XAUUSD. InpRiskBudgetAccountCurrency is a small positive amount in the account deposit currency. There is no universal safe amount: account currency, contract terms, minimum volume and stop distance determine exposure.
 
-Set stop distance, maximum spread, commission reserve, slippage reserve, margin cap and deviation using verified Tickmill conditions. If minimum volume cannot fit risk and margin budgets, the correct result is no trade.
+Set stop distance, maximum spread, commission reserve, slippage reserve, margin cap and deviation using verified Tickmill conditions. Set InpCostModelConfirmed=true only after the commission/slippage assumptions have been checked for that DEMO account and symbol. An armed order is refused while this flag is false. If minimum volume cannot fit risk and margin budgets, the correct result is no trade.
 
 ## Evidence output
 
@@ -63,6 +63,8 @@ Preserve complete Experts and Journal logs, exact .set inputs, symbol specificat
 - [ ] Static review confirms DEMO-only, tester refusal, one-shot entry and no strategy wiring.
 - [ ] Unarmed attach sends no request.
 - [ ] Negative identity, risk, volume, margin, stop and permission tests fail closed.
+- [ ] Armed execution refuses an unconfirmed commission/slippage cost model.
+- [ ] OrderCheck succeeds with both a true function result and the successful check-result retcode (zero).
 - [ ] EURUSD and XAUUSD run concurrently with separate Run IDs and Magic Numbers.
 - [ ] Paired BUY and paired SELL rounds are reconciled independently and then at account level.
 - [ ] OrderCheck and OrderSend results reconcile with MT5 history.
