@@ -201,6 +201,15 @@ public:
       report.requested_volume=decision.approved_volume;
       report.source_quote_time_msc=intent.source_quote_time_msc;
 
+      if(!decision.allowed || decision.reason_code!=STR1_RISK_ALLOW ||
+         decision.intent_id!=intent.intent_id || decision.approved_volume<=0.0)
+        {
+         reason="RISK_DECISION_NOT_BOUND_TO_THIS_INTENT_NO_RESERVATION_RELEASE_ATTEMPTED";
+         report.state=STR1_EXEC_REJECTED;
+         report.reconciliation_note="NO_ORDER_SENT_INVALID_RISK_DECISION";
+         return false;
+        }
+
       MqlTradeRequest request;
       if(!BuildMarketRequest(intent,policy,decision,request,reason))
         {
@@ -309,6 +318,17 @@ public:
       if(position_identifier==0)
         {
          reason="POSITION_IDENTIFIER_MISSING";
+         return false;
+        }
+      double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
+      double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+      double live_volume=PositionGetDouble(POSITION_VOLUME);
+      double live_stop=PositionGetDouble(POSITION_SL);
+      if(tick_size<=0.0 || volume_step<=0.0 ||
+         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
+         MathAbs(live_volume-intent.requested_volume)>volume_step*0.5)
+        {
+         reason="POSITION_VOLUME_OR_INITIAL_STOP_DOES_NOT_MATCH_INTENT";
          return false;
         }
       return governor.MarkBrokerVisible(intent.intent_id,position_identifier,reason);
