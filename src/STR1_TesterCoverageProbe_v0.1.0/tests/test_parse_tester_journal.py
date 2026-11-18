@@ -77,8 +77,8 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
 
     def test_exact_symbol_filter_does_not_include_suffixed_symbol(self):
         result = MODULE.parse_journal(
-            "Core 1 EURUSD.a : real ticks absent for 5 minutes of 100 total minute bars, every tick generation used\\n"
-            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\\n"
+            "Core 1 EURUSD.a : real ticks absent for 5 minutes of 100 total minute bars, every tick generation used\n"
+            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\n"
             "Core 1 EURUSD : real ticks discarded for 20 minutes of 100 total minute bars, every tick generation used",
             symbol="EURUSD",
         )
@@ -87,8 +87,8 @@ Tester EURUSD: ticks data begins from 2026.03.30 00:00
 
     def test_exact_suffixed_symbol_filter(self):
         result = MODULE.parse_journal(
-            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\\n"
-            "Core 1 EURUSD.a : real ticks absent for 5 minutes of 100 total minute bars, every tick generation used\\n"
+            "Core 1 EURUSD : real ticks absent for 10 minutes of 100 total minute bars, every tick generation used\n"
+            "Core 1 EURUSD.a : real ticks absent for 5 minutes of 100 total minute bars, every tick generation used\n"
             "Core 1 EURUSD.a : real ticks discarded for 15 minutes of 100 total minute bars, every tick generation used",
             symbol="EURUSD.a",
         )
