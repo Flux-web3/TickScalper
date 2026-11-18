@@ -49,7 +49,7 @@ No FILE_COMMON is used. MT5 runs file operations during testing inside the testi
 | InpExpectedStart | Declared inclusive start time for comparison with the tester UI. |
 | InpExpectedEndExclusive | Declared exclusive end time. |
 
-The summary preserves both expected and observed identity. Exact expected server and company-token checks are enforced at initialisation. These checks bind the test to the selected account connection; they do not prove that every tick in the interval was accepted as real.
+The summary preserves both expected and observed identity. Exact expected symbol/server and company-token checks are enforced at initialisation. It also records whether the first and last delivered timestamps fall inside the declared inclusive-start/exclusive-end window; a timestamp regression or out-of-window first/last tick changes the run status to REVIEW REQUIRED. These checks bind the test to the selected account connection and declared test window; they do not prove that every snapshot in the interval was accepted as real.
 
 ## First-run procedure
 
@@ -81,7 +81,7 @@ Example (run from this folder):
  
     python Tools/parse_tester_journal.py path/to/TesterJournal.log --symbol EURUSD --output evidence/EURUSD_coverage.json
 
-Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Seven parser regression tests are included under tests/ and passed in a local isolated test run (7/7). The parser has not yet been run against the actual Tickmill LIVE tester Journal.
+Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Nine parser regression tests are included under tests/ and passed in GitHub Actions (Python 3.12, 9/9); the workflow also ran compileall on Tools and tests. The parser has not yet been run against the actual Tickmill LIVE tester Journal.
 
 ## Raw account spread considerations
 
@@ -95,6 +95,7 @@ A zero spread is a valid Tickmill Raw observation when Bid and Ask coincide. The
 - [ ] Symbol mismatch is refused.
 - [ ] Single-pass tester smoke creates both CSV files with matching headers/rows.
 - [ ] Expected versus observed symbol/server/company values reviewed and explained.
+- [ ] First/last delivered timestamps are inside the declared inclusive/exclusive window; no timestamp regression is present.
 - [ ] Journal has been saved and run-level absent/discarded minute summaries have been reconciled.
 - [ ] Tick-history boundary is recorded for the exact server/symbol/build.
 - [ ] Real-tick minute share is calculated only when totals are sufficient and consistent.
