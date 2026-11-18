@@ -85,6 +85,12 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpArmTimeoutSeconds>300", SOURCE)
         self.assertIn("InpMaxQuoteAgeSeconds>10", SOURCE)
 
+    def test_uncertain_close_outcome_is_not_retried_and_flat_requires_exit_deal(self):
+        self.assertIn("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY", SOURCE)
+        self.assertIn("CLOSE_OUTCOME_UNCERTAIN_NO_AUTOMATIC_RETRY", SOURCE)
+        self.assertIn("POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL", SOURCE)
+        self.assertIn("close_outcome_uncertain", SOURCE)
+
     def test_transaction_and_account_metrics_are_captured(self):
         self.assertIn("OnTradeTransaction", SOURCE)
         self.assertIn("ACCOUNT_LEVERAGE", SOURCE)
