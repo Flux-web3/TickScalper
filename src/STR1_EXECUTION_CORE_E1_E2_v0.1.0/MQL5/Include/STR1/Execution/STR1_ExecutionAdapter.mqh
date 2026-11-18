@@ -221,7 +221,7 @@ public:
                          STR1_ExecutionReport &report,string &reason)
      {
       reason="";
-      ZeroMemory(report);
+      STR1_ClearExecutionReport(report);
       report.intent_id=intent.intent_id;
       report.symbol=intent.symbol;
       report.side=intent.side;
