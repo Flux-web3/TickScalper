@@ -1,15 +1,19 @@
-# Current owner direction — separate observer and DEMO execution tracks — 18 November 2026
+# Current owner direction — three distinct engineering tracks — 18 November 2026
 
-The repository now carries two distinct engineering tracks. Do not conflate their safety rules, binaries or evidence:
+The repository now contains three distinct development tracks. Keep their binaries, account permissions and evidence separate:
 
-1. **Read-only observer / historical-data track:** the STR-01 v0.4.2 candidate remains separate in [Draft PR #8](https://github.com/Flux-web3/TickScalper/pull/8). The observer does not place, modify or close orders; keep its Algo Trading restrictions in force.
-2. **DEMO execution track:** the one-shot, strategy-independent Tickmill DEMO harness is in [Draft PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It is a development source candidate only, not yet MetaEditor-compiled or runtime-tested, and has no EX5 binary. No order is approved by this draft and it must not be distributed to community testers.
+1. **Read-only observer / historical-data track:** STR-01 v0.4.2 remains in [Draft PR #8](https://github.com/Flux-web3/TickScalper/pull/8). It only observes market data and must never be armed for order execution.
+2. **E0 mechanical DEMO execution track:** the one-shot Tickmill DEMO harness is in [Draft PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It tests EURUSD and XAUUSD concurrently. It remains source-only pending MetaEditor compile and supervised DEMO acceptance.
+3. **E1/E2 shared execution and account-risk foundation:** [Draft PR #13](https://github.com/Flux-web3/TickScalper/pull/13) contains versioned TradeIntent/RiskDecision contracts, an FOK one-shot entry/close adapter, durable account-level risk reservations, risk/margin/daily-loss checks and persistent HALT controls. Its Python source-policy suite passed 68/68 in [workflow run 44338170106](https://github.com/Flux-web3/TickScalper/actions/runs/44338170106); MQL5 compile, native MT5 validation, and broker execution have not yet been run.
 
-The first execution test scope is two separate harness instances in one Tickmill-Demo terminal: **EURUSD and XAUUSD**, each with its own exact Market Watch symbol, Tester ID, Run ID, Magic Number, settings and evidence. Paired BUY and SELL rounds are independent orders, not an atomic hedge. The first harness is restricted to FOK market entry, 0.01-lot maximum per order, explicit risk/cost settings, server-side SL and a per-instance 2.0% margin-use cap. This does not yet provide a production account-level portfolio risk governor.
+**STR-01 is intended to become a trade-executing strategy.** The current v0.4.2 observer is not that strategy build; the provisional STR-01 feature module still needs full net-edge, entry/exit, position-management and risk integration. STR-02 is separately in research. Both strategies are intended to use the shared E1/E2 infrastructure rather than call broker APIs themselves.
 
-Future new community testers must register through the exact project IB link in the [Tickmill community onboarding guide](docs/COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md) before creating a new Tickmill account. Community distribution remains closed until an owner-approved compiled package is released.
+The E0 test scope remains separate chart instances for EURUSD and XAUUSD, each with unique Tester ID, Run ID, Magic Number, instrument-specific settings and evidence. Paired BUY/SELL requests are independent, not an atomic hedge.
 
-Latest source-policy CI: [Run 44318136463](https://github.com/Flux-web3/TickScalper/actions/runs/44318136463) passed on code commit `4df50389a4cfd5f925ad9e8dfe571963f2e3d85a`: Python `compileall` passed and **49/49 source-policy tests passed**, including the EA-deinitialisation safety regression. Current PR #10 branch head is `0a0c62808a456f6713699f1b633ff7a0333ebdd7`; subsequent commits are documentation-only and the MQL5 source/test blobs are unchanged. This is not MQL5 compilation or broker execution evidence. Harness source blob `2e22bd15fafb3bafd57829901213fcdb33e64351`; test blob `9a6fad92feaabeb4d075064a16c9474d40e41227`. MetaEditor compile, EX5 production, MT5 runtime and broker order evidence remain NOT RUN. The unarmed metadata-only preflight does not require a Magic Number; a non-zero unique Magic Number is mandatory only when armed. The historical Strategy Tester/data-coverage work and observer quality investigation continue in parallel; they do not block mechanical DEMO order-lifecycle tests, but they remain necessary for historical strategy-performance claims.
+The E1/E2 v0.1 implementation is deliberately fail-closed and limited: DEMO only; EURUSD/XAUUSD symbol families; maximum 0.01 lot per order; at most two open positions; maximum 4% of account equity in used/reserved margin; one active position/reservation per symbol; any account pending order blocks new entries; all existing positions need a calculable server-side stop and fresh quotes before new risk is admitted; FOK market orders only; a durably owned position can be closed even if its SL is missing; close admission is serialized through VISIBLE/verified-UNKNOWN → CLOSING; ambiguous close retry requires explicit DEMO-only operator reconciliation of the same position ID and absence of a matching pending order; cross-terminal coordination works only for MT5 terminals on the same host using FILE_COMMON. It does not yet implement same-symbol multi-strategy netting, distributed multi-host coordination or correlation stress controls.
+
+No current draft is approved for LIVE trading or community distribution. MetaEditor compile, EX5 production, native MT5 tests and broker execution evidence remain separate acceptance gates. Any compiled test ZIP must be bound to the exact source commit and EX5 SHA-256 before being delivered.
+
 
 ---
 
@@ -25,7 +29,7 @@ Latest source-policy CI: [Run 44318136463](https://github.com/Flux-web3/TickScal
 
 This repository preserves the STR-01 MT5 tick-data observer source, immutable release snapshots, owner-side evidence and engineering audits. The observer records quote, callback, polling, feature and run telemetry for market-data research.
 
-STR-01 is **not a trading bot or an automated trading strategy**. It must not place, modify or close orders or manage positions. Keep the MT5 Algo Trading toolbar switch OFF and the EA's “Allow Algo Trading” permission unchecked during every observer test.
+The **v0.4.2 observer build** is not a trading bot and must not place, modify or close orders or manage positions. The intended STR-01 strategy is a trade-executing strategy, but its complete execution integration is not yet implemented. Keep the MT5 Algo Trading toolbar switch OFF and the EA's “Allow Algo Trading” permission unchecked during every observer test.
 
 ## Current decision — 15 November 2026
 

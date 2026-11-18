@@ -20,6 +20,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+
+      - name: Set up Python for E1/E2 source-policy tests
+        if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run E1/E2 source-policy regression suite
+        if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-Location "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0"
+          python -m compileall -q tests
+          python -m unittest discover -s tests -v
+
       - name: Install official MetaTrader 5 and initialise standard MQL5 headers
         shell: pwsh
         run: |

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0
+      - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
   pull_request:
     paths:
       - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
@@ -15,7 +16,6 @@ permissions:
 
 jobs:
   source-policy:
-    if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
     runs-on: ubuntu-latest
     defaults:
       run:
