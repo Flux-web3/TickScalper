@@ -20,6 +20,8 @@ enum ENUM_STR1_RISK_REASON
    STR1_RISK_INVALID_POLICY,
    STR1_RISK_DUPLICATE_INTENT,
    STR1_RISK_DUPLICATE_MAGIC_SYMBOL,
+   STR1_RISK_SYMBOL_ALREADY_EXPOSED,
+   STR1_RISK_STRATEGY_RISK_LIMIT,
    STR1_RISK_LEDGER_UNAVAILABLE,
    STR1_RISK_LEDGER_CORRUPT,
    STR1_RISK_UNPROTECTED_EXISTING_EXPOSURE,
@@ -89,6 +91,7 @@ struct STR1_RiskPolicy
    double              max_trade_risk_currency;
    double              max_total_open_risk_currency;
    double              max_symbol_open_risk_currency;
+   double              max_strategy_open_risk_currency;
    double              max_margin_use_percent_equity;
    double              max_daily_loss_currency;
    int                 max_open_positions;
@@ -165,6 +168,8 @@ string STR1_RiskReasonText(const ENUM_STR1_RISK_REASON reason)
       case STR1_RISK_INVALID_POLICY: return "INVALID_RISK_POLICY";
       case STR1_RISK_DUPLICATE_INTENT: return "DUPLICATE_INTENT_ID";
       case STR1_RISK_DUPLICATE_MAGIC_SYMBOL: return "DUPLICATE_ACTIVE_MAGIC_SYMBOL";
+      case STR1_RISK_SYMBOL_ALREADY_EXPOSED: return "SYMBOL_ALREADY_EXPOSED";
+      case STR1_RISK_STRATEGY_RISK_LIMIT: return "STRATEGY_RISK_LIMIT";
       case STR1_RISK_LEDGER_UNAVAILABLE: return "RISK_LEDGER_UNAVAILABLE";
       case STR1_RISK_LEDGER_CORRUPT: return "RISK_LEDGER_CORRUPT";
       case STR1_RISK_UNPROTECTED_EXISTING_EXPOSURE: return "UNPROTECTED_EXISTING_EXPOSURE";
