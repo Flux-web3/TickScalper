@@ -52,13 +52,14 @@ Intent IDs must be globally unique for the account. An intent ID is never reused
 ### RiskPolicy
 
 The EA/operator supplies an explicit account policy with:
-- exact expected company, server, login, currency and account mode;
+- exact expected company, server, login, currency and account mode; DEMO mode only in v0.1;
+- hard v0.1 limits: EURUSD/XAUUSD symbol families only (suffixes accepted), maximum 0.01 lot per order, at most two open positions, and maximum 4% of account equity in used/reserved margin;
 - master-enable flag;
 - per-trade, total-account, per-symbol and per-strategy risk ceilings;
 - margin-use ceiling as a percentage of current equity;
 - maximum broker-day account loss;
 - maximum open-position count;
-- commission, slippage and other-fee reserves per lot;
+- commission, swap/financing, slippage and other-fee reserves per lot;
 - maximum entry deviation.
 
 No numeric production policy is embedded as a recommended default. Missing/non-finite/zero limits fail closed. The policy must be separately reviewed and versioned before arming.
@@ -77,7 +78,7 @@ The adapter preserves OrderCheck/OrderSend retcodes and comments, request timing
 
 ### Account identity
 
-The persistent ledger name is derived from a hash of:
+The persistent ledger name is derived from a 64-bit non-cryptographic FNV-style hash of:
 ACCOUNT_COMPANY | ACCOUNT_SERVER | ACCOUNT_LOGIN | ACCOUNT_CURRENCY.
 
 Credentials/passwords are not stored. The exact account identity is checked against policy before an intent is considered.
@@ -107,7 +108,7 @@ The first implementation stores a maximum of 50,000 unique intent records. It fa
 
 ### Proposed order
 
-For the current executable-side entry price and protective stop, the governor uses OrderCalcProfit() to estimate adverse stop outcome in account currency, then adds configured per-lot commission, slippage and other-fee reserves.
+For the current executable-side entry price and protective stop, the governor uses OrderCalcProfit() to estimate adverse stop outcome in account currency, then adds configured per-lot commission, swap/financing, slippage and other-fee reserves.
 
 OrderCalcMargin() estimates the incremental margin requirement. Volume is rounded down to SYMBOL_VOLUME_STEP. If broker minimum volume does not fit remaining risk/margin, the intent is rejected.
 
@@ -118,7 +119,7 @@ Every open position is inspected:
 - stop-loss exposure from OrderCalcProfit();
 - configured cost reserve.
 
-An open position without a server-side SL or whose stop risk cannot be computed blocks new entries.
+An open position without a server-side SL, with stale/unavailable quotes, or whose stop risk cannot be computed blocks new entries. A stop that locks profit is a zero stop-loss exposure rather than a failed loss calculation; current adverse floating loss is still included if larger than the entry-to-stop calculation.
 
 Any account pending order blocks new entries in v0.1. This is intentionally conservative: pending-order risk/remainder semantics are not implemented yet.
 
@@ -167,7 +168,9 @@ The kill switch does not automatically close positions. Clearing requires:
 7. Definitive rejection can release only after confirming no matching position/order.
 8. Timeout/connection/error/partial/contradictory outcomes become UNKNOWN; the reservation stays active. No blind retry.
 9. Caller confirms the exact symbol/Magic/direction/volume/initial-SL/stable position identifier and marks VISIBLE.
-10. Close is one-shot, protected-position-only and FOK. The adapter does not automatically retry an uncertain close.
+10. Close is one-shot, protected-position-only and FOK. Before OrderCheck/OrderSend, the governor atomically changes VISIBLE → CLOSING under the account lock. A competing chart cannot submit a second close for the same reservation.
+11. An uncertain close leaves the durable reservation in CLOSING and is never blindly retried. A definitive pre-send or server rejection can restore VISIBLE only after the original protected position/identifier is re-confirmed.
+12. Release is permitted only after broker flat state and matching position history are independently verified.
 11. Reservation release requires no position on the symbol, no matching order, and position history with valid matching entry/exit deals and equal volumes.
 
 OrderSend and its retcode are not proof of final position state. Reconcile OnTradeTransaction, active positions/orders and history.
@@ -221,9 +224,9 @@ No scenario is accepted based on Python source-policy tests alone. Native MQL5 c
 ## 10. Current implementation status
 
 - Contracts: implemented in source, not compiled.
-- Account ledger/lock: implemented in source, not contention-tested.
-- Risk governor: first fail-closed implementation; documented v0.1 limits apply.
-- Execution adapter: first one-shot FOK market implementation; not broker-tested.
+- Account ledger/lock: implemented in source with 64-bit account partition/policy fingerprints; not contention-tested.
+- Risk governor: first fail-closed implementation; DEMO-only symbol/volume/position/margin limits and current floating-loss checks apply.
+- Execution adapter: one-shot FOK market entry and exclusive CLOSING-state one-shot close implementation; not broker-tested.
 - Python source policy suite: added; CI outcome pending.
 - MetaEditor compile: NOT RUN.
 - Native MT5 tests: NOT RUN.
