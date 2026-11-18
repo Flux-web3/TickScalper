@@ -613,6 +613,7 @@ private:
         }
       double entry_volume=0.0,exit_volume=0.0;
       int entries=0,exits=0;
+      ENUM_DEAL_TYPE entry_type_seen=(ENUM_DEAL_TYPE)-1;
       for(int i=0;i<HistoryDealsTotal();i++)
         {
          ulong deal=HistoryDealGetTicket(i);
@@ -628,6 +629,8 @@ private:
             return false;
            }
          ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+         ENUM_DEAL_REASON deal_reason=(ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON);
+         ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
          ulong deal_magic=(ulong)HistoryDealGetInteger(deal,DEAL_MAGIC);
          double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
          if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
@@ -637,6 +640,19 @@ private:
                reason="POSITION_HISTORY_ENTRY_REVERSAL_OR_MAGIC_MISMATCH";
                return false;
               }
+            // Position side is reconstructed from the first entry deal;
+            // subsequent entry deals must retain that same direction.
+            if(deal_type!=DEAL_TYPE_BUY && deal_type!=DEAL_TYPE_SELL)
+              {
+               reason="POSITION_HISTORY_ENTRY_DEAL_TYPE_INVALID";
+               return false;
+              }
+            if(entries>0 && deal_type!=entry_type_seen)
+              {
+               reason="POSITION_HISTORY_ENTRY_DIRECTION_CHANGED";
+               return false;
+              }
+            entry_type_seen=deal_type;
             entry_volume+=volume;
             entries++;
            }
@@ -645,6 +661,16 @@ private:
             if(entry==DEAL_ENTRY_OUT_BY)
               {
                reason="POSITION_HISTORY_CLOSE_BY_NOT_SUPPORTED";
+               return false;
+              }
+            bool expected_exit_type=(entry_type_seen==DEAL_TYPE_BUY?
+                                     deal_type==DEAL_TYPE_SELL:
+                                     deal_type==DEAL_TYPE_BUY);
+            bool expected_exit_reason=(deal_reason==DEAL_REASON_SL ||
+                                       (deal_reason==DEAL_REASON_EXPERT && deal_magic==magic));
+            if(!expected_exit_type || !expected_exit_reason)
+              {
+               reason="POSITION_HISTORY_EXIT_DIRECTION_REASON_OR_MAGIC_MISMATCH";
                return false;
               }
             exits+=1;
