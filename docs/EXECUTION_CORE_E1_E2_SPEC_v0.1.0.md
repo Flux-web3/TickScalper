@@ -170,8 +170,9 @@ The kill switch does not automatically close positions. Clearing requires:
 7. Definitive rejection can release only after confirming no matching position/order.
 8. Timeout/connection/error/partial/contradictory outcomes become UNKNOWN; the reservation stays active. No blind retry.
 9. Caller confirms the exact symbol/Magic/direction/volume/initial-SL/stable position identifier; the governor validates actual broker fill price, stop risk, current adverse floating loss, account/symbol/strategy risk, margin, max positions and daily loss before marking VISIBLE. A failure retains UNKNOWN plus the observed position identifier and persists an account HALT.
-10. Close is one-shot, protected-position-only and FOK. Before OrderCheck/OrderSend, the governor atomically changes VISIBLE → CLOSING under the account lock. A competing chart cannot submit a second close for the same reservation.
-11. An uncertain close leaves the durable reservation in CLOSING and is never blindly retried. A definitive pre-send or server rejection can restore VISIBLE only after the original protected position/identifier is re-confirmed.
+10. Close is one-shot, owned-position-only and FOK. An SL is not required to send a close: an owned position without a server-side SL must remain closable for emergency risk reduction. Entry and post-fill acceptance still require an SL. Before OrderCheck/OrderSend, the governor atomically changes VISIBLE → CLOSING under the account lock. A competing chart cannot submit a second close for the same reservation.
+11. An uncertain close leaves the durable reservation in CLOSING and is never blindly retried. A definitive pre-send or server rejection can restore VISIBLE only after the original owned position/identifier is re-confirmed.
+12. For an ambiguous close, an operator may call `RestoreVisibleAfterManualCloseReconciliation` with the exact confirmation `CONFIRM_CLOSE_REMAINS_OPEN`. The function requires DEMO mode, CLOSING/UNKNOWN state, a still-open position matching symbol/Magic Number/stable position ID, and no matching pending order. It only transitions the reservation back to VISIBLE; a subsequent close request remains a separate explicit operation.
 12. Release is permitted only after broker flat state and matching position history are independently verified.
 11. Reservation release requires no position on the symbol, no matching order, and position history with valid matching entry/exit deals and equal volumes.
 
@@ -218,7 +219,7 @@ Integration order:
 | Kill switch | active blocks entries; cannot clear with reservations; operator clear after reconciliation |
 | Execution | failed OrderCheck; successful OrderCheck; definitive reject; DONE; PLACED; PARTIAL; timeout; disconnect; unknown |
 | Reconciliation | position visible; magic/symbol/direction mismatch; changed/missing SL; partial volume |
-| Close | owned protected position; unowned position; FOK unavailable; close reject; unknown close |
+| Close | owned position with/without SL; unowned position; FOK unavailable; close reject; ambiguous close and manual reconciliation |
 | Flat release | missing history; entry without exit; volume mismatch; reversal; unexpected exit reason; valid fully flat history |
 
 No scenario is accepted based on Python source-policy tests alone. Native MQL5 compile, deterministic MT5 tests and supervised Tickmill DEMO evidence are mandatory.
@@ -228,8 +229,8 @@ No scenario is accepted based on Python source-policy tests alone. Native MQL5 c
 - Contracts: implemented in source, not compiled.
 - Account ledger/lock: implemented in source with 64-bit account partition/policy fingerprints; not contention-tested.
 - Risk governor: first fail-closed implementation; DEMO-only symbol/volume/position/margin limits and current floating-loss checks apply.
-- Execution adapter: one-shot FOK market entry and exclusive CLOSING-state one-shot close implementation; not broker-tested.
-- Python source-policy suite: the current source revision includes 67+ tests covering intent/policy fingerprints, account binding/rebind, post-fill risk, price-bounded entries and replayable HALT/CLEAR. A fresh CI result for this revision is pending; the earlier 43/43 run is historical only.
+- Execution adapter: one-shot FOK price-bounded entry and exclusive CLOSING-state close implementation; owned positions may be closed without an SL; ambiguous-close retry is gated by explicit manual reconciliation. Not broker-tested.
+- Python source-policy suite: **68 unique test methods** cover intent/policy fingerprints, account binding/rebind, post-fill risk, price-bounded entries, emergency close without SL and explicit recovery from ambiguous close. Latest PR #13 CI is running; no result is claimed until it completes. The earlier 43/43 run is historical only.
 - MetaEditor compile: NOT RUN.
 - Native MT5 tests: NOT RUN.
 - E0 DEMO acceptance: NOT RUN.
