@@ -3,7 +3,7 @@
 
 #include "STR1_ExecutionContracts.mqh"
 
-#define STR1_RISK_LEDGER_SCHEMA "STR1RISK2"
+#define STR1_RISK_LEDGER_SCHEMA "STR1RISK3"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
 
 class CSTR1AccountRiskGovernor
@@ -33,6 +33,28 @@ private:
                       (string)AccountInfoInteger(ACCOUNT_LOGIN)+"|"+
                       AccountInfoString(ACCOUNT_CURRENCY);
       return (string)AccountHash(identity);
+     }
+
+   string PolicyFingerprint(const STR1_RiskPolicy &policy)
+     {
+      string serialized=policy.policy_id+"|"+policy.expected_company+"|"+
+         policy.expected_server+"|"+policy.expected_account_currency+"|"+
+         (string)policy.expected_account_login+"|"+
+         (string)policy.expected_account_mode+"|"+
+         (policy.master_enabled?"1":"0")+"|"+
+         DoubleToString(policy.max_trade_risk_currency,8)+"|"+
+         DoubleToString(policy.max_total_open_risk_currency,8)+"|"+
+         DoubleToString(policy.max_symbol_open_risk_currency,8)+"|"+
+         DoubleToString(policy.max_strategy_open_risk_currency,8)+"|"+
+         DoubleToString(policy.max_margin_use_percent_equity,8)+"|"+
+         DoubleToString(policy.max_daily_loss_currency,8)+"|"+
+         (string)policy.max_open_positions+"|"+
+         DoubleToString(policy.commission_reserve_per_lot,8)+"|"+
+         DoubleToString(policy.swap_reserve_per_lot,8)+"|"+
+         DoubleToString(policy.slippage_reserve_per_lot,8)+"|"+
+         DoubleToString(policy.other_fee_reserve_per_lot,8)+"|"+
+         (string)policy.max_entry_deviation_points;
+      return (string)AccountHash(serialized);
      }
 
    bool BeginTransaction(int &lock_handle,int &ledger_handle,string &reason)
@@ -80,6 +102,7 @@ private:
       destination.margin_currency=source.margin_currency;
       destination.approved_volume=source.approved_volume;
       destination.risk_policy_id=source.risk_policy_id;
+      destination.risk_policy_fingerprint=source.risk_policy_fingerprint;
       destination.created_at=source.created_at;
       destination.updated_at=source.updated_at;
       destination.position_identifier=source.position_identifier;
@@ -114,7 +137,7 @@ private:
       string fields[];
       ushort separator=(ushort)StringGetCharacter("|",0);
       int count=StringSplit(line,separator,fields);
-      if(count!=12 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
+      if(count!=13 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
         {
          reason="LEDGER_ROW_SCHEMA_OR_WIDTH_INVALID";
          return false;
@@ -147,9 +170,10 @@ private:
          row.margin_currency=StringToDouble(fields[7]);
          row.approved_volume=StringToDouble(fields[8]);
          row.risk_policy_id=fields[9];
-         row.created_at=(datetime)StringToInteger(fields[10]);
+         row.risk_policy_fingerprint=fields[10];
+         row.created_at=(datetime)StringToInteger(fields[11]);
          row.updated_at=row.created_at;
-         row.position_identifier=(ulong)StringToInteger(fields[11]);
+         row.position_identifier=(ulong)StringToInteger(fields[12]);
          if(row.magic_number==0 ||
             fields[5]!=(string)row.magic_number ||
             !MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0 ||
@@ -158,9 +182,10 @@ private:
             !STR1_IsSafeToken(row.strategy_id,3,32) ||
             !STR1_IsSafeToken(row.symbol,3,32) ||
             !STR1_IsSafeToken(row.risk_policy_id,3,32) ||
+            !STR1_IsSafeToken(row.risk_policy_fingerprint,1,24) ||
             row.created_at<=0 ||
-            fields[10]!=StringFormat("%I64d",(long)row.created_at) ||
-            fields[11]!="0")
+            fields[11]!=StringFormat("%I64d",(long)row.created_at) ||
+            fields[12]!="0")
            {
             reason="LEDGER_RESERVATION_FIELDS_INVALID";
             return false;
@@ -195,12 +220,12 @@ private:
          return false;
         }
 
-      datetime event_time=(datetime)StringToInteger(fields[10]);
-      ulong event_position_id=(ulong)StringToInteger(fields[11]);
+      datetime event_time=(datetime)StringToInteger(fields[11]);
+      ulong event_position_id=(ulong)StringToInteger(fields[12]);
       if(event_time<=0 ||
-         fields[10]!=StringFormat("%I64d",(long)event_time) ||
+         fields[11]!=StringFormat("%I64d",(long)event_time) ||
          event_time<rows[index].updated_at ||
-         fields[11]!=(string)event_position_id)
+         fields[12]!=(string)event_position_id)
         {
          reason="LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC";
          return false;
@@ -311,6 +336,7 @@ private:
                   DoubleToString(row.risk_currency,8)+"|"+
                   DoubleToString(row.margin_currency,8)+"|"+
                   DoubleToString(row.approved_volume,8)+"|"+row.risk_policy_id+"|"+
+                  row.risk_policy_fingerprint+"|"+
                   (string)TimeTradeServer()+"|"+(string)position_id;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
@@ -1028,6 +1054,7 @@ public:
       STR1_ClearRiskDecision(decision);
       decision.intent_id=intent.intent_id;
       decision.policy_id=policy.policy_id;
+      decision.policy_fingerprint=PolicyFingerprint(policy);
       decision.decision_time=TimeTradeServer();
 
       if(!m_initialized)
@@ -1344,6 +1371,7 @@ public:
       row.margin_currency=approved_margin;
       row.approved_volume=approved_volume;
       row.risk_policy_id=policy.policy_id;
+      row.risk_policy_fingerprint=PolicyFingerprint(policy);
       row.created_at=TimeTradeServer();
       row.updated_at=row.created_at;
       row.position_identifier=0;
