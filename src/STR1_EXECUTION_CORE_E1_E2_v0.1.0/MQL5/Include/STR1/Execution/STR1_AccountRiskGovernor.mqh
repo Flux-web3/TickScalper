@@ -161,8 +161,8 @@ private:
          return false;
         }
 
-      rows[index].updated_at=(datetime)StringToInteger(fields[8]);
-      rows[index].position_identifier=(ulong)StringToInteger(fields[9]);
+      rows[index].updated_at=(datetime)StringToInteger(fields[10]);
+      rows[index].position_identifier=(ulong)StringToInteger(fields[11]);
       if(action=="SUBMITTED") rows[index].state=STR1_RESERVATION_SUBMITTED;
       else if(action=="UNKNOWN") rows[index].state=STR1_RESERVATION_UNKNOWN;
       else if(action=="VISIBLE") rows[index].state=STR1_RESERVATION_VISIBLE;
@@ -604,6 +604,42 @@ private:
       return true;
      }
 
+   bool IsDefinitiveRejectionRetcode(const uint retcode)
+     {
+      // Whitelist only server outcomes documented as a request/order rejection.
+      // Any unknown code is treated as ambiguous and retains the reservation.
+      switch(retcode)
+        {
+         case TRADE_RETCODE_REQUOTE:
+         case TRADE_RETCODE_REJECT:
+         case TRADE_RETCODE_CANCEL:
+         case TRADE_RETCODE_INVALID:
+         case TRADE_RETCODE_INVALID_VOLUME:
+         case TRADE_RETCODE_INVALID_PRICE:
+         case TRADE_RETCODE_INVALID_STOPS:
+         case TRADE_RETCODE_TRADE_DISABLED:
+         case TRADE_RETCODE_MARKET_CLOSED:
+         case TRADE_RETCODE_NO_MONEY:
+         case TRADE_RETCODE_PRICE_CHANGED:
+         case TRADE_RETCODE_PRICE_OFF:
+         case TRADE_RETCODE_INVALID_EXPIRATION:
+         case TRADE_RETCODE_INVALID_FILL:
+         case TRADE_RETCODE_ONLY_REAL:
+         case TRADE_RETCODE_LIMIT_ORDERS:
+         case TRADE_RETCODE_LIMIT_VOLUME:
+         case TRADE_RETCODE_INVALID_ORDER:
+         case TRADE_RETCODE_LIMIT_POSITIONS:
+         case TRADE_RETCODE_REJECT_CANCEL:
+         case TRADE_RETCODE_LONG_ONLY:
+         case TRADE_RETCODE_SHORT_ONLY:
+         case TRADE_RETCODE_CLOSE_ONLY:
+         case TRADE_RETCODE_FIFO_CLOSE:
+         case TRADE_RETCODE_HEDGE_PROHIBITED:
+            return true;
+        }
+      return false;
+     }
+
    bool HasMatchingPositionOrOrder(const string symbol,const ulong magic)
      {
       for(int i=0;i<PositionsTotal();i++)
@@ -816,6 +852,12 @@ public:
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
+        }
+      if(PositionsTotal()>0 || OrdersTotal()>0)
+        {
+         error="CANNOT_CLEAR_KILL_SWITCH_WHILE_ACCOUNT_HAS_POSITIONS_OR_ORDERS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
         }
       if(!FileDelete(m_kill_path,FILE_COMMON) && FileIsExist(m_kill_path,FILE_COMMON))
         {
@@ -1152,12 +1194,55 @@ public:
       return AppendStateEvent("UNKNOWN",intent_id,0,reason);
      }
 
+   bool ValidateReservedIntent(const STR1_TradeIntent &intent,
+                               const STR1_RiskDecision &decision,string &reason)
+     {
+      reason="";
+      if(!m_initialized || !decision.allowed ||
+         decision.reason_code!=STR1_RISK_ALLOW ||
+         decision.intent_id!=intent.intent_id)
+        {
+         reason="RISK_DECISION_NOT_VALID_OR_GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent.intent_id);
+      if(index<0 || rows[index].state!=STR1_RESERVATION_RESERVED)
+        {
+         reason="DURABLE_RESERVED_INTENT_NOT_FOUND_OR_NOT_READY";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Reservation row=rows[index];
+      double epsilon=0.00000001;
+      bool match=(row.strategy_id==intent.strategy_id &&
+                  row.symbol==intent.symbol &&
+                  row.magic_number==intent.magic_number &&
+                  row.risk_policy_id==decision.policy_id &&
+                  MathAbs(row.approved_volume-decision.approved_volume)<=epsilon &&
+                  MathAbs(row.approved_volume-decision.approved_volume)<=epsilon &&
+                  MathAbs(row.risk_currency-decision.reserved_risk)<=0.01 &&
+                  MathAbs(row.margin_currency-decision.required_margin)<=0.01);
+      if(KillSwitchExists()) match=false;
+      if(!match)
+         reason="DURABLE_RESERVATION_DOES_NOT_MATCH_INTENT_OR_RISK_DECISION";
+      EndTransaction(lock_handle,ledger_handle);
+      return match;
+     }
+
    bool MarkBrokerVisible(const string intent_id,const ulong position_id,string &reason)
      {
       return AppendStateEvent("VISIBLE",intent_id,position_id,reason);
      }
 
-   bool ReleaseDefinitiveRejection(const string intent_id,string &reason)
+   bool ReleasePreSend(const string intent_id,string &reason)
      {
       reason="";
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
@@ -1169,9 +1254,44 @@ public:
          return false;
         }
       int index=FindReservation(rows,intent_id);
-      if(index<0 || rows[index].state==STR1_RESERVATION_RELEASED)
+      if(index<0 || rows[index].state!=STR1_RESERVATION_RESERVED)
         {
-         reason="ACTIVE_RESERVATION_NOT_FOUND";
+         reason="PRE_SEND_RELEASE_REQUIRES_RESERVED_STATE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Reservation row=rows[index];
+      if(HasMatchingPositionOrOrder(row.symbol,row.magic_number))
+        {
+         reason="CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      bool ok=AppendEvent(ledger_handle,"RELEASE",row,0,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   bool ReleaseDefinitiveRejection(const string intent_id,const uint retcode,string &reason)
+     {
+      reason="";
+      if(!IsDefinitiveRejectionRetcode(retcode))
+        {
+         reason="RETCode_NOT_ON_DEFINITIVE_REJECTION_WHITELIST";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent_id);
+      if(index<0 || rows[index].state!=STR1_RESERVATION_SUBMITTED)
+        {
+         reason="DEFINITIVE_REJECTION_RELEASE_REQUIRES_SUBMITTED_STATE";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
