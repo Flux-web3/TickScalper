@@ -110,15 +110,18 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_close_outcome_uncertain", SOURCE)
         self.assertIn("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY", SOURCE)
 
-    def test_flat_state_requires_exit_deal_reconciliation(self):
-        self.assertIn("POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL", SOURCE)
+    def test_flat_state_requires_complete_position_history_reconciliation(self):
+        self.assertIn("CompleteFlatPosition", SOURCE)
+        self.assertIn("HistorySelectByPosition(g_position_identifier)", SOURCE)
         self.assertIn('g_result="REVIEW"', SOURCE)
+        self.assertIn("POSITION_HISTORY_RECONCILED", SOURCE)
 
     def test_only_expected_exit_reasons_can_pass(self):
-        self.assertIn("bool ExitDealIsExpected()", SOURCE)
-        self.assertIn('g_exit_reason=="SERVER_SIDE_STOP_LOSS"', SOURCE)
-        self.assertIn('g_exit_reason=="EXPERT_CLOSE"', SOURCE)
-        self.assertIn('"UNEXPECTED_EXIT_"+EnumToString(why)', SOURCE)
+        self.assertIn("bool ReconcileClosedPositionHistory", SOURCE)
+        self.assertIn("deal_reason==DEAL_REASON_SL", SOURCE)
+        self.assertIn("deal_reason==DEAL_REASON_EXPERT && exit_magic==InpMagicNumber", SOURCE)
+        self.assertIn("EXPERT_EXIT_MAGIC_MISMATCH", SOURCE)
+        self.assertIn("UNEXPECTED_EXIT_"+'"+EnumToString(deal_reason)', SOURCE)
 
     def test_position_identifier_links_entry_and_exit_deals(self):
         self.assertIn("POSITION_IDENTIFIER", SOURCE)
@@ -164,19 +167,21 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("PARTIAL_OR_MISMATCHED_FILL_VOLUME_RECONCILE_MANUALLY", SOURCE)
         self.assertIn("g_retcode==TRADE_RETCODE_DONE_PARTIAL", SOURCE)
 
-    def test_protected_flat_state_requires_expected_exit_reason(self):
-        self.assertIn("POSITION_DISAPPEARED_WITHOUT_EXPECTED_EXIT_DEAL", SOURCE)
+    def test_protected_flat_state_requires_complete_history_reconciliation(self):
+        self.assertIn('CompleteFlatPosition("POSITION_FLAT_HISTORY_RECONCILED")', SOURCE)
+        self.assertIn("EXIT_DEAL_DIRECTION_DOES_NOT_MATCH_POSITION_SIDE", SOURCE)
+        self.assertIn("TOTAL_EXIT_VOLUME_DOES_NOT_MATCH_TOTAL_ENTRY_VOLUME", SOURCE)
 
     def test_unowned_position_is_not_mistaken_for_harness_flat_state(self):
         self.assertIn("POSITION_MAGIC_OWNERSHIP_MISMATCH_DURING_CLOSE", SOURCE)
         self.assertIn("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED", SOURCE)
         self.assertIn("UNOWNED_POSITION_REMAINS_ON_SYMBOL_DURING_CLOSE", SOURCE)
 
-    def test_uncertain_close_outcome_is_not_retried_and_flat_requires_exit_deal(self):
+    def test_uncertain_close_outcome_is_not_retried_and_flat_requires_history(self):
         self.assertIn("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY", SOURCE)
-        self.assertIn("CLOSE_OUTCOME_UNCERTAIN", SOURCE)
+        self.assertIn("g_close_outcome_uncertain", SOURCE)
         self.assertIn("Do not retry automatically", SOURCE)
-        self.assertIn("POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL", SOURCE)
+        self.assertIn("CompleteFlatPosition(\"CLOSE_HISTORY_RECONCILED\")", SOURCE)
         self.assertIn("close_outcome_uncertain", SOURCE)
 
     def test_transaction_and_account_metrics_are_captured(self):
