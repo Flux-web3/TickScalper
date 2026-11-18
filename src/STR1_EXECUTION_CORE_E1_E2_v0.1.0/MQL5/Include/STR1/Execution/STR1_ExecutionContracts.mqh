@@ -112,6 +112,7 @@ struct STR1_RiskDecision
    string                  intent_id;
    string                  policy_id;
    string                  policy_fingerprint;
+   string                  intent_fingerprint;
    double                  approved_volume;
    double                  calculated_stop_risk;
    double                  reserved_risk;
@@ -158,6 +159,7 @@ struct STR1_Reservation
    double                    approved_volume;
    string                    risk_policy_id;
    string                    risk_policy_fingerprint;
+   string                    intent_fingerprint;
    datetime                  created_at;
    datetime                  updated_at;
    ulong                     position_identifier;
@@ -171,6 +173,7 @@ void STR1_ClearRiskDecision(STR1_RiskDecision &value)
    value.intent_id="";
    value.policy_id="";
    value.policy_fingerprint="";
+   value.intent_fingerprint="";
    value.approved_volume=0.0;
    value.calculated_stop_risk=0.0;
    value.reserved_risk=0.0;
