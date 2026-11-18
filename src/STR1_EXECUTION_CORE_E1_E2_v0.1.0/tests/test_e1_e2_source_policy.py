@@ -173,7 +173,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_reservation_release_requires_flat_history(self):
         verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
-        for token in ("PositionSelect(symbol)", "OrdersTotal", "HistorySelectByPosition",
+        for token in ("PositionSelect(symbol)", "HasMatchingPositionOrOrder", "HistorySelectByPosition",
                       "DEAL_POSITION_ID", "DEAL_ENTRY_INOUT", "DEAL_VOLUME",
                       "DEAL_REASON_SL", "DEAL_REASON_EXPERT"):
             self.assertIn(token, verify)
