@@ -29,7 +29,8 @@ class HarnessSourcePolicyTests(unittest.TestCase):
 
     def test_margin_is_calculated_and_capped(self):
         self.assertIn("OrderCalcMargin", SOURCE)
-        self.assertIn("InpMaxMarginUsePercent>5.0", SOURCE)
+        self.assertIn("InpMaxMarginUsePercent=2.0", SOURCE)
+        self.assertIn("InpMaxMarginUsePercent>2.0", SOURCE)
 
     def test_initial_server_stop_is_in_the_request(self):
         self.assertIn("request.sl=sl", SOURCE)
@@ -50,6 +51,12 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("ACTIVE_", SOURCE)
         self.assertIn("CONSUMED.lock", SOURCE)
         self.assertIn("another harness may already own this symbol lock", SOURCE)
+
+    def test_both_project_instruments_and_suffixes_are_supported(self):
+        self.assertIn('StringFind(symbol,"EURUSD")==0', SOURCE)
+        self.assertIn('StringFind(symbol,"XAUUSD")==0', SOURCE)
+        self.assertIn("ONLY_EURUSD_OR_XAUUSD_SUPPORTED", SOURCE)
+        self.assertNotIn('StringFind(symbol,"ZAUUSD")==0', SOURCE)
 
     def test_existing_symbol_exposure_blocks_entry(self):
         self.assertIn("EXISTING_POSITION_ON_SYMBOL", SOURCE)
