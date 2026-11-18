@@ -49,9 +49,11 @@ string g_prefix="", g_event_path="", g_summary_path="", g_lock_path="", g_symbol
 string g_last_error="", g_exit_reason="", g_result="NOT_RUN";
 bool g_order_attempted=false, g_summary_written=false;
 ulong g_order_ticket=0, g_entry_deal=0, g_position_ticket=0, g_exit_deal=0;
+ulong g_ordercheck_start_us=0, g_ordercheck_return_us=0;
 ulong g_send_start_us=0, g_send_return_us=0, g_first_tx_us=0;
 ulong g_position_confirm_us=0, g_close_start_us=0, g_close_return_us=0;
-ulong g_arm_start_us=0, g_last_close_us=0;
+ulong g_arm_start_us=0, g_last_close_us=0, g_last_wait_log_us=0;
+string g_last_wait_key="";
 int g_close_attempts=0;
 uint g_retcode=0;
 double g_requested_volume=0.0, g_reference_price=0.0, g_requested_sl=0.0;
@@ -166,7 +168,8 @@ void WriteSummary()
    WriteField("order_ticket",(string)g_order_ticket); WriteField("entry_deal",(string)g_entry_deal);
    WriteField("position_ticket",(string)g_position_ticket); WriteField("exit_deal",(string)g_exit_deal);
    WriteField("last_retcode",(string)g_retcode);
-   WriteField("send_call_us",(string)(g_send_return_us>g_send_start_us?g_send_return_us-g_send_start_us:0));
+   WriteField("ordercheck_call_us",(string)(g_ordercheck_return_us>g_ordercheck_start_us?g_ordercheck_return_us-g_ordercheck_start_us:0));
+   WriteField("ordersend_call_us",(string)(g_send_return_us>g_send_start_us?g_send_return_us-g_send_start_us:0));
    WriteField("first_trade_transaction_us",(string)(g_first_tx_us>g_send_start_us?g_first_tx_us-g_send_start_us:0));
    WriteField("position_confirm_us",(string)(g_position_confirm_us>g_send_start_us?g_position_confirm_us-g_send_start_us:0));
    WriteField("close_call_us",(string)(g_close_return_us>g_close_start_us?g_close_return_us-g_close_start_us:0));
@@ -386,19 +389,32 @@ void BeginClose(string reason)
       long position_type=PositionGetInteger(POSITION_TYPE);
       g_close_reference_price=(position_type==POSITION_TYPE_BUY?close_tick.bid:close_tick.ask);
      }
-   g_close_start_us=GetMicrosecondCount(); g_last_close_us=g_close_start_us;
    LogEvent("CLOSE_REQUEST",reason);
+   g_close_start_us=GetMicrosecondCount(); g_last_close_us=g_close_start_us;
    bool ok=g_trade.PositionClose(g_position_ticket,(ulong)InpMaxDeviationPoints);
    g_close_return_us=GetMicrosecondCount(); g_retcode=g_trade.ResultRetcode();
    LogEvent("CLOSE_RETURN",StringFormat("ok=%s retcode=%u %s",ok?"true":"false",g_retcode,g_trade.ResultRetcodeDescription()));
   }
+void LogWaitEvent(const string event_name,const string reason)
+  {
+   string key=event_name+"|"+reason;
+   ulong now=GetMicrosecondCount();
+   if(key!=g_last_wait_key || now-g_last_wait_log_us>=1000000)
+     {
+      LogEvent(event_name,reason);
+      g_last_wait_key=key;
+      g_last_wait_log_us=now;
+     }
+  }
+
 void SubmitOneOrder()
   {
    if(g_state!=ST_ARMED || g_order_attempted) return;
    string permission="";
-   if(!TradePermissions(permission)) { LogEvent("ENTRY_BLOCKED",permission); return; }
+   if(!TradePermissions(permission)) { LogWaitEvent("ENTRY_BLOCKED",permission); return; }
    MqlTick tick; string why="";
-   if(!FreshQuote(tick,why)) { LogEvent("ENTRY_WAIT",why); return; }
+   if(!FreshQuote(tick,why)) { LogWaitEvent("ENTRY_WAIT",why); return; }
+   g_last_wait_key="";
    string exposure="";
    if(ExistingExposure(exposure)) { Fail(exposure); return; }
    MqlTradeRequest request; double volume=0.0,risk=0.0,margin=0.0,margin_pct=0.0;
@@ -407,10 +423,11 @@ void SubmitOneOrder()
 
    g_order_attempted=true; // Never retry an ambiguous request.
    g_requested_volume=volume; g_planned_risk=risk; g_margin_required=margin; g_margin_use_pct=margin_pct;
-   g_send_start_us=GetMicrosecondCount();
    LogEvent("ORDERCHECK_START",StringFormat("volume=%.8f risk=%.2f margin=%.2f use=%.3f%%",volume,risk,margin,margin_pct));
    MqlTradeCheckResult check; ZeroMemory(check); ResetLastError();
+   g_ordercheck_start_us=GetMicrosecondCount();
    bool check_ok=OrderCheck(request,check);
+   g_ordercheck_return_us=GetMicrosecondCount();
    // MQL5 OrderCheck returning true only confirms the basic structure check.
    // The server/check result code must also be zero before submission.
    if(!check_ok || check.retcode!=0)
@@ -422,6 +439,7 @@ void SubmitOneOrder()
    LogEvent("ORDERCHECK_PASSED",StringFormat("server_retcode=%u comment=%s",check.retcode,check.comment));
 
    MqlTradeResult result; ZeroMemory(result); ResetLastError();
+   g_send_start_us=GetMicrosecondCount();
    bool sent=OrderSend(request,result);
    g_send_return_us=GetMicrosecondCount(); g_retcode=result.retcode;
    g_order_ticket=result.order; g_entry_deal=result.deal; g_fill_price=result.price;
