@@ -15,13 +15,15 @@ private:
    string m_kill_path;
    bool   m_initialized;
 
+   // 64-bit non-cryptographic FNV-style hash. Used for file partitioning
+   // and configuration identity only; it is not an authentication primitive.
    ulong AccountHash(const string value)
      {
-      ulong hash=2166136261;
+      ulong hash=1469598103934665603;
       for(int i=0;i<StringLen(value);i++)
         {
-         hash=(hash^(ulong)StringGetCharacter(value,i))*16777619;
-         hash=(hash&0xFFFFFFFF);
+         hash^=(ulong)StringGetCharacter(value,i);
+         hash*=1099511628211;
         }
       return hash;
      }
@@ -492,6 +494,45 @@ private:
       return true;
      }
 
+   bool CalculateExistingStopRisk(const ENUM_ORDER_TYPE order_type,const string symbol,
+                                   const double volume,const double entry,const double stop,
+                                   double &risk,string &reason)
+     {
+      reason="";
+      risk=0.0;
+      double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
+      if(!MathIsValidNumber(point) || !MathIsValidNumber(volume) ||
+         !MathIsValidNumber(entry) || !MathIsValidNumber(stop) ||
+         point<=0.0 || volume<=0.0 || entry<=0.0 || stop<=0.0)
+        {
+         reason="EXISTING_STOP_RISK_INPUT_INVALID";
+         return false;
+        }
+      if(order_type==ORDER_TYPE_BUY && stop>=entry)
+        {
+         // A stop above entry locks profit; its stop-out loss component is zero.
+        }
+      else if(order_type==ORDER_TYPE_SELL && stop<=entry)
+        {
+         // A stop below entry locks profit; its stop-out loss component is zero.
+        }
+      else if(order_type!=ORDER_TYPE_BUY && order_type!=ORDER_TYPE_SELL)
+        {
+         reason="EXISTING_POSITION_TYPE_INVALID";
+         return false;
+        }
+
+      double pnl=0.0;
+      if(!OrderCalcProfit(order_type,symbol,volume,entry,stop,pnl) ||
+         !MathIsValidNumber(pnl))
+        {
+         reason="EXISTING_ORDER_CALC_PROFIT_FAILED";
+         return false;
+        }
+      risk=MathMax(0.0,-pnl);
+      return true;
+     }
+
    int FindMatchingActive(STR1_Reservation &rows[],const string symbol,const ulong magic)
      {
       for(int i=0;i<ArraySize(rows);i++)
@@ -548,7 +589,7 @@ private:
          ENUM_ORDER_TYPE order_type=(pos_type==POSITION_TYPE_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
          double actual_risk=0.0;
          string calc_reason="";
-         if(!CalculateStopRisk(order_type,symbol,volume,entry,stop,actual_risk,calc_reason))
+         if(!CalculateExistingStopRisk(order_type,symbol,volume,entry,stop,actual_risk,calc_reason))
            {
             reason="EXISTING_POSITION_RISK_UNCOMPUTABLE_"+symbol+"_"+calc_reason;
             return false;
