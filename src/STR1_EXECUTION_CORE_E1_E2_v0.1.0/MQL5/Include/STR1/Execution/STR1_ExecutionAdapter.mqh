@@ -77,6 +77,7 @@ private:
      }
 
    bool ValidateIntentDecision(const STR1_TradeIntent &intent,
+                               const STR1_RiskPolicy &policy,
                                const STR1_RiskDecision &decision,string &reason)
      {
       reason="";
@@ -85,11 +86,26 @@ private:
          reason="RISK_DECISION_NOT_ALLOW";
          return false;
         }
-      if(intent.intent_id=="" || decision.intent_id!=intent.intent_id ||
-         decision.approved_volume<=0.0 || decision.reserved_risk<=0.0 ||
-         decision.required_margin<=0.0 || intent.magic_number==0)
+      datetime now=TimeTradeServer();
+      if(!policy.master_enabled ||
+         policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
+         AccountInfoInteger(ACCOUNT_LOGIN)!=policy.expected_account_login ||
+         AccountInfoString(ACCOUNT_COMPANY)!=policy.expected_company ||
+         AccountInfoString(ACCOUNT_SERVER)!=policy.expected_server ||
+         AccountInfoString(ACCOUNT_CURRENCY)!=policy.expected_account_currency)
         {
-         reason="RISK_DECISION_OR_INTENT_BINDING_INVALID";
+         reason="CURRENT_ACCOUNT_POLICY_OR_MASTER_ENABLE_MISMATCH";
+         return false;
+        }
+      if(intent.intent_id=="" || decision.intent_id!=intent.intent_id ||
+         decision.policy_id!=policy.policy_id ||
+         decision.approved_volume<=0.0 || !MathIsValidNumber(decision.approved_volume) ||
+         decision.reserved_risk<=0.0 || !MathIsValidNumber(decision.reserved_risk) ||
+         decision.required_margin<=0.0 || !MathIsValidNumber(decision.required_margin) ||
+         intent.magic_number==0 || intent.expires_at<=now)
+        {
+         reason="RISK_DECISION_OR_INTENT_BINDING_INVALID_OR_EXPIRED";
          return false;
         }
       return true;
@@ -101,7 +117,7 @@ private:
      {
       reason="";
       ZeroMemory(request);
-      if(!ValidateIntentDecision(intent,decision,reason)) return false;
+      if(!ValidateIntentDecision(intent,policy,decision,reason)) return false;
       if(!TradePermissions(reason)) return false;
 
       MqlTick tick;
@@ -276,7 +292,7 @@ public:
          return false;
         }
 
-      if(!governor.ValidateReservedIntent(intent,decision,reason))
+      if(!governor.ValidateReservedIntent(intent,policy,decision,reason))
         {
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          report.reconciliation_note="DURABLE_RESERVATION_VALIDATION_FAILED_NO_ORDER_SENT "+reason;
@@ -433,7 +449,7 @@ public:
      {
       reason="";
       STR1_ClearExecutionReport(report);
-      if(!governor.ValidateVisiblePosition(intent_id,symbol,magic,position_ticket,reason))
+      if(!governor.ValidateVisiblePosition(intent_id,policy,symbol,magic,position_ticket,reason))
         {
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          report.reconciliation_note="CLOSE_NOT_SUBMITTED_DURABLE_POSITION_VALIDATION_FAILED "+reason;
