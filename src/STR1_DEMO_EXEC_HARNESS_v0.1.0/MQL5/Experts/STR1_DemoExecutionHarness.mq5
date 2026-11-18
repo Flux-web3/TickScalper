@@ -389,8 +389,10 @@ bool SelectOwnedPosition()
   }
 void BeginClose(string reason)
   {
-   if(!SelectOwnedPosition())
+   if(!PositionSelect(_Symbol))
      { g_exit_reason=reason+"_ALREADY_FLAT"; g_result="REVIEW"; SetState(ST_COMPLETE); LogEvent("POSITION_ALREADY_FLAT",g_exit_reason); WriteSummary(); return; }
+   if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+     { ManualIntervention("POSITION_MAGIC_OWNERSHIP_MISMATCH_DURING_CLOSE_"+reason); return; }
    g_position_ticket=(ulong)PositionGetInteger(POSITION_TICKET);
    SetState(ST_CLOSING); g_close_attempts++;
    MqlTick close_tick;
@@ -541,12 +543,14 @@ void ReconcilePosition()
      }
    if(g_state==ST_PROTECTED)
      {
-      if(!SelectOwnedPosition())
+      if(!PositionSelect(_Symbol))
         {
          if(g_exit_deal>0) { g_result="PASS"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_CONFIRMED",g_exit_reason); }
          else { g_result="REVIEW"; g_exit_reason="POSITION_DISAPPEARED_WITHOUT_MATCHED_EXIT_DEAL"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_UNEXPLAINED",g_exit_reason); }
          WriteSummary(); return;
         }
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+        { ManualIntervention("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED"); return; }
       double live_sl=PositionGetDouble(POSITION_SL), size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
       if(live_sl<=0.0 || size<=0.0 || MathAbs(live_sl-g_requested_sl)>size*0.51)
         { BeginClose("SERVER_STOP_MISSING_OR_CHANGED"); return; }
@@ -556,7 +560,7 @@ void ReconcilePosition()
      }
    if(g_state==ST_CLOSING)
      {
-      if(!PositionSelect(_Symbol) || (ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+      if(!PositionSelect(_Symbol))
         {
          if(g_exit_deal>0)
            { g_result="PASS"; if(g_exit_reason=="") g_exit_reason="HARNESS_CLOSE_CONFIRMED"; }
@@ -564,6 +568,8 @@ void ReconcilePosition()
            { g_result="REVIEW"; g_exit_reason="POSITION_FLAT_WITHOUT_RECONCILED_EXIT_DEAL"; }
          SetState(ST_COMPLETE); LogEvent("CLOSE_CONFIRMED",g_exit_reason); WriteSummary(); return;
         }
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+        { ManualIntervention("UNOWNED_POSITION_REMAINS_ON_SYMBOL_DURING_CLOSE"); return; }
       if(HasOwnedPendingOrder())
         {
          if(GetMicrosecondCount()-g_last_close_us>10000000)
