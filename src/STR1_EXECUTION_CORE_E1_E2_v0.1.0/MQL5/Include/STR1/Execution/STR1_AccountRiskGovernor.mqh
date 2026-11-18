@@ -605,7 +605,8 @@ private:
             return false;
            }
         }
-      if(!AppendEvent(ledger_handle,action,row,position_id,reason))
+      ulong persisted_position_id=(position_id>0?position_id:row.position_identifier);
+      if(!AppendEvent(ledger_handle,action,row,persisted_position_id,reason))
         {
          EndTransaction(lock_handle,ledger_handle);
          return false;
