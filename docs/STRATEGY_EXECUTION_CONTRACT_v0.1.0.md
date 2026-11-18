@@ -61,7 +61,7 @@ Required fields:
 - requested and filled volume, fill count and weighted average fill price.
 - requested/reference quote and signed/adverse slippage.
 - commission, swap, realised P&L and account currency.
-- OrderCheck duration, OrderSend call duration, first transaction callback, final-fill/position-confirmation and close timings.
+- OrderCheck duration, OrderSend call duration, first transaction callback, one-second position-poll detection interval and close timings.
 - terminal ping sample, execution mode, fill mode and terminal build.
 - final lifecycle state: REJECTED, UNKNOWN, PARTIAL, FILLED, PROTECTED, CLOSING, FLAT or MANUAL_INTERVENTION_REQUIRED.
 
@@ -79,7 +79,8 @@ Required fields:
 ### 6. ExecutionEvent
 
 Append-only event envelope:
-- event_id, event_type, event_time_server and local_monotonic_us.
+- event_id, monotonically increasing event_sequence, event_type, event_time_server and local_monotonic_us.
+- pseudonymous tester_id and run_id.
 - account/broker/symbol/build/schema/run identity.
 - intent/order/deal/position identifiers.
 - state_before/state_after, source and reason code.
