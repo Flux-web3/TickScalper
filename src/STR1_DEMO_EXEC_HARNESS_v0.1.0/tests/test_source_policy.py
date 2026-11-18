@@ -324,14 +324,13 @@ class HarnessSourcePolicyTests(unittest.TestCase):
 
     def test_close_retries_are_limited_to_explicit_transient_rejections(self):
         helper = SOURCE.split("bool IsCloseRetryableRejectRetcode", 1)[1].split("void BeginClose", 1)[0]
-        retry_switch = helper.split("switch", 1)[1].split("return false;", 1)[0]
         for retcode in ("TRADE_RETCODE_REQUOTE", "TRADE_RETCODE_PRICE_CHANGED",
                         "TRADE_RETCODE_PRICE_OFF"):
-            self.assertIn(retcode, retry_switch)
+            self.assertIn(retcode, helper)
         for retcode in ("TRADE_RETCODE_DONE_PARTIAL", "TRADE_RETCODE_PLACED",
                         "TRADE_RETCODE_TIMEOUT", "TRADE_RETCODE_CONNECTION",
                         "TRADE_RETCODE_ERROR"):
-            self.assertNotIn(retcode, retry_switch)
+            self.assertNotIn(retcode, helper)
 
         close = SOURCE.split("if(g_state==ST_CLOSING)", 1)[1].split("int OnInit()", 1)[0]
         self.assertIn("if(g_close_retcode==TRADE_RETCODE_DONE)", close)
