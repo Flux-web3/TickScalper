@@ -198,6 +198,13 @@ private:
            }
         }
 
+      long order_modes=SymbolInfoInteger(intent.symbol,SYMBOL_ORDER_MODE);
+      if((order_modes & SYMBOL_ORDER_MARKET)!=SYMBOL_ORDER_MARKET)
+        {
+         reason="SYMBOL_MARKET_ORDER_MODE_NOT_ALLOWED";
+         return false;
+        }
+
       long trade_mode=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_MODE);
       if(trade_mode==SYMBOL_TRADE_MODE_DISABLED ||
          trade_mode==SYMBOL_TRADE_MODE_CLOSEONLY ||
@@ -449,6 +456,8 @@ public:
      {
       reason="";
       STR1_ClearExecutionReport(report);
+      report.intent_id=intent_id;
+      report.symbol=symbol;
       if(!governor.ValidateVisiblePosition(intent_id,policy,symbol,magic,position_ticket,reason))
         {
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
