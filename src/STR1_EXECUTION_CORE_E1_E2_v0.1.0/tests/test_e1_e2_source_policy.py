@@ -144,7 +144,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("exclusive account lock", block)
 
     def test_volume_sizing_uses_broker_step_and_rounds_down(self):
-        block = GOVERNOR.split("double candidate=MathMin(intent.requested_volume", 1)[1].split("STR1_Reservation row", 1)[0]
+        block = GOVERNOR.split("double candidate=MathMin(MathMin(intent.requested_volume", 1)[1].split("STR1_Reservation row", 1)[0]
         self.assertIn("MathFloor(candidate/volume_step", block)
         self.assertIn("volume_min+step*volume_step", block)
         self.assertIn("OrderCalcProfit", block)
