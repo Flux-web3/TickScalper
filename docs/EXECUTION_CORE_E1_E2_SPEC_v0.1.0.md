@@ -24,7 +24,7 @@ A strategy is never allowed to call OrderSend, CTrade, PositionClose or broker-s
 - Total-account, per-symbol and per-strategy risk budgets.
 - Account margin ceiling, maximum position count and broker-day loss gate.
 - Persistent master kill switch.
-- One-shot FOK market entry with attached initial SL.
+- One-shot FOK market entry with attached initial SL; v0.1 entry only on price-bounded Request/Instant execution modes.
 - OrderCheck, OrderSend and subsequent broker-state reconciliation.
 - One-shot owned-position close and flat-history release.
 
@@ -45,13 +45,13 @@ The versioned MQL5 structures are in MQL5/Include/STR1/Execution/STR1_ExecutionC
 
 ### TradeIntent
 
-The strategy supplies intent ID, strategy ID/version, exact symbol, side, unique Magic Number, requested volume, executable reference Bid/Ask, quote timestamp, stop/optional target, risk ceiling and expiry.
+The strategy supplies intent ID, strategy ID/version, exact symbol, side, unique Magic Number, requested volume, executable reference Bid/Ask, quote timestamp, stop/optional target, risk ceiling and expiry. A canonical 64-bit intent fingerprint binds every field, including side, SL/TP, quote, volume ceiling and expiry, to the durable reservation and subsequent broker reconciliation.
 
 Intent IDs must be globally unique for the account. An intent ID is never reused, including after a rejected or completed request.
 
 ### RiskPolicy
 
-The EA/operator supplies an explicit account policy with:
+The EA/operator supplies one account-wide policy, persisted in FILE_COMMON and shared across chart instances. Every new-entry adapter call must match its binding. The policy includes:
 - exact expected company, server, login, currency and account mode; DEMO mode only in v0.1;
 - hard v0.1 limits: EURUSD/XAUUSD symbol families only (suffixes accepted), maximum 0.01 lot per order, at most two open positions, and maximum 4% of account equity in used/reserved margin;
 - master-enable flag;
@@ -78,7 +78,7 @@ The adapter preserves OrderCheck/OrderSend retcodes and comments, request timing
 
 ### Account identity
 
-The persistent ledger name is derived from a 64-bit non-cryptographic FNV-style hash of:
+The account ledger, lock, policy-binding and redundant halt-marker names are derived from a 64-bit non-cryptographic FNV-style hash of:
 ACCOUNT_COMPANY | ACCOUNT_SERVER | ACCOUNT_LOGIN | ACCOUNT_CURRENCY.
 
 Credentials/passwords are not stored. The exact account identity is checked against policy before an intent is considered.
@@ -148,26 +148,28 @@ Daily net P&L is approximated as:
 - broker-day deal profit, commission, swap and fees from history; plus
 - current account floating P&L.
 
-A threshold breach creates a persistent account kill-switch file and denies new reservations. This is conservative for positions carried over from prior days because their current floating P&L is included in today's check.
+A threshold breach creates redundant .kill/.halt marker files and appends an account-wide HALT control record to the event ledger; all new reservations are denied across same-host terminals. This is conservative for positions carried over from prior days because their current floating P&L is included in today's check.
 
-This is not yet a peak-to-trough intraday equity drawdown model. A persistent equity high-water mark and recovery rules require a separate tested implementation.
+The post-fill validator also checks actual fill price against the intent deviation limit and the actual position against trade/account/symbol/strategy risk, margin, max positions and daily loss. Any mismatch/overrun preserves UNKNOWN plus the position identifier, appends a HALT event and requires reconciliation. This is not yet a peak-to-trough intraday equity drawdown model. A persistent equity high-water mark and recovery rules require a separate tested implementation.
 
 The kill switch does not automatically close positions. Clearing requires:
 - operator confirmation string CLEAR_STR1_ACCOUNT_KILL_SWITCH;
 - no active reservations in the ledger;
+- no open positions or pending orders;
+- append a durable STR1HALT1|CLEAR ledger event after removing the redundant .kill/.halt markers;
 - subsequent re-evaluation of current account exposure before any new intent is admitted.
 
 ## 7. Execution lifecycle
 
 1. Strategy emits a unique TradeIntent.
 2. Risk governor validates policy/account/market data, measures account exposure, sizes volume and writes RESERVE.
-3. Adapter rechecks current quote/spread/age/deviation, symbol contract, stop and FOK support.
+3. Adapter rechecks current quote/spread/age/deviation, Request/Instant price-bounded execution mode, symbol contract, stop and FOK support. Market/Exchange entry execution modes are refused in v0.1; the close path remains risk-reducing and is separate.
 4. OrderCheck() must return true and check.retcode == 0.
 5. Adapter writes SUBMITTED durably.
 6. Adapter calls OrderSend() exactly once.
 7. Definitive rejection can release only after confirming no matching position/order.
 8. Timeout/connection/error/partial/contradictory outcomes become UNKNOWN; the reservation stays active. No blind retry.
-9. Caller confirms the exact symbol/Magic/direction/volume/initial-SL/stable position identifier and marks VISIBLE.
+9. Caller confirms the exact symbol/Magic/direction/volume/initial-SL/stable position identifier; the governor validates actual broker fill price, stop risk, current adverse floating loss, account/symbol/strategy risk, margin, max positions and daily loss before marking VISIBLE. A failure retains UNKNOWN plus the observed position identifier and persists an account HALT.
 10. Close is one-shot, protected-position-only and FOK. Before OrderCheck/OrderSend, the governor atomically changes VISIBLE → CLOSING under the account lock. A competing chart cannot submit a second close for the same reservation.
 11. An uncertain close leaves the durable reservation in CLOSING and is never blindly retried. A definitive pre-send or server rejection can restore VISIBLE only after the original protected position/identifier is re-confirmed.
 12. Release is permitted only after broker flat state and matching position history are independently verified.
@@ -227,7 +229,7 @@ No scenario is accepted based on Python source-policy tests alone. Native MQL5 c
 - Account ledger/lock: implemented in source with 64-bit account partition/policy fingerprints; not contention-tested.
 - Risk governor: first fail-closed implementation; DEMO-only symbol/volume/position/margin limits and current floating-loss checks apply.
 - Execution adapter: one-shot FOK market entry and exclusive CLOSING-state one-shot close implementation; not broker-tested.
-- Python source-policy suite: **43/43 passed** on current PR #12 head [Run 44331191899](https://github.com/Flux-web3/TickScalper/actions/runs/44331191899). This is not MQL5 compilation or MT5 runtime validation.
+- Python source-policy suite: the current source revision includes 67+ tests covering intent/policy fingerprints, account binding/rebind, post-fill risk, price-bounded entries and replayable HALT/CLEAR. A fresh CI result for this revision is pending; the earlier 43/43 run is historical only.
 - MetaEditor compile: NOT RUN.
 - Native MT5 tests: NOT RUN.
 - E0 DEMO acceptance: NOT RUN.
