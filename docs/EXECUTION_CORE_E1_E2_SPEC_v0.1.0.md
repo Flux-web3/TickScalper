@@ -18,7 +18,7 @@ A strategy is never allowed to call OrderSend, CTrade, PositionClose or broker-s
 
 ### In scope
 
-- Versioned TradeIntent, RiskDecision, ExecutionReport, PositionSnapshot and reservation state definitions.
+- Versioned TradeIntent, RiskPolicy, RiskDecision, ExecutionReport and Reservation state definitions.
 - Account-scoped durable risk reservations.
 - Exact account identity pinning.
 - Total-account, per-symbol and per-strategy risk budgets.
@@ -227,7 +227,7 @@ No scenario is accepted based on Python source-policy tests alone. Native MQL5 c
 - Account ledger/lock: implemented in source with 64-bit account partition/policy fingerprints; not contention-tested.
 - Risk governor: first fail-closed implementation; DEMO-only symbol/volume/position/margin limits and current floating-loss checks apply.
 - Execution adapter: one-shot FOK market entry and exclusive CLOSING-state one-shot close implementation; not broker-tested.
-- Python source policy suite: added; CI outcome pending.
+- Python source-policy suite: **43/43 passed** on current PR #12 head [Run 44331191899](https://github.com/Flux-web3/TickScalper/actions/runs/44331191899). This is not MQL5 compilation or MT5 runtime validation.
 - MetaEditor compile: NOT RUN.
 - Native MT5 tests: NOT RUN.
 - E0 DEMO acceptance: NOT RUN.
