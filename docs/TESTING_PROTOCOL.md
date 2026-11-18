@@ -1,3 +1,13 @@
+## E0 source-policy status update — 18 November 2026, 12:22 WAT
+
+The current Draft PR #10 head is `92d2ba60dc1b2d494bf2b6a01b1b71a393bad8bd`; current execution-harness source blob is `6f30a5052bfb380ec37e9d8fb76d50f3fae9b77e`.
+
+GitHub Actions completed successfully on that exact PR head: Python `compileall` passed and **47 source-policy regression tests passed**. The suite covers the DEMO/server/tester guards, unarmed metadata-only preflight, armed risk/cost controls, EURUSD/XAUUSD, FOK execution-mode policy, initial SL, one-shot OrderSend, OrderCheck retcode, timers/deadline, position ID and full-history reconciliation, order/close retcodes, pending-order rejection, complete symbol/account evidence and timing telemetry.
+
+This does **not** mean the MQL5 code is compiled. MetaEditor compilation, EX5 binary and SHA-256, native MT5 test, Tickmill DEMO runtime, paired EURUSD/XAUUSD BUY/SELL runs and broker evidence are still **NOT RUN**. Do not install, arm or distribute this candidate. Community distribution remains closed.
+
+Unarmed metadata-only preflight can record company/server/tester identity and exact symbol contract before trade risk inputs are supplied. Trade risk, stop/spread, commission/fee/slippage and FOK constraints remain mandatory in the armed path. A final PASS requires complete position history and zero pending orders of any Magic Number on the tested symbol.
+
 # Current test-track separation and execution-first decision — 18 November 2026
 
 This protocol is the older read-only observer protocol below. The current project has two separate test tracks:
