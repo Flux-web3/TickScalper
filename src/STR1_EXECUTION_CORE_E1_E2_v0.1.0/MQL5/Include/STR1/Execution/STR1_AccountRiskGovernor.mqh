@@ -812,12 +812,13 @@ private:
             return false;
            }
         }
+      ulong persisted_position_id=(position_id>0?position_id:row.position_identifier);
       if(action=="VISIBLE")
         {
-         if(position_id==0 ||
-            (row.position_identifier>0 && row.position_identifier!=position_id))
+         if(persisted_position_id==0 ||
+            (row.position_identifier>0 && row.position_identifier!=persisted_position_id))
            {
-            reason="POSITION_IDENTIFIER_REQUIRED";
+            reason="POSITION_IDENTIFIER_REQUIRED_OR_CHANGED";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
@@ -828,17 +829,17 @@ private:
             if(ticket>0 &&
                PositionGetString(POSITION_SYMBOL)==row.symbol &&
                (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
-               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==position_id)
+               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==persisted_position_id &&
+               PositionGetDouble(POSITION_SL)>0.0)
                found=true;
            }
          if(!found)
            {
-            reason="BROKER_VISIBLE_POSITION_NOT_FOUND";
+            reason="BROKER_VISIBLE_PROTECTED_POSITION_NOT_FOUND";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
         }
-      ulong persisted_position_id=(position_id>0?position_id:row.position_identifier);
       if(!AppendEvent(ledger_handle,action,row,persisted_position_id,reason))
         {
          EndTransaction(lock_handle,ledger_handle);
