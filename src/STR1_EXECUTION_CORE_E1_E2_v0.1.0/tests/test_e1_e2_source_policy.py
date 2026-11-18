@@ -1,0 +1,189 @@
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+INCLUDE = ROOT / "MQL5" / "Include" / "STR1" / "Execution"
+CONTRACTS = (INCLUDE / "STR1_ExecutionContracts.mqh").read_text(encoding="utf-8")
+GOVERNOR = (INCLUDE / "STR1_AccountRiskGovernor.mqh").read_text(encoding="utf-8")
+ADAPTER = (INCLUDE / "STR1_ExecutionAdapter.mqh").read_text(encoding="utf-8")
+
+
+class ExecutionCoreSourcePolicyTests(unittest.TestCase):
+    def test_versioned_contracts_exist(self):
+        self.assertIn('STR1_EXEC_CONTRACT_VERSION "1.0.0"', CONTRACTS)
+        self.assertIn('STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.1"', CONTRACTS)
+        for name in ("STR1_TradeIntent", "STR1_RiskPolicy", "STR1_RiskDecision",
+                     "STR1_ExecutionReport", "STR1_Reservation"):
+            self.assertIn("struct " + name, CONTRACTS)
+
+    def test_strategies_emit_intents_not_broker_requests(self):
+        self.assertIn("intent_id", CONTRACTS)
+        self.assertIn("strategy_id", CONTRACTS)
+        self.assertIn("source_quote_time_msc", CONTRACTS)
+        self.assertNotIn("OrderSend(", CONTRACTS)
+        self.assertNotIn("CTrade", CONTRACTS)
+
+    def test_persistent_ledger_is_account_scoped(self):
+        build = GOVERNOR.split("string BuildAccountKey()", 1)[1].split("bool BeginTransaction", 1)[0]
+        for field in ("ACCOUNT_COMPANY", "ACCOUNT_SERVER", "ACCOUNT_LOGIN", "ACCOUNT_CURRENCY"):
+            self.assertIn(field, build)
+        self.assertIn("FILE_COMMON", GOVERNOR)
+        self.assertIn(".events", GOVERNOR)
+        self.assertIn(".lock", GOVERNOR)
+
+    def test_common_file_lock_is_exclusive_and_shared_state_is_not_chart_local(self):
+        lock_open = GOVERNOR.split("lock_handle=FileOpen", 1)[1].split(";", 1)[0]
+        self.assertIn("FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", lock_open)
+        self.assertNotIn("FILE_SHARE_READ", lock_open)
+        self.assertNotIn("FILE_SHARE_WRITE", lock_open)
+
+    def test_ledger_is_append_only_and_fail_closed_on_corruption(self):
+        append = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool ValidatePolicy", 1)[0]
+        self.assertIn("FileSeek(ledger_handle,0,SEEK_END)", append)
+        self.assertIn("FileWriteString", append)
+        self.assertIn("FileFlush", append)
+        self.assertIn("LEDGER_CORRUPT_LINE_", GOVERNOR)
+        self.assertNotIn("FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", append)
+
+    def test_duplicate_intents_are_never_reused_and_magic_symbol_is_unique(self):
+        self.assertIn("INTENT_ID_ALREADY_SEEN_NEVER_REUSE", GOVERNOR)
+        self.assertIn("ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED", GOVERNOR)
+        self.assertIn("FindActiveMagicSymbol", GOVERNOR)
+
+    def test_reservation_state_transitions_are_explicit(self):
+        for state in ("RESERVE", "SUBMITTED", "UNKNOWN", "VISIBLE", "RELEASE"):
+            self.assertIn('"' + state + '"', GOVERNOR)
+        self.assertIn("INVALID_RESERVATION_TRANSITION_TO_SUBMITTED", GOVERNOR)
+        self.assertIn("INVALID_RESERVATION_TRANSITION_TO_UNKNOWN", GOVERNOR)
+        self.assertIn("INVALID_RESERVATION_TRANSITION_TO_VISIBLE", GOVERNOR)
+
+    def test_risk_policy_requires_explicit_positive_limits(self):
+        validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
+        for field in ("max_trade_risk_currency", "max_total_open_risk_currency",
+                      "max_symbol_open_risk_currency", "max_margin_use_percent_equity",
+                      "max_daily_loss_currency", "max_open_positions"):
+            self.assertIn(field, validate)
+        self.assertIn("MASTER_TRADING_DISABLED", GOVERNOR)
+        self.assertIn("max_margin_use_percent_equity>100.0", validate)
+
+    def test_account_identity_is_exact_and_includes_mode(self):
+        match = GOVERNOR.split("bool AccountMatchesPolicy", 1)[1].split("bool IsValidIntent", 1)[0]
+        for field in ("ACCOUNT_COMPANY", "ACCOUNT_SERVER", "ACCOUNT_CURRENCY",
+                      "ACCOUNT_LOGIN", "ACCOUNT_TRADE_MODE"):
+            self.assertIn(field, match)
+        self.assertIn("expected_account_mode", match)
+
+    def test_unprotected_existing_positions_fail_closed(self):
+        self.assertIn("UNPROTECTED_EXISTING_POSITION_", GOVERNOR)
+        self.assertIn("POSITION_SL", GOVERNOR)
+        self.assertIn("OrderCalcProfit", GOVERNOR)
+
+    def test_pending_orders_block_new_risk_until_reconciled(self):
+        self.assertIn("OrdersTotal()>0", GOVERNOR)
+        self.assertIn("PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION", GOVERNOR)
+
+    def test_reservations_are_included_in_account_and_symbol_risk(self):
+        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
+        self.assertIn("rows[r].risk_currency", measure)
+        self.assertIn("rows[r].symbol==proposed_symbol", measure)
+        self.assertIn("rows[r].margin_currency", measure)
+        self.assertIn("ACCOUNT_MARGIN", measure)
+        self.assertIn("MathMax(0.0,actual_risk-reserved)", measure)
+
+    def test_positions_are_matched_by_symbol_magic_and_not_double_counted(self):
+        self.assertIn("FindMatchingActive(rows,symbol,magic)", GOVERNOR)
+        self.assertIn("matched[reservation_index]=true", GOVERNOR)
+        self.assertIn("open_position_count++", GOVERNOR)
+
+    def test_daily_loss_includes_realised_costs_and_current_floating_pnl(self):
+        daily = GOVERNOR.split("bool CalculateDailyNetPnl", 1)[1].split("int FindRowsAndCheckDuplicate", 1)[0]
+        for token in ("DEAL_PROFIT", "DEAL_COMMISSION", "DEAL_SWAP", "DEAL_FEE", "ACCOUNT_PROFIT"):
+            self.assertIn(token, daily)
+        self.assertIn("DAILY_LOSS_LIMIT_REACHED", GOVERNOR)
+
+    def test_kill_switch_is_persistent_and_clear_requires_operator_confirmation(self):
+        self.assertIn(".kill", GOVERNOR)
+        self.assertIn("EnableMasterKillSwitch", GOVERNOR)
+        self.assertIn("CLEAR_STR1_ACCOUNT_KILL_SWITCH", GOVERNOR)
+        self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", GOVERNOR)
+        self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ACTIVE", GOVERNOR)
+
+    def test_kill_switch_is_rechecked_under_the_account_lock(self):
+        block = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
+        self.assertGreaterEqual(block.count("KillSwitchExists()"), 2)
+        self.assertIn("exclusive account lock", block)
+
+    def test_volume_sizing_uses_broker_step_and_rounds_down(self):
+        block = GOVERNOR.split("double candidate=MathMin(intent.requested_volume", 1)[1].split("STR1_Reservation row", 1)[0]
+        self.assertIn("MathFloor(candidate/volume_step", block)
+        self.assertIn("volume_min+step*volume_step", block)
+        self.assertIn("OrderCalcProfit", block)
+        self.assertIn("OrderCalcMargin", block)
+
+    def test_risk_and_margin_are_both_constrained_before_reservation(self):
+        block = GOVERNOR.split("double available_margin=", 1)[1].split("STR1_Reservation row", 1)[0]
+        self.assertIn("available_risk", block)
+        self.assertIn("available_margin", block)
+        self.assertIn("policy.max_trade_risk_currency", block)
+        self.assertIn("policy.max_total_open_risk_currency", block)
+        self.assertIn("policy.max_symbol_open_risk_currency", block)
+
+    def test_reservation_is_durable_before_execution(self):
+        submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
+        self.assertLess(submit.index("governor.MarkSubmitted"), submit.index("OrderSend(request,result)"))
+        self.assertIn("OrderCheck(request,check)", submit)
+        self.assertIn("check.retcode!=0", submit)
+
+    def test_ordercheck_and_ordersend_are_not_confused_with_fills(self):
+        submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
+        self.assertIn("SERVER_REPORTED_DONE_AWAIT_POSITION_AND_HISTORY_RECONCILIATION", submit)
+        self.assertIn("SERVER_REPORTED_PLACED_AWAIT_ORDER_OR_POSITION_RECONCILIATION", submit)
+        self.assertIn("STR1_EXEC_UNKNOWN", submit)
+
+    def test_order_send_is_one_shot_per_adapter_method(self):
+        submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertEqual(submit.count("OrderSend("), 1)
+        self.assertEqual(close.count("OrderSend("), 1)
+        self.assertNotIn("OrderSendAsync", ADAPTER)
+
+    def test_entry_requires_initial_stop_and_fok(self):
+        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsUncertainRetcode", 1)[0]
+        self.assertIn("request.sl=stop", build)
+        self.assertIn("request.type_filling=ORDER_FILLING_FOK", build)
+        self.assertIn("FOK_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE", build)
+
+    def test_uncertain_entry_and_close_never_auto_retry(self):
+        self.assertIn("OUTCOME_UNKNOWN_RESERVATION_RETAINED_NO_AUTOMATIC_RETRY", ADAPTER)
+        self.assertIn("CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY", ADAPTER)
+        self.assertNotIn("for(", ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0])
+
+    def test_position_visible_requires_magic_symbol_direction_stop_and_volume(self):
+        block = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
+        for token in ("POSITION_MAGIC", "POSITION_TYPE", "POSITION_SL",
+                      "POSITION_IDENTIFIER", "tick_size", "volume_step"):
+            self.assertIn(token, block)
+        self.assertIn("POSITION_VOLUME", block)
+
+    def test_close_requires_owned_protected_position_and_ordercheck(self):
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        for token in ("POSITION_MAGIC", "POSITION_SL", "OrderCheck(request,check)",
+                      "OrderSend(request,result)", "ORDER_FILLING_FOK"):
+            self.assertIn(token, close)
+
+    def test_reservation_release_requires_flat_history(self):
+        verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
+        for token in ("PositionSelect(symbol)", "OrdersTotal", "HistorySelectByPosition",
+                      "DEAL_POSITION_ID", "DEAL_ENTRY_INOUT", "DEAL_VOLUME",
+                      "DEAL_REASON_SL", "DEAL_REASON_EXPERT"):
+            self.assertIn(token, verify)
+        self.assertIn("POSITION_HISTORY_ENTRY_EXIT_VOLUME_MISMATCH", verify)
+
+    def test_broker_order_routing_is_not_inside_contract_or_governor(self):
+        self.assertNotIn("OrderSend(", CONTRACTS)
+        self.assertNotIn("OrderSend(", GOVERNOR)
+        self.assertIn("OrderSend(request,result)", ADAPTER)
+
+
+if __name__ == "__main__":
+    unittest.main()
