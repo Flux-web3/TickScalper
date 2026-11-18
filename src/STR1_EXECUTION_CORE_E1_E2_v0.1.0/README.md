@@ -32,7 +32,9 @@ The adapter currently provides:
 7. A durable \`SUBMITTED\` reservation event before the single \`OrderSend()\` call.
 8. Unknown/partial/connection/timeout outcomes retain the reservation and are never blindly retried.
 9. Position confirmation checks exact symbol, Magic Number, direction, stable position identifier, filled volume, initial SL, actual fill-price deviation and post-fill account/strategy risk.
-10. A one-shot owned-position close request. A durable VISIBLE/verified-UNKNOWN → CLOSING admission is written before OrderCheck/OrderSend, preventing duplicate close submission from another chart; uncertain close outcomes retain CLOSING until broker reconciliation. Closing is not blocked by the new-entry master-enable toggle.
+10. A one-shot close of a durably owned position. A durable VISIBLE/verified-UNKNOWN → CLOSING admission is written before OrderCheck/OrderSend, preventing duplicate close submission from another chart. Closing does not require an SL: an owned unprotected position must remain closable for emergency risk reduction, while an SL remains mandatory for entry and post-fill acceptance. Closing is not blocked by the new-entry master-enable toggle.
+11. An uncertain close retains CLOSING and cannot be retried blindly. To retry after ambiguity, an operator must explicitly confirm that the exact position ID is still open and no matching order remains using `RestoreVisibleAfterManualCloseReconciliation(...,"CONFIRM_CLOSE_REMAINS_OPEN",...)`. This only restores VISIBLE; it does not send a close.
+12. A definitive pre-send/OrderCheck/server rejection can restore VISIBLE only after the original owned position/identifier is re-confirmed.
 11. Reservation release only after flat state and matched entry/exit volume are confirmed.
 
 This is a mechanical execution layer, not a strategy. It has no signal generation, grid, martingale, scale-in, re-entry, trailing-stop or portfolio netting logic.
@@ -97,7 +99,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Validation state
 
-- Python source-policy checks: 67+ source tests are present after the latest risk-policy, close-lifecycle, post-fill and HALT/CLEAR additions. The newest source head has not yet completed a fresh CI run; the old 43/43 result is historical and must not be used as validation of this revision.
+- Python source-policy checks: **68 unique test methods** cover contracts, reservation/intent binding, shared policy binding, close state, post-fill risk, price-bounded entries and replayable HALT/CLEAR. The latest PR #13 check is running; no result is claimed until it completes. The older 43/43 result is historical and does not validate this revision.
 - MetaEditor compile: **NOT RUN**.
 - Compile probe execution: **NOT RUN**.
 - MT5 native concurrency/restart tests: **NOT RUN**.
