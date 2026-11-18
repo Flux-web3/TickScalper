@@ -92,14 +92,14 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 **Latest source-policy and native compile evidence — 18 November 2026:**
 
-- E0 source-policy: **52/52 passed**, [run 44371752520](https://github.com/Flux-web3/TickScalper/actions/runs/44371752520).
-- E1/E2 source-policy: **75/75 passed**, [run 44371752627](https://github.com/Flux-web3/TickScalper/actions/runs/44371752627).
-- Native MetaEditor / MT5 5.0.0.6324: E0 harness and E1/E2 compile probe each generated EX5 with **0 errors / 0 warnings**, [run 44371752485](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485).
-- E0 harness EX5 SHA-256: `94A41EB56D89FD17902EA35E487061C05A45304E72D8F1DA612D0B25A52117AE`.
-- E1/E2 compile-probe EX5 SHA-256: `08BC4C612D30E2EA1845085B0D7CECEAC6EBB54F7559FE095F92B7176D82E207`.
-- Build package: [artifact 14458124455](https://github.com/Flux-web3/TickScalper/actions/runs/44371752485/artifacts/14458124455). Its 11 manifest file hashes/byte counts were independently recomputed after download and matched. Artifact ZIP SHA-256: `7838f867e35b2ae87919927bb7cfb05959fa1aed37146e3a3a4ede282d992f74`.
-- Build-context commit: `53f2ec574b46af5ec3045098e23002a6726b941a`; PR #14 tested head: `6239d55a73633b5aec910ca21ebd18728b1537cb`; PR #13 base: `bde3c6df479e4538346da10088b347725e98bdf5`.
-- MetaEditor CLI returned exit code `1` for each single-file compile, which is the expected count of successfully compiled files. The workflow derives success from the compiler log's zero-error/zero-warning Result line and verifies a fresh EX5 exists; it does not require exit code zero. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
+- E0 source-policy: **52/52 passed**, [run 44372866158](https://github.com/Flux-web3/TickScalper/actions/runs/44372866158).
+- E1/E2 source-policy: **75/75 passed**, [run 44372865886](https://github.com/Flux-web3/TickScalper/actions/runs/44372865886).
+- Native MetaEditor / MT5 5.0.0.6325: E0 harness and E1/E2 compile probe each generated EX5 with **0 errors / 0 warnings**, [run 44372865964](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964).
+- E0 harness EX5 SHA-256: `25CE488CFC3EE4346D0927CAE8B0CFF7C1791AB7090A3F9F3E5BED45903040BF`.
+- E1/E2 compile-probe EX5 SHA-256: `5F03D5EC4D17D30370AE719724DBB34DFA836E7D8213C6DA7451B248B47CB41F`.
+- Build package: [artifact 14459642297](https://github.com/Flux-web3/TickScalper/actions/runs/44372865964/artifacts/14459642297). Its 11 manifest file hashes/byte counts were independently recomputed after download and matched. Artifact ZIP SHA-256: `fee031cd388a2c4500218e54bc5921599e142df427b62452b7ed56e32fc28e52`.
+- Build-context commit: `01a22a26d9b2380e4ff24164ff595d39def7e372`; PR #14 tested head: `c5ba5e6de29b61990309939997e8afabc23dd1df`; PR #13 base: `bde3c6df479e4538346da10088b347725e98bdf5`.
+- MetaEditor CLI returned exit code `1` for each single-file compile, the expected count of successfully compiled files. The workflow derives success from the compiler log's zero-error/zero-warning Result line and verifies a fresh EX5 exists; it does not require exit code zero. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
 - PR #14 remains open against PR #13's branch; PR #13 remains open against the E0 branch. Neither is merged into `main`.
 
 ### Quote timestamp correction in PR #14
