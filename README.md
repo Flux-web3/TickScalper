@@ -17,8 +17,8 @@ Automated source-policy CI passed on current Draft PR #10 head `120846376a4dc6c1
 
 **Current project status:** v0.3.0 Exness evidence is archived; v0.4.0 is an unrun historical source snapshot; v0.4.1 is the predecessor observer candidate; v0.4.2 is the current read-only observer candidate on Draft PR #8; the separate one-shot Tickmill DEMO execution harness is source-only on Draft PR #10. PR #9 separately covers Strategy Tester historical coverage. None of these PRs is merged or a community release.  
 **Repository visibility:** Private  
-**Instrument:** EURUSD family (current test symbol EURUSDm)  
-**Active account profiles:** Tickmill MT5 LIVE is the primary v0.4.1 read-only data-collection profile; DEMO remains supported as an optional, separately labelled profile; Exness v0.3.0 is historical evidence only  
+**Execution-validation instruments:** EURUSD and XAUUSD, tested concurrently in separate harness instances; capture exact account-specific Market Watch symbols and suffixes. The read-only v0.4.2 observer remains EURUSD-family only.  
+**Account profiles:** v0.4.2 observer — Tickmill LIVE primary, DEMO separately labelled; v0.1.0 execution harness — Tickmill DEMO only; Exness v0.3.0 — historical archive only.  
 **Program mode:** read-only observer
 
 ## What this repository contains
