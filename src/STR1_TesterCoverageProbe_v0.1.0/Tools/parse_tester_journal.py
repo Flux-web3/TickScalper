@@ -37,6 +37,11 @@ AGENT_REAL_START_RE = re.compile(
     re.IGNORECASE,
 )
 
+SYMBOL_PREFIX_RE = re.compile(
+    r"\b(?:Core\s+\d+|Tester)\s+(?P<symbol>[^\s:]+)\s*:",
+    re.IGNORECASE,
+)
+
 
 def _line_matches_symbol(line: str, symbol: str | None) -> bool:
     if not symbol:
@@ -73,6 +78,14 @@ def parse_journal(
     assume_unreported_zero: bool = False,
 ) -> dict[str, Any]:
     lines = text.splitlines()
+    detected_symbols = sorted(
+        {
+            match.group("symbol")
+            for line in lines
+            for match in SYMBOL_PREFIX_RE.finditer(line)
+        },
+        key=str.casefold,
+    )
     summary_values: dict[str, list[tuple[int, int, int]]] = {
         "absent": [],
         "discarded": [],
@@ -154,6 +167,7 @@ def parse_journal(
     report: dict[str, Any] = {
         "parser_schema": "MT5_TESTER_JOURNAL_AUDIT_0.1",
         "symbol_filter": symbol,
+        "symbols_detected": detected_symbols,
         "journal_line_count": len(lines),
         "history_ticks_data_begins_from": history_start[-1] if history_start else None,
         "history_ticks_data_begins_from_all": history_start,
@@ -177,7 +191,15 @@ def parse_journal(
     if discarded is None and assume_unreported_zero and not conflicts["discarded"]:
         discarded = {"minutes": 0, "total_minute_bars": None, "assumed_zero": True}
 
-    if conflicts["absent"] or conflicts["discarded"] or total_conflict:
+    if symbol is None and len(detected_symbols) > 1:
+        report["coverage_status"] = "MULTIPLE_SYMBOLS_REQUIRE_FILTER"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
+    elif any(len(entries) > 1 for entries in summary_values.values()):
+        report["coverage_status"] = "REPEATED_RUN_SUMMARY_LINES"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
+    elif conflicts["absent"] or conflicts["discarded"] or total_conflict:
         report["coverage_status"] = "CONFLICTING_JOURNAL_TOTALS"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
@@ -236,6 +258,8 @@ def parse_journal(
         "History Quality is not substituted for the accepted real-tick minute share.",
         "'ticks data begins from' and 'real ticks begin from' are separate Journal markers and are reported separately.",
         "Daily diagnostic lines are not added to run-level totals, avoiding double counting.",
+        "A multi-symbol Journal requires an explicit exact --symbol filter.",
+        "Repeated run-level summary lines are treated as ambiguous; pass one complete per-run Journal file.",
         "No missing category is silently treated as zero unless --assume-unreported-zero was explicitly supplied.",
     ]
     return report
