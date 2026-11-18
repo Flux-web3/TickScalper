@@ -151,12 +151,16 @@ private:
          row.updated_at=row.created_at;
          row.position_identifier=(ulong)StringToInteger(fields[11]);
          if(row.magic_number==0 ||
+            fields[5]!=(string)row.magic_number ||
             !MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0 ||
             !MathIsValidNumber(row.margin_currency) || row.margin_currency<=0.0 ||
             !MathIsValidNumber(row.approved_volume) || row.approved_volume<=0.0 ||
             !STR1_IsSafeToken(row.strategy_id,3,32) ||
             !STR1_IsSafeToken(row.symbol,3,32) ||
-            !STR1_IsSafeToken(row.risk_policy_id,3,32))
+            !STR1_IsSafeToken(row.risk_policy_id,3,32) ||
+            row.created_at<=0 ||
+            fields[10]!=StringFormat("%I64d",(long)row.created_at) ||
+            fields[11]!="0")
            {
             reason="LEDGER_RESERVATION_FIELDS_INVALID";
             return false;
@@ -181,10 +185,10 @@ private:
       // tampered or partially rewritten rows instead of silently trusting them.
       if(fields[3]!=rows[index].strategy_id ||
          fields[4]!=rows[index].symbol ||
-         (ulong)StringToInteger(fields[5])!=rows[index].magic_number ||
-         MathAbs(StringToDouble(fields[6])-rows[index].risk_currency)>0.00000001 ||
-         MathAbs(StringToDouble(fields[7])-rows[index].margin_currency)>0.00000001 ||
-         MathAbs(StringToDouble(fields[8])-rows[index].approved_volume)>0.00000001 ||
+         fields[5]!=(string)rows[index].magic_number ||
+         fields[6]!=DoubleToString(rows[index].risk_currency,8) ||
+         fields[7]!=DoubleToString(rows[index].margin_currency,8) ||
+         fields[8]!=DoubleToString(rows[index].approved_volume,8) ||
          fields[9]!=rows[index].risk_policy_id)
         {
          reason="LEDGER_IMMUTABLE_RESERVATION_FIELDS_CHANGED";
@@ -193,7 +197,10 @@ private:
 
       datetime event_time=(datetime)StringToInteger(fields[10]);
       ulong event_position_id=(ulong)StringToInteger(fields[11]);
-      if(event_time<=0 || event_time<rows[index].updated_at)
+      if(event_time<=0 ||
+         fields[10]!=StringFormat("%I64d",(long)event_time) ||
+         event_time<rows[index].updated_at ||
+         fields[11]!=(string)event_position_id)
         {
          reason="LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC";
          return false;
