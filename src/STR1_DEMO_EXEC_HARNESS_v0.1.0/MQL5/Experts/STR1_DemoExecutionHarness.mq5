@@ -571,13 +571,15 @@ void SubmitOneOrder()
    else
       LogEvent("REQUEST_ACCEPTED_WAITING_FOR_POSITION","Server response is not final position confirmation.");
   }
-bool HasOwnedPendingOrder()
+bool HasPendingOrderOnSymbol()
   {
+   // This harness is a one-symbol/one-order test. Any pending order on the
+   // symbol invalidates the assumed isolated state, even if another Magic
+   // Number owns it. Never claim flat/pass while any order remains.
    for(int i=0;i<OrdersTotal();i++)
      {
       ulong ticket=OrderGetTicket(i);
-      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol &&
-         (ulong)OrderGetInteger(ORDER_MAGIC)==InpMagicNumber)
+      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol)
          return true;
      }
    return false;
@@ -723,6 +725,11 @@ bool ReconcileClosedPositionHistory(string &reason)
 
 void CompleteFlatPosition(const string event_name)
   {
+   if(HasPendingOrderOnSymbol())
+     {
+      ManualIntervention("PENDING_ORDER_REMAINS_AFTER_SYMBOL_POSITION_FLAT");
+      return;
+     }
    string history_reason="";
    bool matched=ReconcileClosedPositionHistory(history_reason);
    if(matched)
@@ -751,7 +758,7 @@ void ReconcilePosition()
          bool stop_ok=(sl>0.0 && step>0.0 && MathAbs(sl-g_requested_sl)<=step*0.51);
          if(!direction_ok || !stop_ok || vol<=0.0 || ticket==0)
            { g_position_ticket=ticket; LogEvent("POSITION_PROTECTION_MISMATCH","Closing immediately."); BeginClose("PROTECTION_MISMATCH"); return; }
-         if(HasOwnedPendingOrder())
+         if(HasPendingOrderOnSymbol())
            {
             ManualIntervention("ENTRY_REMAINDER_ORDER_FOUND_AFTER_FILL_CANCEL_AND_RECONCILE_MANUALLY");
             return;
@@ -788,7 +795,7 @@ void ReconcilePosition()
         }
       else if(g_send_return_us>0 && GetMicrosecondCount()-g_send_return_us>10000000)
         {
-         if(HasOwnedPendingOrder())
+         if(HasPendingOrderOnSymbol())
             ManualIntervention("ENTRY_ORDER_REMAINS_PENDING_AFTER_10_SECONDS");
          else
             ManualIntervention("REQUEST_SENT_BUT_NO_POSITION_OR_DEAL_RECONCILIATION_AFTER_10_SECONDS");
@@ -804,7 +811,7 @@ void ReconcilePosition()
         }
       if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
         { ManualIntervention("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED"); return; }
-      if(HasOwnedPendingOrder())
+      if(HasPendingOrderOnSymbol())
         { ManualIntervention("UNEXPECTED_PENDING_ORDER_WHILE_POSITION_PROTECTED"); return; }
       double live_sl=PositionGetDouble(POSITION_SL), size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
       if(live_sl<=0.0 || size<=0.0 || MathAbs(live_sl-g_requested_sl)>size*0.51)
@@ -822,7 +829,7 @@ void ReconcilePosition()
         }
       if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
         { ManualIntervention("UNOWNED_POSITION_REMAINS_ON_SYMBOL_DURING_CLOSE"); return; }
-      if(HasOwnedPendingOrder())
+      if(HasPendingOrderOnSymbol())
         {
          if(GetMicrosecondCount()-g_last_close_us>10000000)
             ManualIntervention("CLOSE_ORDER_REMAINS_PENDING_AFTER_10_SECONDS");
@@ -957,7 +964,7 @@ void OnDeinit(const int reason)
       Alert("STR1 DEMO EXECUTION: OPEN POSITION STILL EXISTS. Verify and close it manually in MT5 now.");
       g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN"; SetState(ST_MANUAL);
      }
-   else if(HasOwnedPendingOrder())
+   else if(HasPendingOrderOnSymbol())
      {
       ManualIntervention("EA_REMOVED_WHILE_OWNED_ORDER_PENDING_RECONCILE_OR_CANCEL_IN_MT5_NOW");
      }
