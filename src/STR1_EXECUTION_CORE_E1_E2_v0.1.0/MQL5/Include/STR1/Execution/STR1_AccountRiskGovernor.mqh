@@ -272,7 +272,8 @@ private:
         {
          if((prior_state!=STR1_RESERVATION_SUBMITTED &&
              prior_state!=STR1_RESERVATION_UNKNOWN &&
-             prior_state!=STR1_RESERVATION_VISIBLE) ||
+             prior_state!=STR1_RESERVATION_VISIBLE &&
+             prior_state!=STR1_RESERVATION_CLOSING) ||
             event_position_id==0)
            {
             reason="LEDGER_INVALID_VISIBLE_TRANSITION";
@@ -777,20 +778,39 @@ private:
       if(action=="VISIBLE" &&
          rows[index].state!=STR1_RESERVATION_SUBMITTED &&
          rows[index].state!=STR1_RESERVATION_UNKNOWN &&
-         rows[index].state!=STR1_RESERVATION_VISIBLE)
+         rows[index].state!=STR1_RESERVATION_VISIBLE &&
+         rows[index].state!=STR1_RESERVATION_CLOSING)
         {
          reason="INVALID_RESERVATION_TRANSITION_TO_VISIBLE";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(action=="CLOSING" &&
-         rows[index].state!=STR1_RESERVATION_VISIBLE &&
-         rows[index].state!=STR1_RESERVATION_UNKNOWN &&
-         rows[index].state!=STR1_RESERVATION_CLOSING)
+      if(action=="CLOSING")
         {
-         reason="INVALID_RESERVATION_TRANSITION_TO_CLOSING";
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
+         if(rows[index].state!=STR1_RESERVATION_VISIBLE ||
+            row.position_identifier==0)
+           {
+            reason="CLOSE_ADMISSION_REQUIRES_VISIBLE_POSITION_AND_NO_CLOSE_IN_FLIGHT";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         bool position_found=false;
+         for(int p=0;p<PositionsTotal();p++)
+           {
+            ulong ticket=PositionGetTicket(p);
+            if(ticket>0 &&
+               PositionGetString(POSITION_SYMBOL)==row.symbol &&
+               (ulong)PositionGetInteger(POSITION_MAGIC)==row.magic_number &&
+               (ulong)PositionGetInteger(POSITION_IDENTIFIER)==row.position_identifier &&
+               PositionGetDouble(POSITION_SL)>0.0)
+               position_found=true;
+           }
+         if(!position_found)
+           {
+            reason="CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_UNPROTECTED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
         }
       if(action=="VISIBLE")
         {
@@ -1522,6 +1542,11 @@ public:
    bool MarkClosing(const string intent_id,string &reason)
      {
       return AppendStateEvent("CLOSING",intent_id,0,reason);
+     }
+
+   bool RestoreVisibleAfterCloseFailure(const string intent_id,string &reason)
+     {
+      return AppendStateEvent("VISIBLE",intent_id,0,reason);
      }
 
    bool ValidateVisiblePosition(const string intent_id,const STR1_RiskPolicy &policy,
