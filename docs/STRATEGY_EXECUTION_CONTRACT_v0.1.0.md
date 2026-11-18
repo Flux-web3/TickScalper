@@ -134,8 +134,11 @@ Record quote and server timestamps separately from local monotonic timings. Dist
 
 These client-observed values are not pure one-way network latency, broker matching-engine time or guaranteed LP execution time. Demo fills are not proof of live slippage/liquidity.
 
-## Current implementation status
+## Current implementation status — 18 November 2026
 
-- E0 source draft is in [PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It has not been compiled or run in MT5.
-- E1–E5 are contract/design scope; they are not represented as completed implementation.
-- Historical Strategy Tester coverage and observer data-quality research continue in parallel. They remain required for strategy-performance claims, not for starting E0 mechanical DEMO tests.
+- E0 one-shot Tickmill-Demo harness source is the baseline in [PR #10](https://github.com/Flux-web3/TickScalper/pull/10). The latest safety-hardened source is [PR #14](https://github.com/Flux-web3/TickScalper/pull/14), stacked on [PR #13](https://github.com/Flux-web3/TickScalper/pull/13).
+- E0 source-policy passed 52/52 and E1/E2 source-policy passed 75/75 on the tested PR #14 source. Native MetaEditor/MT5 5.0.0.6325 compiled the E0 harness and E1/E2 no-trade probe with 0 errors / 0 warnings: [build run 44373687489](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489), [artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299).
+- Actual Tickmill-Demo unarmed attach, negative preflight, BUY/SELL lifecycle and E1/E2 native runtime acceptance remain NOT RUN. Compilation/source-policy success must not be described as broker runtime acceptance.
+- E1/E2 source is implemented in PR #13, but its native terminal ledger, restart, concurrency and risk runtime tests remain pending. E3 STR-01 integration, E4 STR-02 integration and E5 later-strategy integrations remain unstarted.
+- PR #10, #13 and #14 are open and unmerged. No LIVE execution, strategy profitability or community distribution is approved.
+- Historical Strategy Tester coverage and observer data-quality research continue in parallel. They remain required for strategy-performance claims, but they do not block the first mechanical E0 metadata preflight.
