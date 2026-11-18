@@ -3,7 +3,7 @@
 //| Compile/runtime metadata probe only; sends no orders.              |
 //+------------------------------------------------------------------+
 #property strict
-#property version "0.11"
+#property version "0.110"
 #property script_show_inputs
 #property description "Compile probe for E1/E2 shared execution core; no trade calls."
 
