@@ -23,6 +23,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("row.approved_volume=StringToDouble(fields[8])", GOVERNOR)
         self.assertIn("row.risk_policy_id=fields[9]", GOVERNOR)
         self.assertIn("row.risk_policy_fingerprint=fields[10]", GOVERNOR)
+        self.assertIn("fields[10]!=rows[index].risk_policy_fingerprint", GOVERNOR)
         self.assertIn("DoubleToString(row.approved_volume,8)", GOVERNOR)
 
     def test_versioned_contracts_exist(self):
@@ -81,12 +82,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
-        for field in ("max_trade_risk_currency", "max_total_open_risk_currency",
+        for field in ("max_trade_risk_currency", "max_order_volume_lots", "max_total_open_risk_currency",
                       "max_symbol_open_risk_currency", "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions", "swap_reserve_per_lot"):
             self.assertIn(field, validate)
         self.assertIn("MASTER_TRADING_DISABLED", GOVERNOR)
-        self.assertIn("max_margin_use_percent_equity>100.0", validate)
+        self.assertIn("max_margin_use_percent_equity>4.0", validate)
+        self.assertIn("max_order_volume_lots>0.01", validate)
+        self.assertIn("max_open_positions>2", validate)
 
     def test_account_identity_is_exact_and_includes_mode(self):
         match = GOVERNOR.split("bool AccountMatchesPolicy", 1)[1].split("bool IsValidIntent", 1)[0]
@@ -155,6 +158,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("policy.max_total_open_risk_currency", block)
         self.assertIn("policy.max_symbol_open_risk_currency", block)
         self.assertIn("policy.max_strategy_open_risk_currency", block)
+        self.assertIn("policy.max_order_volume_lots", block)
 
     def test_reservation_is_durable_before_execution(self):
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
@@ -250,6 +254,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
         self.assertIn("OrderCalcProfit(order_type,symbol,volume,entry,mark,floating_pnl)", measure)
         self.assertIn("MathMax(actual_risk,MathMax(0.0,-floating_pnl))", measure)
+        self.assertIn("swap_reserve_per_lot", measure)
         self.assertIn("EXISTING_POSITION_QUOTE_STALE_", measure)
 
     def test_policy_fingerprint_covers_all_risk_critical_fields(self):
@@ -263,6 +268,12 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "slippage_reserve_per_lot", "other_fee_reserve_per_lot",
                       "max_entry_deviation_points"):
             self.assertIn(field, fingerprint)
+
+    def test_v01_symbol_scope_is_only_eurusd_and_xauusd(self):
+        symbols = GOVERNOR.split("bool SupportedSymbol", 1)[1].split("string PolicyFingerprint", 1)[0]
+        self.assertIn('StringFind(symbol,"EURUSD")==0', symbols)
+        self.assertIn('StringFind(symbol,"XAUUSD")==0', symbols)
+        self.assertIn("!SupportedSymbol(intent.symbol)", GOVERNOR)
 
 
 if __name__ == "__main__":
