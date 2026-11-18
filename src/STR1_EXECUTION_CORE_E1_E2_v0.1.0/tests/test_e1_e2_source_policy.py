@@ -216,8 +216,9 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_close_requires_owned_position_but_not_protective_stop_and_ordercheck(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        for token in ("POSITION_MAGIC", "POSITION_IDENTIFIER", "OrderCheck(request,check)",
-                      "OrderSend(request,result)", "ORDER_FILLING_FOK"):
+        for token in ("POSITION_MAGIC", "governor.ValidateVisiblePosition",
+                      "OrderCheck(request,check)", "OrderSend(request,result)",
+                      "ORDER_FILLING_FOK"):
             self.assertIn(token, close)
         self.assertNotIn("POSITION_SL", close)
         self.assertNotIn("POSITION_PROTECTION_MISSING_ESCALATE", close)
@@ -572,8 +573,11 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("row.position_identifier", manual)
         self.assertIn("MANUAL_CLOSE_RECONCILIATION_MATCHING_ORDER_STILL_EXISTS", manual)
         self.assertIn('AppendEvent(ledger_handle,"VISIBLE",row,row.position_identifier,reason)', manual)
-        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
-        self.assertNotIn("STR1_RESERVATION_CLOSING", visible)
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ReleasePreSend", 1)[0]
+        state_guard = visible.split("if(index<0 ||", 1)[1].split(")", 1)[0]
+        self.assertIn("STR1_RESERVATION_VISIBLE", state_guard)
+        self.assertIn("STR1_RESERVATION_UNKNOWN", state_guard)
+        self.assertNotIn("STR1_RESERVATION_CLOSING", state_guard)
 
 
 if __name__ == "__main__":
