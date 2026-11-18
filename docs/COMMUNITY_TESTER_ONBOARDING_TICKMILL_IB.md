@@ -85,6 +85,26 @@ For each instrument/run, preserve:
 
 Upload files to the private repository using [the GitHub evidence workflow](GITHUB_WORKFLOW.md). Do not upload passwords, investor passwords, personal identity documents, account login IDs or unredacted screenshots.
 
+## 6A. Output folders and final close-state acceptance
+
+Each tester's Common Files output is segregated under:
+
+`Terminal\Common\Files\TickScalper\STR1_DEMO_EXECUTION\T_<TesterId>\`
+
+The project uses one folder per pseudonymous Tester ID, with a separate Run ID bundle for each instrument and direction. Do not merge EURUSD and XAUUSD event files.
+
+A run cannot be called PASS merely because the chart shows no open position. The review must confirm:
+- no pending order of **any Magic Number** remains on the tested symbol;
+- MT5 position history for the stable POSITION_IDENTIFIER/DEAL_POSITION_ID contains the full entry and exit deal set;
+- entry and exit direction, ownership, exit reason and total volume reconcile;
+- total entry volume equals total exit volume within the broker's volume-step tolerance;
+- weighted entry and exit prices, commission, swap, fees and realised P&L match the History export;
+- OrderCheck, entry and close return codes are recorded independently.
+
+A pending order, partial fill/remainder, unexpected close reason, missing history deal, volume mismatch or unknown ownership is REVIEW/MANUAL_INTERVENTION_REQUIRED, not PASS.
+
+The summary also captures the pre-entry Bid/Ask/spread, quote time and age, free margin, equity, balance, OrderCheck's reported margin figures and the full input cost/risk configuration. Preserve these fields for execution-cost analysis.
+
 ## 7. Community release gate
 
 Community testers must **not** download, compile, attach or arm the current source draft. The harness is not yet compiled or approved.
