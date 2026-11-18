@@ -329,12 +329,14 @@ bool FreshQuote(MqlTick &tick,string &reason)
   }
 bool ChooseFilling(ENUM_ORDER_TYPE_FILLING &filling)
   {
+   // Initial harness deliberately uses FOK only. IOC permits partial volume;
+   // RETURN may leave a remainder order working. Both violate this one-shot
+   // position lifecycle unless separately supported and reconciled.
    long modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
-   long execution=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
-   if((modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK) { filling=ORDER_FILLING_FOK; return true; }
-   if((modes & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC) { filling=ORDER_FILLING_IOC; return true; }
-   if(execution!=SYMBOL_TRADE_EXECUTION_MARKET) { filling=ORDER_FILLING_RETURN; return true; }
-   return false;
+   if((modes & SYMBOL_FILLING_FOK)!=SYMBOL_FILLING_FOK)
+      return false;
+   filling=ORDER_FILLING_FOK;
+   return true;
   }
 bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,double &risk,double &margin,double &margin_pct)
   {
@@ -481,9 +483,9 @@ void SubmitOneOrder()
    LogEvent("ORDERSEND_RETURN",StringFormat("api_ok=%s retcode=%u comment=%s api_us=%I64u",
                                             sent?"true":"false",g_retcode,result.comment,g_send_return_us-g_send_start_us));
    bool request_accepted=(g_retcode==TRADE_RETCODE_DONE ||
-                          g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
                           g_retcode==TRADE_RETCODE_PLACED);
-   bool outcome_uncertain=(g_retcode==TRADE_RETCODE_TIMEOUT ||
+   bool outcome_uncertain=(g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
+                           g_retcode==TRADE_RETCODE_TIMEOUT ||
                            g_retcode==TRADE_RETCODE_CONNECTION ||
                            g_retcode==TRADE_RETCODE_ERROR);
    if(!request_accepted && !outcome_uncertain)
@@ -529,6 +531,17 @@ void ReconcilePosition()
          bool stop_ok=(sl>0.0 && step>0.0 && MathAbs(sl-g_requested_sl)<=step*0.51);
          if(!direction_ok || !stop_ok || vol<=0.0 || ticket==0)
            { g_position_ticket=ticket; LogEvent("POSITION_PROTECTION_MISMATCH","Closing immediately."); BeginClose("PROTECTION_MISMATCH"); return; }
+         if(HasOwnedPendingOrder())
+           {
+            ManualIntervention("ENTRY_REMAINDER_ORDER_FOUND_AFTER_FILL_CANCEL_AND_RECONCILE_MANUALLY");
+            return;
+           }
+         double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+         if(volume_step<=0.0 || MathAbs(vol-g_requested_volume)>volume_step*0.5)
+           {
+            ManualIntervention("PARTIAL_OR_MISMATCHED_FILL_VOLUME_RECONCILE_MANUALLY");
+            return;
+           }
          g_position_ticket=ticket; g_filled_volume=vol; g_fill_price=PositionGetDouble(POSITION_PRICE_OPEN);
          g_position_confirm_us=GetMicrosecondCount(); SetState(ST_PROTECTED);
          LogEvent("POSITION_AND_SERVER_SL_CONFIRMED",StringFormat("ticket=%I64u volume=%.8f sl=%.*f",ticket,vol,_Digits,sl));
@@ -553,11 +566,13 @@ void ReconcilePosition()
       if(!PositionSelect(_Symbol))
         {
          if(ExitDealIsExpected()) { g_result="PASS"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_CONFIRMED",g_exit_reason); }
-         else { g_result="REVIEW"; g_exit_reason="POSITION_DISAPPEARED_WITHOUT_MATCHED_EXIT_DEAL"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_UNEXPLAINED",g_exit_reason); }
+         else { g_result="REVIEW"; g_exit_reason="POSITION_DISAPPEARED_WITHOUT_EXPECTED_EXIT_DEAL"; SetState(ST_COMPLETE); LogEvent("POSITION_FLAT_UNEXPLAINED",g_exit_reason); }
          WriteSummary(); return;
         }
       if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
         { ManualIntervention("UNOWNED_POSITION_FOUND_WHILE_HARNESS_POSITION_EXPECTED"); return; }
+      if(HasOwnedPendingOrder())
+        { ManualIntervention("UNEXPECTED_PENDING_ORDER_WHILE_POSITION_PROTECTED"); return; }
       double live_sl=PositionGetDouble(POSITION_SL), size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
       if(live_sl<=0.0 || size<=0.0 || MathAbs(live_sl-g_requested_sl)>size*0.51)
         { BeginClose("SERVER_STOP_MISSING_OR_CHANGED"); return; }
