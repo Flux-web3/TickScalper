@@ -18,10 +18,11 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("STR1_ClearExecutionReport(report)", ADAPTER)
 
     def test_ledger_schema_binds_policy_and_approved_volume(self):
-        self.assertIn('#define STR1_RISK_LEDGER_SCHEMA "STR1RISK2"', GOVERNOR)
-        self.assertIn("count!=12", GOVERNOR)
+        self.assertIn('#define STR1_RISK_LEDGER_SCHEMA "STR1RISK3"', GOVERNOR)
+        self.assertIn("count!=13", GOVERNOR)
         self.assertIn("row.approved_volume=StringToDouble(fields[8])", GOVERNOR)
         self.assertIn("row.risk_policy_id=fields[9]", GOVERNOR)
+        self.assertIn("row.risk_policy_fingerprint=fields[10]", GOVERNOR)
         self.assertIn("DoubleToString(row.approved_volume,8)", GOVERNOR)
 
     def test_versioned_contracts_exist(self):
@@ -82,7 +83,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
         for field in ("max_trade_risk_currency", "max_total_open_risk_currency",
                       "max_symbol_open_risk_currency", "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
-                      "max_daily_loss_currency", "max_open_positions"):
+                      "max_daily_loss_currency", "max_open_positions", "swap_reserve_per_lot"):
             self.assertIn(field, validate)
         self.assertIn("MASTER_TRADING_DISABLED", GOVERNOR)
         self.assertIn("max_margin_use_percent_equity>100.0", validate)
@@ -244,6 +245,24 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("STR1_RESERVATION_VISIBLE", release)
         self.assertIn("STR1_RESERVATION_CLOSING", release)
         self.assertIn("row.position_identifier!=position_id", release)
+
+    def test_existing_position_risk_uses_worse_of_stop_risk_and_current_adverse_float(self):
+        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
+        self.assertIn("OrderCalcProfit(order_type,symbol,volume,entry,mark,floating_pnl)", measure)
+        self.assertIn("MathMax(actual_risk,MathMax(0.0,-floating_pnl))", measure)
+        self.assertIn("EXISTING_POSITION_QUOTE_STALE_", measure)
+
+    def test_policy_fingerprint_covers_all_risk_critical_fields(self):
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
+        for field in ("expected_company", "expected_server", "expected_account_currency",
+                      "expected_account_login", "expected_account_mode", "master_enabled",
+                      "max_trade_risk_currency", "max_total_open_risk_currency",
+                      "max_symbol_open_risk_currency", "max_strategy_open_risk_currency",
+                      "max_margin_use_percent_equity", "max_daily_loss_currency",
+                      "commission_reserve_per_lot", "swap_reserve_per_lot",
+                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot",
+                      "max_entry_deviation_points"):
+            self.assertIn(field, fingerprint)
 
 
 if __name__ == "__main__":
