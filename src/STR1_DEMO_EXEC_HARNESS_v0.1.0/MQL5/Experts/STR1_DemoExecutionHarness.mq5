@@ -48,7 +48,7 @@ string g_state_name="INIT", g_company="", g_server="", g_currency="";
 string g_prefix="", g_event_path="", g_summary_path="", g_lock_path="", g_symbol_lock_path="";
 string g_last_error="", g_exit_reason="", g_result="NOT_RUN";
 bool g_order_attempted=false, g_summary_written=false;
-ulong g_order_ticket=0, g_entry_deal=0, g_position_ticket=0, g_exit_deal=0;
+ulong g_order_ticket=0, g_entry_deal=0, g_position_ticket=0, g_position_identifier=0, g_exit_deal=0;
 ulong g_ordercheck_start_us=0, g_ordercheck_return_us=0;
 ulong g_send_start_us=0, g_send_return_us=0, g_first_tx_us=0;
 ulong g_position_confirm_us=0, g_close_start_us=0, g_close_return_us=0;
@@ -167,7 +167,9 @@ void WriteSummary()
    WriteField("swap",DoubleToString(g_swap,2));
    WriteField("realized_profit",DoubleToString(g_realized_profit,2));
    WriteField("order_ticket",(string)g_order_ticket); WriteField("entry_deal",(string)g_entry_deal);
-   WriteField("position_ticket",(string)g_position_ticket); WriteField("exit_deal",(string)g_exit_deal);
+   WriteField("position_ticket",(string)g_position_ticket);
+   WriteField("position_identifier",(string)g_position_identifier);
+   WriteField("exit_deal",(string)g_exit_deal);
    WriteField("last_retcode",(string)g_retcode);
    WriteField("close_outcome_uncertain",g_close_outcome_uncertain?"true":"false");
    WriteField("ordercheck_call_us",(string)(g_ordercheck_return_us>g_ordercheck_start_us?g_ordercheck_return_us-g_ordercheck_start_us:0));
@@ -387,7 +389,12 @@ bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,do
 bool SelectOwnedPosition()
   {
    if(!PositionSelect(_Symbol)) return false;
-   return (ulong)PositionGetInteger(POSITION_MAGIC)==InpMagicNumber;
+   if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+      return false;
+   if(g_position_identifier>0 &&
+      (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=g_position_identifier)
+      return false;
+   return true;
   }
 void BeginClose(string reason)
   {
@@ -536,6 +543,14 @@ void ReconcilePosition()
             ManualIntervention("ENTRY_REMAINDER_ORDER_FOUND_AFTER_FILL_CANCEL_AND_RECONCILE_MANUALLY");
             return;
            }
+         ulong selected_identifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         if(selected_identifier==0 ||
+            (g_position_identifier>0 && selected_identifier!=g_position_identifier))
+           {
+            ManualIntervention("POSITION_IDENTIFIER_MISMATCH_AFTER_ENTRY");
+            return;
+           }
+         g_position_identifier=selected_identifier;
          double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
          if(volume_step<=0.0 || MathAbs(vol-g_requested_volume)>volume_step*0.5)
            {
@@ -659,6 +674,7 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    if(g_first_tx_us==0 && g_send_start_us>0) g_first_tx_us=GetMicrosecondCount();
    ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(trans.deal,DEAL_ENTRY);
    ENUM_DEAL_REASON why=(ENUM_DEAL_REASON)HistoryDealGetInteger(trans.deal,DEAL_REASON);
+   ulong deal_position_identifier=(ulong)HistoryDealGetInteger(trans.deal,DEAL_POSITION_ID);
    double price=HistoryDealGetDouble(trans.deal,DEAL_PRICE);
    double commission=HistoryDealGetDouble(trans.deal,DEAL_COMMISSION);
    double swap=HistoryDealGetDouble(trans.deal,DEAL_SWAP);
@@ -666,6 +682,14 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    g_commission+=commission; g_swap+=swap; g_realized_profit+=profit;
    if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
      {
+      if(deal_position_identifier==0 ||
+         (g_position_identifier>0 && deal_position_identifier!=g_position_identifier))
+        {
+         LogEvent("ENTRY_DEAL_POSITION_ID_MISMATCH",StringFormat("deal=%I64u deal_position_id=%I64u expected=%I64u",
+                  trans.deal,deal_position_identifier,g_position_identifier));
+         return;
+        }
+      if(g_position_identifier==0) g_position_identifier=deal_position_identifier;
       if(g_entry_deal==0) g_entry_deal=trans.deal;
       g_fill_price=price;
       double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
@@ -676,6 +700,12 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
      }
    else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
      {
+      if(g_position_identifier==0 || deal_position_identifier!=g_position_identifier)
+        {
+         LogEvent("EXIT_DEAL_POSITION_ID_MISMATCH",StringFormat("deal=%I64u deal_position_id=%I64u expected=%I64u",
+                  trans.deal,deal_position_identifier,g_position_identifier));
+         return;
+        }
       g_exit_deal=trans.deal; g_exit_price=price;
       double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
       if(point>0.0)
