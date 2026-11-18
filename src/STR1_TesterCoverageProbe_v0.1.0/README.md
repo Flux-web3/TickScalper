@@ -101,10 +101,30 @@ A zero spread is a valid Tickmill Raw observation when Bid and Ask coincide. The
 - [ ] Spread/timing diagnostics are interpreted as corroboration, not a per-tick source label.
 - [ ] Results are not presented as live execution, latency, fill-quality or strategy-profitability evidence.
 
+## Compiled test ZIP delivery requirement
+
+For every MT5 compile/test iteration that produces an EX5 binary, the project owner must receive a compiled ZIP attachment in the ChatGPT conversation in addition to the GitHub submission. GitHub remains the canonical source and evidence repository; the ZIP is the convenient local test handoff.
+
+Use a name such as:
+
+`STR1_TesterCoverageProbe_v0.1.0_MT5-<terminal-build>_<symbol>_<run-id>.zip`
+
+Include, at minimum:
+
+- The compiled `.ex5` and exact matching `.mq5` source.
+- The exact `.set` inputs or a text export of all Strategy Tester settings, including symbol, server, model and date window.
+- MetaEditor compile transcript/screenshot and terminal/MetaEditor build numbers.
+- EX5 SHA-256 in a text manifest, plus source commit SHA and all test run IDs.
+- The complete Strategy Tester Journal and relevant agent log.
+- Both probe CSV outputs, Journal-parser JSON report and any report/coverage summaries.
+- A README identifying PASS, FAIL, REVIEW REQUIRED and NOT RUN items separately.
+
+Do not create or label a source-only archive as a compiled ZIP. If no EX5 exists yet, explicitly state that the compiled ZIP is blocked pending MetaEditor compilation. Avoid including account passwords, investor passwords, full account login numbers or other credentials in the ZIP. Large raw history files can remain in GitHub or another approved evidence store; the ZIP should include the test evidence and file hashes/references rather than needlessly duplicating multi-year datasets.
+
 ## Known development gaps before accepting v0.1.0
 
 - MetaEditor compile and MT5 tester runs have **not** yet been performed.
-- The Journal parser's 7 regression tests passed in a local isolated test run; it has not yet been exercised against the actual Tickmill LIVE tester Journal.
+- The Journal parser's 9 regression tests pass in GitHub Actions (Python 3.12); it has not yet been exercised against the actual Tickmill LIVE tester Journal.
 - The expected date window/model are manual declarations, not read directly from the Strategy Tester.
 - The probe produces minute aggregates, not a lossless raw tick archive. A separate archive downloader is a different workstream.
 - A long-run stress test is required to confirm per-minute file I/O and agent disk usage are acceptable.
