@@ -1,0 +1,28 @@
+name: STR-01 Shared Execution Core E1-E2 Source Policy
+
+on:
+  push:
+    branches:
+      - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0
+  pull_request:
+    paths:
+      - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
+      - ".github/workflows/test-str01-execution-core.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-policy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/STR1_EXECUTION_CORE_E1_E2_v0.1.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m compileall -q tests
+      - run: python -m unittest discover -s tests -v
