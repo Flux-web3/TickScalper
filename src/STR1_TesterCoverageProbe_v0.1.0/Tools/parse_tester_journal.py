@@ -76,6 +76,7 @@ def parse_journal(
     *,
     symbol: str | None = None,
     assume_unreported_zero: bool = False,
+    single_run_confirmed: bool = False,
 ) -> dict[str, Any]:
     lines = text.splitlines()
     detected_symbols = sorted(
@@ -184,6 +185,7 @@ def parse_journal(
         "all_real_ticks_discarded_daily_lines": daily_all_discarded,
         "diagnostic_lines": diagnostic_lines,
         "assume_unreported_zero": assume_unreported_zero,
+        "single_run_confirmed": single_run_confirmed,
     }
 
     if absent is None and assume_unreported_zero and not conflicts["absent"]:
@@ -205,6 +207,10 @@ def parse_journal(
         report["accepted_real_tick_minute_share"] = None
     elif any(len(entries) > 1 for entries in summary_values.values()):
         report["coverage_status"] = "REPEATED_RUN_SUMMARY_LINES"
+        report["accepted_real_tick_minutes"] = None
+        report["accepted_real_tick_minute_share"] = None
+    elif not single_run_confirmed:
+        report["coverage_status"] = "SINGLE_RUN_CONFIRMATION_REQUIRED"
         report["accepted_real_tick_minutes"] = None
         report["accepted_real_tick_minute_share"] = None
     elif chosen["absent"] is None and chosen["discarded"] is None and not assume_unreported_zero:
@@ -265,6 +271,7 @@ def parse_journal(
         "A Journal without any identifiable symbol prefix requires an explicit --symbol filter.",
         "A multi-symbol Journal requires an explicit exact --symbol filter.",
         "Repeated run-level summary lines are treated as ambiguous; pass one complete per-run Journal file.",
+        "A coverage percentage is withheld unless --confirm-single-run is explicitly supplied after manual review of the complete Journal.",
         "No missing category is silently treated as zero unless --assume-unreported-zero was explicitly supplied.",
     ]
     return report
@@ -275,7 +282,12 @@ def main() -> int:
         description="Parse MT5 Strategy Tester Journal real-tick absent/discarded minute summaries."
     )
     parser.add_argument("journal", type=Path, help="Path to a saved Strategy Tester or agent Journal")
-    parser.add_argument("--symbol", help="Symbol text to filter Journal lines, e.g. EURUSD")
+    parser.add_argument("--symbol", help="Exact symbol filter, including any broker suffix, e.g. EURUSD.a")
+    parser.add_argument(
+        "--confirm-single-run",
+        action="store_true",
+        help="Confirm that this file is the complete Journal for exactly one Strategy Tester run.",
+    )
     parser.add_argument(
         "--assume-unreported-zero",
         action="store_true",
@@ -295,6 +307,7 @@ def main() -> int:
         text,
         symbol=args.symbol,
         assume_unreported_zero=args.assume_unreported_zero,
+        single_run_confirmed=args.confirm_single_run,
     )
     report["source_file"] = str(args.journal)
     report["source_sha256"] = hashlib.sha256(raw).hexdigest()
