@@ -1,6 +1,6 @@
 # STR-01 Tickmill DEMO Execution Harness v0.1.0
 
-**Status: native MetaEditor build verified — EX5 generated. Tickmill-Demo runtime and broker order-cycle acceptance are still pending.**
+**Build status: PR #14 safety-hardening source passed E0 policy tests and native MetaEditor compilation (0 errors / 0 warnings). Tickmill-Demo terminal acceptance remains pending. This is a DEMO test harness, not the STR-01 alpha EA or a LIVE-approved build.**
 
 The EA is an execution-test harness, not STR-01's alpha strategy. The default `InpArmExecution=false` is the intentional safe starting configuration for metadata/preflight. Arming is a separate one-shot DEMO test action after instrument-specific contract, spread, stop, commission, slippage, risk-budget and margin inputs have been confirmed from the actual Tickmill-Demo terminal. Do not use this harness on LIVE.
 
@@ -18,7 +18,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - Margin is estimated with OrderCalcMargin; each chart instance is capped at 2.0% of free margin. One EURUSD plus one XAUUSD instance therefore has a combined target ceiling of 4.0% of free margin, leaving headroom below 5%.
 - The initial server-side stop is included in the OrderCheck and OrderSend request. The filled position and actual server-side stop must be confirmed before the hold timer starts.
 - Market entry requires Fill-or-Kill (FOK). Request/Instant execution modes permit FOK by execution mode; Market/Exchange modes require the explicit SYMBOL_FILLING_FOK flag. If FOK is not permitted, the harness refuses to trade rather than falling back to IOC or RETURN. Unexpected partial fills or remainder orders raise manual intervention.
-- One synchronous entry request only. Unknown outcomes are reconciled; entry is never retried. Close attempts are bounded; an uncertain close outcome is never retried automatically and requires manual account reconciliation. A flat position without a matched exit deal is REVIEW, not PASS. EA removal with any position on the symbol (including an unexpected/unowned Magic Number), any pending order, or an unresolved UNKNOWN/CLOSING request state triggers manual intervention; removing the EA does not resolve an ambiguous broker outcome.
+- One synchronous entry request only. Unknown entry outcomes are reconciled; entry is never retried. Close retries are permitted only for the explicit transient rejections `TRADE_RETCODE_REQUOTE`, `TRADE_RETCODE_PRICE_CHANGED` and `TRADE_RETCODE_PRICE_OFF`, after confirming that no close order is pending. `DONE` is not resent while the position remains visible; the harness allows a 10-second reconciliation window before manual intervention. `DONE_PARTIAL`, `PLACED`, timeout, connection, generic error, unknown outcome and non-transient rejection are not automatically retried. A flat position without a matched exit deal is REVIEW, not PASS. EA removal with any position on the symbol (including an unexpected/unowned Magic Number), any pending order, or an unresolved UNKNOWN/CLOSING request state triggers manual intervention; removing the EA does not resolve an ambiguous broker outcome.
 - No strategy signals, re-entry, grid, martingale, averaging, scale-in or trailing. Each EA instance handles one chart symbol only; the supervised two-symbol test uses two independent instances and is not a production portfolio-risk engine.
 
 ## Measurements
@@ -31,17 +31,22 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 ## Current acceptance status — 18 November 2026
 
-- MetaEditor compile: **PASS — 0 errors, 0 warnings**.
-- EX5 generation and SHA-256: **PASS**.
-- Python source-policy CI: **PASS — 49/49** on PR #10.
-- MT5 local terminal attach / load / unarmed metadata preflight: **NOT RUN**.
+- E0 source-policy CI: **PASS — 51/51** in [run 44366209675](https://github.com/Flux-web3/TickScalper/actions/runs/44366209675).
+- E1/E2 source-policy CI: **PASS — 75/75** in [run 44366209493](https://github.com/Flux-web3/TickScalper/actions/runs/44366209493).
+- Native MetaEditor 5.0.0.6324: **PASS — E0 and E1/E2 compile probe both generated EX5 with 0 errors / 0 warnings** in [run 44366209444](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444).
+- E0 EX5 SHA-256: `EB0D91A2D5FD637572E011FDCF66C89FAC216E624431B6375BB0D5C09C1E068A`.
+- E1/E2 compile-probe EX5 SHA-256: `9D8536E4F2A9B2E33B2B6D343C363C69F2D454F9B97BB3E45EA0BE2E478705EA`.
+- [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) head: `f42420030c5ae432a2136bd2f0b13e58b64e33f7`, stacked on PR #13 head `bde3c6df479e4538346da10088b347725e98bdf5`. Both PRs remain open; neither change is merged into `main`.
+- [Build artifact 14455584636](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444/artifacts/14455584636) contains both compile targets, MQ5 sources, shared headers, compiler logs and manifest. Manifest build-context commit: `dafc715b1f1f09984ba8e1dd9e4d095b352f7c5b`.
+- MT5 local Tickmill terminal attach / load / unarmed metadata preflight: **NOT RUN**.
 - Tickmill-Demo negative preflight matrix: **NOT RUN**.
 - Paired EURUSD/XAUUSD DEMO BUY and SELL lifecycle, including history reconciliation: **NOT RUN**.
-- LIVE trading, strategy signal integration, and community distribution: **NOT APPROVED**.
+- E1/E2 native terminal ledger/restart/concurrency runtime tests: **NOT RUN**.
+- STR-01 TradeIntent integration, LIVE trading and community distribution: **NOT APPROVED**.
 
 ## Compile and test sequence
 
-1. **Native compile completed:** MetaEditor 5.0.0.6324 compiled the current PR #10 harness with 0 errors and 0 warnings. EX5 SHA-256: `50E27918F4BBE5C62722D2E531EAFBFCCD33BBCC90D2F889090B177882C95710`. CI run: https://github.com/Flux-web3/TickScalper/actions/runs/44343542567 . This is a Windows-hosted MetaEditor build; still record the local Tickmill terminal build and verify the EX5 loads on the actual user terminal.
+1. **Latest native compile:** MetaEditor / MT5 5.0.0.6324 compiled the PR #14 E0 harness and E1/E2 compile probe with 0 errors and 0 warnings. The exact PR build is [run 44366209444](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444); its source commit is GitHub's PR merge-context commit `dafc715b1f1f09984ba8e1dd9e4d095b352f7c5b`, built from PR #14 head `f42420030c5ae432a2136bd2f0b13e58b64e33f7` plus PR #13 base `bde3c6df479e4538346da10088b347725e98bdf5`. E0 EX5 SHA-256: `EB0D91A2D5FD637572E011FDCF66C89FAC216E624431B6375BB0D5C09C1E068A`; E1/E2 probe EX5 SHA-256: `9D8536E4F2A9B2E33B2B6D343C363C69F2D454F9B97BB3E45EA0BE2E478705EA`. Download the [compiled artifact 14455584636](https://github.com/Flux-web3/TickScalper/actions/runs/44366209444/artifacts/14455584636). The package manifest lists individual file hashes. This is a Windows-hosted compiler build; local Tickmill terminal load and runtime acceptance are still separate gates.
 2. Complete static source review: DEMO-only, tester refusal, one-shot entry, bounded close retries, no strategy wiring and no LIVE branch.
 3. Attach with InpArmExecution=false. Verify identity and symbol metadata, then confirm zero orders.
 4. Run negative tests: wrong company/server/symbol/account mode, missing/duplicate Tester ID or Run ID, zero Magic Number, missing risk budget, volume cap, invalid stop/spread/cost model, wrong arm token and disabled permissions. Trade-specific invalid inputs must block only the armed path; unarmed preflight must remain able to capture identity and symbol metadata without those risk inputs.
@@ -51,7 +56,7 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 8. Allocate at most 50% of the approved combined loss budget to each instrument. No unrelated manual or EA positions/orders are allowed on the test account during pair runs.
 9. If either instance raises manual intervention or a position remains open, stop both test streams and resolve account state before resuming.
 
-**No test order is authorised by this source draft. MetaEditor compilation and negative tests come first.**
+**Compilation does not authorise a test order. First complete the unarmed preflight on the exact Tickmill-Demo account and capture the broker contract / cost data. Only after each symbol's stop, spread, commission, slippage, margin and account-currency risk inputs are verified should the separately controlled one-shot DEMO BUY/SELL lifecycle tests be armed. Never use this build on LIVE.**
 
 ## Inputs
 
