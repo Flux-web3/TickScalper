@@ -41,8 +41,29 @@ AGENT_REAL_START_RE = re.compile(
 def _line_matches_symbol(line: str, symbol: str | None) -> bool:
     if not symbol:
         return True
-    prefix = line.split(":", 1)[0]
-    return symbol.casefold() in prefix.casefold() or symbol.casefold() in line.casefold()
+
+    # Journal layouts normally prefix records with "Core N SYMBOL :" or
+    # "Tester SYMBOL:". Match that complete symbol token, never a substring:
+    # EURUSD must not capture EURUSD.a (or vice versa).
+    matches = list(
+        re.finditer(
+            r"\\b(?:Core\\s+\\d+|Tester)\\s+(?P<symbol>[A-Za-z0-9][A-Za-z0-9_.-]*)\\s*:",
+            line,
+            re.IGNORECASE,
+        )
+    )
+    if not matches:
+        # Some builds emit the symbol token without the Core/Tester label.
+        matches = list(
+            re.finditer(
+                r"(?<![A-Za-z0-9_.-])(?P<symbol>[A-Za-z0-9][A-Za-z0-9_.-]*)\\s*:",
+                line,
+                re.IGNORECASE,
+            )
+        )
+    if not matches:
+        return False
+    return matches[-1].group("symbol").casefold() == symbol.casefold()
 
 
 def parse_journal(
