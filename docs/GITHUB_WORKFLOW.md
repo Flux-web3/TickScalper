@@ -62,7 +62,7 @@ Do not rename source CSVs, as original names and run IDs are part of traceabilit
 3. Select **Add file → Upload files**.
 4. Drag the required files into the upload area.
 5. Review the file list and confirm no credentials or personal identifiers are included.
-6. Commit the upload with a message that includes the Tester ID and run ID, for example: `Add TESTER-001 Exness DEMO run RUN-...`.
+6. Commit the upload with a message that includes the Tester ID and run ID, for example: `Add TESTER-001 Tickmill DEMO EURUSD run RUN-...; upload XAUUSD as its own instrument-specific run folder.`.
 
 If the folder does not yet exist, create it by adding the file at the full path (GitHub creates the directory path when the file is committed).
 
