@@ -47,7 +47,7 @@ def _line_matches_symbol(line: str, symbol: str | None) -> bool:
     # EURUSD must not capture EURUSD.a (or vice versa).
     matches = list(
         re.finditer(
-            r"\\b(?:Core\\s+\\d+|Tester)\\s+(?P<symbol>[A-Za-z0-9][A-Za-z0-9_.-]*)\\s*:",
+            r"\b(?:Core\s+\d+|Tester)\s+(?P<symbol>[A-Za-z0-9][A-Za-z0-9_.-]*)\s*:",
             line,
             re.IGNORECASE,
         )
@@ -56,7 +56,7 @@ def _line_matches_symbol(line: str, symbol: str | None) -> bool:
         # Some builds emit the symbol token without the Core/Tester label.
         matches = list(
             re.finditer(
-                r"(?<![A-Za-z0-9_.-])(?P<symbol>[A-Za-z0-9][A-Za-z0-9_.-]*)\\s*:",
+                r"(?<![A-Za-z0-9_.-])(?P<symbol>[A-Za-z0-9][A-Za-z0-9_.-]*)\s*:",
                 line,
                 re.IGNORECASE,
             )
