@@ -533,7 +533,6 @@ bool HasOwnedPendingOrder()
      }
    return false;
   }
-
 void OnDeinit(const int reason)
   {
    EventKillTimer();
@@ -552,7 +551,8 @@ void OnDeinit(const int reason)
    if(!g_summary_written && g_summary!=INVALID_HANDLE) WriteSummary();
    if(g_events!=INVALID_HANDLE) FileClose(g_events);
    if(g_summary!=INVALID_HANDLE) FileClose(g_summary);
-   g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE;
+   if(g_symbol_lock!=INVALID_HANDLE) FileClose(g_symbol_lock);
+   g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE; g_symbol_lock=INVALID_HANDLE;
    if(g_symbol_lock!=INVALID_HANDLE) FileClose(g_symbol_lock);
    g_symbol_lock=INVALID_HANDLE;
   }
