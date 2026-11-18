@@ -480,7 +480,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
             self.assertIn(token, filled)
         self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id', filled)
-        self.assertIn("WriteKillSwitch(breach)", filled)
+        self.assertIn('PersistAccountHalt(ledger_handle,breach,halt_error)', filled)
 
     def test_postfill_identity_failure_does_not_lose_the_observed_position_id(self):
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
@@ -535,7 +535,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("m_persistent_halt=false", loader)
         self.assertIn("STR1HALT1", loader)
         self.assertIn('halt_fields[1]=="HALT"', loader)
-        self.assertIn('halt_fields[1]=="CLEAR"', loader)
+        self.assertIn('halt_fields[1]!="CLEAR"', loader)
         self.assertIn("last_halt_event", loader)
         self.assertIn("LEDGER_CORRUPT_HALT_EVENT_LINE_", loader)
 
