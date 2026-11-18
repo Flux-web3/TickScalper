@@ -69,7 +69,7 @@ double g_history_entry_volume=0.0, g_history_exit_volume=0.0;
 int g_history_entry_deals=0, g_history_exit_deals=0;
 bool g_close_outcome_uncertain=false;
 long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
-long g_execution_mode=0, g_fill_modes=0, g_ping_us=0;
+long g_execution_mode=0, g_fill_modes=0, g_ping_us=0, g_symbol_trade_mode=0;
 
 string StateText(ENUM_EXEC_STATE s)
   {
@@ -160,6 +160,7 @@ void WriteSummary()
    WriteField("margin_mode",(string)g_margin_mode); WriteField("symbol",_Symbol);
    WriteField("direction",SideText()); WriteField("magic",(string)InpMagicNumber);
    WriteField("execution_mode",(string)g_execution_mode); WriteField("fill_modes",(string)g_fill_modes);
+   WriteField("symbol_trade_mode",(string)g_symbol_trade_mode);
    WriteField("terminal_ping_us",(string)g_ping_us);
    WriteField("stops_level_points",(string)g_stops_level); WriteField("freeze_level_points",(string)g_freeze_level);
    WriteField("terminal_build",(string)TerminalInfoInteger(TERMINAL_BUILD));
@@ -289,27 +290,9 @@ bool ValidateInputs(string &reason)
    if(!ValidRunId(InpTesterId)) { reason="TESTER_ID_REQUIRED_AND_MUST_BE_6_TO_24_SAFE_CHARACTERS"; return false; }
    if(!ValidRunId(InpRunId)) { reason="RUN_ID_INVALID"; return false; }
    if(InpMagicNumber==0) { reason="NONZERO_MAGIC_REQUIRED"; return false; }
-   if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0) { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
-   if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01) { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
-   if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
-   if(!MathIsValidNumber(InpRoundTurnCommissionReservePerLot) ||
-      !MathIsValidNumber(InpSlippageReservePerLot) ||
-      !MathIsValidNumber(InpOtherFeeReservePerLot) ||
-      InpRoundTurnCommissionReservePerLot<0.0 ||
-      InpSlippageReservePerLot<0.0 || InpOtherFeeReservePerLot<0.0)
-     { reason="COST_RESERVES_MUST_BE_FINITE_AND_NONNEGATIVE"; return false; }
-   if(InpArmExecution && !InpCostModelConfirmed) { reason="COMMISSION_FEE_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
-   if(!MathIsValidNumber(InpMaxMarginUsePercent) ||
-      InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0)
-     { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_FINITE_AND_AT_MOST_2_PERCENT"; return false; }
-   if(InpMaxDeviationPoints<0 || InpMaxDeviationPoints>50 ||
-      InpMaxQuoteAgeSeconds<1 || InpMaxQuoteAgeSeconds>10 ||
-      InpArmTimeoutSeconds<5 || InpArmTimeoutSeconds>300 ||
-      InpHoldSeconds<5 || InpHoldSeconds>120 ||
-      InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
-     { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
-   if(InpArmExecution && InpArmToken!=ExpectedArmToken()) { reason="ARM_TOKEN_MISMATCH"; return false; }
 
+   // Symbol identity and contract metadata are required even for an unarmed
+   // preflight attach so that the operator can populate safe inputs first.
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
    double vmin=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
@@ -320,15 +303,54 @@ bool ValidateInputs(string &reason)
       !MathIsValidNumber(vmax) || point<=0.0 || tick_size<=0.0 ||
       vmin<=0.0 || vstep<=0.0 || vmax<vmin)
      { reason="INVALID_SYMBOL_CONTRACT_METADATA"; return false; }
-   if(vmin>InpMaxVolumeLots) { reason="BROKER_MIN_VOLUME_EXCEEDS_HARNESS_CAP"; return false; }
    g_stops_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
    g_freeze_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_FREEZE_LEVEL);
    g_execution_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
    g_fill_modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
-   long mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_MODE);
-   if(mode==SYMBOL_TRADE_MODE_DISABLED || mode==SYMBOL_TRADE_MODE_CLOSEONLY) { reason="SYMBOL_NOT_OPEN_FOR_NEW_TRADES"; return false; }
-   if(InpSide==EXEC_BUY && mode==SYMBOL_TRADE_MODE_SHORTONLY) { reason="SYMBOL_SHORT_ONLY"; return false; }
-   if(InpSide==EXEC_SELL && mode==SYMBOL_TRADE_MODE_LONGONLY) { reason="SYMBOL_LONG_ONLY"; return false; }
+   g_symbol_trade_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_MODE);
+
+   // Unarmed preflight deliberately does not require order-risk, spread,
+   // stop-distance, cost-model or FOK inputs. It cannot submit an order.
+   if(!InpArmExecution)
+      return true;
+
+   if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0)
+     { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
+   if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01)
+     { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
+   if(vmin>InpMaxVolumeLots)
+     { reason="BROKER_MIN_VOLUME_EXCEEDS_HARNESS_CAP"; return false; }
+   if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0)
+     { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
+   if(!MathIsValidNumber(InpRoundTurnCommissionReservePerLot) ||
+      !MathIsValidNumber(InpSlippageReservePerLot) ||
+      !MathIsValidNumber(InpOtherFeeReservePerLot) ||
+      InpRoundTurnCommissionReservePerLot<0.0 ||
+      InpSlippageReservePerLot<0.0 || InpOtherFeeReservePerLot<0.0)
+     { reason="COST_RESERVES_MUST_BE_FINITE_AND_NONNEGATIVE"; return false; }
+   if(!InpCostModelConfirmed)
+     { reason="COMMISSION_FEE_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
+   if(!MathIsValidNumber(InpMaxMarginUsePercent) ||
+      InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0)
+     { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_FINITE_AND_AT_MOST_2_PERCENT"; return false; }
+   if(InpMaxDeviationPoints<0 || InpMaxDeviationPoints>50 ||
+      InpMaxQuoteAgeSeconds<1 || InpMaxQuoteAgeSeconds>10 ||
+      InpArmTimeoutSeconds<5 || InpArmTimeoutSeconds>300 ||
+      InpHoldSeconds<5 || InpHoldSeconds>120 ||
+      InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
+     { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
+   if(InpArmToken!=ExpectedArmToken())
+     { reason="ARM_TOKEN_MISMATCH"; return false; }
+   if(g_symbol_trade_mode==SYMBOL_TRADE_MODE_DISABLED ||
+      g_symbol_trade_mode==SYMBOL_TRADE_MODE_CLOSEONLY)
+     { reason="SYMBOL_NOT_OPEN_FOR_NEW_TRADES"; return false; }
+   if(InpSide==EXEC_BUY && g_symbol_trade_mode==SYMBOL_TRADE_MODE_SHORTONLY)
+     { reason="SYMBOL_SHORT_ONLY"; return false; }
+   if(InpSide==EXEC_SELL && g_symbol_trade_mode==SYMBOL_TRADE_MODE_LONGONLY)
+     { reason="SYMBOL_LONG_ONLY"; return false; }
+   ENUM_ORDER_TYPE_FILLING initial_filling;
+   if(!ChooseFilling(initial_filling))
+     { reason="FOK_FILLING_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE"; return false; }
    return true;
   }
 bool ExistingExposure(string &reason)
@@ -821,7 +843,13 @@ int OnInit()
    if(!OpenEvidence()) return INIT_FAILED;
    g_trade.SetExpertMagicNumber(InpMagicNumber); g_trade.SetDeviationInPoints((ulong)InpMaxDeviationPoints);
    g_trade.SetAsyncMode(false);
-   if(!g_trade.SetTypeFillingBySymbol(_Symbol)) { Fail("FILL_POLICY_NOT_RESOLVED"); return INIT_FAILED; }
+   if(InpArmExecution)
+     {
+      ENUM_ORDER_TYPE_FILLING close_filling;
+      if(!ChooseFilling(close_filling))
+        { Fail("FOK_FILLING_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE"); return INIT_FAILED; }
+      g_trade.SetTypeFilling(close_filling);
+     }
    ResetLastError();
    if(!EventSetTimer(1))
      {
