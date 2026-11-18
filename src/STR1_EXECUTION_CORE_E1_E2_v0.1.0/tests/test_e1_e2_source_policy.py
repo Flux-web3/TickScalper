@@ -341,6 +341,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("rows[index].state!=STR1_RESERVATION_SUBMITTED", submitted)
         self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", submitted)
         self.assertIn("row.intent_fingerprint==decision.intent_fingerprint", submitted)
+        self.assertIn("ValidateAccountPolicyBinding(policy,rows,false,reason)", submitted)
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
         self.assertIn("governor.ValidateSubmittedIntent(intent,policy,decision,reason)", confirm)
 
@@ -375,6 +376,53 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         helper = GOVERNOR.split("bool HasMatchingPositionOrOrder", 1)[1].split("bool VerifyFlatHistory", 1)[0]
         self.assertIn("if(ticket==0) return true", helper)
         self.assertGreaterEqual(helper.count("if(ticket==0) return true"), 2)
+
+    def test_reserved_intent_rechecks_the_account_policy_file(self):
+        validate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool ValidateVisiblePosition", 1)[0]
+        self.assertIn("ValidateAccountPolicyBinding(policy,rows,false,reason)", validate)
+        self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", GOVERNOR)
+        self.assertIn(".policy", GOVERNOR)
+
+    def test_account_policy_binding_file_is_verified_on_write_and_read(self):
+        reader = GOVERNOR.split("bool ReadAccountPolicyBinding", 1)[1].split("bool WriteAccountPolicyBinding", 1)[0]
+        writer = GOVERNOR.split("bool WriteAccountPolicyBinding", 1)[1].split("bool ValidateAccountPolicyBinding", 1)[0]
+        for token in ("STR1POLICY1", "StringSplit", "ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID"):
+            self.assertIn(token, reader)
+        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON", reader)
+        self.assertIn("FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", writer)
+        self.assertIn("FileFlush(handle)", writer)
+        self.assertIn("ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,read_reason)", writer)
+
+    def test_account_policy_binding_first_write_requires_clean_account(self):
+        binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        self.assertIn("allow_first_bind", binding)
+        self.assertIn("HasActiveReservations(rows)", binding)
+        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", binding)
+        self.assertIn("WriteAccountPolicyBinding(policy,reason)", binding)
+
+    def test_policy_rebind_is_operator_confirmed_and_prohibits_live_exposure(self):
+        rebind = GOVERNOR.split("bool RebindAccountRiskPolicy", 1)[1].split("bool EnableMasterKillSwitch", 1)[0]
+        self.assertIn("REBIND_STR1_ACCOUNT_RISK_POLICY", rebind)
+        self.assertIn("POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS", rebind)
+        self.assertIn("HasActiveReservations(rows)", rebind)
+
+    def test_unreadable_position_or_order_enumeration_never_looks_flat(self):
+        helper = GOVERNOR.split("bool HasMatchingPositionOrOrder", 1)[1].split("bool VerifyFlatHistory", 1)[0]
+        self.assertGreaterEqual(helper.count("if(ticket==0) return true"), 2)
+        state = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        self.assertIn("CLOSE_ADMISSION_POSITION_ENUMERATION_FAILED", state)
+        self.assertIn("VISIBLE_POSITION_ENUMERATION_FAILED", state)
+
+    def test_account_policy_fingerprint_excludes_entry_master_toggle_but_covers_all_limits(self):
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        self.assertNotIn("master_enabled", fingerprint)
+        for field in ("max_order_volume_lots", "max_trade_risk_currency",
+                      "max_total_open_risk_currency", "max_symbol_open_risk_currency",
+                      "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
+                      "max_daily_loss_currency", "commission_reserve_per_lot",
+                      "swap_reserve_per_lot", "slippage_reserve_per_lot",
+                      "other_fee_reserve_per_lot"):
+            self.assertIn(field, fingerprint)
 
 
 if __name__ == "__main__":
