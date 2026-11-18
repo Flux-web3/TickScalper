@@ -87,6 +87,15 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("WebRequest(", SOURCE)
         self.assertNotIn("SocketCreate(", SOURCE)
 
+    def test_supports_parallel_eurusd_and_xauusd(self):
+        self.assertIn('StringFind(symbol,"EURUSD")==0', SOURCE)
+        self.assertIn('StringFind(symbol,"XAUUSD")==0', SOURCE)
+        self.assertIn("ONLY_EURUSD_OR_XAUUSD_SUPPORTED", SOURCE)
+
+    def test_per_instance_margin_cap_leaves_pair_headroom(self):
+        self.assertIn("InpMaxMarginUsePercent=2.0", SOURCE)
+        self.assertIn("InpMaxMarginUsePercent>2.0", SOURCE)
+
 
 if __name__ == "__main__":
     unittest.main()
