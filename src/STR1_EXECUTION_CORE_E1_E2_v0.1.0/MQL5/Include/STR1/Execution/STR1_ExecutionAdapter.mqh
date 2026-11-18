@@ -177,14 +177,39 @@ private:
       return true;
      }
 
-   bool IsUncertainRetcode(const uint retcode,const bool api_ok)
+   bool IsDefinitiveRejectionRetcode(const uint retcode)
      {
-      if(!api_ok) return true;
-      return(retcode==TRADE_RETCODE_TIMEOUT ||
-             retcode==TRADE_RETCODE_CONNECTION ||
-             retcode==TRADE_RETCODE_ERROR ||
-             retcode==TRADE_RETCODE_DONE_PARTIAL ||
-             retcode==TRADE_RETCODE_PLACED);
+      // Keep this whitelist in sync with the governor. Unknown codes fail closed.
+      switch(retcode)
+        {
+         case TRADE_RETCODE_REQUOTE:
+         case TRADE_RETCODE_REJECT:
+         case TRADE_RETCODE_CANCEL:
+         case TRADE_RETCODE_INVALID:
+         case TRADE_RETCODE_INVALID_VOLUME:
+         case TRADE_RETCODE_INVALID_PRICE:
+         case TRADE_RETCODE_INVALID_STOPS:
+         case TRADE_RETCODE_TRADE_DISABLED:
+         case TRADE_RETCODE_MARKET_CLOSED:
+         case TRADE_RETCODE_NO_MONEY:
+         case TRADE_RETCODE_PRICE_CHANGED:
+         case TRADE_RETCODE_PRICE_OFF:
+         case TRADE_RETCODE_INVALID_EXPIRATION:
+         case TRADE_RETCODE_INVALID_FILL:
+         case TRADE_RETCODE_ONLY_REAL:
+         case TRADE_RETCODE_LIMIT_ORDERS:
+         case TRADE_RETCODE_LIMIT_VOLUME:
+         case TRADE_RETCODE_INVALID_ORDER:
+         case TRADE_RETCODE_LIMIT_POSITIONS:
+         case TRADE_RETCODE_REJECT_CANCEL:
+         case TRADE_RETCODE_LONG_ONLY:
+         case TRADE_RETCODE_SHORT_ONLY:
+         case TRADE_RETCODE_CLOSE_ONLY:
+         case TRADE_RETCODE_FIFO_CLOSE:
+         case TRADE_RETCODE_HEDGE_PROHIBITED:
+            return true;
+        }
+      return false;
      }
 
 public:
@@ -212,11 +237,18 @@ public:
          return false;
         }
 
+      if(!governor.ValidateReservedIntent(intent,decision,reason))
+        {
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="DURABLE_RESERVATION_VALIDATION_FAILED_NO_ORDER_SENT "+reason;
+         return false;
+        }
+
       MqlTradeRequest request;
       if(!BuildMarketRequest(intent,policy,decision,request,reason))
         {
          string release_reason="";
-         governor.ReleaseDefinitiveRejection(intent.intent_id,release_reason);
+         governor.ReleasePreSend(intent.intent_id,release_reason);
          report.state=(release_reason==""?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
          report.reconciliation_note=(release_reason==""?"NO_ORDER_SENT_RESERVATION_RELEASED":
                                      "PRE_SEND_BLOCK_RESERVATION_RELEASE_FAILED "+release_reason);
@@ -235,7 +267,7 @@ public:
         {
          reason="ORDERCHECK_FAILED retcode="+(string)check.retcode+" "+check.comment;
          string release_reason="";
-         bool released=governor.ReleaseDefinitiveRejection(intent.intent_id,release_reason);
+         bool released=governor.ReleasePreSend(intent.intent_id,release_reason);
          report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
          report.reconciliation_note=(released?"ORDERCHECK_FAILED_NO_ORDER_SENT":
                                      "ORDERCHECK_FAILED_BUT_RESERVATION_NOT_RELEASED "+release_reason);
@@ -265,16 +297,17 @@ public:
       report.fill_price=result.price;
       report.request_quote_time_msc=(long)TimeTradeServer()*1000;
 
-      if(result.retcode==TRADE_RETCODE_DONE || result.retcode==TRADE_RETCODE_PLACED)
+      if(api_ok && result.retcode==TRADE_RETCODE_DONE)
         {
          report.state=STR1_EXEC_SUBMITTED;
-         report.reconciliation_note=(result.retcode==TRADE_RETCODE_DONE?
-                                     "SERVER_REPORTED_DONE_AWAIT_POSITION_AND_HISTORY_RECONCILIATION":
-                                     "SERVER_REPORTED_PLACED_AWAIT_ORDER_OR_POSITION_RECONCILIATION");
-         return api_ok;
+         report.reconciliation_note="SERVER_REPORTED_DONE_AWAIT_POSITION_AND_HISTORY_RECONCILIATION";
+         return true;
         }
 
-      if(IsUncertainRetcode(result.retcode,api_ok))
+      if(!api_ok || result.retcode==TRADE_RETCODE_PLACED ||
+         result.retcode==TRADE_RETCODE_DONE_PARTIAL ||
+         (result.retcode!=TRADE_RETCODE_DONE &&
+          !IsDefinitiveRejectionRetcode(result.retcode)))
         {
          string state_reason="";
          governor.MarkUnknown(intent.intent_id,state_reason);
@@ -286,20 +319,27 @@ public:
         }
 
       string release_reason="";
-      bool released=governor.ReleaseDefinitiveRejection(intent.intent_id,release_reason);
+      bool released=governor.ReleaseDefinitiveRejection(intent.intent_id,result.retcode,release_reason);
       report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
       report.reconciliation_note=(released?"DEFINITIVE_SERVER_REJECTION_RESERVATION_RELEASED":
-                                  "DEFINITIVE_REJECTION_BUT_RESERVATION_RELEASE_FAILED "+release_reason);
+                                  "REJECTION_RELEASE_FAILED_RESERVATION_RETAINED "+release_reason);
       reason="ORDER_SEND_REJECTED retcode="+(string)result.retcode+" "+result.comment;
       return false;
      }
 
    bool ConfirmPositionVisible(const STR1_TradeIntent &intent,
+                               const STR1_RiskDecision &decision,
                                CSTR1AccountRiskGovernor &governor,
                                ulong &position_identifier,string &reason)
      {
       reason="";
       position_identifier=0;
+      if(!decision.allowed || decision.intent_id!=intent.intent_id ||
+         decision.approved_volume<=0.0 || decision.policy_id=="")
+        {
+         reason="CONFIRMATION_RISK_DECISION_INVALID";
+         return false;
+        }
       if(!PositionSelect(intent.symbol))
         {
          reason="POSITION_NOT_VISIBLE_YET";
@@ -336,13 +376,16 @@ public:
       return governor.MarkBrokerVisible(intent.intent_id,position_identifier,reason);
      }
 
-   bool CloseOwnedPositionOnce(const string symbol,const ulong magic,
+   bool CloseOwnedPositionOnce(const string intent_id,const string symbol,const ulong magic,
                                const ulong position_ticket,const ulong deviation_points,
+                               CSTR1AccountRiskGovernor &governor,
                                STR1_ExecutionReport &report,string &reason)
      {
       reason="";
       ZeroMemory(report);
-      if(!TerminalInfoInteger(TERMINAL_CONNECTED) ||
+      if(MQLInfoInteger(MQL_TESTER) ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
+         !TerminalInfoInteger(TERMINAL_CONNECTED) ||
          !TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
          !MQLInfoInteger(MQL_TRADE_ALLOWED) ||
          !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ||
@@ -418,21 +461,34 @@ public:
       report.deal_ticket=result.deal;
       report.filled_volume=result.volume;
       report.fill_price=result.price;
-      if(result.retcode==TRADE_RETCODE_DONE || result.retcode==TRADE_RETCODE_PLACED)
+      if(sent && result.retcode==TRADE_RETCODE_DONE)
         {
+         string state_reason="";
+         if(!governor.MarkClosing(intent_id,state_reason))
+           {
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.reconciliation_note="CLOSE_DONE_BUT_CLOSING_STATE_PERSIST_FAILED "+state_reason;
+            reason=report.reconciliation_note;
+            return false;
+           }
          report.state=STR1_EXEC_CLOSING;
-         report.reconciliation_note="CLOSE_REQUEST_ACCEPTED_RECONCILE_POSITION_AND_HISTORY";
-         return sent;
+         report.reconciliation_note="CLOSE_DONE_RECONCILE_POSITION_AND_HISTORY";
+         return true;
         }
-      if(IsUncertainRetcode(result.retcode,sent))
+      if(!sent || result.retcode==TRADE_RETCODE_PLACED ||
+         result.retcode==TRADE_RETCODE_DONE_PARTIAL ||
+         (result.retcode!=TRADE_RETCODE_DONE &&
+          !IsDefinitiveRejectionRetcode(result.retcode)))
         {
+         string state_reason="";
+         governor.MarkUnknown(intent_id,state_reason);
          report.state=STR1_EXEC_UNKNOWN;
-         report.reconciliation_note="CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY";
+         report.reconciliation_note="CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY "+state_reason;
          reason="CLOSE_OUTCOME_UNKNOWN retcode="+(string)result.retcode+" "+result.comment;
          return false;
         }
       report.state=STR1_EXEC_MANUAL_INTERVENTION;
-      report.reconciliation_note="CLOSE_REJECTED_POSITION_MAY_REMAIN_OPEN_CHECK_MANUALLY";
+      report.reconciliation_note="DEFINITIVE_CLOSE_REJECTION_POSITION_REQUIRES_OPERATOR_RECONCILIATION";
       reason="CLOSE_REJECTED retcode="+(string)result.retcode+" "+result.comment;
       return false;
      }
