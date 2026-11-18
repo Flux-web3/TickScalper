@@ -41,10 +41,10 @@ input int InpHoldSeconds=15;
 input int InpMaxCloseAttempts=5;
 
 CTrade g_trade;
-int g_events=INVALID_HANDLE, g_summary=INVALID_HANDLE, g_lock=INVALID_HANDLE;
+int g_events=INVALID_HANDLE, g_summary=INVALID_HANDLE, g_lock=INVALID_HANDLE, g_symbol_lock=INVALID_HANDLE;
 ENUM_EXEC_STATE g_state=ST_INIT;
 string g_state_name="INIT", g_company="", g_server="", g_currency="";
-string g_prefix="", g_event_path="", g_summary_path="", g_lock_path="";
+string g_prefix="", g_event_path="", g_summary_path="", g_lock_path="", g_symbol_lock_path="";
 string g_last_error="", g_exit_reason="", g_result="NOT_RUN";
 bool g_order_attempted=false, g_summary_written=false;
 ulong g_order_ticket=0, g_entry_deal=0, g_position_ticket=0, g_exit_deal=0;
@@ -177,6 +177,13 @@ void ManualIntervention(string reason)
 bool OpenEvidence()
   {
    if(!EnsureFolder("TickScalper") || !EnsureFolder(EXEC_FOLDER)) return false;
+   g_symbol_lock_path=EXEC_FOLDER+"\\ACTIVE_"+_Symbol+".lock";
+   ResetLastError();
+   g_symbol_lock=FileOpen(g_symbol_lock_path,FILE_WRITE|FILE_TXT|FILE_COMMON);
+   if(g_symbol_lock==INVALID_HANDLE)
+     { PrintFormat("STR1 EXEC REFUSED: another harness may already own this symbol lock; error=%d",GetLastError()); return false; }
+   FileWriteString(g_symbol_lock,EXEC_BUILD+"|"+g_server+"|"+_Symbol+"|"+InpRunId);
+   FileFlush(g_symbol_lock);
    g_prefix=EXEC_FOLDER+"\\STR1_EXEC_"+InpRunId;
    g_event_path=g_prefix+"_events.csv"; g_summary_path=g_prefix+"_summary.csv";
    g_lock_path=g_prefix+"_CONSUMED.lock";
@@ -546,5 +553,7 @@ void OnDeinit(const int reason)
    if(g_events!=INVALID_HANDLE) FileClose(g_events);
    if(g_summary!=INVALID_HANDLE) FileClose(g_summary);
    g_events=INVALID_HANDLE; g_summary=INVALID_HANDLE;
+   if(g_symbol_lock!=INVALID_HANDLE) FileClose(g_symbol_lock);
+   g_symbol_lock=INVALID_HANDLE;
   }
 //+------------------------------------------------------------------+
