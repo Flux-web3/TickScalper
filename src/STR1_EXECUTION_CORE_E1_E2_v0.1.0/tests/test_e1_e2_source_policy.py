@@ -73,6 +73,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "ACCOUNT_LOGIN", "ACCOUNT_TRADE_MODE"):
             self.assertIn(field, match)
         self.assertIn("expected_account_mode", match)
+        self.assertIn("expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO", GOVERNOR)
+        self.assertIn("STRATEGY_TESTER_NOT_ALLOWED_FOR_E1_E2_DEMO_EXECUTION", GOVERNOR)
 
     def test_unprotected_existing_positions_fail_closed(self):
         self.assertIn("UNPROTECTED_EXISTING_POSITION_", GOVERNOR)
@@ -188,6 +190,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("OrderSend(", CONTRACTS)
         self.assertNotIn("OrderSend(", GOVERNOR)
         self.assertIn("OrderSend(request,result)", ADAPTER)
+        self.assertIn("STRATEGY_TESTER_NOT_ALLOWED_FOR_DEMO_EXECUTION", ADAPTER)
+        self.assertIn("DEMO_ACCOUNT_REQUIRED", ADAPTER)
 
 
 if __name__ == "__main__":
