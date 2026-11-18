@@ -1292,7 +1292,7 @@ public:
       return AppendStateEvent("UNKNOWN",intent_id,0,reason);
      }
 
-   bool ValidateReservedIntent(const STR1_TradeIntent &intent,
+   bool ValidateReservedIntent(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
                                const STR1_RiskDecision &decision,string &reason)
      {
       reason="";
@@ -1301,6 +1301,18 @@ public:
          decision.intent_id!=intent.intent_id)
         {
          reason="RISK_DECISION_NOT_VALID_OR_GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      if(MQLInfoInteger(MQL_TESTER) || !policy.master_enabled ||
+         !ValidatePolicy(policy,reason) || !AccountMatchesPolicy(policy) ||
+         decision.policy_id!=policy.policy_id)
+        {
+         if(reason=="") reason="CURRENT_ACCOUNT_POLICY_OR_MASTER_ENABLE_MISMATCH";
+         return false;
+        }
+      if(intent.expires_at<=TimeTradeServer())
+        {
+         reason="TRADE_INTENT_EXPIRED_BEFORE_SUBMISSION";
          return false;
         }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
@@ -1346,14 +1358,21 @@ public:
       return AppendStateEvent("CLOSING",intent_id,0,reason);
      }
 
-   bool ValidateVisiblePosition(const string intent_id,const string symbol,
-                                const ulong magic,const ulong position_ticket,
-                                string &reason)
+   bool ValidateVisiblePosition(const string intent_id,const STR1_RiskPolicy &policy,
+                                const string symbol,const ulong magic,
+                                const ulong position_ticket,string &reason)
      {
       reason="";
       if(!m_initialized || position_ticket==0)
         {
          reason="GOVERNOR_NOT_READY_OR_POSITION_TICKET_INVALID";
+         return false;
+        }
+      if(MQLInfoInteger(MQL_TESTER) ||
+         !ValidatePolicy(policy,reason) ||
+         !AccountMatchesPolicy(policy))
+        {
+         if(reason=="") reason="CURRENT_ACCOUNT_IDENTITY_INVALID_FOR_POSITION_CLOSE";
          return false;
         }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
