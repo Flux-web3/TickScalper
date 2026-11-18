@@ -593,11 +593,16 @@ bool ReconcileClosedPositionHistory(string &reason)
          exit_value+=price*volume;
          exit_count++;
          g_exit_deal=deal;
-         bool expected=(deal_reason==DEAL_REASON_SL || deal_reason==DEAL_REASON_EXPERT);
+         ulong exit_magic=(ulong)HistoryDealGetInteger(deal,DEAL_MAGIC);
+         bool expected=(entry==DEAL_ENTRY_OUT &&
+                        (deal_reason==DEAL_REASON_SL ||
+                         (deal_reason==DEAL_REASON_EXPERT && exit_magic==InpMagicNumber)));
          if(!expected)
             exits_expected=false;
          last_exit_reason=(deal_reason==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":
-                           deal_reason==DEAL_REASON_EXPERT?"EXPERT_CLOSE":
+                           deal_reason==DEAL_REASON_EXPERT && exit_magic==InpMagicNumber?"EXPERT_CLOSE":
+                           deal_reason==DEAL_REASON_EXPERT?"EXPERT_EXIT_MAGIC_MISMATCH":
+                           entry==DEAL_ENTRY_OUT_BY?"UNEXPECTED_CLOSE_BY":
                            "UNEXPECTED_EXIT_"+EnumToString(deal_reason));
 
          double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
