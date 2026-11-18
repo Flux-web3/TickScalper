@@ -1,6 +1,8 @@
 # STR-01 Tickmill DEMO Execution Harness v0.1.0
 
-**Status: development source only — not compiled or executed in MT5. No EX5 exists. Do not arm this draft.**
+**Status: native MetaEditor build verified — EX5 generated. Tickmill-Demo runtime and broker order-cycle acceptance are still pending.**
+
+The EA is an execution-test harness, not STR-01's alpha strategy. The default `InpArmExecution=false` is the intentional safe starting configuration for metadata/preflight. Arming is a separate one-shot DEMO test action after instrument-specific contract, spread, stop, commission, slippage, risk-budget and margin inputs have been confirmed from the actual Tickmill-Demo terminal. Do not use this harness on LIVE.
 
 A one-shot execution lifecycle test utility. It is not a strategy and is separate from the v0.4.2 read-only observer and PR #9 historical Strategy Tester coverage probe.
 
@@ -27,9 +29,19 @@ Client-side timings are not pure network RTT, one-way broker latency or matching
 
 Leverage is observed, not changed. Margin requirements are calculated from current broker/account/symbol conditions. Leverage does not reduce underlying position risk.
 
+## Current acceptance status — 18 November 2026
+
+- MetaEditor compile: **PASS — 0 errors, 0 warnings**.
+- EX5 generation and SHA-256: **PASS**.
+- Python source-policy CI: **PASS — 49/49** on PR #10.
+- MT5 local terminal attach / load / unarmed metadata preflight: **NOT RUN**.
+- Tickmill-Demo negative preflight matrix: **NOT RUN**.
+- Paired EURUSD/XAUUSD DEMO BUY and SELL lifecycle, including history reconciliation: **NOT RUN**.
+- LIVE trading, strategy signal integration, and community distribution: **NOT APPROVED**.
+
 ## Compile and test sequence
 
-1. Compile in MetaEditor attached to the intended Tickmill terminal. Require zero errors and zero warnings. Record terminal/MetaEditor builds, source commit and EX5 SHA-256.
+1. **Native compile completed:** MetaEditor 5.0.0.6324 compiled the current PR #10 harness with 0 errors and 0 warnings. EX5 SHA-256: `50E27918F4BBE5C62722D2E531EAFBFCCD33BBCC90D2F889090B177882C95710`. CI run: https://github.com/Flux-web3/TickScalper/actions/runs/44343542567 . This is a Windows-hosted MetaEditor build; still record the local Tickmill terminal build and verify the EX5 loads on the actual user terminal.
 2. Complete static source review: DEMO-only, tester refusal, one-shot entry, bounded close retries, no strategy wiring and no LIVE branch.
 3. Attach with InpArmExecution=false. Verify identity and symbol metadata, then confirm zero orders.
 4. Run negative tests: wrong company/server/symbol/account mode, missing/duplicate Tester ID or Run ID, zero Magic Number, missing risk budget, volume cap, invalid stop/spread/cost model, wrong arm token and disabled permissions. Trade-specific invalid inputs must block only the armed path; unarmed preflight must remain able to capture identity and symbol metadata without those risk inputs.
