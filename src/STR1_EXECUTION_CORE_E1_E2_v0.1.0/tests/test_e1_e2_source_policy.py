@@ -551,6 +551,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
         self.assertLess(confirm.index("observed_position_id==0"),
                         confirm.index("observed_magic!=intent.magic_number"))
+        self.assertLess(confirm.index("position_identifier=observed_position_id"),
+                        confirm.index("observed_magic!=intent.magic_number"))
         self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,observed_position_id)", confirm)
         self.assertIn('governor.EnableMasterKillSwitch("POST_FILL_POSITION_OWNERSHIP_MISMATCH"', confirm)
 
@@ -568,6 +570,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_ambiguous_close_requires_explicit_manual_reconciliation_before_retry(self):
         manual = GOVERNOR.split("bool RestoreVisibleAfterManualCloseReconciliation", 1)[1].split("bool ValidateVisiblePosition", 1)[0]
         self.assertIn('operator_confirmation!="CONFIRM_CLOSE_REMAINS_OPEN"', manual)
+        self.assertIn("MANUAL_CLOSE_RECONCILIATION_REQUIRES_DEMO_TERMINAL", manual)
+        self.assertIn("MQLInfoInteger(MQL_TESTER)", manual)
         self.assertIn("STR1_RESERVATION_CLOSING", manual)
         self.assertIn("STR1_RESERVATION_UNKNOWN", manual)
         self.assertIn("row.position_identifier", manual)
