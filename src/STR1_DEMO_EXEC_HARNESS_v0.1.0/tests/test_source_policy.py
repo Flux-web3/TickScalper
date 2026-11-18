@@ -145,6 +145,14 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("DEAL_FEE", SOURCE)
         self.assertIn("WriteField(\"fee\"", SOURCE)
 
+    def test_history_reconciliation_checks_entry_exit_direction_and_stop_attribution(self):
+        self.assertIn("DEAL_TYPE_BUY", SOURCE)
+        self.assertIn("DEAL_TYPE_SELL", SOURCE)
+        self.assertIn("ENTRY_DEAL_OWNERSHIP_DIRECTION_MISMATCH_OR_REVERSAL", SOURCE)
+        self.assertIn("EXIT_DEAL_DIRECTION_DOES_NOT_MATCH_POSITION_SIDE", SOURCE)
+        self.assertIn("EXPERT_EXIT_MAGIC_MISMATCH", SOURCE)
+        self.assertIn("UNEXPECTED_CLOSE_BY", SOURCE)
+
     def test_market_entries_require_fill_or_kill(self):
         self.assertIn("filling=ORDER_FILLING_FOK", SOURCE)
         self.assertIn("SYMBOL_FILLING_FOK", SOURCE)
