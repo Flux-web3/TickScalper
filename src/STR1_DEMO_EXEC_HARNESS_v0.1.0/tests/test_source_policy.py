@@ -55,6 +55,20 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpRoundTurnCommissionReservePerLot", SOURCE)
         self.assertIn("InpSlippageReservePerLot", SOURCE)
 
+    def test_unarmed_preflight_does_not_require_trade_risk_inputs(self):
+        validator=SOURCE.split("bool ValidateInputs",1)[1].split("bool ExistingExposure",1)[0]
+        unarmed=validator.index("if(!InpArmExecution)")
+        risk=validator.index("InpRiskBudgetAccountCurrency")
+        self.assertLess(unarmed,risk)
+        self.assertIn("return true;",validator[unarmed:unarmed+80])
+        self.assertIn("SYMBOL_TRADE_TICK_SIZE",validator)
+
+    def test_cTrade_close_uses_the_same_verified_fok_policy(self):
+        init=SOURCE.split("int OnInit()",1)[1].split("void OnTick()",1)[0]
+        self.assertIn("if(InpArmExecution)",init)
+        self.assertIn("g_trade.SetTypeFilling(close_filling)",init)
+        self.assertNotIn("SetTypeFillingBySymbol",SOURCE)
+
     def test_nonfinite_cost_and_margin_inputs_fail_closed(self):
         self.assertIn("MathIsValidNumber(InpRoundTurnCommissionReservePerLot)", SOURCE)
         self.assertIn("MathIsValidNumber(InpSlippageReservePerLot)", SOURCE)
