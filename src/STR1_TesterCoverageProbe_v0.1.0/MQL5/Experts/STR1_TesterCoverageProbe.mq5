@@ -7,7 +7,7 @@
 #property version   "0.10"
 #property description "STR-01 no-trade Strategy Tester tick coverage probe; Journal audit required."
 
-input string   InpRunLabel              = "EURUSD_2020_2026_RT";
+input string   InpRunLabel              = "";
 input string   InpExpectedSymbol        = "EURUSD";
 input string   InpExpectedServer        = "Tickmill-Live";
 enum ENUM_PROBE_ACCOUNT_EXPECTATION
@@ -21,10 +21,11 @@ input string   InpExpectedCompanyToken  = "Tickmill";
 input ENUM_PROBE_ACCOUNT_EXPECTATION InpExpectedAccountMode = PROBE_ACCOUNT_REAL;
 input string   InpDeclaredTickModel     = "EVERY_TICK_BASED_ON_REAL_TICKS";
 input datetime InpExpectedStart         = D'2020.01.01 00:00';
-input datetime InpExpectedEndExclusive  = D'2026.11.19 00:00';
+input datetime InpExpectedEndExclusive  = D'2026.11.18 00:00';
 
-// Output is written to the Strategy Tester agent's own MQL5/Files sandbox.
-// No FILE_COMMON is used: separate tester agents must not append to one file.
+// Output is written to the terminal common Files sandbox so the owner can
+// retrieve it after a tester agent exits. Unique run labels and collision
+// checks isolate concurrent or repeated tester runs.
 #define PROBE_ROOT_FOLDER "TickScalper"
 #define PROBE_FOLDER PROBE_ROOT_FOLDER+"\\STR1_TesterCoverageProbe"
 #define PROBE_SCHEMA "STR1_TESTER_COVERAGE_SCHEMA_0_1"
@@ -210,14 +211,14 @@ void CloseFiles()
 bool EnsureFolderExists(const string folder_name)
   {
    ResetLastError();
-   if(FolderCreate(folder_name))
+   if(FolderCreate(folder_name,FILE_COMMON))
       return(true);
 
    int create_error=GetLastError();
 
    // FileIsExist() returns false with error 5018 when the path is a directory.
    ResetLastError();
-   bool file_exists=FileIsExist(folder_name);
+   bool file_exists=FileIsExist(folder_name,FILE_COMMON);
    int existence_error=GetLastError();
    if(!file_exists && existence_error==5018)
       return(true);
@@ -241,14 +242,14 @@ bool OpenOutputFiles()
    g_summary_path=prefix+"_summary.csv";
 
    // Refuse to overwrite evidence from an earlier tester pass.
-   if(FileIsExist(g_minute_path) || FileIsExist(g_summary_path))
+   if(FileIsExist(g_minute_path,FILE_COMMON) || FileIsExist(g_summary_path,FILE_COMMON))
      {
       PrintFormat("STR1 TESTER PROBE ERROR: OUTPUT_COLLISION run=%s",g_run_label);
       return(false);
      }
 
    ResetLastError();
-   g_minute_file=FileOpen(g_minute_path,FILE_WRITE|FILE_CSV|FILE_ANSI,',');
+   g_minute_file=FileOpen(g_minute_path,FILE_WRITE|FILE_CSV|FILE_ANSI|FILE_COMMON,',');
    if(g_minute_file==INVALID_HANDLE)
      {
       PrintFormat("STR1 TESTER PROBE ERROR: OPEN_MINUTE_FILE_FAILED path=%s error=%d",
