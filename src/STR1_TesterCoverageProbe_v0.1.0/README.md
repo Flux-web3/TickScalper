@@ -26,16 +26,18 @@ active_minute_gaps counts calendar minutes with no OnTick() snapshot between act
 
 ## Files produced
 
-Under the Strategy Tester agent's file sandbox:
+Under the terminal's shared data folder:
 
-MQL5/Files/TickScalper/STR1_TesterCoverageProbe/
+`Terminal\Common\Files\TickScalper\STR1_TesterCoverageProbe\`
 
-- TCP_<RunLabel>_minute.csv — one row per active minute, including spread range and quote/timing counters.
-- TCP_<RunLabel>_summary.csv — one run-level summary.
+In MT5, open **File → Open Shared Data Folder**, then open `Files/TickScalper/STR1_TesterCoverageProbe`.
 
-The EA creates the nested output folder with FolderCreate() before opening files. Existing output files are never overwritten; use a new unique Run Label for every pass.
+- `TCP_<RunLabel>_minute.csv` — one row per active minute, including spread range and quote/timing counters.
+- `TCP_<RunLabel>_summary.csv` — one run-level summary.
 
-No FILE_COMMON is used. MT5 runs file operations during testing inside the testing agent's file sandbox; retrieve files from the local agent folder, not the ordinary terminal's MQL5/Files folder. [MQL5 FileOpen](https://www.mql5.com/en/docs/files/fileopen).
+Both output files use `FILE_COMMON`, so they remain in the shared Files sandbox after the local Strategy Tester agent exits and can be included in the compiled test ZIP. Every run must use a new unique Run Label. The EA checks for output collisions and refuses to overwrite either existing file. This is important because the common folder is shared by all terminals and tester agents; do not reuse a label or run concurrent tests with the same label. [MQL5 FileOpen](https://www.mql5.com/en/docs/files/fileopen) · [MQL5 FolderCreate](https://www.mql5.com/en/docs/files/foldercreate).
+
+The Strategy Tester agent still writes its Journal/logs in the tester agent location. Preserve those separately using the terminal's **Local Journals of local agents** access and include them in the test ZIP; the probe's two CSVs do not replace Journal evidence.
 
 ## Inputs
 
@@ -82,7 +84,7 @@ Example (run from this folder):
  
     python Tools/parse_tester_journal.py path/to/TesterJournal.log --symbol EURUSD --output evidence/EURUSD_coverage.json
 
-Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Eleven parser regression tests are included under tests/. The latest GitHub Actions run covers the suite; its result is tracked in PR #9. The workflow also runs compileall on Tools and tests. The parser fails closed on missing/conflicting summary categories, repeated run-level summaries and multi-symbol logs without an exact symbol filter. It has not yet been run against the actual Tickmill LIVE tester Journal.
+Only after reviewing the **complete** run-level Journal and confirming that an unreported category is genuinely zero, an operator may add --assume-unreported-zero. The output labels this as CALCULATED_WITH_OPERATOR_ASSUMPTION; it is not the default. Eleven parser regression tests are included under tests/. The latest GitHub Actions run covers the suite; its result is tracked in PR #9. The workflow also runs compileall on Tools and tests. The parser fails closed on missing/conflicting summary categories, repeated run-level summaries, multi-symbol logs without an exact symbol filter, and unlabelled logs without an explicit symbol. It has not yet been run against the actual Tickmill LIVE tester Journal.
 
 ## Raw account spread considerations
 
