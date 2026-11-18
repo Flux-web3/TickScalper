@@ -620,7 +620,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn('AppendStateEvent("VISIBLE",intent_id,position_id,reason)', broker_visible)
         self.assertNotIn("allow_closing_restore", broker_visible)
         close_restore = GOVERNOR.split("bool RestoreVisibleAfterCloseFailure", 1)[1].split("bool RestoreVisibleAfterManualCloseReconciliation", 1)[0]
-        self.assertIn("allow_closing_restore", close_restore)
+        self.assertIn('AppendStateEvent("VISIBLE",intent_id,0,reason,true)', close_restore)
 
     def test_kill_switch_clear_is_demo_terminal_only(self):
         clear = GOVERNOR.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
