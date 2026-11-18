@@ -440,6 +440,10 @@ public:
          governor.EnableMasterKillSwitch("POST_FILL_POSITION_ID_MISSING",kill_reason);
          return false;
         }
+
+      // Preserve the broker-observed identifier for diagnostics even if the
+      // ownership/direction check fails. A mismatch is never auto-adopted.
+      position_identifier=observed_position_id;
       if(observed_magic!=intent.magic_number ||
          observed_side!=(intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
         {
@@ -451,10 +455,8 @@ public:
          return false;
         }
 
-      // The broker position is visible and the owner can be identified. From
-      // this point, retain that stable identifier even if a later audit fails,
-      // so the operator can still close the protected position.
-      position_identifier=observed_position_id;
+      // The stable identifier is retained for later operator reconciliation
+      // even if a subsequent reservation or post-fill risk check fails.
       if(!governor.ValidateSubmittedIntent(intent,policy,decision,reason))
         {
          string state_reason="";
