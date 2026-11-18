@@ -91,6 +91,19 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpArmTimeoutSeconds>300", SOURCE)
         self.assertIn("InpMaxQuoteAgeSeconds>10", SOURCE)
 
+    def test_management_timer_is_mandatory_before_arming(self):
+        self.assertIn("if(!EventSetTimer(1))", SOURCE)
+        self.assertIn("REQUIRED_ONE_SECOND_MANAGEMENT_TIMER_COULD_NOT_BE_STARTED", SOURCE)
+
+    def test_arm_deadline_is_checked_on_tick_submission_path(self):
+        self.assertIn("ARM_WINDOW_EXPIRED_BEFORE_ELIGIBLE_TICK", SOURCE)
+        self.assertIn("GetMicrosecondCount()-g_arm_start_us>(ulong)InpArmTimeoutSeconds*1000000", SOURCE)
+
+    def test_position_poll_timing_is_not_mislabelled_as_fill_latency(self):
+        self.assertIn("position_poll_detect_us", SOURCE)
+        self.assertIn("position_poll_caveat", SOURCE)
+        self.assertNotIn('WriteField("position_confirm_us"', SOURCE)
+
     def test_close_retcode_is_checked_and_uncertain_close_is_not_retried(self):
         self.assertIn("g_trade.ResultRetcode()", SOURCE)
         self.assertIn("close_accepted", SOURCE)
@@ -106,6 +119,12 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn('g_exit_reason=="SERVER_SIDE_STOP_LOSS"', SOURCE)
         self.assertIn('g_exit_reason=="EXPERT_CLOSE"', SOURCE)
         self.assertIn('"UNEXPECTED_EXIT_"+EnumToString(why)', SOURCE)
+
+    def test_position_identifier_links_entry_and_exit_deals(self):
+        self.assertIn("POSITION_IDENTIFIER", SOURCE)
+        self.assertIn("DEAL_POSITION_ID", SOURCE)
+        self.assertIn("ENTRY_DEAL_POSITION_ID_MISMATCH", SOURCE)
+        self.assertIn("EXIT_DEAL_POSITION_ID_MISMATCH", SOURCE)
 
     def test_market_entries_require_fill_or_kill(self):
         self.assertIn("filling=ORDER_FILLING_FOK", SOURCE)
