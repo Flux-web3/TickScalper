@@ -33,7 +33,7 @@ input int InpStopDistancePoints=0;
 input int InpMaxSpreadPoints=0;
 input double InpRoundTurnCommissionReservePerLot=0.0;
 input double InpSlippageReservePerLot=0.0;
-input double InpMaxMarginUsePercent=2.5;
+input double InpMaxMarginUsePercent=2.0;
 input int InpMaxDeviationPoints=5;
 input int InpMaxQuoteAgeSeconds=3;
 input int InpArmTimeoutSeconds=60;
@@ -241,7 +241,7 @@ bool ValidateInputs(string &reason)
    if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01) { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
    if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
    if(InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0) { reason="COST_RESERVES_CANNOT_BE_NEGATIVE"; return false; }
-   if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.5) { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_AT_MOST_2_5_PERCENT"; return false; }
+   if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0) { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_AT_MOST_2_PERCENT"; return false; }
    if(InpMaxDeviationPoints<0 || InpMaxQuoteAgeSeconds<1 || InpArmTimeoutSeconds<5 ||
       InpHoldSeconds<5 || InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
      { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
