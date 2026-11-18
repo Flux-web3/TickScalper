@@ -10,6 +10,8 @@ https://my.tickmill.com?utm_campaign=ib_link&utm_content=IB63002520&utm_medium=O
 
 Do not remove, rewrite, shorten or replace the query parameters. Do not substitute a generic Tickmill sign-up URL.
 
+The dedicated step-by-step guide is [Tickmill Community Tester Onboarding — IB Registration & DEMO Setup](COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md). Use that guide as the community-facing source of truth.
+
 ### Tester registration and MT5 DEMO setup
 
 1. Open the exact IB link above and complete Tickmill Client Area registration. This is an Introducing Broker referral link; testers should be told that account attribution may support the project owner's IB partnership. Do not promise a specific rebate, discount or account benefit unless Tickmill confirms the applicable terms.
