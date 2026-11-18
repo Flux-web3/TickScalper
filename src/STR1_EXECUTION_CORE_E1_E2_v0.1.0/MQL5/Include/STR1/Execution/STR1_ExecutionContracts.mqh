@@ -97,6 +97,7 @@ struct STR1_RiskPolicy
    double              max_daily_loss_currency;
    int                 max_open_positions;
    double              commission_reserve_per_lot;
+   double              swap_reserve_per_lot;
    double              slippage_reserve_per_lot;
    double              other_fee_reserve_per_lot;
    int                 max_entry_deviation_points;
