@@ -94,6 +94,14 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("DEAL_SWAP", SOURCE)
         self.assertIn("DEAL_PROFIT", SOURCE)
 
+    def test_latency_components_are_separated_and_wait_logs_throttled(self):
+        self.assertIn("ordercheck_call_us", SOURCE)
+        self.assertIn("ordersend_call_us", SOURCE)
+        self.assertIn("g_ordercheck_start_us=GetMicrosecondCount()", SOURCE)
+        self.assertIn("g_send_start_us=GetMicrosecondCount()", SOURCE)
+        self.assertIn("void LogWaitEvent", SOURCE)
+        self.assertIn("now-g_last_wait_log_us>=1000000", SOURCE)
+
     def test_no_live_or_external_network_path(self):
         self.assertNotIn("OrderSendAsync", SOURCE)
         self.assertNotIn("WebRequest(", SOURCE)
