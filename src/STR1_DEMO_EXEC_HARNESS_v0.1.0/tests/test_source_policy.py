@@ -215,6 +215,30 @@ class HarnessSourcePolicyTests(unittest.TestCase):
                       "SYMBOL_CURRENCY_MARGIN"):
             self.assertIn(field, SOURCE)
 
+    def test_entry_summary_captures_configuration_and_cost_reserves(self):
+        for field in ("commission_reserve_per_lot", "slippage_reserve_per_lot",
+                      "other_fee_reserve_per_lot", "max_margin_use_percent",
+                      "max_deviation_points", "max_quote_age_seconds",
+                      "arm_timeout_seconds", "hold_seconds", "max_close_attempts"):
+            self.assertIn(field, SOURCE)
+        self.assertIn("cost_model_confirmed", SOURCE)
+
+    def test_entry_precheck_captures_quote_and_account_context(self):
+        self.assertIn("ENTRY_PRECHECK_SNAPSHOT", SOURCE)
+        for field in ("entry_bid", "entry_ask", "entry_spread_points",
+                      "entry_quote_time_msc", "entry_quote_age_seconds",
+                      "free_margin_before_request", "equity_before_request",
+                      "balance_before_request", "initial_free_margin",
+                      "initial_equity", "initial_balance"):
+            self.assertIn(field, SOURCE)
+
+    def test_ordercheck_entry_and_close_retcode_are_separately_preserved(self):
+        for field in ("ordercheck_retcode", "entry_retcode", "close_retcode",
+                      "ordercheck_reported_margin", "ordercheck_reported_free_margin"):
+            self.assertIn(field, SOURCE)
+        self.assertIn("g_close_retcode=g_retcode", SOURCE)
+        self.assertIn("g_entry_retcode=result.retcode", SOURCE)
+
     def test_partial_or_remainder_fills_escalate(self):
         self.assertIn("ENTRY_REMAINDER_ORDER_FOUND_AFTER_FILL_CANCEL_AND_RECONCILE_MANUALLY", SOURCE)
         self.assertIn("PARTIAL_OR_MISMATCHED_FILL_VOLUME_RECONCILE_MANUALLY", SOURCE)
