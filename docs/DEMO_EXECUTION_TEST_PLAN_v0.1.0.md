@@ -28,7 +28,7 @@ Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded
 - OrderCheck must pass both its boolean result and its check-result return code (zero) before OrderSend is called.
 - Per-instance margin no more than 2.0% of free margin; combined pair target no more than 4.0%. This is not a hard account-level cap until the shared account risk governor is implemented.
 - Block stale quotes, excessive spread, permission faults and pre-existing exposure.
-- Auto-close after the short test hold; bounded retries only for definitive close rejections after checking pending orders; an uncertain close outcome (timeout/connection/processing error) stops automatic retries and requires manual account/history reconciliation; a flat position without a matched exit deal is REVIEW, not PASS.
+- Auto-close after the short test hold. Automatic retries are allowed only for the explicit transient reject codes `TRADE_RETCODE_REQUOTE`, `TRADE_RETCODE_PRICE_CHANGED` and `TRADE_RETCODE_PRICE_OFF`, after checking that no close order is pending. A `DONE` close result is never resent while the position remains visible; allow a bounded 10-second reconciliation window, then require manual intervention. `DONE_PARTIAL`, `PLACED`, timeout, connection, generic error, unknown and known non-transient rejection outcomes are not automatically retried. A flat position without a matched exit deal is REVIEW, not PASS.
 - No grid, martingale, averaging, scale-in or automatic re-entry. Only the explicitly paired EURUSD/XAUUSD two-instance test is permitted; no other symbols or unrelated exposures.
 
 ## Metrics
