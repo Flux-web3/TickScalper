@@ -7,6 +7,8 @@ This branch starts the reusable execution and account-level risk foundation for 
 - **E1 — Execution adapter:** builds and pre-checks a protected market request, submits at most once, preserves uncertain outcomes, confirms broker-visible positions, and supports a one-shot close plus flat-history release.
 - **E2 — Account risk governor:** maintains account-scoped reservations, calculates exposure/risk/margin, checks daily account P&L, enforces account/symbol/strategy budgets, and provides a persistent account kill switch.
 
+**Hard v0.1 DEMO envelope (not production settings):** EURUSD/XAUUSD symbol families only (broker suffixes allowed); DEMO account only; maximum 0.01 lot per order; maximum two open positions; maximum 4% account-equity margin use. Each owner-supplied risk policy must still provide explicit positive account-currency risk ceilings and cost reserves. The 0.01/2-position/4% caps cannot be relaxed by configuration in v0.1.
+
 The work is deliberately separated from the E0 one-shot Tickmill DEMO harness. No STR strategy is connected to this code yet.
 
 ## Source tree
@@ -30,7 +32,8 @@ The adapter currently provides:
 7. A durable \`SUBMITTED\` reservation event before the single \`OrderSend()\` call.
 8. Unknown/partial/connection/timeout outcomes retain the reservation and are never blindly retried.
 9. Position confirmation checks exact symbol, Magic Number, direction, stable position identifier, filled volume and initial SL.
-10. A one-shot owned-position close request and history-based reservation release only after flat state and matched entry/exit volume are confirmed.
+10. A one-shot owned-position close request. A durable VISIBLE → CLOSING admission is written before OrderCheck/OrderSend, preventing duplicate close submission from another chart; uncertain close outcomes retain CLOSING until broker reconciliation.
+11. Reservation release only after flat state and matched entry/exit volume are confirmed.
 
 This is a mechanical execution layer, not a strategy. It has no signal generation, grid, martingale, scale-in, re-entry, trailing-stop or portfolio netting logic.
 
@@ -75,6 +78,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 - Account-wide open-position risk is computed from each position's server-side SL using \`OrderCalcProfit()\` plus configured cost reserves. Any unprotected or uncomputable position blocks new entries.
 - Per-strategy exposure attribution is exact for active reservations; manual/external positions count toward account and symbol totals but cannot be reliably attributed to an STR unless a reservation mapping exists.
 - Daily loss is an account-level approximation: broker-day realised deal profit/costs plus current floating account P&L. It is deliberately conservative for positions carried from prior days. It is not yet a persistent intraday equity high-water drawdown model.
+- No correlation/factor concentration stress model, persistent equity high-water drawdown, same-symbol multi-strategy netting or cross-VPS coordination is implemented.
 - Correlation/concentration stress across USD exposure, currency factors and strategy clusters is not implemented yet.
 - No automated portfolio flattening occurs when the kill switch is activated; the switch blocks new risk. Existing positions remain subject to their server-side stops and the separately approved operator emergency procedure.
 - The adapter is not yet wired into STR-01 or STR-02.
@@ -91,7 +95,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Validation state
 
-- Python source-policy checks: implemented; CI outcome pending for this branch.
+- Python source-policy checks: 43-test suite implemented; latest CI run requires rerun after correcting the reported stale assertions (see PR #12 checks).
 - MetaEditor compile: **NOT RUN**.
 - Compile probe execution: **NOT RUN**.
 - MT5 native concurrency/restart tests: **NOT RUN**.
