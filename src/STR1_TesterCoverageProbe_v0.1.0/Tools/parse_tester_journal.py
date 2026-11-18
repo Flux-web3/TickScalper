@@ -73,10 +73,10 @@ def _line_matches_symbol(line: str, symbol: str | None) -> bool:
 
 def decode_journal_bytes(raw: bytes) -> tuple[str, str]:
     """Decode a saved MT5 Journal without assuming a single Windows encoding."""
-    if raw.startswith((b"\\xff\\xfe", b"\\xfe\\xff")):
+    if raw.startswith((bytes.fromhex("fffe"), bytes.fromhex("feff"))):
         return raw.decode("utf-16"), "utf-16"
 
-    if raw.startswith(b"\\xef\\xbb\\xbf"):
+    if raw.startswith(bytes.fromhex("efbbbf")):
         return raw.decode("utf-8-sig"), "utf-8-sig"
 
     # Some Windows logs can be UTF-16LE/BE without a byte-order mark.
