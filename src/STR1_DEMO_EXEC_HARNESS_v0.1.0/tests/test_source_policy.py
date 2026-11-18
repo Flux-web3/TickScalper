@@ -80,6 +80,11 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpMaxCloseAttempts", SOURCE)
         self.assertIn("MANUAL_INTERVENTION_REQUIRED", SOURCE)
 
+    def test_pending_close_is_not_retried_and_timeouts_are_bounded(self):
+        self.assertIn("CLOSE_ORDER_REMAINS_PENDING_AFTER_10_SECONDS", SOURCE)
+        self.assertIn("InpArmTimeoutSeconds>300", SOURCE)
+        self.assertIn("InpMaxQuoteAgeSeconds>10", SOURCE)
+
     def test_transaction_and_account_metrics_are_captured(self):
         self.assertIn("OnTradeTransaction", SOURCE)
         self.assertIn("ACCOUNT_LEVERAGE", SOURCE)
