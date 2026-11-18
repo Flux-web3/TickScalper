@@ -520,6 +520,16 @@ public:
       request.type_time=ORDER_TIME_GTC;
       request.comment="STR1_CLOSE";
 
+      // Claim the close lifecycle under the account lock before checking/sending.
+      // A second chart attempting the same close now fails the VISIBLE -> CLOSING
+      // transition and cannot submit a duplicate close request.
+      if(!governor.MarkClosing(intent_id,reason))
+        {
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="CLOSE_ADMISSION_FAILED_NO_ORDER_SENT "+reason;
+         return false;
+        }
+
       MqlTradeCheckResult check;
       ZeroMemory(check);
       bool check_ok=OrderCheck(request,check);
@@ -527,8 +537,12 @@ public:
       report.order_check_retcode=check.retcode;
       if(!check_ok || check.retcode!=0)
         {
+         string restore_reason="";
+         bool restored=governor.RestoreVisibleAfterCloseFailure(intent_id,restore_reason);
          reason="CLOSE_ORDERCHECK_FAILED "+(string)check.retcode+" "+check.comment;
-         report.state=STR1_EXEC_REJECTED;
+         report.state=(restored?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note=(restored?"CLOSE_ORDERCHECK_FAILED_NO_ORDER_SENT_POSITION_RESTORED_VISIBLE":
+                                     "CLOSE_ORDERCHECK_FAILED_BUT_CLOSE_LOCK_REMAINS "+restore_reason);
          return false;
         }
 
@@ -545,14 +559,8 @@ public:
       report.fill_price=result.price;
       if(sent && result.retcode==TRADE_RETCODE_DONE)
         {
-         string state_reason="";
-         if(!governor.MarkClosing(intent_id,state_reason))
-           {
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="CLOSE_DONE_BUT_CLOSING_STATE_PERSIST_FAILED "+state_reason;
-            reason=report.reconciliation_note;
-            return false;
-           }
+         // CLOSING was persisted before OrderCheck/OrderSend. Keep that lock
+         // until flat position history is independently reconciled.
          report.state=STR1_EXEC_CLOSING;
          report.reconciliation_note="CLOSE_DONE_RECONCILE_POSITION_AND_HISTORY";
          return true;
@@ -562,15 +570,18 @@ public:
          (result.retcode!=TRADE_RETCODE_DONE &&
           !IsDefinitiveRejectionRetcode(result.retcode)))
         {
-         string state_reason="";
-         governor.MarkUnknown(intent_id,state_reason);
+         // Keep the durable CLOSING state: outcome is uncertain and another
+         // chart must not retry while broker state is being reconciled.
          report.state=STR1_EXEC_UNKNOWN;
-         report.reconciliation_note="CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY "+state_reason;
+         report.reconciliation_note="CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY_RESERVATION_REMAINS_CLOSING";
          reason="CLOSE_OUTCOME_UNKNOWN retcode="+(string)result.retcode+" "+result.comment;
          return false;
         }
-      report.state=STR1_EXEC_MANUAL_INTERVENTION;
-      report.reconciliation_note="DEFINITIVE_CLOSE_REJECTION_POSITION_REQUIRES_OPERATOR_RECONCILIATION";
+      string restore_reason="";
+      bool restored=governor.RestoreVisibleAfterCloseFailure(intent_id,restore_reason);
+      report.state=(restored?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+      report.reconciliation_note=(restored?"DEFINITIVE_CLOSE_REJECTION_POSITION_RESTORED_VISIBLE":
+                                  "DEFINITIVE_CLOSE_REJECTION_BUT_CLOSE_LOCK_REMAINS "+restore_reason);
       reason="CLOSE_REJECTED retcode="+(string)result.retcode+" "+result.comment;
       return false;
      }
