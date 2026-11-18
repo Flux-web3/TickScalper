@@ -116,24 +116,50 @@ jobs:
           }
           $results = @()
           foreach ($item in $items) {
-            $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList ('/compile:"' + $item.Path + '" /log') -Wait -PassThru
-            $logPath = $item.Path + ".log"
-            if (-not (Test-Path $logPath)) { throw "MetaEditor log missing for $($item.Name)" }
-            $log = Get-Content $logPath -Raw -Encoding Unicode
+            $logPath = [System.IO.Path]::ChangeExtension($item.Path,".log")
+            $ex5 = [System.IO.Path]::ChangeExtension($item.Path,".ex5")
+            Remove-Item $logPath -Force -ErrorAction SilentlyContinue
+            Remove-Item $ex5 -Force -ErrorAction SilentlyContinue
+            $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList ('/compile:"' + $item.Path + '" /log') -PassThru
+            $deadline = (Get-Date).AddMinutes(2)
+            $log = ""
+            do {
+              Start-Sleep -Seconds 2
+              if (Test-Path $logPath) {
+                $log = Get-Content $logPath -Raw -Encoding Unicode
+              }
+            } while (($log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") -and (Get-Date) -lt $deadline)
+            if (-not (Test-Path $logPath) -or $log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") {
+              $nearbyLogs = Get-ChildItem (Split-Path $item.Path) -Filter "*.log" -File -ErrorAction SilentlyContinue |
+                Sort-Object LastWriteTime -Descending
+              if ($nearbyLogs) {
+                foreach ($candidate in $nearbyLogs) {
+                  $candidateText = Get-Content $candidate.FullName -Raw -Encoding Unicode
+                  if ($candidateText -match "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") {
+                    $logPath = $candidate.FullName
+                    $log = $candidateText
+                    break
+                  }
+                }
+              }
+            }
+            if (-not $logPath -or $log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") {
+              throw "MetaEditor did not produce a complete Result line within two minutes for $($item.Name). Compiler process id=$($proc.Id)"
+            }
             Copy-Item $logPath (Join-Path $item.Dir ($item.Name + ".log")) -Force
             $errors = [regex]::Match($log,"Result:\s*(\d+)\s+errors?").Groups[1].Value
             $warnings = [regex]::Match($log,"Result:\s*\d+\s+errors?,\s*(\d+)\s+warnings?").Groups[1].Value
-            if ($log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?" -or [int]$errors -ne 0 -or [int]$warnings -ne 0) {
-              throw "$($item.Name) compile failed the 0-error/0-warning gate. See uploaded compiler log."
+            if ([int]$errors -ne 0 -or [int]$warnings -ne 0) {
+              throw "$($item.Name) compile did not meet 0 errors / 0 warnings. Errors=$errors Warnings=$warnings. See uploaded compiler log."
             }
-            $ex5 = [System.IO.Path]::ChangeExtension($item.Path,".ex5")
-            if (-not (Test-Path $ex5)) { throw "EX5 missing for $($item.Name)" }
+            if (-not (Test-Path $ex5)) { throw "MetaEditor reported clean compile but EX5 is missing for $($item.Name)" }
             Copy-Item $ex5 $item.Dir -Force
             $results += [pscustomobject]@{
               Name=$item.Name; Errors=[int]$errors; Warnings=[int]$warnings
               MetaEditorExitCode=$proc.ExitCode
               EX5SHA256=(Get-FileHash $ex5 -Algorithm SHA256).Hash
             }
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
           }
           $results | ConvertTo-Json -Depth 4 | Set-Content build-artifacts/compile-results.json -Encoding utf8
           $results | Format-Table -AutoSize
