@@ -548,7 +548,8 @@ bool ReconcileClosedPositionHistory(string &reason)
    double entry_slippage_sum=0.0, exit_slippage_sum=0.0;
    int entry_count=0, exit_count=0;
    bool entries_owned=true, exits_expected=true, unexpected_reversal=false;
-   string last_exit_reason="";
+   bool entry_side_matches=true, exit_side_matches=true;
+   string last_exit_reason="", unexpected_exit_reason="";
 
    for(int i=0;i<total;i++)
      {
@@ -563,6 +564,7 @@ bool ReconcileClosedPositionHistory(string &reason)
 
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       ENUM_DEAL_REASON deal_reason=(ENUM_DEAL_REASON)HistoryDealGetInteger(deal,DEAL_REASON);
+      ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
       double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
       double price=HistoryDealGetDouble(deal,DEAL_PRICE);
       commission+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
@@ -570,8 +572,14 @@ bool ReconcileClosedPositionHistory(string &reason)
       fee+=HistoryDealGetDouble(deal,DEAL_FEE);
       profit+=HistoryDealGetDouble(deal,DEAL_PROFIT);
 
+      if(deal_type!=DEAL_TYPE_BUY && deal_type!=DEAL_TYPE_SELL)
+         continue;
+
       if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
         {
+         ENUM_DEAL_TYPE expected_entry_type=(InpSide==EXEC_BUY?DEAL_TYPE_BUY:DEAL_TYPE_SELL);
+         if(deal_type!=expected_entry_type)
+            entry_side_matches=false;
          if((ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=InpMagicNumber)
             entries_owned=false;
          if(entry==DEAL_ENTRY_INOUT)
@@ -594,11 +602,20 @@ bool ReconcileClosedPositionHistory(string &reason)
          exit_count++;
          g_exit_deal=deal;
          ulong exit_magic=(ulong)HistoryDealGetInteger(deal,DEAL_MAGIC);
-         bool expected=(entry==DEAL_ENTRY_OUT &&
-                        (deal_reason==DEAL_REASON_SL ||
-                         (deal_reason==DEAL_REASON_EXPERT && exit_magic==InpMagicNumber)));
-         if(!expected)
+         ENUM_DEAL_TYPE expected_exit_type=(InpSide==EXEC_BUY?DEAL_TYPE_SELL:DEAL_TYPE_BUY);
+         if(deal_type!=expected_exit_type)
+            exit_side_matches=false;
+         bool expected_reason=(entry==DEAL_ENTRY_OUT &&
+                               (deal_reason==DEAL_REASON_SL ||
+                                (deal_reason==DEAL_REASON_EXPERT && exit_magic==InpMagicNumber)));
+         if(!expected_reason)
+           {
             exits_expected=false;
+            unexpected_exit_reason=(deal_reason==DEAL_REASON_EXPERT && exit_magic!=InpMagicNumber?
+                                    "EXPERT_EXIT_MAGIC_MISMATCH":
+                                    entry==DEAL_ENTRY_OUT_BY?"UNEXPECTED_CLOSE_BY":
+                                    "UNEXPECTED_EXIT_"+EnumToString(deal_reason));
+           }
          last_exit_reason=(deal_reason==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":
                            deal_reason==DEAL_REASON_EXPERT && exit_magic==InpMagicNumber?"EXPERT_CLOSE":
                            deal_reason==DEAL_REASON_EXPERT?"EXPERT_EXIT_MAGIC_MISMATCH":
@@ -630,14 +647,16 @@ bool ReconcileClosedPositionHistory(string &reason)
      { reason="INVALID_VOLUME_STEP_DURING_HISTORY_RECONCILIATION"; return false; }
    if(entry_count<=0 || exit_count<=0)
      { reason="ENTRY_OR_EXIT_DEAL_MISSING_FROM_POSITION_HISTORY"; return false; }
-   if(!entries_owned || unexpected_reversal)
-     { reason="ENTRY_DEAL_OWNERSHIP_MISMATCH_OR_REVERSAL"; return false; }
+   if(!entries_owned || unexpected_reversal || !entry_side_matches)
+     { reason="ENTRY_DEAL_OWNERSHIP_DIRECTION_MISMATCH_OR_REVERSAL"; return false; }
    if(MathAbs(entry_volume-g_requested_volume)>volume_step*0.5)
      { reason="TOTAL_ENTRY_VOLUME_DOES_NOT_MATCH_REQUESTED_VOLUME"; return false; }
    if(MathAbs(exit_volume-entry_volume)>volume_step*0.5)
      { reason="TOTAL_EXIT_VOLUME_DOES_NOT_MATCH_TOTAL_ENTRY_VOLUME"; return false; }
+   if(!exit_side_matches)
+     { reason="EXIT_DEAL_DIRECTION_DOES_NOT_MATCH_POSITION_SIDE"; return false; }
    if(!exits_expected)
-     { reason=last_exit_reason; return false; }
+     { reason=(unexpected_exit_reason!=""?unexpected_exit_reason:last_exit_reason); return false; }
 
    g_fill_price=(entry_volume>0.0?entry_value/entry_volume:0.0);
    g_exit_price=(exit_volume>0.0?exit_value/exit_volume:0.0);
