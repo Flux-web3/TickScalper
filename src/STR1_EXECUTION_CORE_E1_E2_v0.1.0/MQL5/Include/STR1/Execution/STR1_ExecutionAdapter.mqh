@@ -512,12 +512,9 @@ public:
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          return false;
         }
-      if(PositionGetDouble(POSITION_SL)<=0.0)
-        {
-         reason="POSITION_PROTECTION_MISSING_ESCALATE";
-         report.state=STR1_EXEC_MANUAL_INTERVENTION;
-         return false;
-        }
+      // Emergency close is permitted for an owned position even when its
+      // protective stop is missing. The stop remains mandatory for entry
+      // and successful post-fill acceptance, not for risk-reducing exits.
 
       MqlTick tick;
       double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
