@@ -175,7 +175,8 @@ void WriteSummary()
    WriteField("ordercheck_call_us",(string)(g_ordercheck_return_us>g_ordercheck_start_us?g_ordercheck_return_us-g_ordercheck_start_us:0));
    WriteField("ordersend_call_us",(string)(g_send_return_us>g_send_start_us?g_send_return_us-g_send_start_us:0));
    WriteField("first_trade_transaction_us",(string)(g_first_tx_us>g_send_start_us?g_first_tx_us-g_send_start_us:0));
-   WriteField("position_confirm_us",(string)(g_position_confirm_us>g_send_start_us?g_position_confirm_us-g_send_start_us:0));
+   WriteField("position_poll_detect_us",(string)(g_position_confirm_us>g_send_start_us?g_position_confirm_us-g_send_start_us:0));
+   WriteField("position_poll_caveat","Detection occurs on the one-second OnTimer poll and is not the precise server fill timestamp.");
    WriteField("close_call_us",(string)(g_close_return_us>g_close_start_us?g_close_return_us-g_close_start_us:0));
    WriteField("close_attempts",IntegerToString(g_close_attempts));
    WriteField("exit_reason",g_exit_reason); WriteField("last_error",g_last_error);
