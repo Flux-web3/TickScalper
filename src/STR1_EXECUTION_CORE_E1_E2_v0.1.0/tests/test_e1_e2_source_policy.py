@@ -487,6 +487,76 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,position_identifier)", confirm)
         self.assertIn("POST_FILL_POSITION_IDENTITY_MISMATCH", GOVERNOR)
 
+    def test_price_bounded_execution_is_required_only_for_new_entries(self):
+        bounded = ADAPTER.split("bool PriceBoundedEntryExecution", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", bounded)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", bounded)
+        self.assertNotIn("SYMBOL_TRADE_EXECUTION_MARKET", bounded)
+        self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", bounded)
+        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        self.assertIn("PriceBoundedEntryExecution(intent.symbol)", build)
+        self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1", build)
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertNotIn("PriceBoundedEntryExecution", close)
+
+    def test_postfill_risk_validation_runs_before_position_becomes_visible(self):
+        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
+        self.assertLess(confirm.index("governor.ValidateFilledPositionRisk"),
+                        confirm.index("governor.MarkBrokerVisible"))
+        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        for token in ("OrderCalcProfit", "MeasureAccountExposure", "CalculateDailyNetPnl",
+                      "PersistAccountHalt", 'AppendEvent(ledger_handle,"UNKNOWN",row,position_id',
+                      "POSITION_IDENTIFIER", "POSITION_SL", "POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION"):
+            self.assertIn(token, filled)
+
+    def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_account(self):
+        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        for token in ("POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
+                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
+                      "POST_FILL_DAILY_LOSS_LIMIT_REACHED",
+                      "WriteKillSwitch(breach)"):
+            self.assertIn(token, filled)
+        self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id', filled)
+
+    def test_postfill_identity_failure_does_not_lose_the_observed_position_id(self):
+        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
+        self.assertIn("observed_position_id", confirm)
+        self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,position_identifier)", confirm)
+        self.assertIn("POST_FILL_POSITION_IDENTITY_MISMATCH", GOVERNOR)
+
+    def test_account_halt_is_replayed_from_append_only_ledger(self):
+        loader = GOVERNOR.split("bool LoadLedger", 1)[1].split("bool AppendEvent", 1)[0]
+        self.assertIn("m_persistent_halt=false", loader)
+        self.assertIn("STR1HALT1", loader)
+        self.assertIn('halt_fields[1]=="HALT"', loader)
+        self.assertIn('halt_fields[1]=="CLEAR"', loader)
+        self.assertIn("last_halt_event", loader)
+        self.assertIn("LEDGER_CORRUPT_HALT_EVENT_LINE_", loader)
+
+    def test_halt_persists_to_both_marker_files_and_ledger_event(self):
+        persist = GOVERNOR.split("bool PersistAccountHalt", 1)[1].split("bool KillSwitchExists", 1)[0]
+        self.assertIn("WriteKillSwitch(reason)", persist)
+        self.assertIn('AppendHaltEvent(ledger_handle,"HALT",reason,ledger_error)', persist)
+        self.assertIn("m_persistent_halt=true", persist)
+        exists = GOVERNOR.split("bool KillSwitchExists", 1)[1].split("bool WriteKillSwitch", 1)[0]
+        self.assertIn("m_persistent_halt", exists)
+        self.assertIn("m_kill_path", exists)
+        self.assertIn("m_halt_path", exists)
+        writer = GOVERNOR.split("bool WriteKillSwitch", 1)[1].split("bool ValidatePolicy", 1)[0]
+        self.assertIn("m_kill_path", writer)
+        self.assertIn("m_halt_path", writer)
+
+    def test_operator_clear_requires_flat_account_and_persistent_clear_event(self):
+        clear = GOVERNOR.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
+        self.assertIn('operator_confirmation!="CLEAR_STR1_ACCOUNT_KILL_SWITCH"', clear)
+        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
+        self.assertIn("AppendHaltEvent(ledger_handle,\"CLEAR\",\"OPERATOR_CONFIRMED_CLEAR\",clear_reason)", clear)
+        self.assertIn("m_persistent_halt=false", clear)
+
 
 if __name__ == "__main__":
     unittest.main()
