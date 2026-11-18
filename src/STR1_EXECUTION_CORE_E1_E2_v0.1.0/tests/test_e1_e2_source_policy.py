@@ -197,7 +197,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("CLOSE_OUTCOME_UNKNOWN_DO_NOT_RETRY_AUTOMATICALLY", ADAPTER)
         self.assertNotIn("for(", ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0])
 
-    def test_position_visible_requires_magic_symbol_direction_stop_and_volume(self):
+    def test_filled_position_acceptance_requires_identity_stop_and_volume(self):
         block = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
         for token in ("POSITION_MAGIC", "POSITION_TYPE", "POSITION_IDENTIFIER",
                       "governor.ValidateSubmittedIntent", "governor.ValidateFilledPositionRisk",
@@ -214,11 +214,15 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
             self.assertIn(token, filled)
 
-    def test_close_requires_owned_protected_position_and_ordercheck(self):
+    def test_close_requires_owned_position_but_not_protective_stop_and_ordercheck(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        for token in ("POSITION_MAGIC", "POSITION_SL", "OrderCheck(request,check)",
+        for token in ("POSITION_MAGIC", "POSITION_IDENTIFIER", "OrderCheck(request,check)",
                       "OrderSend(request,result)", "ORDER_FILLING_FOK"):
             self.assertIn(token, close)
+        self.assertNotIn("POSITION_SL", close)
+        self.assertNotIn("POSITION_PROTECTION_MISSING_ESCALATE", close)
+        validate = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
+        self.assertNotIn("POSITION_SL", validate)
 
     def test_reservation_release_requires_flat_history(self):
         verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
@@ -320,12 +324,16 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("governor.MarkUnknown", unknown)
         self.assertIn("RestoreVisibleAfterCloseFailure", close)
 
-    def test_close_state_transition_requires_visible_position_and_sl(self):
+    def test_close_state_transition_requires_owned_position_not_protective_sl(self):
         append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
         self.assertIn("CLOSE_ADMISSION_REQUIRES_RECONCILED_POSITION_AND_NO_CLOSE_IN_FLIGHT", append)
         self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", append)
-        self.assertIn("CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_UNPROTECTED", append)
+        self.assertIn("CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_NOT_OWNED", append)
         self.assertIn("STR1_RESERVATION_VISIBLE", append)
+        closing = append.split('if(action=="CLOSING")', 1)[1].split('if(action=="VISIBLE")', 1)[0]
+        self.assertNotIn("POSITION_SL", closing)
+        visible = append.split('if(action=="VISIBLE")', 1)[1].split("if(!AppendEvent", 1)[0]
+        self.assertNotIn("POSITION_SL", visible)
 
     def test_market_order_mode_is_verified(self):
         build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
@@ -459,36 +467,6 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("PriceBoundedEntryExecution(intent.symbol)", build)
         self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1", build)
 
-    def test_postfill_risk_validation_runs_before_position_becomes_visible(self):
-        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
-        self.assertLess(confirm.index("governor.ValidateFilledPositionRisk"),
-                        confirm.index("governor.MarkBrokerVisible"))
-        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
-        for token in ("OrderCalcProfit", "MeasureAccountExposure", "CalculateDailyNetPnl",
-                      "WriteKillSwitch", 'AppendEvent(ledger_handle,"UNKNOWN",row,position_id',
-                      "POSITION_IDENTIFIER", "POSITION_SL"):
-            self.assertIn(token, filled)
-
-    def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_new_entries(self):
-        filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
-        for token in ("POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
-                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
-                      "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
-                      "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
-            self.assertIn(token, filled)
-        self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id', filled)
-        self.assertIn("PersistAccountHalt(ledger_handle,breach,halt_error)", filled)
-
-    def test_postfill_identity_failure_does_not_lose_the_observed_position_id(self):
-        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
-        self.assertIn("observed_position_id", confirm)
-        self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,position_identifier)", confirm)
-        self.assertIn("POST_FILL_POSITION_IDENTITY_MISMATCH", GOVERNOR)
-        self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason)', GOVERNOR)
-
     def test_price_bounded_execution_is_required_only_for_new_entries(self):
         bounded = ADAPTER.split("bool PriceBoundedEntryExecution", 1)[1].split("bool TradePermissions", 1)[0]
         self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", bounded)
@@ -574,6 +552,28 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                         confirm.index("observed_magic!=intent.magic_number"))
         self.assertIn("governor.MarkUnknown(intent.intent_id,state_reason,observed_position_id)", confirm)
         self.assertIn('governor.EnableMasterKillSwitch("POST_FILL_POSITION_OWNERSHIP_MISMATCH"', confirm)
+
+    def test_emergency_close_of_unprotected_position_is_not_blocked_by_missing_sl(self):
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("governor.ValidateVisiblePosition", close)
+        self.assertIn("governor.MarkClosing", close)
+        self.assertNotIn("POSITION_SL", close)
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
+        self.assertNotIn("POSITION_SL", visible)
+        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        closing = append.split('if(action=="CLOSING")', 1)[1].split('if(action=="VISIBLE")', 1)[0]
+        self.assertNotIn("POSITION_SL", closing)
+
+    def test_ambiguous_close_requires_explicit_manual_reconciliation_before_retry(self):
+        manual = GOVERNOR.split("bool RestoreVisibleAfterManualCloseReconciliation", 1)[1].split("bool ValidateVisiblePosition", 1)[0]
+        self.assertIn('operator_confirmation!="CONFIRM_CLOSE_REMAINS_OPEN"', manual)
+        self.assertIn("STR1_RESERVATION_CLOSING", manual)
+        self.assertIn("STR1_RESERVATION_UNKNOWN", manual)
+        self.assertIn("row.position_identifier", manual)
+        self.assertIn("MANUAL_CLOSE_RECONCILIATION_MATCHING_ORDER_STILL_EXISTS", manual)
+        self.assertIn('AppendEvent(ledger_handle,"VISIBLE",row,row.position_identifier,reason)', manual)
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
+        self.assertNotIn("STR1_RESERVATION_CLOSING", visible)
 
 
 if __name__ == "__main__":
