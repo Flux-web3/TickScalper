@@ -33,6 +33,7 @@ input int InpStopDistancePoints=0;
 input int InpMaxSpreadPoints=0;
 input double InpRoundTurnCommissionReservePerLot=0.0;
 input double InpSlippageReservePerLot=0.0;
+input bool InpCostModelConfirmed=false; // Operator confirms commission/slippage inputs reflect the selected DEMO account and test assumptions.
 input double InpMaxMarginUsePercent=2.0;
 input int InpMaxDeviationPoints=5;
 input int InpMaxQuoteAgeSeconds=3;
@@ -56,7 +57,9 @@ uint g_retcode=0;
 double g_requested_volume=0.0, g_reference_price=0.0, g_requested_sl=0.0;
 double g_planned_risk=0.0, g_margin_required=0.0, g_margin_use_pct=0.0;
 double g_fill_price=0.0, g_exit_price=0.0, g_filled_volume=0.0;
+double g_close_reference_price=0.0;
 double g_commission=0.0, g_swap=0.0, g_realized_profit=0.0;
+double g_entry_adverse_slippage_points=0.0, g_exit_adverse_slippage_points=0.0;
 long g_leverage=0, g_margin_mode=0, g_stops_level=0, g_freeze_level=0;
 long g_execution_mode=0, g_fill_modes=0, g_ping_us=0;
 
@@ -153,6 +156,8 @@ void WriteSummary()
    WriteField("filled_volume",DoubleToString(g_filled_volume,8));
    WriteField("fill_price",DoubleToString(g_fill_price,_Digits));
    WriteField("exit_price",DoubleToString(g_exit_price,_Digits));
+   WriteField("entry_adverse_slippage_points",DoubleToString(g_entry_adverse_slippage_points,2));
+   WriteField("exit_adverse_slippage_points",DoubleToString(g_exit_adverse_slippage_points,2));
    WriteField("commission",DoubleToString(g_commission,2));
    WriteField("swap",DoubleToString(g_swap,2));
    WriteField("realized_profit",DoubleToString(g_realized_profit,2));
@@ -241,8 +246,9 @@ bool ValidateInputs(string &reason)
    if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01) { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
    if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0) { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
    if(InpRoundTurnCommissionReservePerLot<0.0 || InpSlippageReservePerLot<0.0) { reason="COST_RESERVES_CANNOT_BE_NEGATIVE"; return false; }
+   if(InpArmExecution && !InpCostModelConfirmed) { reason="COMMISSION_AND_SLIPPAGE_COST_MODEL_MUST_BE_CONFIRMED_BEFORE_ARMING"; return false; }
    if(InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>2.0) { reason="PER_INSTANCE_MARGIN_USE_MUST_BE_AT_MOST_2_PERCENT"; return false; }
-   if(InpMaxDeviationPoints<0 || InpMaxQuoteAgeSeconds<1 || InpArmTimeoutSeconds<5 ||
+   if(InpMaxDeviationPoints<0 || InpMaxDeviationPoints>50 || InpMaxQuoteAgeSeconds<1 ||
       InpHoldSeconds<5 || InpMaxCloseAttempts<1 || InpMaxCloseAttempts>10)
      { reason="EXECUTION_INPUT_OUT_OF_RANGE"; return false; }
    if(InpArmExecution && InpArmToken!=ExpectedArmToken()) { reason="ARM_TOKEN_MISMATCH"; return false; }
@@ -369,6 +375,12 @@ void BeginClose(string reason)
      { g_exit_reason=reason+"_ALREADY_FLAT"; g_result="REVIEW"; SetState(ST_COMPLETE); LogEvent("POSITION_ALREADY_FLAT",g_exit_reason); WriteSummary(); return; }
    g_position_ticket=(ulong)PositionGetInteger(POSITION_TICKET);
    SetState(ST_CLOSING); g_close_attempts++;
+   MqlTick close_tick;
+   if(SymbolInfoTick(_Symbol,close_tick))
+     {
+      long position_type=PositionGetInteger(POSITION_TYPE);
+      g_close_reference_price=(position_type==POSITION_TYPE_BUY?close_tick.bid:close_tick.ask);
+     }
    g_close_start_us=GetMicrosecondCount(); g_last_close_us=g_close_start_us;
    LogEvent("CLOSE_REQUEST",reason);
    bool ok=g_trade.PositionClose(g_position_ticket,(ulong)InpMaxDeviationPoints);
@@ -394,7 +406,9 @@ void SubmitOneOrder()
    LogEvent("ORDERCHECK_START",StringFormat("volume=%.8f risk=%.2f margin=%.2f use=%.3f%%",volume,risk,margin,margin_pct));
    MqlTradeCheckResult check; ZeroMemory(check); ResetLastError();
    bool check_ok=OrderCheck(request,check);
-   if(!check_ok)
+   // MQL5 OrderCheck returning true only confirms the basic structure check.
+   // The server/check result code must also be zero before submission.
+   if(!check_ok || check.retcode!=0)
      {
       g_retcode=check.retcode;
       Fail("ORDERCHECK_FAILED retcode="+(string)check.retcode+" comment="+check.comment+" error="+(string)GetLastError());
@@ -408,9 +422,20 @@ void SubmitOneOrder()
    g_order_ticket=result.order; g_entry_deal=result.deal; g_fill_price=result.price;
    LogEvent("ORDERSEND_RETURN",StringFormat("api_ok=%s retcode=%u comment=%s api_us=%I64u",
                                             sent?"true":"false",g_retcode,result.comment,g_send_return_us-g_send_start_us));
+   bool request_accepted=(g_retcode==TRADE_RETCODE_DONE ||
+                          g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
+                          g_retcode==TRADE_RETCODE_PLACED);
+   bool outcome_uncertain=(g_retcode==TRADE_RETCODE_TIMEOUT ||
+                           g_retcode==TRADE_RETCODE_CONNECTION ||
+                           g_retcode==TRADE_RETCODE_ERROR);
+   if(!request_accepted && !outcome_uncertain)
+     {
+      Fail("ORDER_REQUEST_REJECTED retcode="+(string)g_retcode+" comment="+result.comment+" api_ok="+(sent?"true":"false"));
+      return;
+     }
    SetState(ST_UNKNOWN);
-   if(!sent || (g_retcode!=TRADE_RETCODE_DONE && g_retcode!=TRADE_RETCODE_DONE_PARTIAL && g_retcode!=TRADE_RETCODE_PLACED))
-      LogEvent("REQUEST_RECONCILIATION_REQUIRED","Outcome may be uncertain. Entry is never retried.");
+   if(outcome_uncertain)
+      LogEvent("REQUEST_RECONCILIATION_REQUIRED","Timeout/connection/processing result may be uncertain. Entry is never retried.");
    else
       LogEvent("REQUEST_ACCEPTED_WAITING_FOR_POSITION","Server response is not final position confirmation.");
   }
@@ -524,13 +549,21 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
    g_commission+=commission; g_swap+=swap; g_realized_profit+=profit;
    if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
      {
-      if(g_entry_deal==0) g_entry_deal=trans.deal; g_fill_price=price;
+      if(g_entry_deal==0) g_entry_deal=trans.deal;
+      g_fill_price=price;
+      double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+      if(point>0.0)
+         g_entry_adverse_slippage_points=(InpSide==EXEC_BUY?(price-g_reference_price)/point:(g_reference_price-price)/point);
       LogEvent("ENTRY_DEAL",StringFormat("deal=%I64u price=%.*f volume=%.8f commission=%g",
                   trans.deal,_Digits,price,HistoryDealGetDouble(trans.deal,DEAL_VOLUME),commission));
      }
    else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
      {
       g_exit_deal=trans.deal; g_exit_price=price;
+      double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+      if(point>0.0 && g_close_reference_price>0.0)
+         g_exit_adverse_slippage_points=(g_close_reference_price>0.0 && g_position_ticket>0 ?
+            (InpSide==EXEC_BUY?(g_close_reference_price-price)/point:(price-g_close_reference_price)/point) : 0.0);
       g_exit_reason=(why==DEAL_REASON_SL?"SERVER_SIDE_STOP_LOSS":"POSITION_EXIT_DEAL");
       LogEvent("EXIT_DEAL",StringFormat("deal=%I64u reason=%s price=%.*f commission=%g swap=%g profit=%g",
                   trans.deal,g_exit_reason,_Digits,price,commission,swap,profit));
