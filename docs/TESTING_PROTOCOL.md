@@ -1,6 +1,6 @@
 ## E0 source-policy status update — 18 November 2026, 12:22 WAT
 
-The current Draft PR #10 branch head is `90385797dcc1706c0aa0d1efa68736b87a8952db`; its MQL5 harness source blob remains `2e22bd15fafb3bafd57829901213fcdb33e64351` and source-policy test blob remains `9a6fad92feaabeb4d075064a16c9474d40e41227`. The latest two commits after the test run are documentation-only; the code and test blobs are unchanged from the tested commit `4df50389a4cfd5f925ad9e8dfe571963f2e3d85a`.
+The current Draft PR #10 branch head is `cf7813b960b6450fc5a6f5860754fd89ba6337e2`; its MQL5 harness source blob remains `2e22bd15fafb3bafd57829901213fcdb33e64351` and source-policy test blob remains `9a6fad92feaabeb4d075064a16c9474d40e41227`. The latest two commits after the test run are documentation-only; the code and test blobs are unchanged from the tested commit `4df50389a4cfd5f925ad9e8dfe571963f2e3d85a`.
 
 GitHub Actions [Run 44318136463](https://github.com/Flux-web3/TickScalper/actions/runs/44318136463) completed successfully on the exact tested code commit: Python `compileall` passed and **49/49 source-policy regression tests passed**. The suite includes DEMO/server/tester guards, unarmed metadata-only preflight, armed risk/cost controls, EURUSD/XAUUSD, FOK execution-mode policy, initial SL, one-shot OrderSend, OrderCheck retcode, timers/deadline, position ID and full-history reconciliation, order/close retcodes, pending-order rejection, complete symbol/account evidence, timing telemetry and EA-removal escalation for any symbol exposure or unresolved request/close state.
 
