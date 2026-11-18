@@ -42,17 +42,17 @@ private:
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
          (policy.master_enabled?"1":"0")+"|"+
-         DoubleToString(policy.max_trade_risk_currency,8)+"|"+
-         DoubleToString(policy.max_total_open_risk_currency,8)+"|"+
-         DoubleToString(policy.max_symbol_open_risk_currency,8)+"|"+
-         DoubleToString(policy.max_strategy_open_risk_currency,8)+"|"+
-         DoubleToString(policy.max_margin_use_percent_equity,8)+"|"+
-         DoubleToString(policy.max_daily_loss_currency,8)+"|"+
+         DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+         DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
+         DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
+         DoubleToString(policy.max_strategy_open_risk_currency,12)+"|"+
+         DoubleToString(policy.max_margin_use_percent_equity,12)+"|"+
+         DoubleToString(policy.max_daily_loss_currency,12)+"|"+
          (string)policy.max_open_positions+"|"+
-         DoubleToString(policy.commission_reserve_per_lot,8)+"|"+
-         DoubleToString(policy.swap_reserve_per_lot,8)+"|"+
-         DoubleToString(policy.slippage_reserve_per_lot,8)+"|"+
-         DoubleToString(policy.other_fee_reserve_per_lot,8)+"|"+
+         DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
+         DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
+         DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
+         DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
          (string)policy.max_entry_deviation_points;
       return (string)AccountHash(serialized);
      }
@@ -214,7 +214,8 @@ private:
          fields[6]!=DoubleToString(rows[index].risk_currency,8) ||
          fields[7]!=DoubleToString(rows[index].margin_currency,8) ||
          fields[8]!=DoubleToString(rows[index].approved_volume,8) ||
-         fields[9]!=rows[index].risk_policy_id)
+         fields[9]!=rows[index].risk_policy_id ||
+         fields[10]!=rows[index].risk_policy_fingerprint)
         {
          reason="LEDGER_IMMUTABLE_RESERVATION_FIELDS_CHANGED";
          return false;
@@ -1450,6 +1451,8 @@ public:
                   row.symbol==intent.symbol &&
                   row.magic_number==intent.magic_number &&
                   row.risk_policy_id==decision.policy_id &&
+                  row.risk_policy_fingerprint==decision.policy_fingerprint &&
+                  decision.policy_fingerprint==PolicyFingerprint(policy) &&
                   MathAbs(row.approved_volume-decision.approved_volume)<=epsilon &&
                   MathAbs(row.risk_currency-decision.calculated_stop_risk)<=0.01 &&
                   MathAbs(row.risk_currency-decision.reserved_risk)<=0.01 &&
@@ -1514,6 +1517,8 @@ public:
                 (ulong)PositionGetInteger(POSITION_IDENTIFIER)==rows[index].position_identifier &&
                 rows[index].symbol==symbol &&
                 rows[index].magic_number==magic &&
+                rows[index].risk_policy_id==policy.policy_id &&
+                rows[index].risk_policy_fingerprint==PolicyFingerprint(policy) &&
                 rows[index].position_identifier>0 &&
                 PositionGetDouble(POSITION_SL)>0.0);
         }
