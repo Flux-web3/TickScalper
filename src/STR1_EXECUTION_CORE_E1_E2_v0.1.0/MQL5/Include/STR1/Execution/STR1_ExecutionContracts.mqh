@@ -159,6 +159,47 @@ struct STR1_Reservation
    ulong                     position_identifier;
   };
 
+void STR1_ClearRiskDecision(STR1_RiskDecision &value)
+  {
+   value.allowed=false;
+   value.reason_code=STR1_RISK_INVALID_POLICY;
+   value.reason="";
+   value.intent_id="";
+   value.policy_id="";
+   value.approved_volume=0.0;
+   value.calculated_stop_risk=0.0;
+   value.reserved_risk=0.0;
+   value.required_margin=0.0;
+   value.account_risk_before=0.0;
+   value.symbol_risk_before=0.0;
+   value.margin_use_percent_after=0.0;
+   value.daily_net_pnl=0.0;
+   value.decision_time=0;
+  }
+
+void STR1_ClearExecutionReport(STR1_ExecutionReport &value)
+  {
+   value.state=STR1_EXEC_NOT_SUBMITTED;
+   value.intent_id="";
+   value.symbol="";
+   value.side=STR1_SIDE_BUY;
+   value.order_check_ok=false;
+   value.order_check_retcode=0;
+   value.trade_retcode=0;
+   value.trade_comment="";
+   value.order_ticket=0;
+   value.deal_ticket=0;
+   value.position_identifier=0;
+   value.requested_volume=0.0;
+   value.filled_volume=0.0;
+   value.fill_price=0.0;
+   value.order_check_call_us=0;
+   value.order_send_call_us=0;
+   value.source_quote_time_msc=0;
+   value.request_quote_time_msc=0;
+   value.reconciliation_note="";
+  }
+
 string STR1_RiskReasonText(const ENUM_STR1_RISK_REASON reason)
   {
    switch(reason)
