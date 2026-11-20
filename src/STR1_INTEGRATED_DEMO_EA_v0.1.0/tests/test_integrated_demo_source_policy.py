@@ -175,8 +175,9 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertIn("context.session_allowed=(InpOsTimeSync==STR1_TIMESYNC_CONFIRMED_ON && ApprovedSessionWindowIsCurrent())", self.expert)
 
     def test_profile_helper_explicitly_allows_only_eurusd_or_xauusd(self):
-        self.assertIn('Str1StartsWithIgnoreCase(symbol,"EURUSD")', self.profiles)
-        self.assertIn('Str1StartsWithIgnoreCase(symbol,"XAUUSD")', self.profiles)
+        self.assertIn('Str1StartsWithIgnoreCase(symbol,STR1_SUPPORTED_SYMBOL_PREFIX_EURUSD)', self.profiles)
+        self.assertIn('Str1StartsWithIgnoreCase(symbol,STR1_SUPPORTED_SYMBOL_PREFIX_XAUUSD)', self.profiles)
+        self.assertIn('#define STR1_SUPPORTED_SYMBOL_PREFIX_EURUSD "EURUSD"', self.expert + (ROOT / "MQL5" / "Include" / "TickScalper" / "Core" / "BuildInfo.mqh").read_text(encoding="utf-8"))
         self.assertIn("SYMBOL_NOT_EURUSD_OR_XAUUSD", self.profiles)
 
     def test_feature_schema_and_row_write_include_e3_columns(self):
