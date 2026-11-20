@@ -141,17 +141,20 @@ jobs:
           $candidateProbe = "src/STR1_STRATEGY_CANDIDATE_v0.1.0/MQL5/Scripts/STR1_StrategyCandidate_CompileProbe.mq5"
           $featureEngine = "src/STR1_v0.4.2/MQL5/Include/TickScalper/Features/FeatureEngine.mqh"
           $tickBuffer = "src/STR1_v0.4.2/MQL5/Include/TickScalper/MarketData/TickBuffer.mqh"
-          foreach ($required in @($candidateModule,$candidateProbe,$featureEngine,$tickBuffer)) {
+          $tickMomentum = "src/STR1_v0.4.2/MQL5/Include/TickScalper/Strategies/TickMomentum.mqh"
+          foreach ($required in @($candidateModule,$candidateProbe,$featureEngine,$tickBuffer,$tickMomentum)) {
             if (-not (Test-Path $required)) { throw "STR-01 candidate build dependency missing: $required" }
           }
           $candidateIncludeTarget = Join-Path $mql5Root "Include\STR1\Strategy"
           $featureTarget = Join-Path $mql5Root "Include\TickScalper\Features"
           $marketDataTarget = Join-Path $mql5Root "Include\TickScalper\MarketData"
+          $strategyTarget = Join-Path $mql5Root "Include\TickScalper\Strategies"
           $candidateProbeTarget = Join-Path $mql5Root "Scripts"
-          New-Item -ItemType Directory -Force $candidateIncludeTarget,$featureTarget,$marketDataTarget,$candidateProbeTarget | Out-Null
+          New-Item -ItemType Directory -Force $candidateIncludeTarget,$featureTarget,$marketDataTarget,$strategyTarget,$candidateProbeTarget | Out-Null
           Copy-Item $candidateModule (Join-Path $candidateIncludeTarget "STR1_TickMomentumCandidate.mqh") -Force
           Copy-Item $featureEngine (Join-Path $featureTarget "FeatureEngine.mqh") -Force
           Copy-Item $tickBuffer (Join-Path $marketDataTarget "TickBuffer.mqh") -Force
+          Copy-Item $tickMomentum (Join-Path $strategyTarget "TickMomentum.mqh") -Force
           Copy-Item $candidateProbe (Join-Path $candidateProbeTarget "STR1_StrategyCandidate_CompileProbe.mq5") -Force
           Copy-Item $candidateModule,$candidateProbe build-artifacts/Candidate/ -Force
           "STR1_CANDIDATE_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
