@@ -196,7 +196,7 @@ Both strategies must:
 The shared governor/adapter owns broker execution and lifecycle. Strategy-specific exits will be expressed as close intents/actions through the adapter, not broker calls from strategy code.
 
 Integration order:
-1. E0 harness compile and Tickmill DEMO lifecycle acceptance.
+1. E0 harness compile and unarmed identity preflight, then negative preflight and supervised Tickmill DEMO order/close lifecycle acceptance.
 2. E1/E2 MetaEditor compile and native deterministic tests.
 3. Multi-chart and restart/crash contention tests on one host.
 4. Integrate STR-01 as a TradeIntent producer.
