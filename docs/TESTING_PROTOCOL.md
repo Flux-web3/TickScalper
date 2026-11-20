@@ -1,83 +1,62 @@
-# STR-01 — Current testing and release protocol
+# TickScalper testing protocol
 
-**Status date:** 15 November 2026  
-**Active observer candidate:** Tickmill DEMO successor `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`  
-**Branch:** [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo)  
-**Broker scope:** Tickmill MT5 DEMO only  
-**Initial instrument:** EURUSD family; exact symbol suffix must be recorded  
-**Mode:** Read-only observer
+**Status date:** 20 November 2026. This protocol separates observer data collection, mechanical order testing, strategy evaluation and integrated DEMO acceptance. A test in one track cannot close a gate in another.
 
-## 1. Corrected project record and active decision
+## Current status
 
-The owner confirms the v0.4.0 observer was **never run on Exness DEMO**. No v0.4.0 Exness runtime capture, session or exporter dataset exists. Any previous plan to perform v0.4.0 runtime testing on Exness is superseded.
+| Track | Verified | Still open |
+|---|---|---|
+| v0.4.2 read-only observer | 17 Nov: three MetaEditor compiles at 0/0; native synthetic suite 170/0; LIVE EURUSD capture and 3,496/3,496 raw/export row match | 69 BID + 1 ASK `FLAG_WITHOUT_CHANGE` observations require profile-specific review; separate smoke/longer capture and complete EX5 provenance remain outstanding; tester release not approved |
+| E0 Tickmill DEMO harness | 20 Nov owner run: EURUSD and XAUUSD attach to Tickmill-Demo; both `READY_UNARMED`, `NOT_ARMED_NO_TRADE`, no order/deal/position tickets | Exact EX5/source provenance for attached binaries; negative preflight matrix; paired BUY/SELL order/close lifecycle and History reconciliation |
+| E1/E2 shared execution/risk | PR #15 CI: 75/75 source-policy; no-trade compile probe builds 0/0 | Actual MT5 probe, FILE_COMMON ledger replay, corruption, restart, crash recovery, same-host contention, risk boundaries, HALT/CLEAR, emergency close |
+| STR-01 candidate | PR #15 CI: 9/9 source-policy; synthetic probe compiles 0/0 | Owner-terminal synthetic probe; DEMO market replay by instrument; tick-flag review; parameter calibration; net-edge/cost model; protective stop/exits; out-of-sample evidence |
+| Integrated continuous DEMO EA | Not implemented | STR-01 TradeIntent integration, E2/E1 wiring, end-to-end runtime, restart/reconciliation, owner acceptance |
+| Community 48-hour test / LIVE | Not approved | Separate integrated release, risk policy, tester runbook, owner approval; LIVE requires further broker/entity/permission/strategy gates |
 
-The v0.3.0 Exness DEMO evidence round is complete and remains preserved as historical evidence. Do not edit those files or relabel them as Tickmill data.
+## PR and build provenance
 
-The active development pivot is Tickmill DEMO. The source successor reuses reviewed v0.4.0 collector/recovery engineering but has a separate Tickmill-only profile and build identity. It is not compiled, natively tested or run in MT5 yet.
+The execution chain remains open/unmerged: [PR #10](https://github.com/Flux-web3/TickScalper/pull/10) → [#13](https://github.com/Flux-web3/TickScalper/pull/13) → [#14](https://github.com/Flux-web3/TickScalper/pull/14) → [#15](https://github.com/Flux-web3/TickScalper/pull/15). This chain is based on the v0.4.2 branch from PR #8; PR #9 is a separate historical-coverage probe.
 
-## 2. Active workstreams
+Current PR #15 head: `d4176acf218d95c0549cdea80773ac400af3e6e8`. [CI run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406) succeeded with MetaEditor 5.0.0.6327. The E0 harness, E1/E2 no-trade probe and STR-01 candidate synthetic probe each compiled with 0 errors / 0 warnings. The E1/E2 source-policy suite passed 75/75; the candidate source-policy suite passed 9/9. [Artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438) has 15 manifest entries; all hashes and byte counts were independently verified.
 
-### Workstream A — STR-01 strategy specification
+Compile success is not native terminal execution. The current candidate probe and E1/E2 probe have not yet been executed in the owner's MT5 terminal. The E0 owner attachment is a completed unarmed preflight only, not an order lifecycle test.
 
-See [STR-01 Strategy Specification v0.1.0](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md). It defines the momentum-continuation hypothesis, quote features, BUY/SELL/FLAT framework, mandatory gates, executable-price cost model, candidate protective-stop and exit model, parameter registry, deterministic replay and out-of-sample acceptance. Numeric parameters remain uncalibrated and block execution.
+## Test sequence
 
-### Workstream B — Tickmill DEMO observer
+### A. Candidate synthetic probe — next owner action
 
-See [v0.4.1 Tickmill DEMO observer specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md). The observer remains read-only. It must pin the exact Tickmill company/server/account profile and EURUSD symbol, capture raw ticks and callback events separately, perform bounded recovery, and export/reconcile exact historical intervals.
+1. Download artifact 14597014438 and extract only `Candidate/STR1_StrategyCandidate_CompileProbe.ex5`.
+2. Copy it into the owner's MT5 `MQL5/Scripts` directory; refresh Navigator.
+3. Run it on a chart with no trade permission required. It uses synthetic fixtures and contains no broker order API.
+4. Save the complete Experts output. Require `failed=0` and `STR-01 CANDIDATE TESTS: ALL PASSED`; investigate any failed assertion before data replay.
 
-## 3. Tickmill profile preflight
+### B. STR-01 market-data replay and calibration
 
-Before attaching the observer, capture the following from the Tickmill DEMO terminal:
+1. Capture Tickmill DEMO EURUSD and XAUUSD separately with exact company/server/account-mode/symbol/profile identity.
+2. Preserve original flags, Bid/Ask, timestamps and source sequence. Never normalize a tick anomaly silently.
+3. Review data completeness and flag/value consistency for each exact instrument/profile. The 17 Nov LIVE EURUSD observations must not be generalized to DEMO or XAUUSD.
+4. Replay the candidate deterministically; report directional-candidate and rejection counts by session/regime.
+5. Freeze versioned parameters only after chronological training/validation/untouched holdout analysis. Include parameter-neighbourhood sensitivity and multiple-testing controls.
+6. Complete executable-side costs (spread, commission, slippage, fees, swap where applicable), expected net edge, stop, invalidation/decay exit and max-hold policy before any TradeIntent integration.
 
-- `ACCOUNT_COMPANY` exactly as returned by MT5; copy it verbatim into `InpExpectedCompany`. Matching is byte-for-byte; do not alter case or add whitespace.
-- `ACCOUNT_SERVER` exactly as returned by MT5; copy it verbatim into `InpExpectedServer`. Matching is byte-for-byte; do not alter case or add whitespace.
-- Account type (the demo type intended to match the future live account).
-- Account currency, margin mode, leverage and trade mode.
-- Exact EURUSD Market Watch symbol, including suffix/prefix.
-- Point, digits, trade tick size/value, contract size, volume min/max/step/limit, stop/freeze levels, execution and filling modes, session schedule and spread mode.
-- Terminal build and MetaEditor/compiler build.
-- Pseudonymous Tester ID, PC timezone label, OS time-sync status and session label.
+### C. E0 mechanical DEMO lifecycle
 
-Do not upload passwords, investor passwords, account numbers, email addresses or identity documents. Redact account login identifiers from screenshots. Verify the exact contracting entity, Nigeria onboarding eligibility and account permissions before funding or live use.
+The owner-only 20 Nov identity preflight is complete. Review the exact attached EX5/source provenance, then execute negative identity/permission/risk/volume/margin/stop/cost tests. Only after separate symbol profiles and risk inputs are reviewed and owner-approved should supervised paired DEMO BUY and SELL cycles run on separate symbols/Run IDs/Magic Numbers. Reconcile order, entry deal, stable position ID, initial server SL, exit deal, fees, realised P&L, position history and flat state. Do not blindly retry unknown outcomes.
 
-## 4. Observer compile and native-test gates
+### D. E1/E2 runtime
 
-Compile individually in MetaEditor:
+Run the no-trade compile probe in the actual Tickmill-Demo terminal. Then test ledger creation/replay/corruption, restart/crash recovery, two-chart and two-terminal same-host contention, intent duplication, account/symbol risk, minimum-volume feasibility, stale quotes, pending/unprotected positions, HALT/CLEAR, emergency close and manual reconciliation.
 
-1. `src/STR1_v0.4.1/MQL5/Experts/TickScalper_STR1.mq5`
-2. `src/STR1_v0.4.1/MQL5/Scripts/STR1_CopyTicksRange_Export.mq5`
-3. `src/STR1_v0.4.1/MQL5/Scripts/STR1_NativeTests.mq5`
+### E. Integrated DEMO release
 
-Required result: **zero errors and zero warnings for all three**. Archive full compile transcripts and the exact MetaEditor About/compiler build.
+Only after strategy, E0 and E1/E2 gates pass should the candidate be integrated as a TradeIntent producer. E2 independently admits or denies; E1 owns broker requests, fill reconciliation, position protection and close. The resulting continuous DEMO EA needs its own source/build/hash, terminal QA, emergency controls, owner acceptance and tester guide before a community pilot is considered.
 
-Then execute the native test script on a chart with synthetic fixtures only. It tests the actual feature engine and provisional STR-01 momentum module as well as observer support components. All 150 assertions must pass with zero failures. Capture the full Experts output, including the summary line. Source-authored assertions are not evidence of native execution.
+## Interpretation and safety
 
-## 5. Tickmill DEMO runtime gates
-
-After compile and native acceptance:
-
-1. Short smoke run: validate initialization, exact profile/server pin, symbol metadata, schemas, file creation and shutdown.
-2. Uninterrupted capture: 45–60 minutes after ARMED.
-3. Export the exact Tickmill CopyTicksRange interval and independently reconcile every raw quote record.
-4. Test normal recursive splits, exact-full buffers, empty child intervals, request/depth/aggregate limits, timeout/retry and active-millisecond prefix reconciliation.
-5. Test connection-loss/reconnect recovery only on Tickmill DEMO. The observer must retain the frozen upper bound, block cursor advancement until full recovery and fail closed if recovery is unresolved.
-6. Review raw flags/Bid/Ask values without rewriting them; record all quality anomalies.
-7. Verify row counts, first/last timestamps, duplicates, gaps, field equality, queue counters, write failures, flush outcome and final run status.
-8. Bind every run to exact source revision, build ID, schema, config hash, EX5 SHA-256, terminal build and compiler build.
-
-A run is not PASS merely because the UI says ARMED or the summary says VALID_COMPLETE. Independent reconciliation and all stream-integrity gates must pass.
-
-## 6. Trading strategy validation is separate
-
-The observer does not place trades. STR-01 numeric strategy calibration, deterministic historical replay, chronological out-of-sample evaluation and the central execution engine are separate work. No trading APIs should be added to this observer.
-
-Tickmill DEMO fills are simulated and do not establish live slippage. A controlled minimum-size Tickmill LIVE execution pilot is mandatory after strategy, broker-permission, execution and risk gates are approved. It is an execution-quality test, not a profitability guarantee.
-
-## 7. Preserved historical evidence
-
-- v0.3.0 evidence and historical exports: [owner evidence archive](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/).
-- v0.3.0 final reconciliation: [report](../evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md).
-- Original v0.4.0 source-only branch: [feature/str01-v0.4.0](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.0). It was never run on Exness DEMO. It remains a source-lineage reference only.
-- Active Tickmill successor: [feature/str01-v0.4.1-tickmill-demo](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo); source tree: `src/STR1_v0.4.1/MQL5/`.
-
-Keep MT5 Algo Trading OFF and the observer EA's Allow Algo Trading setting unchecked. Do not distribute or install any unapproved candidate.
+- E0 is a one-shot mechanical harness, not the alpha strategy.
+- STR-01 candidate output is not a probability, expected return or order request.
+- E1/E2 source-policy tests are not native runtime tests.
+- The DEMO terminal preflight does not prove any order was submitted.
+- No P&L, win rate, profitability or live execution quality is established by current evidence.
+- Keep current test execution on Tickmill DEMO. LIVE execution and community distribution remain not approved.
+- Follow [the evidence upload workflow](GITHUB_WORKFLOW.md) and redact account/login IDs, IPs and local paths before committing.
