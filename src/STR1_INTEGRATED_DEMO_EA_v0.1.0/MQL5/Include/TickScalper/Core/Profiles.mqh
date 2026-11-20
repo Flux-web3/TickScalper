@@ -4,7 +4,7 @@
 #include <TickScalper/Core/BuildInfo.mqh>
 #include <TickScalper/Core/Str1Csv.mqh>
 
-// Explicit broker environment. DEMO and LIVE remain separate supported profiles.
+// Inherited Tickmill DEMO/LIVE profile labels; the integrated observer below accepts DEMO only.
 enum ENUM_STR1_BROKER_PROFILE
   {
    STR1_PROFILE_UNSELECTED=0,
