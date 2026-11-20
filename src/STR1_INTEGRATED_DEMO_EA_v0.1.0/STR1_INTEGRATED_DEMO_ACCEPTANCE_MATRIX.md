@@ -1,10 +1,10 @@
 # STR-01 Integrated DEMO EA — E3 Acceptance Matrix v0.1.0
 
 **Latest runtime-source correction:** `95d4f9caed07d844b743aa7feaa9b35e8835c6eb`  
-**Latest verified build/package provenance commit:** `78d5ab47a139333aa0c8c7fba849cd1d23835153`  
+**Latest verified build/package provenance commit:** `9ae48c0280e5ee84245e657d85db2524adbbf0a3`  
 **PR:** [#18](https://github.com/Flux-web3/TickScalper/pull/18) — open, draft and unmerged.  
 **Base:** `audit/docs-and-evidence-reconciliation-2026-11-20` (`e40d3cec343b351d2aa599b9e7ab2e38e845b8ac`).  
-**Final-head CI:** push [44826219298](https://github.com/Flux-web3/TickScalper/actions/runs/44826219298) and PR [44826228647](https://github.com/Flux-web3/TickScalper/actions/runs/44826228647), both passed.  
+**Final-head CI:** push [44826527057](https://github.com/Flux-web3/TickScalper/actions/runs/44826527057) and PR [44826536322](https://github.com/Flux-web3/TickScalper/actions/runs/44826536322), both passed.  
 **MetaEditor / terminal build:** 5.0.0.6327.
 
 The runtime-source correction after the earlier integration commit hardens vanished-lease handling; subsequent changes reconcile regression coverage and operator documentation. The package manifest records the exact checked-out commit.
@@ -37,27 +37,27 @@ The runtime-source correction after the earlier integration commit hardens vanis
 
 ## Current PR-head build artifact
 
-**Final-head push artifact:** [TickScalper-MetaEditor-build — artifact 14673279219](https://github.com/Flux-web3/TickScalper/actions/runs/44826219298/artifacts/14673279219)
+**Final-head push artifact:** [TickScalper-MetaEditor-build — artifact 14673124987](https://github.com/Flux-web3/TickScalper/actions/runs/44826527057/artifacts/14673124987)
 
 | Item | SHA-256 / value |
 |---|---|
-| Runtime implementation commit | `4647d9dfd335fb3d000d4b12b547c1fe15d66d68` |
-| Package source and checked-out commit | `78d5ab47a139333aa0c8c7fba849cd1d23835153` |
-| CI run ID | `44826219298` |
-| Outer GitHub ZIP | `502BCE672CC77D00D55DA43BB8F9AE3287510EF29F4B0579C415E3BE2F8D979D` |
-| Inner `TickScalper_MT5_build.zip` | `009C2567584161DAAFCDFAD0775CD4BB512AA894C7C7F45D5840395CD45E8137` |
-| Integrated EA EX5 | `241D5E6D72753732982CCF77671709DCFE982445645563E82576963A1E65D3B7` |
+| Runtime implementation commit | `95d4f9caed07d844b743aa7feaa9b35e8835c6eb` |
+| Package source and checked-out commit | `9ae48c0280e5ee84245e657d85db2524adbbf0a3` |
+| CI run ID | `44826527057` |
+| Outer GitHub ZIP | `862926AD09E897C6D1C9EDD5881AB66AB0E9A2F43A9CF66D7A614A5ECFC2156E` |
+| Inner `TickScalper_MT5_build.zip` | `426F2497CE9A966EC2500754A3B05E7A4A90B91AD0A98E062DF84AA5F6C4B28F` |
+| Integrated EA EX5 | `9BCAB33734EF94AA086EA77FDFEBD0C4E9BAEED178699435C91AA4F65B0AD4EF` |
 | Manifest entries | 38/38 SHA-256 and byte-count matches |
 
 **Compiler-result binary hashes:**
 
 | Target | Errors | Warnings | EX5 SHA-256 |
 |---|---:|---:|---|
-| E0 execution harness | 0 | 0 | `482C6F8D979813094B001E407F6EF0A4D2B3345F95A6F3606EA629D9C121E81E` |
-| E1/E2 execution-core probe | 0 | 0 | `83C5BA26D628B18F21B490D8FFED035237B02D1D98D4B59400734937AF2CFA63` |
-| STR-01 candidate probe | 0 | 0 | `001DE80CC401579F6B988D370EA547F7BB53698139BC6E4274207AE6EF48C1C1` |
-| E3 bridge probe | 0 | 0 | `97BFBA242BD585934D0140FEADC66056CBAD565FDBC2C960D19B8D8CABF3E0AB` |
-| Integrated DEMO EA | 0 | 0 | `241D5E6D72753732982CCF77671709DCFE982445645563E82576963A1E65D3B7` |
+| E0 execution harness | 0 | 0 | `38E8F6D6A8DFF3F897DA2CB12B28A23303F48AE42C729CC9C0CC4D661A488A5C` |
+| E1/E2 execution-core probe | 0 | 0 | `7CB9E9445D25ABAEFAE4E4A66FBB38E975A4EE47422416C1706D9C42429ADF90` |
+| STR-01 candidate probe | 0 | 0 | `7020E7CB708631F779EDEF73A7F088DEFC62DC2F288181806C1FFD81C55A546A` |
+| E3 bridge probe | 0 | 0 | `E4C9E4F28E118E850BFED39A3D4786A725B3CE2EE0084175C7CEA7AB59741921` |
+| Integrated DEMO EA | 0 | 0 | `9BCAB33734EF94AA086EA77FDFEBD0C4E9BAEED178699435C91AA4F65B0AD4EF` |
 
 All five EX5 file bytes were hashed independently and match these compiler-result values. MetaEditor records process exit code 1 for each one-file compile, but the workflow verdict is explicitly based on each complete compiler log's `0 errors, 0 warnings` result plus deletion-before-build and presence/hash verification of the newly generated EX5. No compiler error or warning is being waived.
 
