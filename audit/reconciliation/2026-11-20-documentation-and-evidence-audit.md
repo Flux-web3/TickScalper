@@ -23,6 +23,12 @@ Reviewed the current repository README, evidence instructions and runbook, PR #7
 
 The Journal contains an earlier Tickmill-Live connection before the later Tickmill-Demo login. The EA readiness/identity lines follow DEMO authorization. The whole Journal is not a DEMO-only session.
 
+## Privacy / repository-history boundary
+
+PR #16's proposed tree removes the screenshot that displayed an account login identifier and replaces the Journal with a redacted copy. **PR #16 is still open and unmerged**, so the current `main` tree still contains the originally submitted screenshot and unredacted Journal. The repository is private, but those files remain available to users who already have repository access until the correction is merged or another owner-approved action is taken.
+
+A normal merge removes the sensitive files from the resulting tree; it does not erase the original blobs from prior Git commits. A complete history purge would require a coordinated history rewrite/force-push and any required clone/cache remediation. That destructive operation has **not** been performed or authorised in this audit. Do not claim the original account-identifying material has been purged from Git history.
+
 ## Corrections applied in this audit branch
 
 - Corrected the misleading XAUUSD settings filename to `pre-xauusd-01.set`; no EURUSD `.set` was received.
