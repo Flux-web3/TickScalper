@@ -1,6 +1,6 @@
 # E1/E2 — Shared MT5 Execution Adapter & Account Risk Governor
-**Build specification v0.1.0 | 18 November 2026**
-**Status: development source draft; not compiled or runtime-validated**
+**Build specification v0.1.0 | evidence through 20 November 2026**
+**Status: native MetaEditor compile probe PASS (20 Nov); owner-terminal runtime and broker execution validation remain NOT RUN**
 
 ## 1. Objective
 
@@ -161,20 +161,19 @@ The kill switch does not automatically close positions. Clearing requires:
 
 ## 7. Execution lifecycle
 
-1. Strategy emits a unique TradeIntent.
-2. Risk governor validates policy/account/market data, measures account exposure, sizes volume and writes RESERVE.
-3. Adapter rechecks current quote/spread/age/deviation, Request/Instant price-bounded execution mode, symbol contract, stop and FOK support. Market/Exchange entry execution modes are refused in v0.1; the close path remains risk-reducing and is separate.
-4. OrderCheck() must return true and check.retcode == 0.
-5. Adapter writes SUBMITTED durably.
-6. Adapter calls OrderSend() exactly once.
-7. Definitive rejection can release only after confirming no matching position/order.
-8. Timeout/connection/error/partial/contradictory outcomes become UNKNOWN; the reservation stays active. No blind retry.
-9. Caller confirms the exact symbol/Magic/direction/volume/initial-SL/stable position identifier; the governor validates actual broker fill price, stop risk, current adverse floating loss, account/symbol/strategy risk, margin, max positions and daily loss before marking VISIBLE. A failure retains UNKNOWN plus the observed position identifier and persists an account HALT.
-10. Close is one-shot, owned-position-only and FOK. An SL is not required to send a close: an owned position without a server-side SL must remain closable for emergency risk reduction. Entry and post-fill acceptance still require an SL. Before OrderCheck/OrderSend, the governor atomically changes VISIBLE → CLOSING under the account lock. A competing chart cannot submit a second close for the same reservation.
-11. An uncertain close leaves the durable reservation in CLOSING and is never blindly retried. A definitive pre-send or server rejection can restore VISIBLE only after the original owned position/identifier is re-confirmed.
-12. For an ambiguous close, an operator may call `RestoreVisibleAfterManualCloseReconciliation` with the exact confirmation `CONFIRM_CLOSE_REMAINS_OPEN`. The function requires DEMO mode, CLOSING/UNKNOWN state, a still-open position matching symbol/Magic Number/stable position ID, and no matching pending order. It only transitions the reservation back to VISIBLE; a subsequent close request remains a separate explicit operation.
-12. Release is permitted only after broker flat state and matching position history are independently verified.
-11. Reservation release requires no position on the symbol, no matching order, and position history with valid matching entry/exit deals and equal volumes.
+1. Strategy emits a unique, versioned TradeIntent. It does not call broker APIs.
+2. E2 validates the immutable account policy, account state, market data and existing exposure.
+3. E2 calculates risk and margin, then persists a durable reservation before execution.
+4. E1 revalidates the executable quote, quote age, spread, price deviation, symbol contract, stop distance and permitted execution/filling mode.
+5. `OrderCheck()` must return true and its check-result retcode must be successful.
+6. E1 durably records SUBMITTED before calling `OrderSend()`.
+7. E1 calls `OrderSend()` once. API acceptance is not treated as a confirmed fill.
+8. Definitive rejections may release only after confirming that no matching order or position exists. Timeout, connection, partial or contradictory outcomes become UNKNOWN and retain the reservation; never blindly retry.
+9. Reconcile trade transactions, active positions/orders and position history. Confirm exact symbol, Magic Number, direction, volume, attached initial SL and stable position identifier.
+10. E2 validates actual fill deviation, stop risk, current adverse floating loss, account/symbol/strategy exposure, margin, position count and daily-loss limits before the reservation becomes VISIBLE. A post-fill mismatch retains UNKNOWN, the position identifier and an account HALT for reconciliation.
+11. A close is a separate risk-reducing operation. Only the durably owned position may be closed. E2 atomically admits VISIBLE → CLOSING under the account lock before E1 submits the one-shot close. A missing SL does not block an owned emergency close; an SL remains mandatory for new entries and post-fill acceptance.
+12. An uncertain close remains CLOSING and is not blindly retried. Manual recovery may restore VISIBLE only after DEMO-mode confirmation that the same position identifier is still open and no matching pending order exists.
+13. Release a reservation only after the broker is flat, no matching order remains, and matching entry/exit history and equal volumes are independently verified.
 
 OrderSend and its retcode are not proof of final position state. Reconcile OnTradeTransaction, active positions/orders and history.
 
@@ -224,16 +223,12 @@ Integration order:
 
 No scenario is accepted based on Python source-policy tests alone. Native MQL5 compile, deterministic MT5 tests and supervised Tickmill DEMO evidence are mandatory.
 
-## 10. Current implementation status
+## 10. Current implementation status — 20 November 2026
 
-- Contracts: implemented in source, not compiled.
-- Account ledger/lock: implemented in source with 64-bit account partition/policy fingerprints; not contention-tested.
-- Risk governor: first fail-closed implementation; DEMO-only symbol/volume/position/margin limits and current floating-loss checks apply.
-- Execution adapter: one-shot FOK price-bounded entry and exclusive CLOSING-state close implementation; owned positions may be closed without an SL; ambiguous-close retry is gated by explicit manual reconciliation. Not broker-tested.
-- Python source-policy suite: **68/68 passed** in [PR #13 workflow run 44338170106](https://github.com/Flux-web3/TickScalper/actions/runs/44338170106) on source commit `cf192c6fbb4cdf378c32a4c7158a9bd6d2c6d56b`; Python `compileall` passed. Three later commits changed documentation only; source and tests are unchanged from the tested commit. This is not MQL5 compilation or MT5 runtime validation. The old 43/43 result is historical only.
-- MetaEditor compile: NOT RUN.
-- Native MT5 tests: NOT RUN.
-- E0 DEMO acceptance: NOT RUN.
-- STR-01 / STR-02 integration: NOT STARTED.
-- EX5 / compiled ZIP: NOT AVAILABLE.
-- LIVE execution/community release: NOT APPROVED.
+- Contracts, account ledger/lock, risk governor and execution adapter are implemented in the PR #13/#14 source stack. They are not yet integrated with STR-01/STR-02.
+- Source-policy suite: **75/75 PASS** in [PR #15 CI run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406). These are Python checks over source policy, not native MT5 runtime tests.
+- Native MetaEditor 5.0.0.6327 compile: the E1/E2 no-trade compile probe generated an EX5 with **0 errors / 0 warnings** in run 44665949406; it is included in [artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438).
+- Owner-terminal E1/E2 probe execution: **NOT RUN**. Ledger replay/corruption, restart/crash recovery, contention, risk-boundary, HALT/CLEAR and emergency-close runtime matrix: **NOT RUN**.
+- E0 unarmed identity/attachment preflight: **PASS** for EURUSD and XAUUSD on Tickmill-Demo on 20 Nov; no orders/deals/positions. E0 negative matrix and paired BUY/SELL lifecycle: **NOT RUN**.
+- STR-01 / STR-02 TradeIntent integration: **NOT STARTED**.
+- LIVE execution, profitability and community distribution: **NOT APPROVED / NOT PROVEN**.
