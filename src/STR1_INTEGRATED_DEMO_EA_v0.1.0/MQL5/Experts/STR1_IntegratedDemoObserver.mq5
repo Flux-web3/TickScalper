@@ -2357,7 +2357,7 @@ int OnInit(void)
    g_profile_name=Str1ProfileName(InpBrokerProfile);
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
-   string instrument_family=(Str1StartsWithIgnoreCase(_Symbol,"EURUSD") ? "EURUSD" : "XAUUSD");
+   string instrument_family=(Str1StartsWithIgnoreCase(_Symbol,STR1_SUPPORTED_SYMBOL_PREFIX_EURUSD) ? STR1_SUPPORTED_SYMBOL_PREFIX_EURUSD : STR1_SUPPORTED_SYMBOL_PREFIX_XAUUSD);
    string instrument_profile_tag=(InpExpectedInstrumentProfileId=="" ? "DATA_ONLY_UNBOUND" : InpExpectedInstrumentProfileId);
    g_profile_id=g_profile_name+"_"+instrument_family+"_STR1_INTEGRATED_DEMO_EA_V0_1_0_"+instrument_profile_tag;
    g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
