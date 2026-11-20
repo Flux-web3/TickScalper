@@ -98,6 +98,24 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.expert)
 
+    def test_session_gate_uses_owner_window_and_current_broker_server_time(self):
+        for token in (
+            "ApprovedSessionWindowIsCurrent",
+            "InpApprovedSessionWindowConfirmed",
+            "InpApprovedSessionStartHour",
+            "InpApprovedSessionStartMinute",
+            "InpApprovedSessionEndHour",
+            "InpApprovedSessionEndMinute",
+            "TimeTradeServer()",
+            "TimeToStruct(server_now,server_parts)",
+            "start_minute<end_minute",
+            "current_minute>=start_minute && current_minute<end_minute",
+            "current_minute>=start_minute || current_minute<end_minute",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, self.expert)
+        self.assertIn("context.session_allowed=ApprovedSessionWindowIsCurrent()", self.expert)
+
     def test_profile_helper_explicitly_allows_only_eurusd_or_xauusd(self):
         self.assertIn('Str1StartsWithIgnoreCase(symbol,"EURUSD")', self.profiles)
         self.assertIn('Str1StartsWithIgnoreCase(symbol,"XAUUSD")', self.profiles)

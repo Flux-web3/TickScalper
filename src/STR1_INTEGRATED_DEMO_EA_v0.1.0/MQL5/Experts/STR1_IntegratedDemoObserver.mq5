@@ -55,6 +55,10 @@ input double InpMaxRmsMidMoveTicks           = 0.0;
 input int    InpMaxQuoteAgeMs                = 0;
 input bool   InpTickFlagProfileReviewed      = false;
 input bool   InpApprovedSessionWindowConfirmed = false;
+input int    InpApprovedSessionStartHour    = 0; // Broker server time, inclusive.
+input int    InpApprovedSessionStartMinute  = 0;
+input int    InpApprovedSessionEndHour      = 0; // Broker server time, exclusive; may cross midnight.
+input int    InpApprovedSessionEndMinute    = 0;
 input bool   InpVolatilityRegimeApproved     = false;
 input int    InpCandidateCooldownSeconds     = 5;
 
@@ -1316,6 +1320,34 @@ void LogStateIfChanged(void)
    WriteFeatureRow("STATE_CHANGE");
   }
 
+bool ApprovedSessionWindowIsCurrent(void)
+  {
+   if(!InpApprovedSessionWindowConfirmed ||
+      InpApprovedSessionStartHour<0 || InpApprovedSessionStartHour>23 ||
+      InpApprovedSessionEndHour<0 || InpApprovedSessionEndHour>23 ||
+      InpApprovedSessionStartMinute<0 || InpApprovedSessionStartMinute>59 ||
+      InpApprovedSessionEndMinute<0 || InpApprovedSessionEndMinute>59)
+      return(false);
+
+   int start_minute=InpApprovedSessionStartHour*60+InpApprovedSessionStartMinute;
+   int end_minute=InpApprovedSessionEndHour*60+InpApprovedSessionEndMinute;
+   if(start_minute==end_minute)
+      return(false);
+
+   datetime server_now=TimeTradeServer();
+   if(server_now<=0)
+      return(false);
+   MqlDateTime server_parts;
+   if(!TimeToStruct(server_now,server_parts))
+      return(false);
+   int current_minute=server_parts.hour*60+server_parts.min;
+
+   // Window is [start,end). Overnight windows wrap across midnight.
+   if(start_minute<end_minute)
+      return(current_minute>=start_minute && current_minute<end_minute);
+   return(current_minute>=start_minute || current_minute<end_minute);
+  }
+
 bool SymbolHasNoOpenExposure(void)
   {
    for(int i=0;i<PositionsTotal();i++)
@@ -1395,7 +1427,7 @@ void EvaluateLatestFeatures(void)
                                    !g_cursor_prefix_incomplete && g_copy_sync_error==0 &&
                                    !g_invalid_quote_seen && !g_backlog_pending);
    context.tick_flag_quality_reviewed=(InpTickFlagProfileReviewed && flags_clean);
-   context.session_allowed=InpApprovedSessionWindowConfirmed;
+   context.session_allowed=ApprovedSessionWindowIsCurrent();
    context.volatility_regime_allowed=InpVolatilityRegimeApproved;
    context.position_clear=SymbolHasNoOpenExposure();
    context.cooldown_elapsed=cooldown_elapsed;
@@ -1917,6 +1949,10 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpMaxQuoteAgeMs",IntegerToString(InpMaxQuoteAgeMs)) && ok;
    ok=SnapReq("EA_INPUT","InpTickFlagProfileReviewed",BoolText(InpTickFlagProfileReviewed)) && ok;
    ok=SnapReq("EA_INPUT","InpApprovedSessionWindowConfirmed",BoolText(InpApprovedSessionWindowConfirmed)) && ok;
+   ok=SnapReq("EA_INPUT","InpApprovedSessionStartHour",IntegerToString(InpApprovedSessionStartHour)) && ok;
+   ok=SnapReq("EA_INPUT","InpApprovedSessionStartMinute",IntegerToString(InpApprovedSessionStartMinute)) && ok;
+   ok=SnapReq("EA_INPUT","InpApprovedSessionEndHour",IntegerToString(InpApprovedSessionEndHour)) && ok;
+   ok=SnapReq("EA_INPUT","InpApprovedSessionEndMinute",IntegerToString(InpApprovedSessionEndMinute)) && ok;
    ok=SnapReq("EA_INPUT","InpVolatilityRegimeApproved",BoolText(InpVolatilityRegimeApproved)) && ok;
    ok=SnapReq("EA_INPUT","InpCandidateCooldownSeconds",IntegerToString(InpCandidateCooldownSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpOwnerRiskInputsApproved",BoolText(InpOwnerRiskInputsApproved)) && ok;
@@ -1961,6 +1997,10 @@ bool ValidateNumericInputs(void)
       InpHeartbeatSeconds<5 || InpDeinitFlushBudgetMs<100 ||
       InpCandidateCooldownSeconds<1 || InpCandidateCooldownSeconds>3600 ||
       InpMaxQuoteAgeMs<0 ||
+      InpApprovedSessionStartHour<0 || InpApprovedSessionStartHour>23 ||
+      InpApprovedSessionEndHour<0 || InpApprovedSessionEndHour>23 ||
+      InpApprovedSessionStartMinute<0 || InpApprovedSessionStartMinute>59 ||
+      InpApprovedSessionEndMinute<0 || InpApprovedSessionEndMinute>59 ||
       !MathIsValidNumber(InpMinRmsMidMoveTicks) || InpMinRmsMidMoveTicks<0.0 ||
       !MathIsValidNumber(InpMaxRmsMidMoveTicks) || InpMaxRmsMidMoveTicks<0.0 ||
       !MathIsValidNumber(InpIntentRequestedVolumeLots) || InpIntentRequestedVolumeLots<0.0 ||

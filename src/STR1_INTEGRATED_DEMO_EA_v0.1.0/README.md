@@ -9,7 +9,7 @@
 
 The EA is based on the project's existing STR-01 v0.4.2 observer. It reuses its CopyTicksRange collector, active-millisecond quote cursor/reconciliation, warm-up/priming, tick-flag/value quality checks, bounded queues, run identity, polling/recovery logic, symbol metadata snapshot, telemetry streams and final reconciliation.
 
-The candidate module reuses the existing tick-momentum directional gates. It adds hard checks for exact broker/instrument/symbol identity, source run and quote sequence, quote age, session and volatility approval, tick-flag review, collector integrity, existing symbol position/pending-order state and cooldown.
+The candidate module reuses the existing tick-momentum directional gates. It adds hard checks for exact broker/instrument/symbol identity, source run and quote sequence, quote age, an owner-approved broker-server-time session window, volatility bounds/approval, tick-flag review, collector integrity, existing symbol position/pending-order state and cooldown. The session window uses a half-open [start,end) interval, supports crossing midnight, and is never inferred from the session label; the owner supplies the broker-server hours and must revise them when server DST changes.
 
 When an approved directional candidate passes the strategy review gates, the E3 bridge maps it to the existing E1/E2 STR1_TradeIntent contract. It requires:
 - Parameter-set, expected-net-edge and protective-exit model approvals.
@@ -21,7 +21,7 @@ The EA writes candidate, approval, intent and rejection state into the versioned
 
 ## Fail-closed defaults
 
-Signal evaluation, parameter/model approvals, tick-flag review, session/regime confirmation, owner-risk approval and cost-model approval all default to false. Instrument profile, exact symbol, parameter-set identity and model references are mandatory. Empty or uncalibrated values cannot produce a candidate/intent. The bridge independently checks the account trade mode and terminal connection, and submission is compile-time false.
+Signal evaluation, parameter/model approvals, tick-flag review, session/regime confirmation, owner-risk approval and cost-model approval all default to false. Session start/end hours default to 00:00/00:00, which is an invalid zero-length window; both the confirmation flag and a non-empty current server-time window are required. Instrument profile, exact symbol, parameter-set identity and model references are mandatory. Empty or uncalibrated values cannot produce a candidate/intent. The bridge independently checks the account trade mode and terminal connection, and submission is compile-time false.
 
 ## Files
 
