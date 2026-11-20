@@ -1,14 +1,14 @@
 # STR-01 Integrated DEMO EA — E3 Acceptance Matrix v0.1.0
 
 **Runtime implementation commit:** `4647d9dfd335fb3d000d4b12b547c1fe15d66d68`  
-**Current PR head / package provenance commit:** `b90c733b9bb205bc7be56900008c70246b71bd7b`  
+**Latest verified build/package provenance commit:** `b90c733b9bb205bc7be56900008c70246b71bd7b`  
 **PR:** [#18](https://github.com/Flux-web3/TickScalper/pull/18) — open, draft and unmerged.  
 **Base:** `audit/docs-and-evidence-reconciliation-2026-11-20` (`e40d3cec343b351d2aa599b9e7ab2e38e845b8ac`).  
 **Runtime-code CI:** push [44782263053](https://github.com/Flux-web3/TickScalper/actions/runs/44782263053) and PR [44782276410](https://github.com/Flux-web3/TickScalper/actions/runs/44782276410), both passed.  
 **Current-PR-head reconciliation CI:** push [44782780590](https://github.com/Flux-web3/TickScalper/actions/runs/44782780590) and PR [44782792090](https://github.com/Flux-web3/TickScalper/actions/runs/44782792090), both passed.  
 **MetaEditor / terminal build:** 5.0.0.6327.
 
-The one commit between the runtime implementation commit and the current PR head updates this acceptance matrix only; there are no runtime-source changes after `4647d9`.
+The subsequent PR changes after runtime implementation are acceptance-matrix-only revisions; there are no runtime-source changes after `4647d9`.
 
 ## Build and source acceptance
 
