@@ -107,6 +107,16 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertIn("g_latest_features.quote_age_ms=callback_age_ms;", self.expert)
         self.assertIn("context.quote_age_ms=CollectorAgeMs();", self.expert)
 
+    def test_held_intent_is_not_renewed_or_success_logged_without_both_rows(self):
+        block = self.expert.split("if(STR1_BuildTradeIntentFromCandidate", 1)[1].split("else", 1)[0]
+        self.assertLess(block.index("if(intent.intent_id!="), block.index("g_last_held_intent_expires_at=intent.expires_at;"))
+        self.assertIn('bool event_logged=WriteRunEvent("E3_INTENT_PREPARED_HELD",detail);', block)
+        self.assertIn('feature_logged=WriteFeatureRow("INTENT_PREPARED_HELD");', block)
+        self.assertIn("if(!event_logged || !feature_logged)", block)
+        self.assertIn('InvalidateRun("E3_INTENT_TELEMETRY_WRITE_FAILED");', block)
+        self.assertLess(block.index("g_last_logged_intent_id=intent.intent_id;"), block.index("g_last_held_intent_expires_at=intent.expires_at;"))
+        self.assertNotIn('WriteRunEvent("E3_INTENT_PREPARED_HELD",detail);\n               PrintFormat', block)
+
     def test_unexpired_local_held_intent_blocks_another_candidate(self):
         self.assertIn("bool HasActiveHeldIntent(void)", self.expert)
         self.assertIn("context.position_clear=(SymbolHasNoOpenExposure() && !HasActiveHeldIntent());", self.expert)
