@@ -103,7 +103,7 @@ void STR1_ClearTradeIntent(STR1_TradeIntent &intent)
 // conservatively by E2 duplicate-intent rejection.
 string STR1_IntentIdFromSignal(const string signal_id)
   {
-   ulong hash=1469598103934665603;
+   ulong hash=0xCBF29CE484222325;
    for(int i=0;i<StringLen(signal_id);i++)
      {
       hash^=(ulong)StringGetCharacter(signal_id,i);
