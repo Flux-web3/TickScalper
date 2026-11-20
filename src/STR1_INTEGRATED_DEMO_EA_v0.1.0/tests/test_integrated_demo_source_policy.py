@@ -48,6 +48,11 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertNotIn("STR1_ExecutionAdapter.mqh", self.expert)
         self.assertNotIn("STR1_AccountRiskGovernor.mqh", self.expert)
 
+    def test_intent_and_lock_hash_use_canonical_fnv1a64_offset(self):
+        self.assertIn("token_bits=0xCBF29CE484222325", self.expert)
+        self.assertIn("hash=0xCBF29CE484222325", self.bridge)
+        self.assertIn("hash*=1099511628211", self.bridge)
+
     def test_same_symbol_instance_lock_uses_atomic_compare_and_set(self):
         self.assertIn("GlobalVariableTemp(g_lock_name)", self.expert)
         self.assertIn("GlobalVariableSetOnCondition(g_lock_name,g_lock_token,0.0)", self.expert)
