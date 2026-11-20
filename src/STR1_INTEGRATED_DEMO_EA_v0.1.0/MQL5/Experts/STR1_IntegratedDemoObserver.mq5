@@ -85,7 +85,7 @@ input int    InpRangeMaxTotalTicks       = 500000; // Hard cap for one complete,
 input int    InpMaxRangeRequestsPerPoll     = 256;   // Hard cap on CopyTicksRange requests per poll.
 input int    InpTimerSeconds               = 1;
 input int    InpSampleLogIntervalSeconds   = 5;
-input int    InpStaleQuoteWarningMs        = 10000; // v0.2.1 stale gate, callback-based, unchanged.
+input int    InpStaleQuoteWarningMs        = 10000; // Warn when either OnTick or collector-committed quote age is stale.
 input int    InpSyncGraceSeconds           = 30;    // Max continuous unclean polls before RUN_INVALID.
 input int    InpWarmupTimeoutSeconds       = 180;   // Max time to reach a clean primed cursor.
 
