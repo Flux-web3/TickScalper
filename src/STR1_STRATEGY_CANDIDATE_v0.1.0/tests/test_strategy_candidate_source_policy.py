@@ -63,10 +63,16 @@ class StrategyCandidateSourcePolicy(unittest.TestCase):
         self.assertIn("RISK_REVIEW_READY_NOT_EXECUTION_APPROVAL", self.module)
         self.assertIn("RESEARCH_ONLY_MODEL_APPROVALS_PENDING", self.module)
 
-    def test_signal_identity_uses_source_sequence_and_parameters(self):
+    def test_signal_identity_uses_source_run_sequence_and_parameters(self):
+        self.assertIn("source_run_id", self.module)
         self.assertIn("source_quote_sequence", self.module)
         self.assertIn("parameter_set_id", self.module)
-        self.assertIn("STR1_CandidateHash", self.module)
+        self.assertIn("STR1_CandidateSignalId", self.module)
+        self.assertNotIn("STR1_CandidateHash", self.module)
+
+    def test_candidate_reuses_existing_directional_strategy_engine(self):
+        self.assertIn("CTickMomentumStrategy", self.module)
+        self.assertIn("core_strategy.Evaluate", self.module)
 
     def test_probe_is_synthetic_and_does_not_trade(self):
         self.assertIn("SYNTHETIC DATA ONLY", self.probe)
