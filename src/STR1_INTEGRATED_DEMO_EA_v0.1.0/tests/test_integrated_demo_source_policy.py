@@ -48,6 +48,12 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertNotIn("STR1_ExecutionAdapter.mqh", self.expert)
         self.assertNotIn("STR1_AccountRiskGovernor.mqh", self.expert)
 
+    def test_same_symbol_instance_lock_uses_atomic_compare_and_set(self):
+        self.assertIn("GlobalVariableTemp(g_lock_name)", self.expert)
+        self.assertIn("GlobalVariableSetOnCondition(g_lock_name,1.0,0.0)", self.expert)
+        self.assertIn("bool AcquireLock(void)", self.expert)
+        self.assertNotIn("if(GlobalVariableCheck(g_lock_name))", self.expert)
+
     def test_expert_is_tickmill_demo_only_and_requires_exact_symbol(self):
         for token in (
             "STR1_PROFILE_TICKMILL_DEMO",
