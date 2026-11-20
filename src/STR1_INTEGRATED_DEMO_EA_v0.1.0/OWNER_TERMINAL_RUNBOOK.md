@@ -9,7 +9,7 @@
 1. Download the CI build archive and extract it.
 2. Copy **IntegratedEA/STR1_IntegratedDemoObserver.ex5** to the MT5 data folder at **MQL5/Experts/TickScalper/**.
 3. In MT5, open Navigator and Refresh (or restart the terminal if the file is not listed).
-4. Attach **STR1_IntegratedDemoObserver** to one chart for EURUSD and one chart for XAUUSD, using the actual Tickmill Market Watch symbol names. The same terminal may run one instance per symbol; duplicate instances for one symbol are refused by an atomic terminal-global-variable lease, including simultaneous chart initialization. The lease carries a per-run owner token, so an old chart cannot clear a newer instance's lease during deinitialization.
+4. Attach **STR1_IntegratedDemoObserver** to one chart for EURUSD and one chart for XAUUSD, using the actual Tickmill Market Watch symbol names. The same terminal may run one instance per symbol; duplicate instances for one symbol are refused by an atomic terminal-global-variable lease, including simultaneous chart initialization. The lease carries a per-run owner token, so an old chart cannot clear a newer instance's lease during deinitialization. If the lease variable disappears during acquisition, the new chart fails closed; do not delete lease variables manually while an observer may still be running.
 
 The .ex5 is the runtime file. The .mq5, .mqh, compiler logs and manifest shipped beside it are source/provenance evidence and are not needed for the terminal to load the already-compiled EA.
 
