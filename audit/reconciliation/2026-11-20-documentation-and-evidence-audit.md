@@ -75,3 +75,18 @@ Artifact [14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/446
 ## Audit limits
 
 This audit did not send broker orders, rerun the EA, execute the synthetic probe in MT5, recover the exact attached EX5, inspect new position-history evidence or establish profitability. These gates remain open.
+
+
+## Supplementary build-provenance check — PR #17 documentation branch
+
+The documentation-only companion [PR #17](https://github.com/Flux-web3/TickScalper/pull/17) triggered a successful build/regression workflow on final branch head `2b09cc315740bc1e963dd9738c29276991999409`: [run 44669021041](https://github.com/Flux-web3/TickScalper/actions/runs/44669021041). E0 source-policy passed 52/52; E1/E2 75/75; candidate 9/9; MetaEditor 5.0.0.6327 compiled all three targets with 0 errors / 0 warnings. [Artifact 14599237574](https://github.com/Flux-web3/TickScalper/actions/runs/44669021041/artifacts/14599237574) has 15/15 independently verified manifest hashes and byte counts. ZIP SHA-256: `1915c309ddc658f81249b6021ebd0f9d0e3f4b6dbe48dff87d50b2097c57ec7d`. Manifest source commit: `0f903973f90d871a1206b3fd633629a7b4d419a8` (the PR merge-context tree).
+
+A byte-level comparison against PR #15's direct build artifact 14597014438 found all MQL5 source/include files in both manifests byte-identical, but the three generated EX5s are not byte-identical. Their artifact-specific hashes are:
+
+| Target | PR #15 artifact 14597014438 | PR #17 artifact 14599237574 |
+|---|---|---|
+| E0 harness | `57F87527B8AD0D18B04DB4FA6CB1B629A17AAC9B9FF7270A8775D66378734DCD` | `37DA016A51555FCB73743CCCD2CD7CCBE485588704B914E683CA766EB7F7189F` |
+| E1/E2 no-trade probe | `CD4F0FB50D2C18A07F2714B301101D0B4F5794C5EDB69E2065E50345714F49D1` | `9C42CAB1CBD6EEB5EAC0823CA6D999B27378BF11BB78FC8A030532EC28CAC569` |
+| STR-01 candidate probe | `712F84FA4E4E98DD2047C914B466FF38B407AAAD7A57C8538C2D331EFB4E14FA` | `A47055CB2F9A7B3527C78FFE5316FA49CBED37B9983139BC3D98DE9960F74446` |
+
+Both CI runs report the same MetaEditor/terminal version (5.0.0.6327) and 0/0 compile results. The cause of the binary byte differences has not been established. Treat each EX5 as bound to its own artifact/manifest; do not exchange binaries between packages or validate a file using another artifact's hash. The immediate owner synthetic candidate probe remains tied to PR #15 artifact 14597014438 and candidate hash `712F84FA4E4E98DD2047C914B466FF38B407AAAD7A57C8538C2D331EFB4E14FA`.
