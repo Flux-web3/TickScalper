@@ -36,7 +36,7 @@ No thresholds are promoted from the observer's historical placeholders (20-chang
 
 ## Current validation evidence — 20 November 2026
 
-Pull-request CI validated PR head `a52e60442ee6f0ff938bd968965ad3b36774589a` in [run 44661945978](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978):
+Pull-request CI validated the current PR head `d4176acf218d95c0549cdea80773ac400af3e6e8` in [run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406). The manifest records merge-context commit `6f8263e333c6b5c658b6afe08287dd677c7f6b55`, not the branch-head SHA:
 
 - Candidate Python source-policy tests: **9/9 passed**.
 - Existing E1/E2 source-policy tests: **75/75 passed**.
