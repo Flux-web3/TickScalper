@@ -125,7 +125,8 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertIn("if(now<=0 || now<g_last_held_intent_expires_at)", self.expert)
 
     def test_profile_family_uses_case_insensitive_symbol_prefix(self):
-        self.assertIn('Str1StartsWithIgnoreCase(_Symbol,"EURUSD")', self.expert)
+        self.assertIn("Str1StartsWithIgnoreCase(_Symbol,STR1_SUPPORTED_SYMBOL_PREFIX_EURUSD)", self.expert)
+        self.assertIn("STR1_SUPPORTED_SYMBOL_PREFIX_XAUUSD", self.expert)
 
     def test_expert_evaluates_candidate_and_only_logs_held_intent(self):
         for token in (
