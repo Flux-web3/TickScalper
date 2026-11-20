@@ -9,8 +9,8 @@
 |---|---|---|
 | Runnable Expert Advisor | STR1_IntegratedDemoObserver.mq5 with OnInit/OnTick/OnTimer/OnDeinit, profile-bound inputs and evidence logging | Source added; native compile pending |
 | Existing loss-aware collection | Reused CopyTicksRange, cursor reconciliation, warm-up, bounded queues, collector health and recovery | Source reused; runtime replay pending |
-| Supported instruments | Explicit Tickmill-Demo validation and exact EURUSD/XAUUSD symbol profile | Source gate added; terminal profile confirmation pending |
-| Candidate integration | Exact profile/source identity, quote age, collector/tick flags, current owner-approved server-time session window, volatility bounds, position/pending and cooldown checks | Source added; test/compile pending |
+| Supported instruments | Tickmill-Demo EURUSD/XAUUSD data-only observer; exact symbol/profile binding mandatory when research evaluation is enabled | Source gate added; terminal profile confirmation pending |
+| Candidate integration | Exact profile/source identity, age of last collector-committed quote, live OnTick after priming, collector/tick flags, current owner-approved server-time session window, volatility bounds, position/pending and cooldown checks | Source added; test/compile pending |
 | Held intent integration | Existing E1/E2 contract; cost, owner risk, parameter, net edge and protective-exit approvals | Source added; test/compile pending |
 | Submission boundary | No E1/E2 adapter/governor include or broker order/position mutation API; compile-time submit constant false | Source policy tests pending |
 | Python suites | E1/E2, candidate and E3 source-policy tests | Rerun after EA addition |

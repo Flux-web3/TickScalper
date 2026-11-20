@@ -306,6 +306,20 @@ ulong GateAgeMs(void)
    return((now_us-base_us)/1000);
   }
 
+// Age of the most recent quote committed by the reconciled collector.
+// Unlike GateAgeMs(), this cannot be refreshed merely by a later OnTick
+// callback if the CopyTicksRange collector has not committed new data.
+long CollectorAgeMs(void)
+  {
+   ulong now_us=GetMicrosecondCount();
+   if(!g_collector_seen || now_us<g_last_collector_new_us)
+      return(2147483647);
+   ulong age_ms=(now_us-g_last_collector_new_us)/1000;
+   if(age_ms>2147483647)
+      return(2147483647);
+   return((long)age_ms);
+  }
+
 // ---------------------------------------------------------------------------
 // Run events
 // ---------------------------------------------------------------------------
@@ -1382,7 +1396,7 @@ void EvaluateLatestFeatures(void)
       return;
      }
 
-   g_latest_features.quote_age_ms=GateAgeMs();
+   g_latest_features.quote_age_ms=(ulong)CollectorAgeMs();
    SSTR1CandidateConfig config;
    config.strategy_id="STR1";
    config.strategy_version="0.1.0";
@@ -1418,9 +1432,10 @@ void EvaluateLatestFeatures(void)
    context.symbol=_Symbol;
    context.source_run_id=g_run_id;
    context.source_quote_sequence=g_quote_sequence;
-   context.quote_age_ms=(long)GateAgeMs();
+   context.quote_age_ms=CollectorAgeMs();
    context.evaluation_enabled=(InpEvaluateResearchSignals && g_state==STR1_STATE_ARMED);
    context.terminal_connected=g_terminal_connected;
+   context.live_quote_seen=g_live_quote_seen;
    context.symbol_synchronized=g_symbol_synchronized;
    context.collector_integrity_ok=(!g_collector_integrity_fault && g_last_poll_clean &&
                                    !g_recovery_required && g_cursor_primed &&
@@ -1729,11 +1744,26 @@ void UpdateFeedHealth(void)
   {
    if(g_run_invalid || g_finalized)
       return;
-   ulong age_ms=GateAgeMs();
-   g_latest_features.quote_age_ms=age_ms;
-   if(age_ms>(ulong)InpStaleQuoteWarningMs)
+   ulong callback_age_ms=GateAgeMs();
+   long collector_age_ms=CollectorAgeMs();
+   g_latest_features.quote_age_ms=(ulong)collector_age_ms;
+   bool callback_stale=(callback_age_ms>(ulong)InpStaleQuoteWarningMs);
+   bool collector_stale=(collector_age_ms>(long)InpStaleQuoteWarningMs);
+   if(callback_stale || collector_stale)
      {
-      SetDecisionBlocked(g_live_quote_seen ? "STALE_QUOTE_GATE" : "WAITING_FOR_LIVE_QUOTE_EVENT");
+      if(g_candidate_decision.directional_candidate || g_intent_bridge_result.prepared)
+         WriteRunEvent("E3_CANDIDATE_INVALIDATED_STALE",
+                       "signal="+g_candidate_decision.signal_id+
+                       ";intent="+g_intent_bridge_result.intent_id+
+                       ";callback_age_ms="+(string)callback_age_ms+
+                       ";collector_age_ms="+(string)collector_age_ms);
+      STR1_ClearCandidateDecision(g_candidate_decision);
+      g_candidate_decision.reason_code=(collector_stale ? "STALE_COLLECTOR_QUOTE_GATE" : "STALE_ON_TICK_CALLBACK_GATE");
+      g_candidate_decision.reason="A previously prepared research candidate was invalidated by stale market-data age.";
+      STR1_ClearIntentBridgeResult(g_intent_bridge_result);
+      g_intent_bridge_result.reason_code=g_candidate_decision.reason_code;
+      g_intent_bridge_result.reason=g_candidate_decision.reason;
+      SetDecisionBlocked(collector_stale ? "STALE_COLLECTOR_QUOTE_GATE" : "STALE_ON_TICK_CALLBACK_GATE");
       LogStateIfChanged();
      }
    Comment("STR-01 INTEGRATED DEMO EA v0.1.0 | ",g_profile_name," | ",_Symbol," | state=",RunStateName(),
@@ -2244,7 +2274,8 @@ int OnInit(void)
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
     string instrument_family=(StringFind(_Symbol,"EURUSD")==0 ? "EURUSD" : "XAUUSD");
-    g_profile_id=g_profile_name+"_"+instrument_family+"_STR1_INTEGRATED_DEMO_EA_V0_1_0_"+InpExpectedInstrumentProfileId;
+    string instrument_profile_tag=(InpExpectedInstrumentProfileId=="" ? "DATA_ONLY_UNBOUND" : InpExpectedInstrumentProfileId);
+    g_profile_id=g_profile_name+"_"+instrument_family+"_STR1_INTEGRATED_DEMO_EA_V0_1_0_"+instrument_profile_tag;
    g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
                Str1Sanitize(g_tester_id)+","+Str1Sanitize(g_profile_name)+","+Str1Sanitize(g_company)+","+
                Str1Sanitize(g_server)+","+Str1Sanitize(g_account_mode)+","+Str1Sanitize(_Symbol)+","+
@@ -2299,10 +2330,22 @@ int OnInit(void)
        return(InitFail("INTEGRATED_DEMO_EA_REQUIRES_TICKMILL_DEMO_ACCOUNT",INIT_FAILED));
     if(InpExpectedBrokerProfileId!=g_profile_name)
        return(InitFail("EXPECTED_BROKER_PROFILE_ID_MISMATCH",INIT_PARAMETERS_INCORRECT));
-    if(InpExpectedSymbol=="" || InpExpectedSymbol!=_Symbol)
-       return(InitFail("EXACT_EXPECTED_MARKET_WATCH_SYMBOL_REQUIRED",INIT_PARAMETERS_INCORRECT));
-    if(!STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
-       return(InitFail("OWNER_ASSIGNED_INSTRUMENT_PROFILE_ID_REQUIRED",INIT_PARAMETERS_INCORRECT));
+    if(InpEvaluateResearchSignals)
+      {
+       if(InpExpectedSymbol=="" || InpExpectedSymbol!=_Symbol)
+          return(InitFail("EXACT_EXPECTED_MARKET_WATCH_SYMBOL_REQUIRED_FOR_RESEARCH",INIT_PARAMETERS_INCORRECT));
+       if(!STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
+          return(InitFail("OWNER_ASSIGNED_INSTRUMENT_PROFILE_ID_REQUIRED_FOR_RESEARCH",INIT_PARAMETERS_INCORRECT));
+      }
+    else
+      {
+       // Pure observer/data-capture mode may run before research profile IDs are assigned.
+       // Supplying a mismatched optional symbol is still rejected.
+       if(InpExpectedSymbol!="" && InpExpectedSymbol!=_Symbol)
+          return(InitFail("OPTIONAL_EXPECTED_SYMBOL_MISMATCH",INIT_PARAMETERS_INCORRECT));
+       if(InpExpectedInstrumentProfileId!="" && !STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
+          return(InitFail("OPTIONAL_INSTRUMENT_PROFILE_ID_INVALID",INIT_PARAMETERS_INCORRECT));
+      }
     Print("STR1 E3 DEMO PROFILE VERIFIED: Tickmill-Demo only. Market data and candidate evaluation are read-only; any TradeIntent is held locally and never submitted.");
     Print("STR1 DEMO PROFILE: Tickmill-Demo confirmed; read-only market data and locally held intents only.");
    if(!ReadSymbolMetadata())

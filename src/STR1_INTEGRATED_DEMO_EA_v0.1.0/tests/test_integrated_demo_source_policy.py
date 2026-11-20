@@ -55,13 +55,22 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             "INTEGRATED_DEMO_EA_REQUIRES_TICKMILL_DEMO_ACCOUNT",
             "InpExpectedSymbol!=_Symbol",
             "InpExpectedBrokerProfileId!=g_profile_name",
+            "EXACT_EXPECTED_MARKET_WATCH_SYMBOL_REQUIRED_FOR_RESEARCH",
+            "OWNER_ASSIGNED_INSTRUMENT_PROFILE_ID_REQUIRED_FOR_RESEARCH",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.expert)
 
+    def test_observer_mode_can_capture_data_before_strategy_profile_is_assigned(self):
+        self.assertIn("if(InpEvaluateResearchSignals)", self.expert)
+        self.assertIn("DATA_ONLY_UNBOUND", self.expert)
+        self.assertIn("Pure observer/data-capture mode may run before research profile IDs are assigned.", self.expert)
+
     def test_expert_reuses_loss_aware_existing_collector(self):
         for token in (
             "CollectAvailableTicks()",
+            "CollectorAgeMs()",
+            "g_last_collector_new_us",
             "CopyTicksRange",
             "CQuoteCursor",
             "g_cursor_prefix_incomplete",
@@ -74,6 +83,8 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
     def test_expert_evaluates_candidate_and_only_logs_held_intent(self):
         for token in (
             "STR1_EvaluateCandidate",
+            "context.live_quote_seen=g_live_quote_seen",
+            "context.quote_age_ms=CollectorAgeMs()",
             "STR1_BuildTradeIntentFromCandidate",
             "E3_INTENT_PREPARED_HELD",
             "submit=false",

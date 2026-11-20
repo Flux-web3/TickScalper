@@ -3,13 +3,13 @@
 **Build scope:** runnable, read-only Tickmill DEMO Expert Advisor with loss-aware quote collection, STR-01 candidate evaluation and held TradeIntent evidence.  
 **Order submission:** hard-disabled. This build cannot open, modify or close broker positions.  
 **PR:** #18 — draft and unmerged.  
-**Instruments:** Tickmill DEMO EURUSD and XAUUSD, exact Market Watch symbol and profile IDs required.
+**Instruments:** Tickmill DEMO EURUSD and XAUUSD. The read-only collector can run before STR-01 profile calibration; exact symbol and owner-assigned instrument profile IDs become mandatory only when research candidate evaluation is enabled.
 
 ## Architecture
 
 The EA is based on the project's existing STR-01 v0.4.2 observer. It reuses its CopyTicksRange collector, active-millisecond quote cursor/reconciliation, warm-up/priming, tick-flag/value quality checks, bounded queues, run identity, polling/recovery logic, symbol metadata snapshot, telemetry streams and final reconciliation.
 
-The candidate module reuses the existing tick-momentum directional gates. It adds hard checks for exact broker/instrument/symbol identity, source run and quote sequence, quote age, an owner-approved broker-server-time session window, volatility bounds/approval, tick-flag review, collector integrity, existing symbol position/pending-order state and cooldown. The session window uses a half-open [start,end) interval, supports crossing midnight, and is never inferred from the session label; the owner supplies the broker-server hours and must revise them when server DST changes.
+The candidate module reuses the existing tick-momentum directional gates. It adds hard checks for exact broker/instrument/symbol identity, source run and quote sequence, age since the last collector-committed quote, a live OnTick event after priming, an owner-approved broker-server-time session window, volatility bounds/approval, tick-flag review, collector integrity, existing symbol position/pending-order state and cooldown. The session window uses a half-open [start,end) interval, supports crossing midnight, and is never inferred from the session label; the owner supplies the broker-server hours and must revise them when server DST changes.
 
 When an approved directional candidate passes the strategy review gates, the E3 bridge maps it to the existing E1/E2 STR1_TradeIntent contract. It requires:
 - Parameter-set, expected-net-edge and protective-exit model approvals.
@@ -21,7 +21,7 @@ The EA writes candidate, approval, intent and rejection state into the versioned
 
 ## Fail-closed defaults
 
-Signal evaluation, parameter/model approvals, tick-flag review, session/regime confirmation, owner-risk approval and cost-model approval all default to false. Session start/end hours default to 00:00/00:00, which is an invalid zero-length window; both the confirmation flag and a non-empty current server-time window are required. Instrument profile, exact symbol, parameter-set identity and model references are mandatory. Empty or uncalibrated values cannot produce a candidate/intent. The bridge independently checks the account trade mode and terminal connection, and submission is compile-time false.
+Signal evaluation, parameter/model approvals, tick-flag review, session/regime confirmation, owner-risk approval and cost-model approval all default to false. Session start/end hours default to 00:00/00:00, which is an invalid zero-length window; both the confirmation flag and a non-empty current server-time window are required. When signal evaluation is false, the EA can collect DEMO ticks with instrument-profile and expected-symbol inputs left blank; the output explicitly labels that capture DATA_ONLY_UNBOUND. Enabling candidate evaluation requires both fields to be assigned and matched. Instrument profile, exact symbol, parameter-set identity and model references are mandatory. Empty or uncalibrated values cannot produce a candidate/intent. The bridge independently checks the account trade mode and terminal connection, and submission is compile-time false.
 
 ## Files
 
@@ -37,7 +37,7 @@ Signal evaluation, parameter/model approvals, tick-flag review, session/regime c
 
 1. Run all Python suites and compile E0, E1/E2, candidate, E3 bridge probe and the actual Integrated DEMO EA with native MetaEditor at 0 errors / 0 warnings.
 2. Reconcile package manifest SHA-256 values, EX5 hashes, source branch head SHA and CI checked-out SHA.
-3. In an isolated Tickmill-Demo terminal, attach the Expert Advisor separately to the exact EURUSD and XAUUSD symbols with all strategy/approval inputs at defaults. Confirm DEMO/profile identity, clean collector priming, no order/deal/position tickets, and candidate/intent gates remain blocked by default.
+3. In an isolated Tickmill-Demo terminal, attach the Expert Advisor separately to EURUSD and XAUUSD. Keep InpEvaluateResearchSignals=false for the initial data-capture run; exact instrument-profile and expected-symbol inputs may remain blank in this mode. Confirm the DATA_ONLY_UNBOUND marker, clean collector priming and no order/deal/position tickets.
 4. Configure owner-approved research-only parameter and data-quality references only after profile review. Exercise synthetic tests and captured-data replay first; the owner-terminal E3 run must retain the exact EX5 SHA-256 and source branch SHA.
 5. Validate candidate generation and held-intent telemetry on matched DEMO market data. Do not treat a prepared intent as central-risk approval or an order.
 6. Complete E0 negative-preflight and supervised BUY/SELL server-side SL/close/History lifecycle tests.
