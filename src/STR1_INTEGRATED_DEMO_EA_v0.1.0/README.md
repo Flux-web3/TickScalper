@@ -17,7 +17,7 @@ When an approved directional candidate passes the strategy review gates, the E3 
 - Owner-approved risk inputs and a named execution cost model.
 - Positive Magic Number, lot volume between 0 and 0.01, account-currency risk ceiling, tick-aligned stop and optional target, spread/quote-age limits and a short-lived intent expiry.
 
-The EA writes candidate, approval, intent and rejection state into the versioned feature telemetry. Prepared intents are marked PREPARED_HELD and explicitly submit=false. A per-symbol temporary terminal lease is acquired with an atomic compare-and-set and a run-specific token. Release is also compare-and-set against that token; an old chart cannot clear a successor lease and the shared variable is not deleted during release.
+The EA writes candidate, approval, intent and rejection state into the versioned feature telemetry. Prepared intents are marked PREPARED_HELD and explicitly submit=false. A per-symbol temporary terminal lease is acquired with an atomic compare-and-set and a run-specific token. Release is also compare-and-set against that token; an old chart cannot clear a successor lease and the shared variable is not deleted during release. If the lease disappears during acquisition, the new chart fails closed rather than recreating a possibly still-owned lock.
 
 ## Fail-closed defaults
 
