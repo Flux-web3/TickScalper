@@ -1,0 +1,2 @@
+schema,build_id,tester_id,run_id,event_id,event_sequence,server_time,local_monotonic_us,event,state,symbol,side,detail,order_ticket,entry_deal,position_ticket,position_identifier,exit_deal,requested_volume,reference_price,requested_sl,retcode
+STR1_EXEC_SCHEMA_0.1,STR1_DEMO_EXEC_HARNESS_0.1.0,OWNER-001,PRE-XAUUSD-01,OWNER-001_PRE-XAUUSD-01_1,1,2026.11.20 03:57:07,10464,READY_UNARMED,READY_UNARMED,XAUUSD,BUY,InpArmExecution=false; no order can be sent.,0,0,0,0,0,0.00000000,0.00,0.00,0

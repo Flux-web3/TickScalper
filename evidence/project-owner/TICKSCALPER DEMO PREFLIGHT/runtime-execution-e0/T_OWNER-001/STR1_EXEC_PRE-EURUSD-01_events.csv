@@ -1,0 +1,2 @@
+schema,build_id,tester_id,run_id,event_id,event_sequence,server_time,local_monotonic_us,event,state,symbol,side,detail,order_ticket,entry_deal,position_ticket,position_identifier,exit_deal,requested_volume,reference_price,requested_sl,retcode
+STR1_EXEC_SCHEMA_0.1,STR1_DEMO_EXEC_HARNESS_0.1.0,OWNER-001,PRE-EURUSD-01,OWNER-001_PRE-EURUSD-01_1,1,2026.11.20 03:55:11,17853,READY_UNARMED,READY_UNARMED,EURUSD,BUY,InpArmExecution=false; no order can be sent.,0,0,0,0,0,0.00000000,0.00000,0.00000,0
