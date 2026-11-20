@@ -78,7 +78,7 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             "E3_INTENT_PREPARED_HELD",
             "submit=false",
             "NO ORDER SUBMITTED",
-            "STR1_E3_DEMO_SUBMISSION_ENABLED",
+            "STR1/Integration/STR1_CandidateTradeIntentBridge.mqh",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.expert)
