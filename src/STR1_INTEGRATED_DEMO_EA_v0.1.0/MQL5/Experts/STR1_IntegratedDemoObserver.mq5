@@ -4,11 +4,9 @@
 //| No broker order submission or position mutation is implemented.  |
 //+------------------------------------------------------------------+
 #property strict
-#property version "0.100"
+#property version "001.000"
 #property description "STR-01 Integrated Tickmill DEMO observer. Loss-aware tick collection, candidate evaluation and held TradeIntent logging only; no order execution."
 #property copyright "Tick Scalper Project"
-// No #property version is declared on purpose. Build identity lives in
-// BuildInfo.mqh (STR1_BUILD_ID) and in RELEASE_MANIFEST.md.
 
 #include <TickScalper/Core/BuildInfo.mqh>
 #include <TickScalper/Core/Str1Csv.mqh>
@@ -1302,7 +1300,13 @@ void SetDecisionBlocked(const string reason)
 
 void LogStateIfChanged(void)
   {
-   string key=StringFormat("%s|%d|%s",DirectionName(),(g_latest_decision.quality_candidate ? 1 : 0),g_latest_decision.reason);
+   string key=StringFormat("%s|%d|%s|%s|%s|%s|%s",DirectionName(),
+                           (g_latest_decision.quality_candidate ? 1 : 0),
+                           g_latest_decision.reason,
+                           CandidateStatusName(g_candidate_decision.status),
+                           g_candidate_decision.reason_code,
+                           IntentBridgeStatusName(g_intent_bridge_result.status),
+                           g_intent_bridge_result.reason_code+"|"+g_intent_bridge_result.intent_id);
    if(key==g_last_decision_key)
       return;
    g_last_decision_key=key;
@@ -1898,6 +1902,34 @@ bool WriteSymbolSnapshot(void)
    ok=SnapReq("EA_INPUT","InpHeartbeatSeconds",IntegerToString(InpHeartbeatSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpDeinitFlushBudgetMs",IntegerToString(InpDeinitFlushBudgetMs)) && ok;
    ok=SnapReq("EA_INPUT","InpEvaluateResearchSignals",BoolText(InpEvaluateResearchSignals)) && ok;
+   ok=SnapReq("EA_INPUT","InpExpectedBrokerProfileId",InpExpectedBrokerProfileId) && ok;
+   ok=SnapReq("EA_INPUT","InpExpectedInstrumentProfileId",InpExpectedInstrumentProfileId) && ok;
+   ok=SnapReq("EA_INPUT","InpExpectedSymbol",InpExpectedSymbol) && ok;
+   ok=SnapReq("EA_INPUT","InpParameterSetId",InpParameterSetId) && ok;
+   ok=SnapReq("EA_INPUT","InpParameterSetApproved",BoolText(InpParameterSetApproved)) && ok;
+   ok=SnapReq("EA_INPUT","InpParameterApprovalReference",InpParameterApprovalReference) && ok;
+   ok=SnapReq("EA_INPUT","InpExpectedNetEdgeModelApproved",BoolText(InpExpectedNetEdgeModelApproved)) && ok;
+   ok=SnapReq("EA_INPUT","InpExpectedNetEdgeModelId",InpExpectedNetEdgeModelId) && ok;
+   ok=SnapReq("EA_INPUT","InpProtectiveExitModelApproved",BoolText(InpProtectiveExitModelApproved)) && ok;
+   ok=SnapReq("EA_INPUT","InpProtectiveExitModelId",InpProtectiveExitModelId) && ok;
+   ok=SnapReq("EA_INPUT","InpMinRmsMidMoveTicks",DoubleToString(InpMinRmsMidMoveTicks,6)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxRmsMidMoveTicks",DoubleToString(InpMaxRmsMidMoveTicks,6)) && ok;
+   ok=SnapReq("EA_INPUT","InpMaxQuoteAgeMs",IntegerToString(InpMaxQuoteAgeMs)) && ok;
+   ok=SnapReq("EA_INPUT","InpTickFlagProfileReviewed",BoolText(InpTickFlagProfileReviewed)) && ok;
+   ok=SnapReq("EA_INPUT","InpApprovedSessionWindowConfirmed",BoolText(InpApprovedSessionWindowConfirmed)) && ok;
+   ok=SnapReq("EA_INPUT","InpVolatilityRegimeApproved",BoolText(InpVolatilityRegimeApproved)) && ok;
+   ok=SnapReq("EA_INPUT","InpCandidateCooldownSeconds",IntegerToString(InpCandidateCooldownSeconds)) && ok;
+   ok=SnapReq("EA_INPUT","InpOwnerRiskInputsApproved",BoolText(InpOwnerRiskInputsApproved)) && ok;
+   ok=SnapReq("EA_INPUT","InpOwnerRiskApprovalReference",InpOwnerRiskApprovalReference) && ok;
+   ok=SnapReq("EA_INPUT","InpCostModelApproved",BoolText(InpCostModelApproved)) && ok;
+   ok=SnapReq("EA_INPUT","InpCostModelId",InpCostModelId) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentMagicNumber",(string)InpIntentMagicNumber) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentRequestedVolumeLots",DoubleToString(InpIntentRequestedVolumeLots,8)) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentStopLossPrice",DoubleToString(InpIntentStopLossPrice,g_digits+1)) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentTakeProfitPrice",DoubleToString(InpIntentTakeProfitPrice,g_digits+1)) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentMaxRiskAccountCurrency",DoubleToString(InpIntentMaxRiskAccountCurrency,4)) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentMaxSpreadPoints",IntegerToString(InpIntentMaxSpreadPoints)) && ok;
+   ok=SnapReq("EA_INPUT","InpIntentMaxQuoteAgeSeconds",IntegerToString(InpIntentMaxQuoteAgeSeconds)) && ok;
    ok=SnapReq("EA_INPUT","InpOutputFolder",InpOutputFolder) && ok;
 
    if(!ok)
@@ -1927,6 +1959,15 @@ bool ValidateNumericInputs(void)
       InpRawQueueCapacity<1000 || InpAuxQueueCapacity<100 ||
       InpMaxLinesPerFlush<100 || InpFileFlushIntervalSeconds<1 ||
       InpHeartbeatSeconds<5 || InpDeinitFlushBudgetMs<100 ||
+      InpCandidateCooldownSeconds<1 || InpCandidateCooldownSeconds>3600 ||
+      InpMaxQuoteAgeMs<0 ||
+      !MathIsValidNumber(InpMinRmsMidMoveTicks) || InpMinRmsMidMoveTicks<0.0 ||
+      !MathIsValidNumber(InpMaxRmsMidMoveTicks) || InpMaxRmsMidMoveTicks<0.0 ||
+      !MathIsValidNumber(InpIntentRequestedVolumeLots) || InpIntentRequestedVolumeLots<0.0 ||
+      !MathIsValidNumber(InpIntentStopLossPrice) || InpIntentStopLossPrice<0.0 ||
+      !MathIsValidNumber(InpIntentTakeProfitPrice) || InpIntentTakeProfitPrice<0.0 ||
+      !MathIsValidNumber(InpIntentMaxRiskAccountCurrency) || InpIntentMaxRiskAccountCurrency<0.0 ||
+      InpIntentMaxSpreadPoints<0 || InpIntentMaxQuoteAgeSeconds<0 ||
       InpOutputFolder=="" || StringFind(InpOutputFolder,"..")>=0 || StringFind(InpOutputFolder,":")>=0)
       return(false);
    return(true);
@@ -2223,10 +2264,7 @@ int OnInit(void)
     if(!STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
        return(InitFail("OWNER_ASSIGNED_INSTRUMENT_PROFILE_ID_REQUIRED",INIT_PARAMETERS_INCORRECT));
     Print("STR1 E3 DEMO PROFILE VERIFIED: Tickmill-Demo only. Market data and candidate evaluation are read-only; any TradeIntent is held locally and never submitted.");
-   if(InpBrokerProfile==STR1_PROFILE_TICKMILL_LIVE)
-      Print("STR1 LIVE PROFILE: READ-ONLY market-data observation only. No order or position operations are present.");
-   else
-      Print("STR1 DEMO PROFILE: READ-ONLY market-data observation only. No order or position operations are present.");
+    Print("STR1 DEMO PROFILE: Tickmill-Demo confirmed; read-only market data and locally held intents only.");
    if(!ReadSymbolMetadata())
       return(InitFail("INVALID_SYMBOL_METADATA",INIT_FAILED));
    if(!g_tick_buffer.Init(InpTickBufferCapacity))

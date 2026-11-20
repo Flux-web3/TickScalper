@@ -124,6 +124,44 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.expert)
 
+    def test_ea_market_version_uses_required_three_by_three_format(self):
+        self.assertRegex(self.expert, r'#property version "\d{3}\.\d{3}"')
+
+    def test_e3_configuration_is_captured_in_owner_terminal_snapshot(self):
+        for token in (
+            'SnapReq("EA_INPUT","InpExpectedBrokerProfileId"',
+            'SnapReq("EA_INPUT","InpExpectedInstrumentProfileId"',
+            'SnapReq("EA_INPUT","InpExpectedSymbol"',
+            'SnapReq("EA_INPUT","InpParameterSetId"',
+            'SnapReq("EA_INPUT","InpParameterSetApproved"',
+            'SnapReq("EA_INPUT","InpExpectedNetEdgeModelApproved"',
+            'SnapReq("EA_INPUT","InpProtectiveExitModelApproved"',
+            'SnapReq("EA_INPUT","InpTickFlagProfileReviewed"',
+            'SnapReq("EA_INPUT","InpApprovedSessionWindowConfirmed"',
+            'SnapReq("EA_INPUT","InpVolatilityRegimeApproved"',
+            'SnapReq("EA_INPUT","InpOwnerRiskInputsApproved"',
+            'SnapReq("EA_INPUT","InpCostModelApproved"',
+            'SnapReq("EA_INPUT","InpIntentRequestedVolumeLots"',
+            'SnapReq("EA_INPUT","InpIntentMaxRiskAccountCurrency"',
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, self.expert)
+
+    def test_e3_numeric_inputs_fail_closed_on_invalid_values(self):
+        for token in (
+            "InpCandidateCooldownSeconds<1",
+            "InpCandidateCooldownSeconds>3600",
+            "InpMaxQuoteAgeMs<0",
+            "InpIntentRequestedVolumeLots<0.0",
+            "InpIntentStopLossPrice<0.0",
+            "InpIntentTakeProfitPrice<0.0",
+            "InpIntentMaxRiskAccountCurrency<0.0",
+            "InpIntentMaxSpreadPoints<0",
+            "InpIntentMaxQuoteAgeSeconds<0",
+        ):
+            with self.subTest(token=token):
+                self.assertIn(token, self.expert)
+
     def test_bridge_does_not_call_e1_or_e2(self):
         for token in (
             "EvaluateAndReserve(",
