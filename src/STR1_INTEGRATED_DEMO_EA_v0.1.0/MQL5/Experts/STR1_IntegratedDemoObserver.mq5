@@ -2121,7 +2121,7 @@ bool AcquireLock(void)
         }
 
       int error=GetLastError();
-      if(error==4501 && attempt==0)
+      if(error==ERR_GLOBALVARIABLE_NOT_FOUND && attempt==0)
          continue;
 
       PrintFormat("STR1 INIT FAILED: DUPLICATE_INSTANCE or occupied instance lease %s (error %d).",
