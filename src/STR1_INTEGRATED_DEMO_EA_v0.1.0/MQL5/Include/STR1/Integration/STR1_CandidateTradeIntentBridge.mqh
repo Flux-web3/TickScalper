@@ -40,6 +40,15 @@ struct SSTR1IntentBridgeResult
    bool     route_permitted;
    string   signal_id;
    string   intent_id;
+   string   broker_profile_id;
+   string   instrument_profile_id;
+   string   exact_symbol;
+   string   source_run_id;
+   ulong    source_quote_sequence;
+   string   parameter_set_id;
+   string   parameter_approval_reference;
+   string   expected_net_edge_model_id;
+   string   protective_exit_model_id;
    string   cost_model_id;
    string   risk_input_approval_reference;
    string   reason_code;
@@ -53,6 +62,15 @@ void STR1_ClearIntentBridgeResult(SSTR1IntentBridgeResult &result)
    result.route_permitted=false;
    result.signal_id="";
    result.intent_id="";
+   result.broker_profile_id="";
+   result.instrument_profile_id="";
+   result.exact_symbol="";
+   result.source_run_id="";
+   result.source_quote_sequence=0;
+   result.parameter_set_id="";
+   result.parameter_approval_reference="";
+   result.expected_net_edge_model_id="";
+   result.protective_exit_model_id="";
    result.cost_model_id="";
    result.risk_input_approval_reference="";
    result.reason_code="NOT_EVALUATED";
@@ -186,7 +204,10 @@ bool STR1_BuildTradeIntentFromCandidate(
       result.reason="The source quote is older than the candidate or E1/E2 execution envelope permits.";
       return(false);
      }
-   if(!envelope.demo_profile_verified ||
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED) ||
+      AccountInfoInteger(ACCOUNT_LOGIN)<=0 ||
+      AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
+      !envelope.demo_profile_verified ||
       !envelope.owner_risk_input_approved ||
       !STR1_IsSafeToken(envelope.risk_input_approval_reference,3,48) ||
       !envelope.cost_model_approved ||
@@ -289,6 +310,15 @@ bool STR1_BuildTradeIntentFromCandidate(
    result.route_permitted=STR1_E3_DemoSubmissionEnabled();
    result.signal_id=candidate.signal_id;
    result.intent_id=intent.intent_id;
+   result.broker_profile_id=context.broker_profile_id;
+   result.instrument_profile_id=context.instrument_profile_id;
+   result.exact_symbol=context.symbol;
+   result.source_run_id=context.source_run_id;
+   result.source_quote_sequence=context.source_quote_sequence;
+   result.parameter_set_id=config.parameter_set_id;
+   result.parameter_approval_reference=config.parameter_approval_reference;
+   result.expected_net_edge_model_id=config.expected_net_edge_model_id;
+   result.protective_exit_model_id=config.protective_exit_model_id;
    result.cost_model_id=envelope.cost_model_id;
    result.risk_input_approval_reference=envelope.risk_input_approval_reference;
    result.reason_code="INTENT_PREPARED_E2_E1_RUNTIME_GATES_PENDING";

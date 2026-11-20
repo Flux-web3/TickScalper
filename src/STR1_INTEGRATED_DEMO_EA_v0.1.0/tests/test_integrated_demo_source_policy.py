@@ -82,6 +82,22 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.probe)
 
+    def test_demo_terminal_account_is_checked_independently(self):
+        for token in ("TERMINAL_CONNECTED", "ACCOUNT_LOGIN",
+                      "ACCOUNT_TRADE_MODE", "ACCOUNT_TRADE_MODE_DEMO"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.bridge)
+
+    def test_audit_result_preserves_source_profile_and_model_approvals(self):
+        for token in ("result.broker_profile_id", "result.instrument_profile_id",
+                      "result.exact_symbol", "result.source_run_id",
+                      "result.source_quote_sequence", "result.parameter_set_id",
+                      "result.parameter_approval_reference",
+                      "result.expected_net_edge_model_id",
+                      "result.protective_exit_model_id"):
+            with self.subTest(token=token):
+                self.assertIn(token, self.bridge)
+
     def test_bridge_does_not_own_strategy_or_risk_policy(self):
         self.assertNotIn("SSTR1Config", self.bridge)
         self.assertNotIn("STR1_RiskPolicy", self.bridge)

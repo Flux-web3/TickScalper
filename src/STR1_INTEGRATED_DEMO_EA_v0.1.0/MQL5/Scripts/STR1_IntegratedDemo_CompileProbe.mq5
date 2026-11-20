@@ -133,6 +133,16 @@ void TestBuySellAndIdempotency(void)
          a.stop_loss_price==envelope.stop_loss_price &&
          a.max_risk_account_currency==envelope.max_risk_account_currency);
    Check("Intent id satisfies E2 safe token",STR1_IsSafeToken(a.intent_id,6,48));
+   Check("Bridge retains profile, source sequence and approval identities",
+         ra.broker_profile_id==context.broker_profile_id &&
+         ra.instrument_profile_id==context.instrument_profile_id &&
+         ra.exact_symbol==context.symbol &&
+         ra.source_run_id==context.source_run_id &&
+         ra.source_quote_sequence==context.source_quote_sequence &&
+         ra.parameter_set_id==config.parameter_set_id &&
+         ra.parameter_approval_reference==config.parameter_approval_reference &&
+         ra.expected_net_edge_model_id==config.expected_net_edge_model_id &&
+         ra.protective_exit_model_id==config.protective_exit_model_id);
 
    bool repeat=STR1_BuildTradeIntentFromCandidate(candidate,config,context,features,envelope,b,rb);
    Check("Repeated source signal creates the same intent id",
