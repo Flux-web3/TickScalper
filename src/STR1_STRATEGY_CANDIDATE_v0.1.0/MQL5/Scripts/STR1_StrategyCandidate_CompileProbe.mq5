@@ -257,6 +257,7 @@ void TestApprovalBoundaryAndIdentity(void)
    Check("lookback: mismatched feature-window size blocks candidate",
          first.reason_code=="FEATURE_LOOKBACK_MISMATCH");
 
+   features.sample_ticks=config.lookback_changes+1;
    config.expected_net_edge_model_approved=false;
    STR1_EvaluateCandidate(features,context,config,first);
    Check("approval: missing net-edge approval blocks E2 readiness",
