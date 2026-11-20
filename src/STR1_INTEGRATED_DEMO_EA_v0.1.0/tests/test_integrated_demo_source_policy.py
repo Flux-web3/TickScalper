@@ -94,6 +94,14 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertRegex(arm, r"g_live_quote_seen\s*=\s*false;[\s\S]*?g_ontick_seen\s*=\s*false;[\s\S]*?g_last_live_callback_us\s*=\s*0;[\s\S]*?EvaluateLatestFeatures\(\);")
         self.assertIn("!context.live_quote_seen", self.bridge)
 
+    def test_session_gate_requires_confirmed_os_time_sync(self):
+        self.assertIn("InpOsTimeSync==STR1_TIMESYNC_CONFIRMED_ON && ApprovedSessionWindowIsCurrent()", self.expert)
+
+    def test_feature_snapshot_and_candidate_keep_distinct_age_sources(self):
+        self.assertIn("g_latest_features.quote_age_ms=GateAgeMs();", self.expert)
+        self.assertIn("g_latest_features.quote_age_ms=callback_age_ms;", self.expert)
+        self.assertIn("context.quote_age_ms=CollectorAgeMs();", self.expert)
+
     def test_profile_family_uses_case_insensitive_symbol_prefix(self):
         self.assertIn('Str1StartsWithIgnoreCase(_Symbol,"EURUSD")', self.expert)
 
