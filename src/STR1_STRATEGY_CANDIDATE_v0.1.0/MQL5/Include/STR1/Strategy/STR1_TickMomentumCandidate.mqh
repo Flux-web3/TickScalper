@@ -1,7 +1,7 @@
 #ifndef STR1_TICK_MOMENTUM_CANDIDATE_MQH
 #define STR1_TICK_MOMENTUM_CANDIDATE_MQH
 
-#include <TickScalper/Features/FeatureEngine.mqh>
+#include <TickScalper/Strategies/TickMomentum.mqh>
 
 // Research candidate only. No TradeIntent construction or broker APIs.
 
@@ -38,8 +38,11 @@ struct SSTR1CandidateConfig
    double min_rms_mid_move_ticks;
    double max_rms_mid_move_ticks;
    bool   parameter_set_approved;
+   string parameter_approval_reference;
    bool   expected_net_edge_model_approved;
+   string expected_net_edge_model_id;
    bool   protective_exit_model_approved;
+   string protective_exit_model_id;
   };
 
 struct SSTR1CandidateContext
@@ -113,6 +116,21 @@ bool STR1_CandidateConfigValid(const SSTR1CandidateConfig &config,string &reason
       reason="NUMERIC_PARAMETER_INVALID_OR_UNCALIBRATED";
       return(false);
      }
+   if(config.parameter_set_approved && config.parameter_approval_reference=="")
+     {
+      reason="PARAMETER_APPROVAL_REFERENCE_MISSING";
+      return(false);
+     }
+   if(config.expected_net_edge_model_approved && config.expected_net_edge_model_id=="")
+     {
+      reason="NET_EDGE_MODEL_ID_MISSING";
+      return(false);
+     }
+   if(config.protective_exit_model_approved && config.protective_exit_model_id=="")
+     {
+      reason="PROTECTIVE_EXIT_MODEL_ID_MISSING";
+      return(false);
+     }
    return(true);
   }
 
@@ -133,7 +151,7 @@ bool STR1_CandidateFeaturesValid(const SFeatureSnapshot &features,string &reason
       features.directional_persistence<0.0 || features.directional_persistence>1.0 ||
       !MathIsValidNumber(features.velocity_ticks_per_second) ||
       !MathIsValidNumber(features.rms_mid_move_ticks) || features.rms_mid_move_ticks<0.0 ||
-      features.max_intertick_gap_ms<0 || features.lookback_elapsed_ms<=0)
+      features.max_intertick_gap_ms<0 || features.lookback_elapsed_ms<=0 || features.sample_ticks<3)
      {
       reason="FEATURE_VALUE_INVALID";
       return(false);
@@ -265,6 +283,12 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
       decision.reason="The feature snapshot is invalid.";
       return;
      }
+   if(features.sample_ticks!=config.lookback_changes+1)
+     {
+      decision.reason_code="FEATURE_LOOKBACK_MISMATCH";
+      decision.reason="The feature window does not match the parameter-set lookback.";
+      return;
+     }
    if(features.max_intertick_gap_ms>config.max_intertick_gap_ms)
      {
       decision.reason_code="INTERTICK_GAP_GATE";
@@ -277,12 +301,6 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
       decision.reason="The total feature window exceeds the configured maximum horizon.";
       return;
      }
-   if(features.spread_ticks>config.max_spread_ticks)
-     {
-      decision.reason_code="SPREAD_GATE";
-      decision.reason="The current spread exceeds the configured maximum.";
-      return;
-     }
    if(features.rms_mid_move_ticks<config.min_rms_mid_move_ticks ||
       features.rms_mid_move_ticks>config.max_rms_mid_move_ticks)
      {
@@ -291,32 +309,35 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
       return;
      }
 
-   ENUM_STR1_CANDIDATE_DIRECTION direction=STR1_SC_FLAT;
-   if(features.displacement_ticks>=config.min_displacement_ticks)
-      direction=STR1_SC_BUY;
-   else if(features.displacement_ticks<=-config.min_displacement_ticks)
-      direction=STR1_SC_SELL;
-   else
+   // Reuse the existing strategy engine; this wrapper adds profile, feed,
+   // session and approval gates without duplicating the directional algorithm.
+   SSTR1Config core_config;
+   core_config.min_displacement_ticks=config.min_displacement_ticks;
+   core_config.min_directional_persistence=config.min_directional_persistence;
+   core_config.max_spread_ticks=config.max_spread_ticks;
+   core_config.max_intertick_gap_ms=config.max_intertick_gap_ms;
+   core_config.max_lookback_elapsed_ms=config.max_feature_horizon_ms;
+   SSTR1Decision core_decision;
+   CTickMomentumStrategy core_strategy;
+   core_strategy.Evaluate(features,core_config,core_decision);
+   if(!core_decision.quality_candidate)
      {
-      decision.status=STR1_SC_FLAT_RESULT;
-      decision.reason_code="DISPLACEMENT_GATE";
-      decision.reason="No directional impulse meets the minimum displacement.";
+      decision.status=(core_decision.reason=="DISPLACEMENT_GATE" ||
+                       core_decision.reason=="PERSISTENCE_GATE" ||
+                       core_decision.reason=="ZERO_DIRECTION" ?
+                       STR1_SC_FLAT_RESULT : STR1_SC_BLOCKED);
+      decision.reason_code=core_decision.reason;
+      decision.reason="The existing STR-01 tick-momentum gates rejected this feature snapshot.";
       return;
      }
 
-   if(features.directional_persistence<config.min_directional_persistence)
-     {
-      decision.status=STR1_SC_FLAT_RESULT;
-      decision.reason_code="PERSISTENCE_GATE";
-      decision.reason="Directional persistence is below the configured minimum.";
-      return;
-     }
-
+   ENUM_STR1_CANDIDATE_DIRECTION direction=(core_decision.direction==STR1_BUY ?
+                                             STR1_SC_BUY : STR1_SC_SELL);
    decision.status=STR1_SC_DIRECTIONAL_CANDIDATE;
    decision.direction=direction;
    decision.directional_candidate=true;
    decision.signal_id=STR1_CandidateSignalId(config,context,features,direction);
-   decision.diagnostic_score=MathAbs(features.displacement_ticks)*features.directional_persistence;
+   decision.diagnostic_score=core_decision.raw_score;
 
    // This only permits presentation to E2; it is not risk approval or execution.
    decision.risk_review_eligible=(config.parameter_set_approved &&
