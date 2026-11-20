@@ -45,7 +45,7 @@ When research evaluation is enabled in a future, separately reviewed run, the ex
 - A valid, current owner-approved broker-server-time session window ([start,end)); overnight windows are supported. Equal start/end values block the window. The owner must account for broker server-time/DST changes.
 - A qualifying Bid/Ask OnTick callback after `CAPTURE_ARMED`; callbacks seen during warm-up or priming are discarded for candidate eligibility.
 - Quote age since the most recent quote committed by the reconciled CopyTicksRange collector to be within the configured maximum.
-- Collector integrity, reviewed tick flags, approved volatility range/regime, no position or pending order on the symbol, and elapsed cooldown.
+- Collector integrity, reviewed tick flags, approved volatility range/regime, no position or pending order on the symbol, no unexpired locally held intent, and elapsed cooldown. A stale quote invalidates an existing held intent immediately.
 - Explicit parameter, net-edge, protective-exit, cost-model and owner-risk references.
 
 Do not turn on research evaluation merely to test whether the EA loads. Complete profile/data-quality review and strategy calibration first.
