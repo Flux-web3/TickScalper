@@ -23,6 +23,8 @@ If a file is missing, preserve the rest of the run and document the omission in 
 
 ## Project-owner test evidence
 
+The E0 owner preflight has a distinct producer layout: `project-owner/TICKSCALPER DEMO PREFLIGHT/runtime-execution-e0/T_<TESTER-ID>/`. It emits one events/summary CSV pair per Run ID, not the observer's seven-file schema. See [the 20 November E0 evidence review](project-owner/TICKSCALPER%20DEMO%20PREFLIGHT/runtime-execution-e0/README.md).
+
 Owner-side platform evidence belongs under:
 - `project-owner/compilation/`
 - `project-owner/native-tests/`
