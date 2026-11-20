@@ -42,8 +42,8 @@ Pull-request CI validated PR head `a52e60442ee6f0ff938bd968965ad3b36774589a` in 
 - Existing E1/E2 source-policy tests: **75/75 passed**.
 - Native MetaEditor 5.0.0.6327 compiled the E0 harness, E1/E2 no-trade probe and STR-01 candidate synthetic probe: **0 errors / 0 warnings for each target**.
 - Build manifest: **15/15 file hashes and byte counts verified**.
-- Candidate probe EX5 SHA-256: `CB3042BBE8E444F48DE6C737E485BAE8EA2F60C1B302932B34567655DB837CAD`.
-- [Build artifact 14595234563](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978/artifacts/14595234563), created 20 November 2026 and due to expire 20 December 2026.
+- Candidate probe EX5 SHA-256: `712F84FA4E4E98DD2047C914B466FF38B407AAAD7A57C8538C2D331EFB4E14FA`.
+- [Build artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438), created 20 November 2026 and due to expire 20 December 2026.
 
 **Verification boundary:** CI compiled the synthetic probe; it did not execute that EX5 inside the owner's MT5 terminal. The in-terminal probe is still NOT RUN.
 
@@ -57,9 +57,9 @@ This flag gate is scoped to the exact broker/instrument data profile. Review evi
 
 ## E0 submission — 20 November 2026
 
-The owner submission under `evidence/project-owner/TICKSCALPER DEMO PREFLIGHT/runtime-execution-e0/` records both EURUSD and XAUUSD attached to Tickmill-Demo in `READY_UNARMED` state. Both summary CSVs report `NOT_ARMED_NO_TRADE`, with zero order, deal and position tickets. This clears the unarmed identity/attachment preflight only. It does **not** prove E0 order execution, paired BUY/SELL lifecycle, or E1/E2 runtime acceptance.
+The owner submission under `evidence/project-owner/TICKSCALPER DEMO PREFLIGHT/runtime-execution-e0/` records both EURUSD and XAUUSD attached to Tickmill-Demo in `READY_UNARMED` state. Both summary CSVs report `NOT_ARMED_NO_TRADE`, with zero order, deal and position tickets. This clears the unarmed identity/attachment preflight only. It does **not** prove E0 order execution, paired BUY/SELL lifecycle, or E1/E2 runtime acceptance. The attached EX5 hash/source commit is absent, so binary mapping to the latest CI artifact is unverified.
 
-The terminal journal includes an earlier Tickmill-Live session before the subsequent Tickmill-Demo login. The E0 EA attach/identity records occur after the DEMO login and name Tickmill-Demo / DEMO; do not describe the entire terminal journal as a DEMO-only session. Account identifiers, IPs and local device paths must remain redacted in shared evidence.
+The terminal Journal includes an earlier Tickmill-Live session before the subsequent Tickmill-Demo login. The E0 EA attach/identity records occur after the DEMO login and name Tickmill-Demo / DEMO; do not describe the entire Journal as a DEMO-only session. Account identifiers, IPs and local device paths were redacted from the committed Journal; an account-identifying screenshot was excluded.
 
 ## Remaining validation and promotion gates
 
