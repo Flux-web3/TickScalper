@@ -41,6 +41,7 @@ Keep these settings unchanged for the first observer run:
 This configuration collects and reconciles ticks without creating directional candidate or intent evidence. The InpMaxFeatureHorizonMs=0 default is deliberately uncalibrated and also fails candidate configuration validation.
 
 When research evaluation is enabled in a future, separately reviewed run, the exact symbol and owner-assigned instrument-profile ID become mandatory. The EA also requires:
+- `InpOsTimeSync = STR1_TIMESYNC_CONFIRMED_ON`; an unconfirmed host clock blocks candidate eligibility because `TimeTradeServer()` is calculated using terminal/PC time.
 - A valid, current owner-approved broker-server-time session window ([start,end)); overnight windows are supported. Equal start/end values block the window. The owner must account for broker server-time/DST changes.
 - A qualifying Bid/Ask OnTick callback after `CAPTURE_ARMED`; callbacks seen during warm-up or priming are discarded for candidate eligibility.
 - Quote age since the most recent quote committed by the reconciled CopyTicksRange collector to be within the configured maximum.
