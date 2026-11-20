@@ -1,0 +1,413 @@
+name: Privacy history repair
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "prepare = dry-run only; apply = force-update every branch after all checks"
+        required: true
+        type: choice
+        options: [prepare, apply]
+        default: prepare
+      confirm_apply:
+        description: "For apply only, enter REPAIR-TICKSCALPER-PRIVACY-2026-11-20"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tickscalper-privacy-history-repair
+  cancel-in-progress: false
+
+jobs:
+  repair:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Install git-filter-repo
+        run: |
+          python -m pip install --disable-pip-version-check git-filter-repo
+          git-filter-repo --version
+
+      - name: Clone and validate all branch refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          git clone --mirror "$URL" repo.git
+
+          cat > /tmp/expected-branches.txt <<'EOF'
+          audit/docs-and-evidence-reconciliation-2026-11-20
+          audit/final-docs-evidence-reconciliation-2026-11-20
+          audit/str01-docs-reconciliation-2026-11-20
+          docs/full-reconciliation-2026-11-20
+          docs/tickscalper-reconciliation-2026-11-20
+          feature/str01-demo-execution-harness-v0.1.0
+          feature/str01-e0-e1-execution-safety-hardening-v0.1.1
+          feature/str01-shared-execution-risk-core-e1-e2-v0.1.0
+          feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-current-e0-base
+          feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
+          feature/str01-strategy-candidate-v0.1.0
+          feature/str01-tester-coverage-probe-v0.1.0
+          feature/str01-v0.4.0
+          feature/str01-v0.4.1-tickmill-demo
+          feature/str01-v0.4.1-tickmill-live-readonly
+          feature/str01-v0.4.2-inputs-dropdown
+          main
+          EOF
+
+          git --git-dir=repo.git for-each-ref --format='%(refname:short)' refs/heads | sort > /tmp/actual-branches.txt
+          sort /tmp/expected-branches.txt -o /tmp/expected-branches.txt
+          diff -u /tmp/expected-branches.txt /tmp/actual-branches.txt
+          TAG_COUNT="$(git --git-dir=repo.git for-each-ref --format='%(refname)' refs/tags | wc -l | tr -d ' ')"
+          test "$TAG_COUNT" = "0"
+          git --git-dir=repo.git for-each-ref --format='%(refname:short) %(objectname)' refs/heads | sort > /tmp/old-heads.txt
+          echo "Validated 17 branches and no tags."
+
+      - name: Pre-scan every reachable blob
+        run: |
+          python - <<'PY'
+          import re, subprocess, sys
+          repo = "repo.git"
+          workflow_path = ".github/workflows/privacy-rewrite-repair.yml"
+
+          accounts = [b"5599" + b"2834", b"2539" + b"5266", b"4861" + b"88210"]
+          ips_expected = [
+              b"105.113." + b"111.213",
+              b"197.211." + b"59.183",
+              b"105.113." + b"116.243",
+              b"197.211." + b"59.187",
+              b"197.211." + b"59.192",
+          ]
+          account_field = re.compile(rb"Network[^\r\n]*?['\"]([0-9]{6,})['\"]")
+          ipv4 = re.compile(rb"(?<![0-9])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})(?![0-9])")
+          local_path = re.compile(rb"[A-Za-z]:\\Users\\.*?\\AppData\\Roaming\\MetaQuotes\\Terminal\\[A-Fa-f0-9]{16,}")
+
+          objects = subprocess.check_output(
+              ["git", "--git-dir="+repo, "rev-list", "--objects", "--all"], text=True
+          ).splitlines()
+          object_paths = {}
+          for line in objects:
+              parts = line.split(" ", 1)
+              object_paths.setdefault(parts[0], parts[1] if len(parts) > 1 else "")
+
+          proc = subprocess.Popen(
+              ["git", "--git-dir="+repo, "cat-file", "--batch"],
+              stdin=subprocess.PIPE, stdout=subprocess.PIPE
+          )
+          found_accounts, found_ips, found_paths = set(), set(), set()
+          unknown_accounts, unknown_ips, invalid_locations = [], [], []
+
+          for oid, path in object_paths.items():
+              proc.stdin.write((oid + "\n").encode("ascii"))
+              proc.stdin.flush()
+              header = proc.stdout.readline().split()
+              if len(header) < 3:
+                  raise SystemExit("cat-file returned a malformed header")
+              size = int(header[2])
+              data = proc.stdout.read(size)
+              proc.stdout.read(1)
+              if header[1] != b"blob":
+                  continue
+
+              account_values = set(account_field.findall(data))
+              ip_values = set(ipv4.findall(data)) - {b"127.0.0.1"}
+              has_path = bool(local_path.search(data))
+              if not (account_values or ip_values or has_path):
+                  continue
+              if not path.startswith("evidence/project-owner/") and path != workflow_path:
+                  invalid_locations.append(path)
+              found_accounts |= account_values
+              found_ips |= ip_values
+              if has_path:
+                  found_paths.add(path)
+              unknown_accounts.extend(x for x in account_values if x not in accounts)
+              unknown_ips.extend(x for x in ip_values if x not in ips_expected)
+
+          proc.stdin.close()
+          proc.wait()
+          if unknown_accounts or unknown_ips or invalid_locations:
+              raise SystemExit(
+                  "Pre-scan failed closed: unexpected account/IP or non-evidence location; "
+                  f"unexpected_account_count={len(unknown_accounts)}, "
+                  f"unexpected_ip_count={len(unknown_ips)}, other_paths={invalid_locations[:20]}"
+              )
+          if not found_accounts or not found_ips or not found_paths:
+              raise SystemExit("Pre-scan did not find the previously identified exposure classes.")
+          print("Pre-scan PASS.")
+          print("Expected MT5 account fields found:", len(found_accounts))
+          print("Expected external authorization IPs found:", len(found_ips))
+          print("Terminal-profile paths found in:", len(found_paths), "owner evidence blobs")
+          PY
+
+      - name: Snapshot branch trees, full commit graph and open PR topology
+        run: |
+          python - <<'PY'
+          import json, subprocess
+          repo = "repo.git"
+          refs = subprocess.check_output(
+              ["git", "--git-dir="+repo, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
+              text=True
+          ).splitlines()
+          trees = {}
+          branch_heads = {}
+          for line in refs:
+              sha, branch = line.split(" ", 1)
+              branch_heads[branch] = sha
+              raw = subprocess.check_output(["git", "--git-dir="+repo, "ls-tree", "-r", "-z", sha])
+              entries = {}
+              for record in raw.split(b"\0"):
+                  if not record:
+                      continue
+                  meta, path = record.split(b"\t", 1)
+                  mode, kind, blob = meta.decode("ascii").split()
+                  entries[path.decode("utf-8", "replace")] = {"mode": mode, "type": kind, "sha": blob}
+              trees[branch] = entries
+
+          graph_lines = subprocess.check_output(
+              ["git", "--git-dir="+repo, "rev-list", "--parents", "--all"], text=True
+          ).splitlines()
+          graph = {}
+          for line in graph_lines:
+              parts = line.split()
+              graph[parts[0]] = parts[1:]
+
+          pairs = {
+              "PR-7": ("main", "feature/str01-v0.4.1-tickmill-demo"),
+              "PR-8": ("feature/str01-v0.4.1-tickmill-demo", "feature/str01-v0.4.2-inputs-dropdown"),
+              "PR-9": ("feature/str01-v0.4.2-inputs-dropdown", "feature/str01-tester-coverage-probe-v0.1.0"),
+              "PR-10": ("feature/str01-v0.4.2-inputs-dropdown", "feature/str01-demo-execution-harness-v0.1.0"),
+              "PR-13": ("feature/str01-demo-execution-harness-v0.1.0", "feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2"),
+              "PR-14": ("feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2", "feature/str01-e0-e1-execution-safety-hardening-v0.1.1"),
+              "PR-15": ("feature/str01-e0-e1-execution-safety-hardening-v0.1.1", "feature/str01-strategy-candidate-v0.1.0"),
+              "PR-16": ("main", "audit/final-docs-evidence-reconciliation-2026-11-20"),
+              "PR-17": ("feature/str01-strategy-candidate-v0.1.0", "audit/docs-and-evidence-reconciliation-2026-11-20"),
+          }
+          relations = {}
+          for label, (base, head) in pairs.items():
+              base_sha, head_sha = branch_heads[base], branch_heads[head]
+              rc = subprocess.run(["git", "--git-dir="+repo, "merge-base", "--is-ancestor", base_sha, head_sha]).returncode
+              if rc not in (0, 1):
+                  raise SystemExit(f"Could not inspect {label} ancestry.")
+              ahead = int(subprocess.check_output(
+                  ["git", "--git-dir="+repo, "rev-list", "--count", f"{base_sha}..{head_sha}"], text=True
+              ).strip())
+              relations[label] = {"base": base, "head": head, "ancestor": rc == 0, "ahead": ahead}
+
+          for name, obj in [
+              ("/tmp/before-trees.json", trees),
+              ("/tmp/before-graph.json", graph),
+              ("/tmp/before-pr-relations.json", relations),
+          ]:
+              with open(name, "w", encoding="utf-8") as f:
+                  json.dump(obj, f, sort_keys=True)
+          print(f"Captured {len(trees)} branch trees, {len(graph)} commits and {len(relations)} PR relationships.")
+          PY
+
+      - name: Generate exact redaction rules and rewrite history
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          accounts = ["5599" + "2834", "2539" + "5266", "4861" + "88210"]
+          ips = [
+              "105.113." + "111.213",
+              "197.211." + "59.183",
+              "105.113." + "116.243",
+              "197.211." + "59.187",
+              "197.211." + "59.192",
+          ]
+          path_root = "C:\\Users\\lenovo thinkpad\\AppData\\Roaming\\MetaQuotes\\Terminal\\"
+          terminal_ids = ["29E91DA909EB" + "4475AB204481D1C2CE7D", "53785E099C92" + "7DB68A545C249CDBCE06"]
+          rules = []
+          rules += [value + "==>[REDACTED_ACCOUNT_ID]" for value in accounts]
+          rules += [value + "==>[REDACTED_IP]" for value in ips]
+          rules += [path_root + value + "==>[REDACTED_LOCAL_TERMINAL_PATH]" for value in terminal_ids]
+          with open("/tmp/replacements.txt", "w", encoding="utf-8") as f:
+              f.write("\n".join(rules) + "\n")
+          print("Generated exact redaction rules without embedding complete identifiers in workflow source.")
+          PY
+
+          cd repo.git
+          git-filter-repo --force --replace-text /tmp/replacements.txt \
+            --prune-empty never --prune-degenerate never \
+            --invert-paths \
+            --path ".github/workflows/privacy-rewrite-repair.yml"
+
+          git reflog expire --expire=now --all || true
+          git gc --prune=now
+
+      - name: Verify branch trees, commit graph, PR topology and every reachable blob
+        id: verify
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, re, subprocess
+          repo = "repo.git"
+          with open("/tmp/before-trees.json", encoding="utf-8") as f: before_trees = json.load(f)
+          with open("/tmp/before-graph.json", encoding="utf-8") as f: before_graph = json.load(f)
+          with open("/tmp/before-pr-relations.json", encoding="utf-8") as f: before_pr = json.load(f)
+
+          refs = subprocess.check_output(
+              ["git", "--git-dir="+repo, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"],
+              text=True
+          ).splitlines()
+          after_trees, heads = {}, {}
+          for line in refs:
+              sha, branch = line.split(" ", 1)
+              heads[branch] = sha
+              raw = subprocess.check_output(["git", "--git-dir="+repo, "ls-tree", "-r", "-z", sha])
+              entries = {}
+              for record in raw.split(b"\0"):
+                  if not record: continue
+                  meta, path = record.split(b"\t", 1)
+                  mode, kind, blob = meta.decode("ascii").split()
+                  entries[path.decode("utf-8", "replace")] = {"mode": mode, "type": kind, "sha": blob}
+              after_trees[branch] = entries
+
+          if set(before_trees) != set(after_trees):
+              raise SystemExit("Branch set changed.")
+
+          allowed_removed = {".github/workflows/privacy-rewrite-repair.yml"}
+          changed = set()
+          for branch, old in before_trees.items():
+              new = after_trees[branch]
+              for path in set(old) | set(new):
+                  if old.get(path) == new.get(path): continue
+                  changed.add(path)
+                  if path in allowed_removed and path not in new: continue
+                  if path.startswith("evidence/project-owner/") and path.lower().endswith((".log", ".txt")): continue
+                  raise SystemExit(f"Unexpected tree change on {branch}: {path}")
+              if any(p in new for p in allowed_removed):
+                  raise SystemExit(f"Temporary workflow remains on {branch}.")
+
+          # Verify every original commit remains mapped and every mapped parent list is identical.
+          commit_map = {}
+          with open(repo + "/filter-repo/commit-map", encoding="utf-8") as f:
+              for line in f:
+                  parts = line.split()
+                  if len(parts) == 2 and parts[0] != "old":
+                      commit_map[parts[0]] = parts[1]
+          if set(before_graph) - set(commit_map):
+              raise SystemExit(f"Missing {len(set(before_graph)-set(commit_map))} original commits in map.")
+          for old_sha, parents in before_graph.items():
+              new_sha = commit_map[old_sha]
+              mapped_parents = [commit_map[p] for p in parents]
+              actual = subprocess.check_output(
+                  ["git", "--git-dir="+repo, "rev-list", "--parents", "-n", "1", new_sha], text=True
+              ).strip().split()[1:]
+              if actual != mapped_parents:
+                  raise SystemExit(f"Commit graph topology changed at {old_sha}.")
+
+          after_pr = {}
+          for label, info in before_pr.items():
+              base_sha, head_sha = heads[info["base"]], heads[info["head"]]
+              rc = subprocess.run(["git", "--git-dir="+repo, "merge-base", "--is-ancestor", base_sha, head_sha]).returncode
+              if rc not in (0, 1): raise SystemExit(f"Unable to check {label}.")
+              ahead = int(subprocess.check_output(
+                  ["git", "--git-dir="+repo, "rev-list", "--count", f"{base_sha}..{head_sha}"], text=True
+              ).strip())
+              after_pr[label] = {"base": info["base"], "head": info["head"], "ancestor": rc == 0, "ahead": ahead}
+          if before_pr != after_pr:
+              raise SystemExit("An open PR base/head relationship changed.")
+
+          accounts = [b"5599" + b"2834", b"2539" + b"5266", b"4861" + b"88210"]
+          ips = [
+              b"105.113." + b"111.213",
+              b"197.211." + b"59.183",
+              b"105.113." + b"116.243",
+              b"197.211." + b"59.187",
+              b"197.211." + b"59.192",
+          ]
+          account_field = re.compile(rb"Network[^\r\n]*?['\"]([0-9]{6,})['\"]")
+          from_ip = re.compile(rb"from[^\r\n]{0,32}?(?<![0-9])(?:(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})\.){3}(?:25[0-5]|2[0-4][0-9]|1?[0-9]{1,2})(?![0-9])")
+          local_path = re.compile(rb"[A-Za-z]:\\Users\\.*?\\AppData\\Roaming\\MetaQuotes\\Terminal\\[A-Fa-f0-9]{16,}")
+          object_lines = subprocess.check_output(
+              ["git", "--git-dir="+repo, "rev-list", "--objects", "--all"], text=True
+          ).splitlines()
+          object_ids = set(line.split(" ", 1)[0] for line in object_lines)
+          proc = subprocess.Popen(["git", "--git-dir="+repo, "cat-file", "--batch"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+          residual = []
+          for oid in object_ids:
+              proc.stdin.write((oid + "\n").encode("ascii")); proc.stdin.flush()
+              header = proc.stdout.readline().split()
+              if len(header) != 3: raise SystemExit("Malformed cat-file response.")
+              size = int(header[2]); data = proc.stdout.read(size); proc.stdout.read(1)
+              if header[1] != b"blob": continue
+              flags = []
+              if any(value in data for value in accounts): flags.append("known-account-id")
+              if any(value in data for value in ips): flags.append("known-external-ip")
+              if account_field.search(data): flags.append("network-account-field")
+              if from_ip.search(data): flags.append("external-ip-field")
+              if local_path.search(data): flags.append("local-terminal-path")
+              if flags:
+                  residual.append(",".join(flags))
+                  if len(residual) >= 20: break
+          proc.stdin.close(); proc.wait()
+          if residual:
+              raise SystemExit("Reachable sensitive blob scan failed: " + repr(residual))
+
+          report = {
+              "branch_count": len(after_trees),
+              "reachable_commit_count": len(before_graph),
+              "branch_tree_preservation": "PASS; only owner log/text redactions and temporary workflow removal",
+              "commit_graph_preservation": "PASS; all original commits retained with identical mapped parent lists",
+              "open_pr_stack_preservation": "PASS; all nine relationships unchanged",
+              "reachable_blob_privacy_scan": "PASS; exact IDs, external IPs, network fields and local paths absent",
+              "changed_head_tree_paths": sorted(changed),
+              "rewritten_branch_heads": [{"name": b, "sha": heads[b]} for b in sorted(heads)],
+          }
+          with open("/tmp/rewrite-report.json", "w", encoding="utf-8") as f: json.dump(report, f, indent=2)
+          with open("/tmp/rewrite-report.md", "w", encoding="utf-8") as f:
+              f.write("# TickScalper privacy repair report\n\n")
+              f.write(f"- Branches preserved: {len(after_trees)}\n")
+              f.write(f"- Reachable commits: {len(before_graph)}\n")
+              f.write("- Source/implementation files: **PRESERVED**\n")
+              f.write("- Commit parent topology: **PASS**\n")
+              f.write("- Nine open PR stack relationships: **PASS**\n")
+              f.write("- Reachable blob privacy scan (exact IDs, external IPs, network fields, local paths): **PASS**\n\n")
+              f.write("## Rewritten branch heads\n\n")
+              for b in sorted(heads): f.write(f"- {b} -> {heads[b]}\n")
+              f.write("\n## Changed paths\n\n")
+              for p in sorted(changed): f.write(f"- {p}\n")
+          print(f"PASS: {len(after_trees)} branches, {len(before_graph)} commits, 9 PR relationships; all reachable sensitive patterns removed.")
+          PY
+          cp /tmp/rewrite-report.md "$GITHUB_WORKSPACE/rewrite-report.md"
+          cp /tmp/rewrite-report.json "$GITHUB_WORKSPACE/rewrite-report.json"
+
+      - name: Atomically update every remote branch ref
+        if: ${{ inputs.mode == 'apply' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CONFIRM: ${{ inputs.confirm_apply }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM" = "REPAIR-TICKSCALPER-PRIVACY-2026-11-20"
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${REPOSITORY}.git"
+          git --git-dir=repo.git remote add origin "$URL"
+          git --git-dir=repo.git push --atomic --force origin '+refs/heads/*:refs/heads/*'
+          git ls-remote --heads "$URL" | awk '{branch=$2; sub("^refs/heads/","",branch); print branch" "$1}' | sort > /tmp/remote-heads.txt
+          git --git-dir=repo.git for-each-ref --format='%(refname:short) %(objectname)' refs/heads | sort > /tmp/local-heads.txt
+          diff -u /tmp/local-heads.txt /tmp/remote-heads.txt
+          echo "All 17 remote branch refs match the rewritten mirror."
+
+      - name: Write job summary
+        if: always()
+        run: |
+          if [ -f /tmp/rewrite-report.md ]; then cat /tmp/rewrite-report.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "${{ inputs.mode }}" = "prepare" ]; then echo "**Mode:** PREPARE — no refs pushed." >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "${{ inputs.mode }}" = "apply" ]; then echo "**Mode:** APPLY — verified branch refs pushed." >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload verification report
+        if: always() && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tickscalper-privacy-repair-report
+          path: |
+            rewrite-report.md
+            rewrite-report.json
+          retention-days: 14
