@@ -1,14 +1,13 @@
 # STR-01 Integrated DEMO EA — E3 Acceptance Matrix v0.1.0
 
-**Runtime implementation commit:** `4647d9dfd335fb3d000d4b12b547c1fe15d66d68`  
-**Latest verified build/package provenance commit:** `b90c733b9bb205bc7be56900008c70246b71bd7b`  
+**Latest runtime-source correction:** `95d4f9caed07d844b743aa7feaa9b35e8835c6eb`  
+**Latest verified build/package provenance commit:** `78d5ab47a139333aa0c8c7fba849cd1d23835153`  
 **PR:** [#18](https://github.com/Flux-web3/TickScalper/pull/18) — open, draft and unmerged.  
 **Base:** `audit/docs-and-evidence-reconciliation-2026-11-20` (`e40d3cec343b351d2aa599b9e7ab2e38e845b8ac`).  
-**Runtime-code CI:** push [44782263053](https://github.com/Flux-web3/TickScalper/actions/runs/44782263053) and PR [44782276410](https://github.com/Flux-web3/TickScalper/actions/runs/44782276410), both passed.  
-**Current-PR-head reconciliation CI:** push [44782780590](https://github.com/Flux-web3/TickScalper/actions/runs/44782780590) and PR [44782792090](https://github.com/Flux-web3/TickScalper/actions/runs/44782792090), both passed.  
+**Final-head CI:** push [44826219298](https://github.com/Flux-web3/TickScalper/actions/runs/44826219298) and PR [44826228647](https://github.com/Flux-web3/TickScalper/actions/runs/44826228647), both passed.  
 **MetaEditor / terminal build:** 5.0.0.6327.
 
-The subsequent PR changes after runtime implementation are acceptance-matrix-only revisions; there are no runtime-source changes after `4647d9`.
+The runtime-source correction after the earlier integration commit hardens vanished-lease handling; subsequent changes reconcile regression coverage and operator documentation. The package manifest records the exact checked-out commit.
 
 ## Build and source acceptance
 
@@ -27,37 +26,38 @@ The subsequent PR changes after runtime implementation are acceptance-matrix-onl
 | E3 bridge | Approved candidate maps to the versioned E1/E2 TradeIntent contract, preserving source quote/run, profile, parameter/model, cost and owner-risk references | **PASS — bridge probe compiles; owner-terminal probe pending** |
 | Intent identity | Canonical 64-bit FNV-1a offset used for deterministic bridge ID; downstream E1 retains durable idempotency and duplicate rejection responsibility | **PASS — source regression and compile; not a cryptographic identifier** |
 | Per-symbol chart lease | Temporary terminal global variable acquired atomically by compare-and-set; per-run token required for release; no check-then-act acquisition or unconditional delete | **PASS — source regression and compile; concurrent-chart terminal test pending** |
+| Vanished lease during acquisition | Missing lease between temp-variable creation and compare-and-set fails initialisation; no automatic recreation/reacquisition that could admit a second chart | **PASS — explicit regression test; external/manual deletion remains prohibited** |
 | Non-submission boundary | No E1 execution-adapter/E2 risk-governor route, no OrderSend/OrderCheck/CTrade/position mutation API; compile-time submission switch is false | **PASS — source-policy coverage** |
 | CSV schema alignment | Seven header/row writer pairs reconciled after accounting for the 11-field identity prefix; queue rejects any row field-count mismatch | **PASS — events 34, raw 36, callbacks 21, features 50, polls 36, snapshot 16, summary 62 fields** |
 | Dependency reconciliation | Seven copied STR1 v0.4.2 include files byte-identical; the three differences are intentionally scoped build identity, supported broker/instrument profile policy and E3 telemetry schema | **PASS — compared against canonical source** |
-| Python source-policy regression | E1/E2 75; candidate 10; integrated E3 32 | **PASS — 117/117** |
+| Python source-policy regression | E1/E2 75; candidate 10; integrated E3 33 | **PASS — 118/118** |
 | Native MetaEditor build | E0 harness, E1/E2 probe, candidate probe, E3 bridge probe and actual Integrated DEMO EA | **PASS — 5/5 targets, each 0 errors / 0 warnings** |
 | Binary provenance | Every EX5 digest in compile-results matches its packaged binary | **PASS — 5/5** |
 | Artifact manifest | Manifest source SHA and checked-out SHA equal the package provenance commit; every packaged manifest file independently matches byte count and SHA-256 | **PASS — 38/38 entries** |
 
 ## Current PR-head build artifact
 
-**Push artifact:** [TickScalper-MetaEditor-build — artifact 14652443856](https://github.com/Flux-web3/TickScalper/actions/runs/44782780590/artifacts/14652443856)
+**Final-head push artifact:** [TickScalper-MetaEditor-build — artifact 14673279219](https://github.com/Flux-web3/TickScalper/actions/runs/44826219298/artifacts/14673279219)
 
 | Item | SHA-256 / value |
 |---|---|
 | Runtime implementation commit | `4647d9dfd335fb3d000d4b12b547c1fe15d66d68` |
-| Package source and checked-out commit | `b90c733b9bb205bc7be56900008c70246b71bd7b` |
-| CI run ID | `44782780590` |
-| Outer GitHub ZIP | `8324BA0A365DB17A1B3137C1038917CA439B4F0E262517AB12FDF8D7265A9771` |
-| Inner `TickScalper_MT5_build.zip` | `E6E5BABDDA820E9FACB4DFF56AD4AC76612C551FDC879DF1508E6074749F8FA2` |
-| Integrated EA EX5 | `D7EB52F2DF54BA9739316C119AFCD7BBA3A67EB805014CF23B180DEFD5211633` |
+| Package source and checked-out commit | `78d5ab47a139333aa0c8c7fba849cd1d23835153` |
+| CI run ID | `44826219298` |
+| Outer GitHub ZIP | `502BCE672CC77D00D55DA43BB8F9AE3287510EF29F4B0579C415E3BE2F8D979D` |
+| Inner `TickScalper_MT5_build.zip` | `009C2567584161DAAFCDFAD0775CD4BB512AA894C7C7F45D5840395CD45E8137` |
+| Integrated EA EX5 | `241D5E6D72753732982CCF77671709DCFE982445645563E82576963A1E65D3B7` |
 | Manifest entries | 38/38 SHA-256 and byte-count matches |
 
 **Compiler-result binary hashes:**
 
 | Target | Errors | Warnings | EX5 SHA-256 |
 |---|---:|---:|---|
-| E0 execution harness | 0 | 0 | `3A98BA115897CFE1322EA72211E8FC5629B6937612EC28F36865CB5C101906D5` |
-| E1/E2 execution-core probe | 0 | 0 | `FBF60394977952BC6F32EABCBC524A7F113920E4DD619C38A1F2356555107F7E` |
-| STR-01 candidate probe | 0 | 0 | `833410D138204915416D416936FFD06B3BC92FBC832938F61E7D6CC08B91ED28` |
-| E3 bridge probe | 0 | 0 | `65EA8038DE6554D3392FDA9704BC967CFB452CB6A41146F66BA97F1B064103DB` |
-| Integrated DEMO EA | 0 | 0 | `D7EB52F2DF54BA9739316C119AFCD7BBA3A67EB805014CF23B180DEFD5211633` |
+| E0 execution harness | 0 | 0 | `482C6F8D979813094B001E407F6EF0A4D2B3345F95A6F3606EA629D9C121E81E` |
+| E1/E2 execution-core probe | 0 | 0 | `83C5BA26D628B18F21B490D8FFED035237B02D1D98D4B59400734937AF2CFA63` |
+| STR-01 candidate probe | 0 | 0 | `001DE80CC401579F6B988D370EA547F7BB53698139BC6E4274207AE6EF48C1C1` |
+| E3 bridge probe | 0 | 0 | `97BFBA242BD585934D0140FEADC66056CBAD565FDBC2C960D19B8D8CABF3E0AB` |
+| Integrated DEMO EA | 0 | 0 | `241D5E6D72753732982CCF77671709DCFE982445645563E82576963A1E65D3B7` |
 
 All five EX5 file bytes were hashed independently and match these compiler-result values. MetaEditor records process exit code 1 for each one-file compile, but the workflow verdict is explicitly based on each complete compiler log's `0 errors, 0 warnings` result plus deletion-before-build and presence/hash verification of the newly generated EX5. No compiler error or warning is being waived.
 
