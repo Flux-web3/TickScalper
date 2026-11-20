@@ -2319,9 +2319,9 @@ int OnInit(void)
    g_profile_name=Str1ProfileName(InpBrokerProfile);
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
-    string instrument_family=(Str1StartsWithIgnoreCase(_Symbol,"EURUSD") ? "EURUSD" : "XAUUSD");
-    string instrument_profile_tag=(InpExpectedInstrumentProfileId=="" ? "DATA_ONLY_UNBOUND" : InpExpectedInstrumentProfileId);
-    g_profile_id=g_profile_name+"_"+instrument_family+"_STR1_INTEGRATED_DEMO_EA_V0_1_0_"+instrument_profile_tag;
+   string instrument_family=(Str1StartsWithIgnoreCase(_Symbol,"EURUSD") ? "EURUSD" : "XAUUSD");
+   string instrument_profile_tag=(InpExpectedInstrumentProfileId=="" ? "DATA_ONLY_UNBOUND" : InpExpectedInstrumentProfileId);
+   g_profile_id=g_profile_name+"_"+instrument_family+"_STR1_INTEGRATED_DEMO_EA_V0_1_0_"+instrument_profile_tag;
    g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
                Str1Sanitize(g_tester_id)+","+Str1Sanitize(g_profile_name)+","+Str1Sanitize(g_company)+","+
                Str1Sanitize(g_server)+","+Str1Sanitize(g_account_mode)+","+Str1Sanitize(_Symbol)+","+
@@ -2366,28 +2366,27 @@ int OnInit(void)
       return(InitFail(reason,INIT_PARAMETERS_INCORRECT));
    if(!Str1ValidateBrokerProfile(InpBrokerProfile,account_mode,g_company,g_server,InpAccountServer,_Symbol,reason))
       return(InitFail(reason,INIT_FAILED));
-    if(InpBrokerProfile!=STR1_PROFILE_TICKMILL_DEMO || account_mode!=ACCOUNT_TRADE_MODE_DEMO)
-       return(InitFail("INTEGRATED_DEMO_EA_REQUIRES_TICKMILL_DEMO_ACCOUNT",INIT_FAILED));
-    if(InpExpectedBrokerProfileId!=g_profile_name)
-       return(InitFail("EXPECTED_BROKER_PROFILE_ID_MISMATCH",INIT_PARAMETERS_INCORRECT));
-    if(InpEvaluateResearchSignals)
-      {
-       if(InpExpectedSymbol=="" || InpExpectedSymbol!=_Symbol)
-          return(InitFail("EXACT_EXPECTED_MARKET_WATCH_SYMBOL_REQUIRED_FOR_RESEARCH",INIT_PARAMETERS_INCORRECT));
-       if(!STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
-          return(InitFail("OWNER_ASSIGNED_INSTRUMENT_PROFILE_ID_REQUIRED_FOR_RESEARCH",INIT_PARAMETERS_INCORRECT));
-      }
-    else
-      {
-       // Pure observer/data-capture mode may run before research profile IDs are assigned.
-       // Supplying a mismatched optional symbol is still rejected.
-       if(InpExpectedSymbol!="" && InpExpectedSymbol!=_Symbol)
-          return(InitFail("OPTIONAL_EXPECTED_SYMBOL_MISMATCH",INIT_PARAMETERS_INCORRECT));
-       if(InpExpectedInstrumentProfileId!="" && !STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
-          return(InitFail("OPTIONAL_INSTRUMENT_PROFILE_ID_INVALID",INIT_PARAMETERS_INCORRECT));
-      }
-    Print("STR1 E3 DEMO PROFILE VERIFIED: Tickmill-Demo only. Market data and candidate evaluation are read-only; any TradeIntent is held locally and never submitted.");
-    Print("STR1 DEMO PROFILE: Tickmill-Demo confirmed; read-only market data and locally held intents only.");
+   if(InpBrokerProfile!=STR1_PROFILE_TICKMILL_DEMO || account_mode!=ACCOUNT_TRADE_MODE_DEMO)
+      return(InitFail("INTEGRATED_DEMO_EA_REQUIRES_TICKMILL_DEMO_ACCOUNT",INIT_FAILED));
+   if(InpExpectedBrokerProfileId!=g_profile_name)
+      return(InitFail("EXPECTED_BROKER_PROFILE_ID_MISMATCH",INIT_PARAMETERS_INCORRECT));
+   if(InpEvaluateResearchSignals)
+     {
+      if(InpExpectedSymbol=="" || InpExpectedSymbol!=_Symbol)
+         return(InitFail("EXACT_EXPECTED_MARKET_WATCH_SYMBOL_REQUIRED_FOR_RESEARCH",INIT_PARAMETERS_INCORRECT));
+      if(!STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
+         return(InitFail("OWNER_ASSIGNED_INSTRUMENT_PROFILE_ID_REQUIRED_FOR_RESEARCH",INIT_PARAMETERS_INCORRECT));
+     }
+   else
+     {
+      // Pure observer/data-capture mode may run before research profile IDs are assigned.
+      // Supplying a mismatched optional symbol is still rejected.
+      if(InpExpectedSymbol!="" && InpExpectedSymbol!=_Symbol)
+         return(InitFail("OPTIONAL_EXPECTED_SYMBOL_MISMATCH",INIT_PARAMETERS_INCORRECT));
+      if(InpExpectedInstrumentProfileId!="" && !STR1_CandidateTokenValid(InpExpectedInstrumentProfileId))
+         return(InitFail("OPTIONAL_INSTRUMENT_PROFILE_ID_INVALID",INIT_PARAMETERS_INCORRECT));
+     }
+   Print("STR1 E3 DEMO PROFILE VERIFIED: Tickmill-Demo only. Market data and candidate evaluation are read-only; any TradeIntent is held locally and never submitted.");
    if(!ReadSymbolMetadata())
       return(InitFail("INVALID_SYMBOL_METADATA",INIT_FAILED));
    if(!g_tick_buffer.Init(InpTickBufferCapacity))
@@ -2424,7 +2423,7 @@ int OnInit(void)
    g_in_init=false;
 
    Print("STR1 INTEGRATED DEMO EA v0.1.0 READY | read-only collection; no order routing; held intents only.");
-    return(INIT_SUCCEEDED);
+   return(INIT_SUCCEEDED);
   }
 
 void OnDeinit(const int reason)
