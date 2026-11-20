@@ -10,6 +10,7 @@ on:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
       - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
       - "src/STR1_STRATEGY_CANDIDATE_v0.1.0/**"
+      - "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/**"
       - ".github/workflows/compile-mt5-native.yml"
 
 permissions:
@@ -43,6 +44,15 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Set-Location "src/STR1_STRATEGY_CANDIDATE_v0.1.0"
+          python -m compileall -q tests
+          python -m unittest discover -s tests -v
+
+      - name: Run STR-01 integrated DEMO source-policy regression suite
+        if: hashFiles('src/STR1_INTEGRATED_DEMO_EA_v0.1.0/tests/test_integrated_demo_source_policy.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-Location "src/STR1_INTEGRATED_DEMO_EA_v0.1.0"
           python -m compileall -q tests
           python -m unittest discover -s tests -v
 
@@ -159,6 +169,22 @@ jobs:
           Copy-Item $candidateModule,$candidateProbe build-artifacts/Candidate/ -Force
           "STR1_CANDIDATE_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
+          if ($env:E1_E2_PRESENT -ne "true" -or $env:STR1_CANDIDATE_PRESENT -ne "true") {
+            throw "Integrated DEMO build requires both the E1/E2 execution core and STR-01 candidate."
+          }
+          $integrationModule = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/STR1/Integration/STR1_CandidateTradeIntentBridge.mqh"
+          $integrationProbe = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Scripts/STR1_IntegratedDemo_CompileProbe.mq5"
+          foreach ($required in @($integrationModule,$integrationProbe)) {
+            if (-not (Test-Path $required)) { throw "Integrated DEMO build dependency missing: $required" }
+          }
+          $integrationIncludeTarget = Join-Path $mql5Root "Include\STR1\Integration"
+          New-Item -ItemType Directory -Force $integrationIncludeTarget | Out-Null
+          Copy-Item $integrationModule (Join-Path $integrationIncludeTarget "STR1_CandidateTradeIntentBridge.mqh") -Force
+          Copy-Item $integrationProbe (Join-Path $mql5Root "Scripts\STR1_IntegratedDemo_CompileProbe.mq5") -Force
+          New-Item -ItemType Directory -Force build-artifacts/Integration | Out-Null
+          Copy-Item $integrationModule,$integrationProbe build-artifacts/Integration/ -Force
+          "STR1_INTEGRATION_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Compile with native MetaEditor
         shell: pwsh
         run: |
@@ -171,6 +197,9 @@ jobs:
           }
           if ($env:STR1_CANDIDATE_PRESENT -eq "true") {
             $items += @{ Name="STR1_StrategyCandidate_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_StrategyCandidate_CompileProbe.mq5"); Dir="build-artifacts/Candidate" }
+          }
+          if ($env:STR1_INTEGRATION_PRESENT -eq "true") {
+            $items += @{ Name="STR1_IntegratedDemo_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_IntegratedDemo_CompileProbe.mq5"); Dir="build-artifacts/Integration" }
           }
           $results = @()
           foreach ($item in $items) {
@@ -241,7 +270,7 @@ jobs:
             })
           }
           $manifest | ConvertTo-Json -Depth 8 | Set-Content build-artifacts/manifest.json -Encoding utf8
-          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
+          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
 
       - name: Upload logs, EX5 binaries and package
         if: always()
