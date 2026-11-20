@@ -2118,7 +2118,7 @@ bool AcquireLock(void)
 
    // Bind the lease to this run so a stale owner cannot release a successor's lock.
    // FNV-1a is used only to derive a terminal-local lease token, not as security.
-   ulong token_bits=1469598103934665603;
+   ulong token_bits=0xCBF29CE484222325;
    for(int i=0;i<StringLen(g_run_id);i++)
      {
       token_bits^=(ulong)StringGetCharacter(g_run_id,i);
