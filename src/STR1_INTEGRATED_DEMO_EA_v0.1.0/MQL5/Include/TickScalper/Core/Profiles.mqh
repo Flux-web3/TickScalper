@@ -233,8 +233,8 @@ bool Str1ValidateBrokerProfile(const ENUM_STR1_BROKER_PROFILE profile,
       reason="SERVER_MISMATCH";
       return(false);
      }
-   bool supported_symbol=(Str1StartsWithIgnoreCase(symbol,"EURUSD") ||
-                          Str1StartsWithIgnoreCase(symbol,"XAUUSD"));
+   bool supported_symbol=(Str1StartsWithIgnoreCase(symbol,STR1_SUPPORTED_SYMBOL_PREFIX_EURUSD) ||
+                          Str1StartsWithIgnoreCase(symbol,STR1_SUPPORTED_SYMBOL_PREFIX_XAUUSD));
    if(!supported_symbol)
      {
       reason="SYMBOL_NOT_EURUSD_OR_XAUUSD";
