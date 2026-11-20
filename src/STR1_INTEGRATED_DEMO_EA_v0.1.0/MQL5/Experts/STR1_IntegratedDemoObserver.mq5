@@ -1522,6 +1522,7 @@ void TryArm(void)
    // Discard all callbacks observed during warm-up/priming. Candidate eligibility
    // requires a fresh qualifying OnTick after the reconciled capture is armed.
    g_live_quote_seen=false;
+   g_ontick_seen=false;
    g_last_live_callback_us=0;
    g_state=STR1_STATE_ARMED;
    g_armed_ever=true;
