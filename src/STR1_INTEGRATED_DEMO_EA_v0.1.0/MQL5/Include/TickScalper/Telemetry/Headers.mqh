@@ -1,8 +1,8 @@
 #ifndef TICKSCALPER_HEADERS_MQH
 #define TICKSCALPER_HEADERS_MQH
 
-// Single source of truth for the v0.4.2 successor output schemas (STR1_SCHEMA_4.2).
-// Keep these field lists aligned with the v0.4.2 native schema tests.
+// Single source of truth for the integrated observer output schemas (STR1_E3_SCHEMA_0.1).
+// Collector/event fields retain v0.4.2 ancestry; feature rows extend it with E3 candidate/intent telemetry.
 // Every data row starts with the 11 identity fields below.
 #define STR1_ID_FIELDS "build_id,schema_version,run_id,tester_id,broker_profile,company,server,account_mode,symbol,profile_id,config_id"
 
