@@ -1,7 +1,7 @@
 //+------------------------------------------------------------------+
-//| TickScalper STR-01 v0.4.2 - Tickmill DEMO/LIVE read-only data observer   |
-//| READ-ONLY market-data validation observer. It contains no code   |
-//| that can send, modify or cancel orders or manage positions.      |
+//| STR-01 Integrated DEMO EA v0.1.0                                  |
+//| Tickmill-Demo only; read-only collection and held TradeIntents.   |
+//| No broker order submission or position mutation is implemented.  |
 //+------------------------------------------------------------------+
 #property strict
 #property version "0.100"

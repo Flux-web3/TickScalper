@@ -1,46 +1,50 @@
 # STR-01 Integrated DEMO EA — E3 bridge v0.1.0
 
-**Build scope:** STR-01 candidate-to-E1/E2 TradeIntent bridge and compile/probe target. This is not yet a submission-capable trading EA.  
-**Submission:** hard-disabled in source (STR1_E3_DEMO_SUBMISSION_ENABLED=false).  
-**Base:** PR #17 documentation/evidence-reconciliation branch.  
-**Instrument scope:** Tickmill DEMO EURUSD and XAUUSD profiles; exact symbol and profile identifiers remain mandatory per run.
+**Build scope:** runnable, read-only Tickmill DEMO Expert Advisor with loss-aware quote collection, STR-01 candidate evaluation and held TradeIntent evidence.  
+**Order submission:** hard-disabled. This build cannot open, modify or close broker positions.  
+**PR:** #18 — draft and unmerged.  
+**Instruments:** Tickmill DEMO EURUSD and XAUUSD, exact Market Watch symbol and profile IDs required.
 
-## Purpose
+## Architecture
 
-This is the first E3 integration increment. It maps an already-approved STR-01 directional candidate into the existing versioned STR1_TradeIntent structure. It does not create another strategy formula, bypass candidate data-quality gates, invent a stop model, or call the E1 execution adapter or E2 risk governor.
+The EA is based on the project's existing STR-01 v0.4.2 observer. It reuses its CopyTicksRange collector, active-millisecond quote cursor/reconciliation, warm-up/priming, tick-flag/value quality checks, bounded queues, run identity, polling/recovery logic, symbol metadata snapshot, telemetry streams and final reconciliation.
 
-The bridge requires:
-- A BUY/SELL candidate with parameter-set, expected-net-edge and protective-exit approvals.
-- Exact broker profile, instrument profile, Market Watch symbol and source run/quote identity.
-- Connected terminal and a DEMO account, with synchronised symbol, collector integrity, reviewed tick flags, approved session/regime, clear position state and elapsed cooldown.
-- Explicit owner-risk input and cost-model references.
-- Positive Magic Number, volume no greater than the E1/E2 v0.1 hard ceiling of 0.01 lots, account-currency risk ceiling, tick-aligned protective stop, optional tick-aligned target, spread limit, quote-age limit and a short-lived intent expiry.
+The candidate module reuses the existing tick-momentum directional gates. It adds hard checks for exact broker/instrument/symbol identity, source run and quote sequence, quote age, session and volatility approval, tick-flag review, collector integrity, existing symbol position/pending-order state and cooldown.
 
-The mapped TradeIntent is returned as INTENT_PREPARED_HELD. The result preserves the source signal, broker/instrument/symbol profile, source run and quote sequence, parameter approval, net-edge and exit-model identities, cost-model identity and owner risk-input reference. These references improve auditability; their presence is not a substitute for independent E2 account/policy validation.
+When an approved directional candidate passes the strategy review gates, the E3 bridge maps it to the existing E1/E2 STR1_TradeIntent contract. It requires:
+- Parameter-set, expected-net-edge and protective-exit model approvals.
+- Connected terminal on the exact Tickmill-Demo account; profile and symbol must match.
+- Owner-approved risk inputs and a named execution cost model.
+- Positive Magic Number, lot volume between 0 and 0.01, account-currency risk ceiling, tick-aligned stop and optional target, spread/quote-age limits and a short-lived intent expiry.
 
-## Safety and sequencing
+The EA writes candidate, approval, intent and rejection state into the versioned feature telemetry. Prepared intents are marked PREPARED_HELD and explicitly submit=false.
 
-STR1_E3_DEMO_SUBMISSION_ENABLED is a compile-time false. The bridge does not call CSTR1AccountRiskGovernor.EvaluateAndReserve, CSTR1ExecutionAdapter.SubmitMarketOnce, OrderCheck, OrderSend, or any position/close method. The compile probe is a synthetic script and must never be attached as a trading EA or interpreted as a trade test.
+## Fail-closed defaults
 
-The owner-terminal logs submitted on 20 November establish E0 unarmed EURUSD/XAUUSD attachment, a 30/30 candidate synthetic MT5 probe and rejection of reused E0 Run IDs. They do not establish an E0 order/fill/SL/close/History cycle, E1/E2 owner-terminal ledger/restart/concurrency/runtime acceptance, profile-matched DEMO market replay, calibrated expectancy, a validated stop/exit model or owner EX5 binary provenance.
+Signal evaluation, parameter/model approvals, tick-flag review, session/regime confirmation, owner-risk approval and cost-model approval all default to false. Instrument profile, exact symbol, parameter-set identity and model references are mandatory. Empty or uncalibrated values cannot produce a candidate/intent. The bridge independently checks the account trade mode and terminal connection, and submission is compile-time false.
 
 ## Files
 
-- MQL5/Include/STR1/Integration/STR1_CandidateTradeIntentBridge.mqh — fail-closed candidate-to-intent mapping.
-- MQL5/Scripts/STR1_IntegratedDemo_CompileProbe.mq5 — synthetic BUY/SELL mapping and rejection probe; no broker calls.
-- tests/test_integrated_demo_source_policy.py — Python source-policy regression suite.
-- STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md — evidence-based build gate disposition.
+- MQL5/Experts/STR1_IntegratedDemoObserver.mq5 — runnable Expert Advisor; read-only market observer and intent journal.
+- MQL5/Include/STR1/Integration/STR1_CandidateTradeIntentBridge.mqh — candidate-to-TradeIntent mapping.
+- MQL5/Include/STR1/Strategy/STR1_TickMomentumCandidate.mqh — approved candidate layer.
+- MQL5/Include/STR1/Execution/STR1_ExecutionContracts.mqh — unchanged E1/E2 intent contract.
+- MQL5/Include/TickScalper/ — pinned data-collection, cursor, feature, strategy and telemetry dependencies.
+- MQL5/Scripts/STR1_IntegratedDemo_CompileProbe.mq5 — synthetic bridge probe only.
+- tests/test_integrated_demo_source_policy.py — source-level non-submission and dependency regression tests.
 
 ## Acceptance sequence
 
-1. Run all Python source-policy regression suites and compile the E0, E1/E2, candidate and E3 probe targets with native MetaEditor at 0 errors / 0 warnings.
-2. Run the E3 synthetic probe inside the owner MT5 terminal; require all assertions to pass and confirm SUBMISSION DISABLED. Bind the log to the exact EX5 SHA-256 and source commit.
-3. Complete E0 negative-preflight matrix and supervised EURUSD/XAUUSD BUY and SELL cycles, including initial server-side SL, order/deal/position identities, close deals and final flat-history reconciliation.
-4. Complete E1/E2 owner-terminal tests: no-trade initialization, policy binding, risk boundaries, ledger replay/corruption, restart/crash recovery, same-host contention, duplicate intent, HALT/CLEAR and ambiguous request handling.
-5. Replay independent Tickmill DEMO EURUSD and XAUUSD quote captures; reconcile collector integrity, tick flags and historical outcomes per exact profile.
-6. Approve frozen parameter sets, executable-side net-edge/cost model and protective-stop/invalidation/decay/maximum-hold model.
-7. Only after all preceding gates pass, review a separate change that wires the E2 governor and E1 adapter. Do not unlock submission by changing this build's compile-time flag or input values.
+1. Run all Python suites and compile E0, E1/E2, candidate, E3 bridge probe and the actual Integrated DEMO EA with native MetaEditor at 0 errors / 0 warnings.
+2. Reconcile package manifest SHA-256 values, EX5 hashes, source branch head SHA and CI checked-out SHA.
+3. In an isolated Tickmill-Demo terminal, attach the Expert Advisor separately to the exact EURUSD and XAUUSD symbols with all strategy/approval inputs at defaults. Confirm DEMO/profile identity, clean collector priming, no order/deal/position tickets, and candidate/intent gates remain blocked by default.
+4. Configure owner-approved research-only parameter and data-quality references only after profile review. Exercise synthetic tests and captured-data replay first; the owner-terminal E3 run must retain the exact EX5 SHA-256 and source branch SHA.
+5. Validate candidate generation and held-intent telemetry on matched DEMO market data. Do not treat a prepared intent as central-risk approval or an order.
+6. Complete E0 negative-preflight and supervised BUY/SELL server-side SL/close/History lifecycle tests.
+7. Complete E1/E2 terminal ledger, restart/crash, concurrency, duplicate, risk-boundary and HALT/CLEAR runtime tests.
+8. Complete Tickmill DEMO EURUSD/XAUUSD replay, executable-side cost/net-edge assessment and a validated protective-exit model.
+9. Only after every preceding gate passes, separately review a submission-capable integration that invokes E2 then E1. No flag or input in this build can unlock order routing.
 
 ## Explicit non-claims
 
-No profitability, win-rate, expected-return or latency claim. No proof of LIVE execution quality from DEMO. No approval for LIVE execution or community distribution.
+This is not a backtested or profitable strategy, not a trade-enabled EA, not LIVE-approved and not suitable for community distribution. A clean compile and synthetic test do not prove broker execution, fills, slippage, strategy edge or expectancy.
