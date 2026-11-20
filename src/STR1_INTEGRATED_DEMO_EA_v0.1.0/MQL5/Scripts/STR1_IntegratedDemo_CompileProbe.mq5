@@ -58,6 +58,7 @@ void MakeFixture(const bool buy,
    context.quote_age_ms=100;
    context.evaluation_enabled=true;
    context.terminal_connected=true;
+   context.live_quote_seen=true;
    context.symbol_synchronized=true;
    context.collector_integrity_ok=true;
    context.tick_flag_quality_reviewed=true;
@@ -196,6 +197,23 @@ void TestApprovalAndContextBlocks(void)
          !STR1_BuildTradeIntentFromCandidate(candidate,config,context,features,envelope,intent,result));
   }
 
+void TestLiveQuoteRequiredAtBridge(void)
+  {
+   SSTR1CandidateConfig config;
+   SSTR1CandidateContext context;
+   SFeatureSnapshot features;
+   SSTR1IntentEnvelope envelope;
+   SSTR1CandidateDecision candidate;
+   STR1_TradeIntent intent;
+   SSTR1IntentBridgeResult result;
+
+   bool candidate_ok=EvaluateFixture(true,config,context,features,envelope,candidate);
+   context.live_quote_seen=false;
+   bool built=STR1_BuildTradeIntentFromCandidate(candidate,config,context,features,envelope,intent,result);
+   Check("Bridge rejects pre-arm or missing live quote",candidate_ok && !built &&
+         result.reason_code=="CANDIDATE_CONTEXT_GATE_FAILED");
+  }
+
 void TestExecutionEnvelopeBlocks(void)
   {
    SSTR1CandidateConfig config;
@@ -252,6 +270,7 @@ void OnStart(void)
      }
    TestBuySellAndIdempotency();
    TestApprovalAndContextBlocks();
+   TestLiveQuoteRequiredAtBridge();
    TestExecutionEnvelopeBlocks();
    Check("E3 submission switch remains hard-disabled",!STR1_E3_DemoSubmissionEnabled());
    PrintFormat("STR1 INTEGRATED DEMO E3 RESULT: passed=%d failed=%d",g_pass,g_fail);
