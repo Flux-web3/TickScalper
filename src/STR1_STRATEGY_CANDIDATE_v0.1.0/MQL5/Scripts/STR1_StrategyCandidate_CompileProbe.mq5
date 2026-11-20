@@ -42,8 +42,11 @@ void BaseConfig(SSTR1CandidateConfig &config)
    config.min_rms_mid_move_ticks=0.10;
    config.max_rms_mid_move_ticks=3.00;
    config.parameter_set_approved=false;
+   config.parameter_approval_reference="";
    config.expected_net_edge_model_approved=false;
+   config.expected_net_edge_model_id="";
    config.protective_exit_model_approved=false;
+   config.protective_exit_model_id="";
   }
 
 void BaseContext(SSTR1CandidateContext &context)
@@ -228,12 +231,28 @@ void TestApprovalBoundaryAndIdentity(void)
          first.signal_id==second.signal_id);
 
    config.parameter_set_approved=true;
+   config.parameter_approval_reference="SYNTHETIC-APPROVAL-01";
    config.expected_net_edge_model_approved=true;
+   config.expected_net_edge_model_id="SYNTHETIC-EDGE-MODEL-01";
    config.protective_exit_model_approved=true;
+   config.protective_exit_model_id="SYNTHETIC-EXIT-MODEL-01";
    STR1_EvaluateCandidate(features,context,config,first);
    Check("approval: approved candidate may proceed to E2 risk review",
          first.risk_review_eligible &&
          first.reason_code=="RISK_REVIEW_READY_NOT_EXECUTION_APPROVAL");
+
+   BaseConfig(config);
+   config.parameter_set_approved=true;
+   config.expected_net_edge_model_approved=true;
+   config.protective_exit_model_approved=true;
+   config.parameter_approval_reference="SYNTHETIC-APPROVAL-01";
+   config.expected_net_edge_model_id="SYNTHETIC-EDGE-MODEL-01";
+   config.protective_exit_model_id="SYNTHETIC-EXIT-MODEL-01";
+   BaseFeatures(features);
+   features.sample_ticks=config.lookback_changes;
+   STR1_EvaluateCandidate(features,context,config,first);
+   Check("lookback: mismatched feature-window size blocks candidate",
+         first.reason_code=="FEATURE_LOOKBACK_MISMATCH");
 
    config.expected_net_edge_model_approved=false;
    STR1_EvaluateCandidate(features,context,config,first);
