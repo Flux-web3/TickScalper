@@ -134,11 +134,11 @@ Record quote and server timestamps separately from local monotonic timings. Dist
 
 These client-observed values are not pure one-way network latency, broker matching-engine time or guaranteed LP execution time. Demo fills are not proof of live slippage/liquidity.
 
-## Current implementation status — 18 November 2026
+## Current implementation status — 20 November 2026
 
-- E0 one-shot Tickmill-Demo harness source is the baseline in [PR #10](https://github.com/Flux-web3/TickScalper/pull/10). The latest safety-hardened source is [PR #14](https://github.com/Flux-web3/TickScalper/pull/14), stacked on [PR #13](https://github.com/Flux-web3/TickScalper/pull/13).
-- E0 source-policy passed 52/52 and E1/E2 source-policy passed 75/75 on the tested PR #14 source. Native MetaEditor/MT5 5.0.0.6325 compiled the E0 harness and E1/E2 no-trade probe with 0 errors / 0 warnings: [build run 44373687489](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489), [artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299).
-- Actual Tickmill-Demo unarmed attach, negative preflight, BUY/SELL lifecycle and E1/E2 native runtime acceptance remain NOT RUN. Compilation/source-policy success must not be described as broker runtime acceptance.
-- E1/E2 source is implemented in PR #13, but its native terminal ledger, restart, concurrency and risk runtime tests remain pending. E3 STR-01 integration, E4 STR-02 integration and E5 later-strategy integrations remain unstarted.
-- PR #10, #13 and #14 are open and unmerged. No LIVE execution, strategy profitability or community distribution is approved.
-- Historical Strategy Tester coverage and observer data-quality research continue in parallel. They remain required for strategy-performance claims, but they do not block the first mechanical E0 metadata preflight.
+- E0 one-shot Tickmill-Demo harness: [PR #10](https://github.com/Flux-web3/TickScalper/pull/10), safety hardening in [PR #14](https://github.com/Flux-web3/TickScalper/pull/14). The owner submitted separate EURUSD/XAUUSD unarmed attachments on 20 Nov. Both log `READY_UNARMED`; both summaries report `NOT_ARMED_NO_TRADE`, zero order/deal/position tickets. This is identity/attachment acceptance only; negative tests and paired BUY/SELL lifecycle are still open.
+- E1/E2 source: [PR #13](https://github.com/Flux-web3/TickScalper/pull/13), hardened through PR #14. PR #15 CI [run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406) passed 75/75 E1/E2 source-policy tests and compiled the E1/E2 no-trade probe with MetaEditor 5.0.0.6327, 0 errors / 0 warnings. The probe has not yet run inside the owner's MT5 terminal.
+- STR-01 candidate: [PR #15](https://github.com/Flux-web3/TickScalper/pull/15), head `d4176acf218d95c0549cdea80773ac400af3e6e8`. Candidate source-policy passed 9/9; its synthetic compile probe compiled 0/0. The candidate creates no TradeIntent and has no broker order/position API.
+- The latest build package is [artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438). Its 15 manifest hashes/byte counts were independently checked. This is compile evidence, not broker runtime acceptance.
+- E0 paired BUY/SELL lifecycle, E1/E2 terminal ledger/restart/concurrency/risk runtime, STR-01 market replay/calibration/net-edge/exit model, and STR-01 TradeIntent integration remain incomplete.
+- PRs #10, #13, #14 and #15 are open and unmerged. No LIVE execution, strategy profitability, or community distribution is approved.
