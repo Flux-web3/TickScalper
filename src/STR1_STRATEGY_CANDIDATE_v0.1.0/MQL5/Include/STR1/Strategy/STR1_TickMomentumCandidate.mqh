@@ -3,7 +3,8 @@
 
 #include <TickScalper/Strategies/TickMomentum.mqh>
 
-// Research candidate only. No TradeIntent construction or broker APIs.
+// Research candidate only. This module does not create TradeIntent objects
+// and contains no broker order, account or position-management APIs.
 
 enum ENUM_STR1_CANDIDATE_DIRECTION
   {
@@ -27,7 +28,7 @@ struct SSTR1CandidateConfig
    string parameter_set_id;
    string expected_broker_profile_id;
    string expected_instrument_profile_id;
-   string expected_symbol;
+   string expected_symbol; // Exact Market Watch symbol, including suffix.
    int    lookback_changes;
    double min_displacement_ticks;
    double min_directional_persistence;
@@ -73,8 +74,26 @@ struct SSTR1CandidateDecision
    string signal_id;
    string reason_code;
    string reason;
-   double diagnostic_score;
+   double diagnostic_score; // Existing raw score; not probability, expectancy or money.
   };
+
+bool STR1_CandidateTokenValid(const string value)
+  {
+   int length=StringLen(value);
+   if(length<=0 || length>64)
+      return(false);
+   for(int i=0;i<length;i++)
+     {
+      ushort c=StringGetCharacter(value,i);
+      bool ok=((c>='0' && c<='9') ||
+               (c>='A' && c<='Z') ||
+               (c>='a' && c<='z') ||
+               c=='_' || c=='-' || c=='.' || c=='#');
+      if(!ok)
+         return(false);
+     }
+   return(true);
+  }
 
 void STR1_ClearCandidateDecision(SSTR1CandidateDecision &decision)
   {
@@ -91,13 +110,17 @@ void STR1_ClearCandidateDecision(SSTR1CandidateDecision &decision)
 bool STR1_CandidateConfigValid(const SSTR1CandidateConfig &config,string &reason)
   {
    reason="";
-   if(config.strategy_id=="" || config.strategy_version=="" ||
-      config.parameter_set_id=="" || config.expected_broker_profile_id=="" ||
-      config.expected_instrument_profile_id=="" || config.expected_symbol=="")
+   if(!STR1_CandidateTokenValid(config.strategy_id) ||
+      !STR1_CandidateTokenValid(config.strategy_version) ||
+      !STR1_CandidateTokenValid(config.parameter_set_id) ||
+      !STR1_CandidateTokenValid(config.expected_broker_profile_id) ||
+      !STR1_CandidateTokenValid(config.expected_instrument_profile_id) ||
+      !STR1_CandidateTokenValid(config.expected_symbol))
      {
-      reason="IDENTITY_OR_PARAMETER_SET_MISSING";
+      reason="IDENTITY_OR_PARAMETER_SET_MISSING_OR_UNSAFE";
       return(false);
      }
+
    if(config.lookback_changes<2 || config.lookback_changes>4096 ||
       !MathIsValidNumber(config.min_displacement_ticks) ||
       config.min_displacement_ticks<=0.0 ||
@@ -117,17 +140,21 @@ bool STR1_CandidateConfigValid(const SSTR1CandidateConfig &config,string &reason
       reason="NUMERIC_PARAMETER_INVALID_OR_UNCALIBRATED";
       return(false);
      }
-   if(config.parameter_set_approved && config.parameter_approval_reference=="")
+
+   if(config.parameter_set_approved &&
+      !STR1_CandidateTokenValid(config.parameter_approval_reference))
      {
       reason="PARAMETER_APPROVAL_REFERENCE_MISSING";
       return(false);
      }
-   if(config.expected_net_edge_model_approved && config.expected_net_edge_model_id=="")
+   if(config.expected_net_edge_model_approved &&
+      !STR1_CandidateTokenValid(config.expected_net_edge_model_id))
      {
       reason="NET_EDGE_MODEL_ID_MISSING";
       return(false);
      }
-   if(config.protective_exit_model_approved && config.protective_exit_model_id=="")
+   if(config.protective_exit_model_approved &&
+      !STR1_CandidateTokenValid(config.protective_exit_model_id))
      {
       reason="PROTECTIVE_EXIT_MODEL_ID_MISSING";
       return(false);
@@ -145,30 +172,35 @@ bool STR1_CandidateFeaturesValid(const SFeatureSnapshot &features,string &reason
      }
    if(features.latest_time_msc<=0 ||
       !MathIsValidNumber(features.bid) || !MathIsValidNumber(features.ask) ||
-      features.bid<=0.0 || features.ask<features.bid ||
+      !MathIsValidNumber(features.spread_price) ||
+      features.bid<=0.0 || features.ask<features.bid || features.spread_price<0.0 ||
       !MathIsValidNumber(features.spread_ticks) || features.spread_ticks<0.0 ||
+      !MathIsValidNumber(features.displacement_price) ||
       !MathIsValidNumber(features.displacement_ticks) ||
       !MathIsValidNumber(features.directional_persistence) ||
       features.directional_persistence<0.0 || features.directional_persistence>1.0 ||
       !MathIsValidNumber(features.velocity_ticks_per_second) ||
       !MathIsValidNumber(features.rms_mid_move_ticks) || features.rms_mid_move_ticks<0.0 ||
-      features.max_intertick_gap_ms<0 || features.lookback_elapsed_ms<=0 || features.sample_ticks<3)
+      features.max_intertick_gap_ms<0 || features.lookback_elapsed_ms<=0 ||
+      features.sample_ticks<3)
      {
-      reason="FEATURE_VALUE_INVstring STR1_CandidateSignalId(const SSTR1CandidateConfig &config,
+      reason="FEATURE_VALUE_INVALID";
+      return(false);
+     }
+   return(true);
+  }
+
+string STR1_CandidateSignalId(const SSTR1CandidateConfig &config,
                               const SSTR1CandidateContext &context,
                               const SFeatureSnapshot &features,
                               const ENUM_STR1_CANDIDATE_DIRECTION direction)
   {
-   return(StringFormat("%d:%s|%d:%s|%d:%s|%d:%s|%d:%s|%I64d|%I64u|%d",
-                       StringLen(config.strategy_id),config.strategy_id,
-                       StringLen(config.strategy_version),config.strategy_version,
-                       StringLen(config.parameter_set_id),config.parameter_set_id,
-                       StringLen(context.source_run_id),context.source_run_id,
-                       StringLen(context.symbol),context.symbol,
-                       features.latest_time_msc,context.source_quote_sequence,(int)direction));
-  }
-
-tringFormat("%I64u",STR1_CandidateHash(identity)));
+   // A readable composite identity avoids treating a short hash as a
+   // collision-proof idempotency key. E1 must still own broker request IDs.
+   return(config.strategy_id+"|"+config.strategy_version+"|"+
+          config.parameter_set_id+"|"+context.source_run_id+"|"+
+          context.symbol+"|"+(string)features.latest_time_msc+"|"+
+          (string)context.source_quote_sequence+"|"+(string)((int)direction));
   }
 
 void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
@@ -195,10 +227,11 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
       decision.reason="Observed broker, instrument or exact symbol does not match this parameter set.";
       return;
      }
-   if(context.source_run_id=="" || context.source_quote_sequence==0 || context.quote_age_ms<0)
+   if(!STR1_CandidateTokenValid(context.source_run_id) ||
+      context.source_quote_sequence==0 || context.quote_age_ms<0)
      {
       decision.reason_code="QUOTE_IDENTITY_OR_AGE_INVALID";
-      decision.reason="A positive source quote sequence and non-negative quote age are required.";
+      decision.reason="A valid source run, positive quote sequence and non-negative quote age are required.";
       return;
      }
    if(!context.evaluation_enabled)
@@ -293,14 +326,15 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
       return;
      }
 
-   // Reuse the existing strategy engine; this wrapper adds profile, feed,
-   // session and approval gates without duplicating the directional algorithm.
+   // Reuse the existing directional engine. This layer adds market context,
+   // data-quality and approval gates without creating a second signal formula.
    SSTR1Config core_config;
    core_config.min_displacement_ticks=config.min_displacement_ticks;
    core_config.min_directional_persistence=config.min_directional_persistence;
    core_config.max_spread_ticks=config.max_spread_ticks;
    core_config.max_intertick_gap_ms=config.max_intertick_gap_ms;
    core_config.max_lookback_elapsed_ms=config.max_feature_horizon_ms;
+
    SSTR1Decision core_decision;
    CTickMomentumStrategy core_strategy;
    core_strategy.Evaluate(features,core_config,core_decision);
@@ -323,14 +357,14 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
    decision.signal_id=STR1_CandidateSignalId(config,context,features,direction);
    decision.diagnostic_score=core_decision.raw_score;
 
-   // This only permits presentation to E2; it is not risk approval or execution.
+   // This permits presentation to E2; it is not E2 risk approval or execution.
    decision.risk_review_eligible=(config.parameter_set_approved &&
                                   config.expected_net_edge_model_approved &&
                                   config.protective_exit_model_approved);
    if(decision.risk_review_eligible)
      {
       decision.reason_code="RISK_REVIEW_READY_NOT_EXECUTION_APPROVAL";
-      decision.reason="Directional candidate passed strategy gates and approved-model checks; central risk review is still required.";
+      decision.reason="Directional candidate passed strategy and approval gates; central risk review is still required.";
      }
    else
      {
