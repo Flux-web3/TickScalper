@@ -126,6 +126,7 @@ SSTR1CandidateDecision g_candidate_decision;
 SSTR1IntentBridgeResult g_intent_bridge_result;
 ulong g_last_candidate_us=0;
 string g_last_logged_intent_id="";
+datetime g_last_held_intent_expires_at=0;
 
 // ---- output streams ----
 CRunStream g_events;
@@ -1380,6 +1381,17 @@ bool SymbolHasNoOpenExposure(void)
    return(true);
   }
 
+bool HasActiveHeldIntent(void)
+  {
+   if(g_last_held_intent_expires_at<=0)
+      return(false);
+   datetime now=TimeTradeServer();
+   if(now<=0 || now<g_last_held_intent_expires_at)
+      return(true); // Unknown server time fails closed; keep the local intent active.
+   g_last_held_intent_expires_at=0;
+   return(false);
+  }
+
 void EvaluateLatestFeatures(void)
   {
    g_has_valid_features=g_feature_engine.Calculate(g_tick_buffer,InpLookbackChanges,g_trade_tick_size,g_latest_features);
@@ -1445,7 +1457,7 @@ void EvaluateLatestFeatures(void)
    context.tick_flag_quality_reviewed=(InpTickFlagProfileReviewed && flags_clean);
    context.session_allowed=(InpOsTimeSync==STR1_TIMESYNC_CONFIRMED_ON && ApprovedSessionWindowIsCurrent());
    context.volatility_regime_allowed=InpVolatilityRegimeApproved;
-   context.position_clear=SymbolHasNoOpenExposure();
+   context.position_clear=(SymbolHasNoOpenExposure() && !HasActiveHeldIntent());
    context.cooldown_elapsed=cooldown_elapsed;
 
    STR1_EvaluateCandidate(g_latest_features,context,config,g_candidate_decision);
@@ -1480,6 +1492,7 @@ void EvaluateLatestFeatures(void)
          if(STR1_BuildTradeIntentFromCandidate(g_candidate_decision,config,context,
                                                g_latest_features,envelope,intent,g_intent_bridge_result))
            {
+            g_last_held_intent_expires_at=intent.expires_at;
             if(intent.intent_id!="" && intent.intent_id!=g_last_logged_intent_id)
               {
                g_last_logged_intent_id=intent.intent_id;
@@ -1764,6 +1777,7 @@ void UpdateFeedHealth(void)
                        ";callback_age_ms="+(string)callback_age_ms+
                        ";collector_age_ms="+(string)collector_age_ms);
       STR1_ClearCandidateDecision(g_candidate_decision);
+      g_last_held_intent_expires_at=0; // A stale quote invalidates any locally held intent immediately.
       g_candidate_decision.reason_code=(collector_stale ? "STALE_COLLECTOR_QUOTE_GATE" : "STALE_ON_TICK_CALLBACK_GATE");
       g_candidate_decision.reason="A previously prepared research candidate was invalidated by stale market-data age.";
       STR1_ClearIntentBridgeResult(g_intent_bridge_result);
