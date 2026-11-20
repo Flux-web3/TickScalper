@@ -1,25 +1,27 @@
 # STR-01 Integrated DEMO EA — E3 Acceptance Matrix v0.1.0
 
-**Verified source head:** `4647d9dfd335fb3d000d4b12b547c1fe15d66d68`  
+**Runtime implementation commit:** `4647d9dfd335fb3d000d4b12b547c1fe15d66d68`  
+**Current PR head / package provenance commit:** `b90c733b9bb205bc7be56900008c70246b71bd7b`  
 **PR:** [#18](https://github.com/Flux-web3/TickScalper/pull/18) — open, draft and unmerged.  
-**Base:** `audit/docs-and-evidence-reconciliation-2026-11-20`.  
-**Push CI:** [run 44782263053](https://github.com/Flux-web3/TickScalper/actions/runs/44782263053) — passed.  
-**PR CI:** [run 44782276410](https://github.com/Flux-web3/TickScalper/actions/runs/44782276410) — passed.  
+**Base:** `audit/docs-and-evidence-reconciliation-2026-11-20` (`e40d3cec343b351d2aa599b9e7ab2e38e845b8ac`).  
+**Runtime-code CI:** push [44782263053](https://github.com/Flux-web3/TickScalper/actions/runs/44782263053) and PR [44782276410](https://github.com/Flux-web3/TickScalper/actions/runs/44782276410), both passed.  
+**Current-PR-head reconciliation CI:** push [44782780590](https://github.com/Flux-web3/TickScalper/actions/runs/44782780590) and PR [44782792090](https://github.com/Flux-web3/TickScalper/actions/runs/44782792090), both passed.  
 **MetaEditor / terminal build:** 5.0.0.6327.
+
+The one commit between the runtime implementation commit and the current PR head updates this acceptance matrix only; there are no runtime-source changes after `4647d9`.
 
 ## Build and source acceptance
 
 | Gate | Evidence | Status |
 |---|---|---|
 | Runnable Expert Advisor | Integrated EA with event handlers, Tickmill-Demo identity checks, seven output streams and final reconciliation | **PASS — native compile and package verified** |
-| Loss-aware collection | Pinned STR1 v0.4.2 CopyTicksRange collector, active-ms cursor reconciliation, priming, recovery, tick-flag checks, bounded queues and stream health | **PASS — dependency build; owner-terminal replay pending** |
+| Loss-aware collection | Pinned STR1 v0.4.2 CopyTicksRange collector, active-millisecond cursor reconciliation, priming, recovery, tick-flag checks, bounded queues and stream health | **PASS — dependency build; owner-terminal replay pending** |
 | Broker/account restriction | Exact Tickmill-Demo company/server selection and DEMO account mode; LIVE rejected | **PASS — source gates and regression coverage** |
 | Instrument restriction | Shared EURUSD/XAUUSD supported-prefix constants; exact full symbol and owner instrument-profile ID required when candidate evaluation is enabled | **PASS — source gates and regression coverage** |
 | Data-only mode | Research evaluation false permits unbound expected symbol/profile and emits DATA_ONLY_UNBOUND identity | **PASS — source and input-validation coverage** |
-| Candidate configuration | Uncalibrated feature horizon default is zero and fails candidate configuration validation; all approvals default false | **PASS — fail-closed source-policy coverage** |
 | Candidate/live quote gating | Candidate requires a Bid/Ask OnTick observation after CAPTURE_ARMED, fresh collector age, clean collector integrity, reviewed tick flags, approved volatility/session, no exposure and elapsed cooldown | **PASS — source-policy coverage; terminal scheduling still pending** |
 | Callback/collector age semantics | Feature snapshot callback age and candidate-context collector age are kept as distinct clocks | **PASS — regression test** |
-| Session clock | Broker-server-time window is half-open [start,end), supports overnight windows, and requires explicit confirmed OS time synchronization because TimeTradeServer is calculated in the terminal | **PASS — source-policy coverage; owner clock and session profile not yet validated** |
+| Session clock | Broker-server-time window is half-open [start,end), supports overnight windows and requires confirmed OS time synchronisation because TimeTradeServer is terminal-calculated | **PASS — source-policy coverage; owner clock/session profile not yet validated** |
 | Local held-intent overlap | A locally prepared intent blocks another preparation until its short expiry; stale callback/collector age invalidates it; the same signal cannot silently renew after expiry | **PASS — source-policy coverage** |
 | Intent evidence integrity | Event row and feature row must both be accepted before the EA marks/prints PREPARED_HELD; either failure invalidates the run | **PASS — regression assertion and native compile** |
 | E3 bridge | Approved candidate maps to the versioned E1/E2 TradeIntent contract, preserving source quote/run, profile, parameter/model, cost and owner-risk references | **PASS — bridge probe compiles; owner-terminal probe pending** |
@@ -31,21 +33,33 @@
 | Python source-policy regression | E1/E2 75; candidate 10; integrated E3 32 | **PASS — 117/117** |
 | Native MetaEditor build | E0 harness, E1/E2 probe, candidate probe, E3 bridge probe and actual Integrated DEMO EA | **PASS — 5/5 targets, each 0 errors / 0 warnings** |
 | Binary provenance | Every EX5 digest in compile-results matches its packaged binary | **PASS — 5/5** |
-| Artifact manifest | Manifest source SHA and checked-out SHA equal the verified source head; every packaged manifest file independently matches byte count and SHA-256 | **PASS — 38/38 entries** |
+| Artifact manifest | Manifest source SHA and checked-out SHA equal the package provenance commit; every packaged manifest file independently matches byte count and SHA-256 | **PASS — 38/38 entries** |
 
-## Final-head build artifact
+## Current PR-head build artifact
 
-**Push artifact:** [TickScalper-MetaEditor-build — artifact 14651878717](https://github.com/Flux-web3/TickScalper/actions/runs/44782263053/artifacts/14651878717)
+**Push artifact:** [TickScalper-MetaEditor-build — artifact 14652443856](https://github.com/Flux-web3/TickScalper/actions/runs/44782780590/artifacts/14652443856)
 
 | Item | SHA-256 / value |
 |---|---|
-| Source and checked-out commit | `4647d9dfd335fb3d000d4b12b547c1fe15d66d68` |
-| CI run ID | `44782263053` |
-| Outer GitHub ZIP | `BB268684EF5522F4C8293FB0AAF79CF740A34390775AC3B7A92B3099DFA4EF7E` |
-| Inner `TickScalper_MT5_build.zip` | `0AF936E59C24DDC7AEF3779584403C5801EB5EDF6DA30D8F40C71F301704B370` |
-| Integrated EA EX5 | `F939B77F842CEE07F24C0ACF94A50BAFEAFBDE11D6001783EA1DBA11E61C1C46` |
+| Runtime implementation commit | `4647d9dfd335fb3d000d4b12b547c1fe15d66d68` |
+| Package source and checked-out commit | `b90c733b9bb205bc7be56900008c70246b71bd7b` |
+| CI run ID | `44782780590` |
+| Outer GitHub ZIP | `8324BA0A365DB17A1B3137C1038917CA439B4F0E262517AB12FDF8D7265A9771` |
+| Inner `TickScalper_MT5_build.zip` | `E6E5BABDDA820E9FACB4DFF56AD4AC76612C551FDC879DF1508E6074749F8FA2` |
+| Integrated EA EX5 | `D7EB52F2DF54BA9739316C119AFCD7BBA3A67EB805014CF23B180DEFD5211633` |
+| Manifest entries | 38/38 SHA-256 and byte-count matches |
 
-The five compiler-result EX5 hashes independently match the packaged E0, E1/E2, candidate, E3 bridge and integrated EA binaries. MetaEditor records exit code 1 for each one-file command, but the workflow verdict is explicitly based on the compiler log's complete `0 errors, 0 warnings` result plus deletion-before-build and presence/hash verification of the newly generated EX5. No compiler error or warning is being waived.
+**Compiler-result binary hashes:**
+
+| Target | Errors | Warnings | EX5 SHA-256 |
+|---|---:|---:|---|
+| E0 execution harness | 0 | 0 | `3A98BA115897CFE1322EA72211E8FC5629B6937612EC28F36865CB5C101906D5` |
+| E1/E2 execution-core probe | 0 | 0 | `FBF60394977952BC6F32EABCBC524A7F113920E4DD619C38A1F2356555107F7E` |
+| STR-01 candidate probe | 0 | 0 | `833410D138204915416D416936FFD06B3BC92FBC832938F61E7D6CC08B91ED28` |
+| E3 bridge probe | 0 | 0 | `65EA8038DE6554D3392FDA9704BC967CFB452CB6A41146F66BA97F1B064103DB` |
+| Integrated DEMO EA | 0 | 0 | `D7EB52F2DF54BA9739316C119AFCD7BBA3A67EB805014CF23B180DEFD5211633` |
+
+All five EX5 file bytes were hashed independently and match these compiler-result values. MetaEditor records process exit code 1 for each one-file compile, but the workflow verdict is explicitly based on each complete compiler log's `0 errors, 0 warnings` result plus deletion-before-build and presence/hash verification of the newly generated EX5. No compiler error or warning is being waived.
 
 ## Runtime and promotion gates
 
@@ -56,7 +70,7 @@ The five compiler-result EX5 hashes independently match the packaged E0, E1/E2, 
 | EURUSD and XAUUSD observer capture | Separate exact-symbol Tickmill-Demo runs with clean final summaries and complete evidence folders | **NOT RUN** |
 | E3 synthetic bridge probe in owner MT5 | Execute synthetic BUY/SELL, approval, expiry, identity, idempotency and missing-live-quote assertions | **NOT RUN — compiled in CI only** |
 | Live quote after arm | Terminal evidence that candidate generation waits for a qualifying post-CAPTURE_ARMED Bid/Ask callback and valid collector Bid/Ask features | **NOT RUN — source regression coverage only** |
-| Concurrent chart lease | Two simultaneous same-symbol chart initializations; exactly one must own the lease, and release must not clear a successor | **NOT RUN — atomic source path compiled; terminal concurrency evidence pending** |
+| Concurrent chart lease | Two simultaneous same-symbol chart initialisations; exactly one must own the lease, and release must not clear a successor | **NOT RUN — atomic source path compiled; terminal concurrency evidence pending** |
 | Candidate synthetic probe | Owner MT5 component assertions | **PARTIAL PASS — submitted journal records 30/30; tested EX5/source commit is not cryptographically bound** |
 | Candidate market replay | Chronological, exact-profile Tickmill-Demo EURUSD/XAUUSD replay | **NOT COMPLETE** |
 | Held-intent runtime audit | Candidate, source quote, signal/intent ID, expiry, both telemetry rows and approvals reconcile | **NOT RUN** |
