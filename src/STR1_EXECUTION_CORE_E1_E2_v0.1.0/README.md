@@ -1,6 +1,6 @@
 # STR-01 Shared Execution Core — E1/E2 v0.1.0
 
-**Status: native MetaEditor build verified — the E1/E2 compile probe generated EX5 with 0 errors and 0 warnings. Native terminal ledger/runtime validation and strategy integration remain pending. No order is authorised by this compile-probe package.**
+**Status through 20 November:** E1/E2 no-trade compile probe passed MetaEditor 5.0.0.6327 with 0 errors / 0 warnings in PR #15 CI run 44665949406. The current package is artifact 14597014438. The probe has not yet been executed in the owner's MT5 terminal; ledger/runtime acceptance and strategy integration remain pending. No order is authorised by this compile-probe package.
 
 This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
 
@@ -88,7 +88,13 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 - The adapter is not yet wired into STR-01 or STR-02.
 - The E0 harness has passed native MetaEditor compile and generated EX5 with 0 errors and 0 warnings. Tickmill-Demo terminal attach/preflight and paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance remain pending. E1/E2 must not be armed or connected to strategy intents before E0 DEMO acceptance and the separate E1/E2 runtime acceptance gates are complete.
 
-## Build and validation
+## Current CI build — 20 November 2026
+
+- [PR #15 CI run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406): E1/E2 source-policy **75/75 PASS**; native MetaEditor 5.0.0.6327 E1/E2 no-trade compile probe **0 errors / 0 warnings**.
+- [Artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438); E1/E2 probe EX5 SHA-256: `CD4F0FB50D2C18A07F2714B301101D0B4F5794C5EDB69E2065E50345714F49D1`. All 15 manifest entries were hash/size verified.
+- CI compile does not mean the probe ran inside the owner's MT5 terminal.
+
+## Historical build snapshot — 18 November 2026
 
 **Latest combined PR #14 source/build evidence — 18 November 2026:**
 
@@ -115,7 +121,7 @@ The E1 adapter validates a positive tick millisecond timestamp, preserves the ex
 4. Test risk boundaries, stale quotes, pending orders, missing stops, HALT/CLEAR, emergency close and manual recovery.
 5. Complete E0 unarmed preflight, negative tests and paired EURUSD/XAUUSD BUY/SELL lifecycle before connecting STR-01 or STR-02 trade intents.
 
-The E1/E2 compile probe is a **no-trade script**. It initializes/validates the account-scoped ledger and prints account/symbol metadata; it does not evaluate a TradeIntent, create a reservation or send an order. Source-policy tests are regression checks over source text, not native terminal runtime tests.
+The E1/E2 compile probe is a **no-trade script**. It initializes/validates the account-scoped ledger and prints account/symbol metadata; it does not evaluate a TradeIntent, create a reservation or send an order. The current CI compiled it successfully, but the owner-terminal run is still NOT RUN. Source-policy tests are regression checks over source text, not native terminal runtime tests.
 
 ## Validation boundary
 
@@ -123,7 +129,7 @@ The current evidence establishes source-policy regression coverage and successfu
 
 - E1/E2 adapter integration with STR-01: **NOT STARTED**.
 - E1/E2 terminal ledger/restart/concurrency tests: **NOT RUN**.
-- E0 Tickmill-Demo attach/preflight and paired order lifecycle: **NOT RUN**.
+- E0 unarmed Tickmill-Demo identity/attachment: **PASS** for EURUSD and XAUUSD on 20 Nov (no orders/deals/positions); negative tests and paired order lifecycle: **NOT RUN**.
 - LIVE execution and community distribution: **NOT APPROVED**.
 
 See [E1/E2 build specification](../../../../docs/EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md).
