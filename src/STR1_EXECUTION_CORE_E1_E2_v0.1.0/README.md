@@ -86,7 +86,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 - A post-fill risk/identity/market-data failure preserves UNKNOWN plus the observed position ID, and persists a HALT marker and ledger HALT event. The emergency close path remains separate and operator controlled.
 - No automated portfolio flattening occurs when the kill switch is activated; it blocks new risk. Existing positions remain subject to their server-side stops and the separately approved operator emergency procedure.
 - The adapter is not yet wired into STR-01 or STR-02.
-- The E0 harness has passed native MetaEditor compile and generated EX5 with 0 errors and 0 warnings. Tickmill-Demo terminal attach/preflight and paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance remain pending. E1/E2 must not be armed or connected to strategy intents before E0 DEMO acceptance and the separate E1/E2 runtime acceptance gates are complete.
+- The E0 harness has passed native MetaEditor compile and generated EX5 with 0 errors and 0 warnings. The owner completed unarmed Tickmill-Demo identity/attachment for EURUSD and XAUUSD on 20 Nov; negative preflight and paired BUY/SELL lifecycle acceptance remain pending. E1/E2 must not be armed or connected to strategy intents before the E0 order lifecycle and separate E1/E2 runtime gates are complete.
 
 ## Current CI build — 20 November 2026
 
