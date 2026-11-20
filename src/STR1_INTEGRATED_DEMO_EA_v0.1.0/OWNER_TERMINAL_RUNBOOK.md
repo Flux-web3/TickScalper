@@ -11,6 +11,8 @@
 3. In MT5, open Navigator and Refresh (or restart the terminal if the file is not listed).
 4. Attach **STR1_IntegratedDemoObserver** to one chart for EURUSD and one chart for XAUUSD, using the actual Tickmill Market Watch symbol names. The same terminal may run one instance per symbol; duplicate instances for one symbol are refused by an atomic terminal-global-variable lease, including simultaneous chart initialization. The lease carries a per-run owner token, so an old chart cannot clear a newer instance's lease during deinitialization. If the lease variable disappears during acquisition, the new chart fails closed; do not delete lease variables manually while an observer may still be running.
 
+   **Abnormal-stop recovery:** first confirm that no same-symbol chart/EA instance is still active. Do not manually clear the terminal global variable. Normal EA deinitialisation releases its token; if the EA stopped abnormally and the lease remains occupied, fully close and restart the MT5 terminal. The lease is a temporary terminal global and is automatically removed when the terminal shuts down. Reattach only after restart and confirm the old chart is no longer running.
+
 The .ex5 is the runtime file. The .mq5, .mqh, compiler logs and manifest shipped beside it are source/provenance evidence and are not needed for the terminal to load the already-compiled EA.
 
 ## 2. Required account and operator metadata
