@@ -102,6 +102,13 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertIn("g_latest_features.quote_age_ms=callback_age_ms;", self.expert)
         self.assertIn("context.quote_age_ms=CollectorAgeMs();", self.expert)
 
+    def test_unexpired_local_held_intent_blocks_another_candidate(self):
+        self.assertIn("bool HasActiveHeldIntent(void)", self.expert)
+        self.assertIn("context.position_clear=(SymbolHasNoOpenExposure() && !HasActiveHeldIntent());", self.expert)
+        self.assertIn("g_last_held_intent_expires_at=intent.expires_at;", self.expert)
+        self.assertIn("g_last_held_intent_expires_at=0; // A stale quote invalidates", self.expert)
+        self.assertIn("if(now<=0 || now<g_last_held_intent_expires_at)", self.expert)
+
     def test_profile_family_uses_case_insensitive_symbol_prefix(self):
         self.assertIn('Str1StartsWithIgnoreCase(_Symbol,"EURUSD")', self.expert)
 
