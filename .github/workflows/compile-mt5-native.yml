@@ -169,7 +169,9 @@ jobs:
           Copy-Item $candidateModule,$candidateProbe build-artifacts/Candidate/ -Force
           "STR1_CANDIDATE_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
-          if ($env:E1_E2_PRESENT -ne "true" -or $env:STR1_CANDIDATE_PRESENT -ne "true") {
+          # GITHUB_ENV variables become visible only in later workflow steps.
+          # Validate these source paths directly in this same staging step.
+          if (-not (Test-Path $includes) -or -not (Test-Path $candidateModule)) {
             throw "Integrated DEMO build requires both the E1/E2 execution core and STR-01 candidate."
           }
           $integrationModule = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/STR1/Integration/STR1_CandidateTradeIntentBridge.mqh"
