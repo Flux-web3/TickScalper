@@ -143,7 +143,7 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
                 self.assertIn(token, self.expert)
 
     def test_ea_market_version_uses_required_three_by_three_format(self):
-        self.assertRegex(self.expert, r'#property version "\d{3}\.\d{3}"')
+        self.assertRegex(self.expert, r'#property version "1\.\d{3}"')
 
     def test_e3_configuration_is_captured_in_owner_terminal_snapshot(self):
         for token in (

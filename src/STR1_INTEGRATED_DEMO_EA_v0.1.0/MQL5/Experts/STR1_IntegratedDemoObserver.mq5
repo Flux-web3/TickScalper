@@ -4,7 +4,7 @@
 //| No broker order submission or position mutation is implemented.  |
 //+------------------------------------------------------------------+
 #property strict
-#property version "001.000"
+#property version "1.000"
 #property description "STR-01 Integrated Tickmill DEMO observer. Loss-aware tick collection, candidate evaluation and held TradeIntent logging only; no order execution."
 #property copyright "Tick Scalper Project"
 
