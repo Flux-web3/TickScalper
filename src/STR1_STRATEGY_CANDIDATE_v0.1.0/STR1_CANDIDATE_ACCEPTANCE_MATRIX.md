@@ -3,8 +3,8 @@
 **Candidate PR:** [#15](https://github.com/Flux-web3/TickScalper/pull/15) — open, draft, unmerged.  
 **CI PR head:** `d4176acf218d95c0549cdea80773ac400af3e6e8`.  
 **Manifest source commit:** `6f8263e333c6b5c658b6afe08287dd677c7f6b55` (PR merge-context tree).  
-**CI run:** [44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978), 20 November 2026.  
-**Artifact:** [14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978/artifacts/14595234563).
+**CI run:** [44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406), 20 November 2026.  
+**Artifact:** [14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438).
 
 | Gate | Required evidence | Current state |
 |---|---|---|
