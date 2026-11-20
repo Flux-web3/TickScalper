@@ -53,6 +53,13 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertIn("hash=0xCBF29CE484222325", self.bridge)
         self.assertIn("hash*=1099511628211", self.bridge)
 
+    def test_vanished_instance_lease_fails_closed_without_reacquisition(self):
+        acquire = self.expert.split("bool AcquireLock(void)", 1)[1].split("void ReleaseLock(void)", 1)[0]
+        self.assertIn("GlobalVariableSetOnCondition(g_lock_name,g_lock_token,0.0)", acquire)
+        self.assertIn("INSTANCE_LEASE_DISAPPEARED_DURING_ACQUIRE", acquire)
+        self.assertNotIn("for(int attempt", acquire)
+        self.assertNotIn("continue;", acquire)
+
     def test_same_symbol_instance_lock_uses_atomic_compare_and_set(self):
         self.assertIn("GlobalVariableTemp(g_lock_name)", self.expert)
         self.assertIn("GlobalVariableSetOnCondition(g_lock_name,g_lock_token,0.0)", self.expert)
