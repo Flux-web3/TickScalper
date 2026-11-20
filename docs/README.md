@@ -18,4 +18,4 @@ The implementation PRs are intentionally stacked and remain open/unmerged:
 - [STR-01 candidate v0.1.0](https://github.com/Flux-web3/TickScalper/tree/feature/str01-strategy-candidate-v0.1.0/src/STR1_STRATEGY_CANDIDATE_v0.1.0)
 - [STR-01 candidate acceptance matrix](https://github.com/Flux-web3/TickScalper/blob/feature/str01-strategy-candidate-v0.1.0/src/STR1_STRATEGY_CANDIDATE_v0.1.0/STR1_CANDIDATE_ACCEPTANCE_MATRIX.md)
 
-See the Notion engineering home and numbered project pages for the wider requirements, architecture, strategy, broker, QA and delivery specification. The root README gives the current build provenance and acceptance state.
+Documentation/evidence reconciliation is tracked in [draft PR #16](https://github.com/Flux-web3/TickScalper/pull/16) for `main` and [draft PR #17](https://github.com/Flux-web3/TickScalper/pull/17) for the implementation stack. See the Notion engineering home and numbered project pages for the wider requirements, architecture, strategy, broker, QA and delivery specification. The root README gives current build provenance and acceptance status.
