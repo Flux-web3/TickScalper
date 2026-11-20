@@ -2093,6 +2093,47 @@ void CloseAllStreams(void)
    g_summary.Close();
   }
 
+bool AcquireLock(void)
+  {
+   if(g_lock_name=="")
+     {
+      Print("STR1 INIT FAILED: empty instance-lock name.");
+      return(false);
+     }
+
+   // A delete can race a contender between variable creation and CAS. Retry
+   // once only for ERR_GLOBALVARIABLE_NOT_FOUND; never retry a busy lease.
+   for(int attempt=0;attempt<2;attempt++)
+     {
+      ResetLastError();
+      if(!GlobalVariableTemp(g_lock_name))
+        {
+         PrintFormat("STR1 INIT FAILED: unable to create instance-lock variable %s (error %d).",
+                     g_lock_name,GetLastError());
+         return(false);
+        }
+
+      ResetLastError();
+      if(GlobalVariableSetOnCondition(g_lock_name,1.0,0.0))
+        {
+         g_lock_held=true;
+         return(true);
+        }
+
+      int error=GetLastError();
+      if(error==4501 && attempt==0)
+         continue;
+
+      PrintFormat("STR1 INIT FAILED: DUPLICATE_INSTANCE or occupied instance lease %s (error %d).",
+                  g_lock_name,error);
+      return(false);
+     }
+
+   PrintFormat("STR1 INIT FAILED: unable to reacquire instance lease %s after a release race.",
+               g_lock_name);
+   return(false);
+  }
+
 void ReleaseLock(void)
   {
    if(g_lock_held)
@@ -2286,19 +2327,13 @@ int OnInit(void)
                Str1Sanitize(g_server)+","+Str1Sanitize(g_account_mode)+","+Str1Sanitize(_Symbol)+","+
                Str1Sanitize(g_profile_id)+","+Str1Sanitize(STR1_CONFIG_ID);
 
-   // One writer per symbol per terminal.
+   // Atomically claim one observer lease per symbol per terminal.
+   // GlobalVariableCheck()+GlobalVariableTemp() is a check-then-act race when
+   // two chart instances initialize concurrently. SetOnCondition serializes
+   // the 0 -> 1 acquisition; only one initializer can own the lease.
    g_lock_name="STR1_OBSERVER_LOCK_"+_Symbol;
-   if(GlobalVariableCheck(g_lock_name))
-     {
-      PrintFormat("STR1 INIT FAILED: DUPLICATE_INSTANCE (lock %s exists). Remove the other observer or restart the terminal if it crashed.",g_lock_name);
+   if(!AcquireLock())
       return(INIT_FAILED);
-     }
-   if(!GlobalVariableTemp(g_lock_name))
-     {
-      PrintFormat("STR1 INIT FAILED: unable to create instance lock %s",g_lock_name);
-      return(INIT_FAILED);
-     }
-   g_lock_held=true;
 
    // Collision check across every intended output before any file is created.
    string kinds[7]={"run_events","raw_quotes","ontick_callbacks","feature_samples","symbol_snapshot","run_summary","poll_log"};
