@@ -1,9 +1,10 @@
 # STR-01 Candidate v0.1.0 — Acceptance Matrix
 
 **Candidate PR:** [#15](https://github.com/Flux-web3/TickScalper/pull/15) — open, draft, unmerged.  
-**CI source head:** `a52e60442ee6f0ff938bd968965ad3b36774589a`.  
-**CI run:** [44661945978](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978), 20 November 2026.  
-**Artifact:** [14595234563](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978/artifacts/14595234563).
+**CI PR head:** `d4176acf218d95c0549cdea80773ac400af3e6e8`.  
+**Manifest source commit:** `6f8263e333c6b5c658b6afe08287dd677c7f6b55` (PR merge-context tree).  
+**CI run:** [44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406), 20 November 2026.  
+**Artifact:** [14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438).
 
 | Gate | Required evidence | Current state |
 |---|---|---|

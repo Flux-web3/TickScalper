@@ -1,5 +1,11 @@
 # Tickmill Community Tester Onboarding — IB Registration & DEMO Setup
 
+## Current release status — 20 November 2026
+
+**Community execution remains NOT APPROVED.** The 20 November owner E0 run was an unarmed identity/attachment check only; it did not execute orders. PR #15 is a strategy candidate, not an integrated EA. E1/E2 terminal runtime and STR-01 calibration/integration remain incomplete.
+
+Do not distribute, compile or attach development builds for community execution. A separate continuous integrated DEMO EA, owner-side end-to-end validation, approved risk controls, exact binary/source hashes, tester-facing release package and explicit owner approval are required before the proposed 48-hour experiment can begin.
+
 **Priority: VERY HIGH — mandatory registration entry point for all newly registering community testers.**  
 **Status: onboarding procedure only. Community execution testing remains closed until the owner approves a compiled build and release package.**
 
@@ -119,7 +125,7 @@ The summary also captures the pre-entry Bid/Ask/spread, quote time and age, free
 
 ## 7. Community release gate
 
-Community testers must **not** download, compile, attach or arm the current source draft. The harness is not yet compiled or approved.
+Community testers must **not** download, compile, attach or arm the current source draft. The harness has CI compile evidence, but community release is not approved.
 
 The owner will announce the approved release and provide the exact compiled ZIP, EX5 SHA-256, matching source revision, test settings and the release-specific procedure. The first community run starts unarmed and must be explicitly approved by the owner before any DEMO order is enabled.
 

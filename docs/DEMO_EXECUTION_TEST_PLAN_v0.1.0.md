@@ -1,5 +1,11 @@
 # DEMO Execution Test Plan v0.1.0
 
+## Current owner status — 20 November 2026
+
+The owner-only Tickmill-Demo submission passed unarmed identity/attachment for EURUSD and XAUUSD only. Both summaries report `NOT_ARMED_NO_TRADE` and no order/deal/position tickets. Negative preflight tests and paired BUY/SELL order lifecycle remain NOT RUN. PR #15 CI compiled E0 and E1/E2 probes at 0 errors / 0 warnings, but those probes have not yet been executed in the owner's terminal.
+
+The next immediate STR-01 action is the separate synthetic candidate probe described in [the current testing protocol](TESTING_PROTOCOL.md). Community execution remains NOT APPROVED. This plan does not authorise trade execution or community distribution.
+
 ## Objective
 Validate the mechanical MT5 order lifecycle on Tickmill DEMO: preflight, bounded sizing, protective stop, request/transaction/position reconciliation, close and final flat state. This does not validate strategy alpha, profitability or LIVE execution parity.
 
