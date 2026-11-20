@@ -284,6 +284,9 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             "TestApprovalAndContextBlocks",
             "TestExecutionEnvelopeBlocks",
             "E3 submission switch remains hard-disabled",
+            "context.live_quote_seen=true;",
+            "TestLiveQuoteRequiredAtBridge",
+            "Bridge rejects pre-arm or missing live quote",
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.probe)
