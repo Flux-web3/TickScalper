@@ -19,7 +19,7 @@ In the EA Inputs tab, set the following values to match the terminal/account act
 
 | Input | Required value |
 |---|---|
-| InpBrokerProfile | STR1_PROFILE_TICKMILL_DEMO |
+| InpBrokerProfile | STR1_PROFILE_TICKMILL_DEMO (required; LIVE is rejected) |
 | InpAccountServer | STR1_SERVER_TICKMILL_DEMO |
 | InpAccountLabel | STR1_ACCOUNT_LABEL_RAW_DEMO or STR1_ACCOUNT_LABEL_CLASSIC_DEMO, matching the actual account type |
 | InpTesterId | Owner-assigned unique ID, 2–32 characters; letters, digits, underscore and hyphen only |
@@ -42,7 +42,7 @@ This configuration collects and reconciles ticks without creating directional ca
 
 When research evaluation is enabled in a future, separately reviewed run, the exact symbol and owner-assigned instrument-profile ID become mandatory. The EA also requires:
 - A valid, current owner-approved broker-server-time session window ([start,end)); overnight windows are supported. Equal start/end values block the window. The owner must account for broker server-time/DST changes.
-- A live OnTick event after priming; historical warm-up ticks alone cannot emit a candidate.
+- A qualifying Bid/Ask OnTick callback after `CAPTURE_ARMED`; callbacks seen during warm-up or priming are discarded for candidate eligibility.
 - Quote age since the most recent quote committed by the reconciled CopyTicksRange collector to be within the configured maximum.
 - Collector integrity, reviewed tick flags, approved volatility range/regime, no position or pending order on the symbol, and elapsed cooldown.
 - Explicit parameter, net-edge, protective-exit, cost-model and owner-risk references.
@@ -61,6 +61,7 @@ Open MT5 **File → Open Data Folder**, then go to **MQL5/Files/TickScalper/STR1
 
 Each run gets a unique Run ID in its filenames. Do not rename files before sharing them. Preserve at least:
 - raw_quotes — committed tick data.
+- ontick_callbacks — callback sequence, callback timing and observed quote snapshots.
 - poll_log — collection/reconciliation results, request splits and recovery state.
 - run_events — lifecycle, feed transitions and candidate/held-intent events.
 - feature_samples — feature, age, candidate and bridge state.
