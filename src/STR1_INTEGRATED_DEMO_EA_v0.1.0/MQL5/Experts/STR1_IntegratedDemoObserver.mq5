@@ -22,10 +22,10 @@
 #include <STR1/Integration/STR1_CandidateTradeIntentBridge.mqh>
 
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
-input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // Broker profile: DEMO or LIVE.
-input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // Select the matching MT5 server or live DNS alias.
+input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // This integrated build requires Tickmill DEMO.
+input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // This integrated build requires Tickmill-Demo.
 input string                   InpTesterId           = "";                      // Tester ID assigned by the project owner.
-input ENUM_STR1_ACCOUNT_LABEL  InpAccountLabel        = STR1_ACCOUNT_LABEL_UNSELECTED; // Select Raw Demo, Raw Live, Classic Demo or Classic Live.
+input ENUM_STR1_ACCOUNT_LABEL  InpAccountLabel        = STR1_ACCOUNT_LABEL_UNSELECTED; // Select Raw Demo or Classic Demo to match the account.
 input ENUM_STR1_SESSION_LABEL  InpSessionLabel       = STR1_SESSION_UNSET;      // Session label.
 input string                   InpPcTimezoneLabel    = "";                      // PC timezone, e.g. UTC+1 Lagos.
 input ENUM_STR1_TIMESYNC       InpOsTimeSync         = STR1_TIMESYNC_UNSPECIFIED; // Is automatic PC time sync enabled?
@@ -1519,6 +1519,10 @@ void TryArm(void)
       return;
    if(!g_events.IsOpen() || !g_raw.IsOpen() || !g_callbacks.IsOpen() || !g_features.IsOpen() || !g_polls.IsOpen())
       return;
+   // Discard all callbacks observed during warm-up/priming. Candidate eligibility
+   // requires a fresh qualifying OnTick after the reconciled capture is armed.
+   g_live_quote_seen=false;
+   g_last_live_callback_us=0;
    g_state=STR1_STATE_ARMED;
    g_armed_ever=true;
    g_armed_us=GetMicrosecondCount();
@@ -2273,7 +2277,7 @@ int OnInit(void)
    g_profile_name=Str1ProfileName(InpBrokerProfile);
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
-    string instrument_family=(StringFind(_Symbol,"EURUSD")==0 ? "EURUSD" : "XAUUSD");
+    string instrument_family=(Str1StartsWithIgnoreCase(_Symbol,"EURUSD") ? "EURUSD" : "XAUUSD");
     string instrument_profile_tag=(InpExpectedInstrumentProfileId=="" ? "DATA_ONLY_UNBOUND" : InpExpectedInstrumentProfileId);
     g_profile_id=g_profile_name+"_"+instrument_family+"_STR1_INTEGRATED_DEMO_EA_V0_1_0_"+instrument_profile_tag;
    g_id_prefix=Str1Sanitize(STR1_BUILD_ID)+","+Str1Sanitize(STR1_SCHEMA_VERSION)+","+Str1Sanitize(g_run_id)+","+
