@@ -147,6 +147,7 @@ string g_profile_id="";
 string g_id_prefix="";
 string g_lock_name="";
 bool   g_lock_held=false;
+double g_lock_token=0.0;
 bool   g_ids_ready=false;
 
 // ---- symbol metadata ----
@@ -2101,6 +2102,18 @@ bool AcquireLock(void)
       return(false);
      }
 
+   // Bind the lease to this run so a stale owner cannot release a successor's lock.
+   // FNV-1a is used only to derive a terminal-local lease token, not as security.
+   ulong token_bits=1469598103934665603;
+   for(int i=0;i<StringLen(g_run_id);i++)
+     {
+      token_bits^=(ulong)StringGetCharacter(g_run_id,i);
+      token_bits*=1099511628211;
+     }
+   token_bits&=0x001FFFFFFFFFFFFF; // Exact integer range of IEEE-754 double.
+   if(token_bits==0) token_bits=1;
+   g_lock_token=(double)token_bits;
+
    // A delete can race a contender between variable creation and CAS. Retry
    // once only for ERR_GLOBALVARIABLE_NOT_FOUND; never retry a busy lease.
    for(int attempt=0;attempt<2;attempt++)
@@ -2114,7 +2127,7 @@ bool AcquireLock(void)
         }
 
       ResetLastError();
-      if(GlobalVariableSetOnCondition(g_lock_name,1.0,0.0))
+      if(GlobalVariableSetOnCondition(g_lock_name,g_lock_token,0.0))
         {
          g_lock_held=true;
          return(true);
@@ -2138,8 +2151,12 @@ void ReleaseLock(void)
   {
    if(g_lock_held)
      {
-      GlobalVariableDel(g_lock_name);
+      // Release only this run's token. Never delete the shared variable:
+      // another chart may acquire it immediately after our compare-and-set.
+      if(!GlobalVariableSetOnCondition(g_lock_name,0.0,g_lock_token))
+         PrintFormat("STR1 WARNING: instance lease token changed before release; refusing to clear successor lease %s.",g_lock_name);
       g_lock_held=false;
+      g_lock_token=0.0;
      }
   }
 
