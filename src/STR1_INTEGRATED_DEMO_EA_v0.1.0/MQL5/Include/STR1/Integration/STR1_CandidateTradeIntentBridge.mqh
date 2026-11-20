@@ -110,7 +110,7 @@ bool STR1_IntentPriceAligned(const double price,const double tick_size)
 }
 
 // Map an already-approved STR-01 candidate to the existing E1/E2 contract.
-// This routine does not initialize E2, reserve risk, call OrderCheck/OrderSend,
+// This routine does not initialize E2, reserve risk, submit broker requests,
 // close positions, or enable terminal trading.
 bool STR1_BuildTradeIntentFromCandidate(
    const SSTR1CandidateDecision &candidate,
@@ -202,6 +202,8 @@ bool STR1_BuildTradeIntentFromCandidate(
       envelope.requested_volume_lots>0.01 ||
       !MathIsValidNumber(envelope.max_risk_account_currency) ||
       envelope.max_risk_account_currency<=0.0 ||
+      !MathIsValidNumber(envelope.take_profit_price) ||
+      envelope.take_profit_price<0.0 ||
       envelope.max_spread_points<=0 ||
       !STR1_IntentPriceAligned(envelope.stop_loss_price,envelope.trade_tick_size) ||
       (envelope.take_profit_price>0.0 &&

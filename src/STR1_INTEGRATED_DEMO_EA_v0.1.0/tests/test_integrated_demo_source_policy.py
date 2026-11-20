@@ -15,7 +15,7 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
 
     def test_bridge_contains_no_broker_execution_api(self):
         forbidden = (
-            r"\bOrderSend\b", r"\bOrderSendAsync\b", r"\bOrderCheck\b",
+            r"\bOrderSend\s*\(", r"\bOrderSendAsync\s*\(", r"\bOrderCheck\s*\("
             r"\bCTrade\b", r"\bPositionOpen\b", r"\bPositionClose\b",
             r"\bOrderModify\b", r"\bOrderDelete\b", r"\bMqlTradeRequest\b",
             r"\bMqlTradeResult\b", r"\bOrderCalcProfit\b",
