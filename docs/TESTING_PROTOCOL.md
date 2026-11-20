@@ -1,3 +1,28 @@
+## E0 source-policy status update — 18 November 2026, 12:22 WAT
+
+The current Draft PR #10 branch head is `cf7813b960b6450fc5a6f5860754fd89ba6337e2`; its MQL5 harness source blob remains `2e22bd15fafb3bafd57829901213fcdb33e64351` and source-policy test blob remains `9a6fad92feaabeb4d075064a16c9474d40e41227`. The latest two commits after the test run are documentation-only; the code and test blobs are unchanged from the tested commit `4df50389a4cfd5f925ad9e8dfe571963f2e3d85a`.
+
+GitHub Actions [Run 44318136463](https://github.com/Flux-web3/TickScalper/actions/runs/44318136463) completed successfully on the exact tested code commit: Python `compileall` passed and **49/49 source-policy regression tests passed**. The suite includes DEMO/server/tester guards, unarmed metadata-only preflight, armed risk/cost controls, EURUSD/XAUUSD, FOK execution-mode policy, initial SL, one-shot OrderSend, OrderCheck retcode, timers/deadline, position ID and full-history reconciliation, order/close retcodes, pending-order rejection, complete symbol/account evidence, timing telemetry and EA-removal escalation for any symbol exposure or unresolved request/close state.
+
+This does **not** mean the MQL5 code is compiled. MetaEditor compilation, EX5 binary and SHA-256, native MT5 test, Tickmill DEMO runtime, paired EURUSD/XAUUSD BUY/SELL runs and broker evidence are still **NOT RUN**. Do not install, arm or distribute this candidate. Community distribution remains closed.
+
+Unarmed metadata-only preflight can record company/server/tester identity and exact symbol contract before trade risk inputs are supplied. Trade risk, stop/spread, commission/fee/slippage and FOK constraints remain mandatory in the armed path. A final PASS requires complete position history and zero pending orders of any Magic Number on the tested symbol.
+
+# Current test-track separation and execution-first decision — 18 November 2026
+
+This protocol is the older read-only observer protocol below. The current project has two separate test tracks:
+
+- **Observer / historical-data track:** the v0.4.2 observer candidate remains read-only and is handled separately in [Draft PR #8](https://github.com/Flux-web3/TickScalper/pull/8). Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked for the observer. It never places, modifies or closes trades.
+- **Mechanical DEMO execution track:** the separate one-shot harness is maintained in [Draft PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It is restricted to Tickmill-Demo, refuses the Strategy Tester and LIVE account modes, and is still source-only: no MetaEditor compile, EX5, MT5 runtime or broker order evidence exists yet. It must not be installed, armed or sent to testers until compile, static review and negative preflight acceptance pass.
+
+The initial DEMO test uses two independent chart instances at the same time: EURUSD and XAUUSD. Each must have its own pseudonymous Tester ID, unique Run ID and Magic Number, exact Market Watch symbol (including suffix), instrument-specific risk/cost/stop/spread inputs and separate evidence. Complete paired BUY and paired SELL rounds; the orders may trigger on different ticks and are not an atomic hedge. The current harness uses FOK-only entry, a 0.01-lot hard cap, explicit account-currency risk and cost inputs, initial server-side SL, a per-instance 2.0% margin-use limit and manual reconciliation of combined pair exposure until the account-level governor exists.
+
+The mandatory new-tester registration URL and the complete Tickmill DEMO registration/login/upload process are in [Community Tester Onboarding — Tickmill DEMO / EURUSD + XAUUSD](COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md). The exact IB link is mandatory for new community registrations. Community distribution and all armed tester orders remain blocked until the owner releases a compiled, hashed package with version-specific instructions.
+
+Historical Strategy Tester coverage, read-only observer flag review and long-range market-data work continue in parallel. Do not make historical profitability or live-execution claims from the execution harness or DEMO fills.
+
+---
+
 # STR-01 — Current testing and release protocol
 
 **Status date:** 15 November 2026  
