@@ -184,7 +184,7 @@ bool STR1_BuildTradeIntentFromCandidate(
       result.reason="The broker, instrument, exact symbol or source quote identity is not bound to this candidate.";
       return(false);
      }
-   if(!context.evaluation_enabled || !context.terminal_connected ||
+   if(!context.evaluation_enabled || !context.live_quote_seen || !context.terminal_connected ||
       !context.symbol_synchronized || !context.collector_integrity_ok ||
       !context.tick_flag_quality_reviewed || !context.session_allowed ||
       !context.volatility_regime_allowed || !context.position_clear ||
