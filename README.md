@@ -20,6 +20,8 @@ TickScalper is being developed as a tick-driven MT5 scalping Expert Advisor. The
 
 The execution stack is layered: PR #10 is based on the v0.4.2 branch from PR #8; PR #13 builds on #10; PR #14 builds on #13; PR #15 builds on #14. PR #9 is a separate historical-data workstream based on v0.4.2. **No listed PR is merged into `main`.** A stacked PR is not independently releasable.
 
+**Documentation/evidence review PRs:** [#16 — repository docs and 20 Nov owner evidence](https://github.com/Flux-web3/TickScalper/pull/16) is a draft against `main`; [#17 — implementation-stack documentation](https://github.com/Flux-web3/TickScalper/pull/17) is a draft stacked on the STR-01 candidate branch. Both are documentation/evidence-only, open and unmerged.
+
 ### Latest native build
 
 - Current candidate PR head: `d4176acf218d95c0549cdea80773ac400af3e6e8`.
