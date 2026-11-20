@@ -54,6 +54,7 @@ void BaseContext(SSTR1CandidateContext &context)
    context.broker_profile_id="TICKMILL_DEMO";
    context.instrument_profile_id="TICKMILL_DEMO_EURUSD";
    context.symbol="EURUSD";
+   context.source_run_id="SYNTHETIC-RUN-01";
    context.source_quote_sequence=100;
    context.quote_age_ms=50;
    context.evaluation_enabled=true;
@@ -229,6 +230,8 @@ void TestApprovalBoundaryAndIdentity(void)
    STR1_EvaluateCandidate(features,context,config,second);
    Check("identity: identical source inputs produce identical signal IDs",
          first.signal_id==second.signal_id);
+   Check("identity: signal ID includes the source run identity",
+         StringFind(first.signal_id,context.source_run_id)>=0);
 
    config.parameter_set_approved=true;
    config.parameter_approval_reference="SYNTHETIC-APPROVAL-01";
@@ -284,6 +287,27 @@ void TestInvalidConfiguration(void)
    STR1_EvaluateCandidate(features,context,config,decision);
    Check("config: invalid realised-variation interval fails closed",
          decision.status==STR1_SC_INVALID_CONFIG);
+
+   BaseConfig(config);
+   config.parameter_set_approved=true;
+   STR1_EvaluateCandidate(features,context,config,decision);
+   Check("config: parameter approval without a reference fails closed",
+         decision.status==STR1_SC_INVALID_CONFIG &&
+         decision.reason_code=="PARAMETER_APPROVAL_REFERENCE_MISSING");
+
+   BaseConfig(config);
+   config.expected_net_edge_model_approved=true;
+   STR1_EvaluateCandidate(features,context,config,decision);
+   Check("config: edge approval without model identity fails closed",
+         decision.status==STR1_SC_INVALID_CONFIG &&
+         decision.reason_code=="NET_EDGE_MODEL_ID_MISSING");
+
+   BaseConfig(config);
+   config.protective_exit_model_approved=true;
+   STR1_EvaluateCandidate(features,context,config,decision);
+   Check("config: exit approval without model identity fails closed",
+         decision.status==STR1_SC_INVALID_CONFIG &&
+         decision.reason_code=="PROTECTIVE_EXIT_MODEL_ID_MISSING");
   }
 
 void OnStart(void)
