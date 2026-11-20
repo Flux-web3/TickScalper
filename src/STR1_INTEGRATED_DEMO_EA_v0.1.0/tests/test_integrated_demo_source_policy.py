@@ -80,6 +80,14 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
             with self.subTest(token=token):
                 self.assertIn(token, self.expert)
 
+    def test_live_quote_must_be_observed_after_capture_is_armed(self):
+        arm = self.expert.split("void TryArm(void)", 1)[1].split("// ---------------------------------------------------------------------------", 1)[0]
+        self.assertRegex(arm, r"g_live_quote_seen\\s*=\\s*false;[\\s\\S]*?EvaluateLatestFeatures\\(\\);")
+        self.assertIn("!context.live_quote_seen", self.bridge)
+
+    def test_profile_family_uses_case_insensitive_symbol_prefix(self):
+        self.assertIn('Str1StartsWithIgnoreCase(_Symbol,"EURUSD")', self.expert)
+
     def test_expert_evaluates_candidate_and_only_logs_held_intent(self):
         for token in (
             "STR1_EvaluateCandidate",
