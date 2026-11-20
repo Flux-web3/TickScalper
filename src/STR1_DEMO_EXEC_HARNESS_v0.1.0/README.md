@@ -1,6 +1,6 @@
 # STR-01 Tickmill DEMO Execution Harness v0.1.0
 
-**Build status: PR #14 safety-hardening source passed E0 policy tests and native MetaEditor compilation (0 errors / 0 warnings). Tickmill-Demo terminal acceptance remains pending. This is a DEMO test harness, not the STR-01 alpha EA or a LIVE-approved build.**
+**Build status:** the PR #15 CI stack compiled the E0 harness with MetaEditor 5.0.0.6327 (0 errors / 0 warnings). The 20 November owner run passed unarmed Tickmill-Demo identity/attachment for EURUSD and XAUUSD. Negative preflight and the broker order lifecycle remain untested. This is a DEMO test harness, not the STR-01 alpha EA or a LIVE-approved build.
 
 The EA is an execution-test harness, not STR-01's alpha strategy. The default `InpArmExecution=false` is the intentional safe starting configuration for metadata/preflight. Arming is a separate one-shot DEMO test action after instrument-specific contract, spread, stop, commission, slippage, risk-budget and margin inputs have been confirmed from the actual Tickmill-Demo terminal. Do not use this harness on LIVE.
 
@@ -29,7 +29,13 @@ Client-side timings are not pure network RTT, one-way broker latency or matching
 
 Leverage is observed, not changed. Margin requirements are calculated from current broker/account/symbol conditions. Leverage does not reduce underlying position risk.
 
-## Current acceptance status — 18 November 2026 (latest hardened source)
+## Latest CI build and owner preflight — 20 November 2026
+
+Current [PR #15 head](https://github.com/Flux-web3/TickScalper/pull/15) `d4176acf218d95c0549cdea80773ac400af3e6e8` passed [CI run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406). MetaEditor 5.0.0.6327 compiled E0, E1/E2 and candidate probes with 0 errors / 0 warnings; E1/E2 source-policy passed 75/75 and candidate source-policy passed 9/9. [Artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438) has 15/15 verified manifest entries. The E0 EX5 in that package has SHA-256 `57F87527B8AD0D18B04DB4FA6CB1B629A17AAC9B9FF7270A8775D66378734DCD`.
+
+The 20 Nov owner run passed unarmed identity/attachment for EURUSD and XAUUSD: both `READY_UNARMED`, `NOT_ARMED_NO_TRADE`, zero order/deal/position tickets. The attached owner EX5 hash/source commit was not recorded, so do not claim it is this CI binary.
+
+## Historical build snapshot — 18 November 2026
 
 - **Latest code-tested PR #14 head:** `8b42aea0fa255c75772b43b4ea415cb866ff354a`.
 - **PR #14 build-context commit:** `ecf4ccafcd4fb6c7b711840dabc4922646bc4a2f` (the GitHub Actions merge-context commit used for the native build).
@@ -52,7 +58,7 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 ### Still not completed — actual Tickmill terminal required
 
-- Tickmill-Demo attach/load and unarmed metadata preflight: **NOT RUN**.
+- Unarmed identity/attachment preflight: **PASS** for EURUSD and XAUUSD (20 Nov only).
 - Negative preflight matrix: **NOT RUN**.
 - EURUSD/XAUUSD paired BUY and SELL broker lifecycle and position-history reconciliation: **NOT RUN**.
 - E1/E2 native terminal ledger/restart/concurrency/risk/HALT runtime tests: **NOT RUN**.
@@ -60,8 +66,8 @@ Leverage is observed, not changed. Margin requirements are calculated from curre
 
 ## Compile and test sequence
 
-1. **Use only the latest hardened package:** [GitHub Actions artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299). The downloadable preflight kit contains the matching EX5, MQ5, E1/E2 no-trade probe, shared headers and 11-entry build manifest.
-2. Verify the package hashes above and keep the build/source revision with your test records. The MetaEditor build was 5.0.0.6325.
+1. For current CI compile provenance, use [artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438). It includes the E0 harness, E1/E2 probe, candidate probe, source files, compile logs and 15-entry manifest. It does not retroactively identify the EX5 used in the owner’s 20 Nov preflight.
+2. Verify the manifest and record the source revision, MetaEditor build 5.0.0.6327 and the exact EX5 SHA-256 in each owner run. If the hash was not recorded during the run, mark binary provenance UNVERIFIED.
 3. Install the E0 EX5 and attach it unarmed on the exact Tickmill-Demo terminal. Keep the terminal Algo Trading switch OFF and leave the EA's Allow Algo Trading permission unchecked.
 4. Complete one unarmed metadata preflight on the exact EURUSD Market Watch symbol and another on the exact XAUUSD symbol. Use one Tester ID and separate fresh Run IDs. The unarmed run does not need a Magic Number, arm token, or trading-risk/cost inputs.
 5. Verify each run logs `READY_UNARMED`, writes its own events/summary CSVs and creates no order, deal or position. If the company/server/account mode/symbol does not match, stop; do not guess or edit values to bypass the guard.
