@@ -53,8 +53,8 @@ The 20 Nov owner run passed unarmed identity/attachment for EURUSD and XAUUSD: b
 
 - [PR #10 — original E0 harness](https://github.com/Flux-web3/TickScalper/pull/10): open, unmerged; its branch is the original E0 baseline.
 - [PR #13 — E1/E2 shared execution and risk core](https://github.com/Flux-web3/TickScalper/pull/13): open, unmerged; stacked on E0.
-- [PR #14 — latest E0/E1 safety hardening](https://github.com/Flux-web3/TickScalper/pull/14): open, unmerged; this is the **latest hardened source and build** to use for the first preflight.
-- None of these branches is merged into `main`. Do not substitute an older PR #10/#13 artifact for build artifact 14460626299.
+- PR #14 was the E0/E1 safety-hardening layer at this historical snapshot and remains part of the unmerged stack. For current CI build provenance, use the 20 November PR #15 stack artifact 14597014438 linked above; it does not establish which EX5 was used in the owner's preflight.
+- PR #10, #13, #14 and #15 remain open and unmerged. This 18 November artifact is retained as historical build evidence only.
 
 ### Still not completed — actual Tickmill terminal required
 
@@ -71,7 +71,7 @@ The 20 Nov owner run passed unarmed identity/attachment for EURUSD and XAUUSD: b
 3. Install the E0 EX5 and attach it unarmed on the exact Tickmill-Demo terminal. Keep the terminal Algo Trading switch OFF and leave the EA's Allow Algo Trading permission unchecked.
 4. Complete one unarmed metadata preflight on the exact EURUSD Market Watch symbol and another on the exact XAUUSD symbol. Use one Tester ID and separate fresh Run IDs. The unarmed run does not need a Magic Number, arm token, or trading-risk/cost inputs.
 5. Verify each run logs `READY_UNARMED`, writes its own events/summary CSVs and creates no order, deal or position. If the company/server/account mode/symbol does not match, stop; do not guess or edit values to bypass the guard.
-6. Upload the two CSVs and supporting logs/settings/screenshots to the E0 evidence folder described in [docs/GITHUB_WORKFLOW.md](https://github.com/Flux-web3/TickScalper/blob/feature/str01-e0-e1-execution-safety-hardening-v0.1.1/docs/GITHUB_WORKFLOW.md).
+6. Upload the two CSVs and supporting logs/settings/screenshots to the E0 evidence folder described in [docs/GITHUB_WORKFLOW.md](https://github.com/Flux-web3/TickScalper/blob/audit/final-docs-evidence-reconciliation-2026-11-20/docs/GITHUB_WORKFLOW.md).
 7. Do not arm BUY/SELL tests until the owner has reviewed both symbol profiles and approved separate risk, stop, spread, commission, fee, slippage and margin values.
 
 **Important:** a successful compile is not a broker test. This first unarmed step is metadata collection only. It does not authorise an order. Never use this build on LIVE.
