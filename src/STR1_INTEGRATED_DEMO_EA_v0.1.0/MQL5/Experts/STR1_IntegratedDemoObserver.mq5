@@ -1397,7 +1397,7 @@ void EvaluateLatestFeatures(void)
       return;
      }
 
-   g_latest_features.quote_age_ms=(ulong)CollectorAgeMs();
+   g_latest_features.quote_age_ms=GateAgeMs();
    SSTR1CandidateConfig config;
    config.strategy_id="STR1";
    config.strategy_version="0.1.0";
@@ -1443,7 +1443,7 @@ void EvaluateLatestFeatures(void)
                                    !g_cursor_prefix_incomplete && g_copy_sync_error==0 &&
                                    !g_invalid_quote_seen && !g_backlog_pending);
    context.tick_flag_quality_reviewed=(InpTickFlagProfileReviewed && flags_clean);
-   context.session_allowed=ApprovedSessionWindowIsCurrent();
+   context.session_allowed=(InpOsTimeSync==STR1_TIMESYNC_CONFIRMED_ON && ApprovedSessionWindowIsCurrent());
    context.volatility_regime_allowed=InpVolatilityRegimeApproved;
    context.position_clear=SymbolHasNoOpenExposure();
    context.cooldown_elapsed=cooldown_elapsed;
@@ -1752,7 +1752,7 @@ void UpdateFeedHealth(void)
       return;
    ulong callback_age_ms=GateAgeMs();
    long collector_age_ms=CollectorAgeMs();
-   g_latest_features.quote_age_ms=(ulong)collector_age_ms;
+   g_latest_features.quote_age_ms=callback_age_ms;
    bool callback_stale=(callback_age_ms>(ulong)InpStaleQuoteWarningMs);
    bool collector_stale=(collector_age_ms>(long)InpStaleQuoteWarningMs);
    if(callback_stale || collector_stale)
