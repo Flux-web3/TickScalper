@@ -82,7 +82,7 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
 
     def test_live_quote_must_be_observed_after_capture_is_armed(self):
         arm = self.expert.split("void TryArm(void)", 1)[1].split("// ---------------------------------------------------------------------------", 1)[0]
-        self.assertRegex(arm, r"g_live_quote_seen\\s*=\\s*false;[\\s\\S]*?EvaluateLatestFeatures\\(\\);")
+        self.assertRegex(arm, r"g_live_quote_seen\s*=\s*false;[\s\S]*?EvaluateLatestFeatures\(\);")
         self.assertIn("!context.live_quote_seen", self.bridge)
 
     def test_profile_family_uses_case_insensitive_symbol_prefix(self):
