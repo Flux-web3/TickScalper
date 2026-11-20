@@ -268,3 +268,14 @@ These are explicit development gaps, not features implied by the observer teleme
 The v0.4.1 native MT5 test source now imports the actual feature and strategy modules. Synthetic fixtures cover monotonic feature calculations, movement persistence, spread, velocity, RMS change, maximum inter-tick gap, total feature-window elapsed milliseconds, maximum total-window horizon rejection, incomplete/zero-elapsed windows, BUY/SELL/FLAT outcomes, invalid features, each current strategy threshold gate, invalid config values, rejected-direction FLAT semantics, and inclusive threshold boundaries.
 
 The native-test source currently contains 170 assertion calls across 21 test functions. These are source-authored tests only. They have not been compiled or executed in MetaTrader 5; the next verification gate is still a clean MetaEditor compile followed by the in-terminal synthetic test run.
+
+
+## Implementation addendum — STR-01 candidate v0.1.0 — 20 November 2026
+
+The separate candidate wrapper is in [PR #15](https://github.com/Flux-web3/TickScalper/pull/15), current head `d4176acf218d95c0549cdea80773ac400af3e6e8`. It reuses the existing `CTickMomentumStrategy` and adds explicit broker/instrument/symbol identity, source-run and quote-sequence identity, quote age, connection/synchronization, collector/tick-flag review, session/regime, position/pending-intent, cooldown, exact lookback and RMS/horizon gates.
+
+Current CI [run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406) passed 9/9 candidate source-policy tests and compiled the synthetic MQL5 probe with 0 errors / 0 warnings using MetaEditor 5.0.0.6327. [Artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438) contains the current probe EX5; SHA-256 `712F84FA4E4E98DD2047C914B466FF38B407AAAD7A57C8538C2D331EFB4E14FA`.
+
+The v0.4.1 native-test paragraph above is version-scoped to that historical source tree; it is not the PR #15 candidate probe. The PR #15 synthetic probe has compiled but has **not** yet been executed inside the owner's terminal. Neither compile nor synthetic component tests constitute strategy-performance or profitability evidence.
+
+The candidate has no TradeIntent, no broker order/position API, no calibrated expected-net-edge model and no approved protective-stop/exit model. It remains research-only.
