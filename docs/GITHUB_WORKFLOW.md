@@ -33,15 +33,17 @@ Example:
 
 ```text
 evidence/project-owner/TICKSCALPER DEMO PREFLIGHT/runtime-execution-e0/
+├── 20261120.log
+├── 20261120 (2).log
+├── pre-xauusd-01.set
 └── T_OWNER-001/
     ├── STR1_EXEC_PRE-EURUSD-01_events.csv
     ├── STR1_EXEC_PRE-EURUSD-01_summary.csv
     ├── STR1_EXEC_PRE-XAUUSD-01_events.csv
-    ├── STR1_EXEC_PRE-XAUUSD-01_summary.csv
-    └── pre-xauusd-01.set
+    └── STR1_EXEC_PRE-XAUUSD-01_summary.csv
 ```
 
-For each Run ID, retain the exact original events/summary CSV pair and matching chart `.set`. The filename, `InpExpectedSymbol`, `InpRunId`, CSV filenames and CSV contents must agree. Check internal values before correcting a misnamed settings file.
+For each Run ID, retain the exact original events/summary CSV pair and matching chart `.set`. CSVs belong in the producer-created `T_<TESTER-ID>` folder; owner-provided `.set`, Experts and Journal logs may sit in the evidence root as shown above. The settings filename, `InpExpectedSymbol`, `InpRunId`, CSV filenames and CSV contents must agree. Check internal values before correcting a misnamed settings file.
 
 Attach complete Experts and relevant Journal logs. Journal logs may include account identifiers, IPs or local paths; redact those fields from the shared copy while preserving relevant timestamps, profile transitions, EA load lines and errors. Keep unredacted originals private.
 
