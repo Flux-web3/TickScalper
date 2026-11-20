@@ -2135,37 +2135,30 @@ bool AcquireLock(void)
    if(token_bits==0) token_bits=1;
    g_lock_token=(double)token_bits;
 
-   // A delete can race a contender between variable creation and CAS. Retry
-   // once only for ERR_GLOBALVARIABLE_NOT_FOUND; never retry a busy lease.
-   for(int attempt=0;attempt<2;attempt++)
+   // The shared lease is never deleted during normal release. If it vanishes
+   // during acquisition, fail closed rather than recreating it: another chart
+   // may still be running after an external deletion.
+   ResetLastError();
+   if(!GlobalVariableTemp(g_lock_name))
      {
-      ResetLastError();
-      if(!GlobalVariableTemp(g_lock_name))
-        {
-         PrintFormat("STR1 INIT FAILED: unable to create instance-lock variable %s (error %d).",
-                     g_lock_name,GetLastError());
-         return(false);
-        }
-
-      ResetLastError();
-      if(GlobalVariableSetOnCondition(g_lock_name,g_lock_token,0.0))
-        {
-         g_lock_held=true;
-         return(true);
-        }
-
-      int error=GetLastError();
-      if(error==ERR_GLOBALVARIABLE_NOT_FOUND && attempt==0)
-         continue;
-
-      PrintFormat("STR1 INIT FAILED: DUPLICATE_INSTANCE or occupied instance lease %s (error %d).",
-                  g_lock_name,error);
+      PrintFormat("STR1 INIT FAILED: unable to create instance-lock variable %s (error %d).",
+                  g_lock_name,GetLastError());
       return(false);
      }
 
-   PrintFormat("STR1 INIT FAILED: unable to reacquire instance lease %s after a release race.",
-               g_lock_name);
-   return(false);
+   ResetLastError();
+   if(!GlobalVariableSetOnCondition(g_lock_name,g_lock_token,0.0))
+     {
+      int error=GetLastError();
+      string reason=(error==ERR_GLOBALVARIABLE_NOT_FOUND ?
+                     "INSTANCE_LEASE_DISAPPEARED_DURING_ACQUIRE" :
+                     "DUPLICATE_INSTANCE_OR_OCCUPIED_LEASE");
+      PrintFormat("STR1 INIT FAILED: %s %s (error %d).",reason,g_lock_name,error);
+      return(false);
+     }
+
+   g_lock_held=true;
+   return(true);
   }
 
 void ReleaseLock(void)
