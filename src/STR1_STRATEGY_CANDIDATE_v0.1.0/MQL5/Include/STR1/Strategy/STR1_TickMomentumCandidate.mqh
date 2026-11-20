@@ -50,6 +50,7 @@ struct SSTR1CandidateContext
    string broker_profile_id;
    string instrument_profile_id;
    string symbol;
+   string source_run_id;
    ulong  source_quote_sequence;
    long   quote_age_ms;
    bool   evaluation_enabled;
@@ -97,7 +98,7 @@ bool STR1_CandidateConfigValid(const SSTR1CandidateConfig &config,string &reason
       reason="IDENTITY_OR_PARAMETER_SET_MISSING";
       return(false);
      }
-   if(config.lookback_changes<2 ||
+   if(config.lookback_changes<2 || config.lookback_changes>4096 ||
       !MathIsValidNumber(config.min_displacement_ticks) ||
       config.min_displacement_ticks<=0.0 ||
       !MathIsValidNumber(config.min_directional_persistence) ||
@@ -153,38 +154,21 @@ bool STR1_CandidateFeaturesValid(const SFeatureSnapshot &features,string &reason
       !MathIsValidNumber(features.rms_mid_move_ticks) || features.rms_mid_move_ticks<0.0 ||
       features.max_intertick_gap_ms<0 || features.lookback_elapsed_ms<=0 || features.sample_ticks<3)
      {
-      reason="FEATURE_VALUE_INVALID";
-      return(false);
-     }
-   return(true);
-  }
-
-ulong STR1_CandidateHash(const string value)
-  {
-   // FNV-1a 64-bit; unsigned arithmetic wraps modulo 2^64.
-   ulong hash=(ulong)(long)-3750763034362895579;
-   for(int i=0;i<StringLen(value);i++)
-     {
-      hash^=(ulong)StringGetCharacter(value,i);
-      hash*=1099511628211;
-     }
-   return(hash);
-  }
-
-string STR1_CandidateSignalId(const SSTR1CandidateConfig &config,
+      reason="FEATURE_VALUE_INVstring STR1_CandidateSignalId(const SSTR1CandidateConfig &config,
                               const SSTR1CandidateContext &context,
                               const SFeatureSnapshot &features,
                               const ENUM_STR1_CANDIDATE_DIRECTION direction)
   {
-   string identity=config.strategy_id+"|"+config.strategy_version+"|"+
-                   config.parameter_set_id+"|"+config.expected_broker_profile_id+"|"+
-                   config.expected_instrument_profile_id+"|"+context.symbol+"|"+
-                   (string)features.latest_time_msc+"|"+
-                   (string)context.source_quote_sequence+"|"+
-                   (string)((int)direction)+"|"+
-                   DoubleToString(features.displacement_ticks,8)+"|"+
-                   DoubleToString(features.directional_persistence,8);
-   return("STR1_"+StringFormat("%I64u",STR1_CandidateHash(identity)));
+   return(StringFormat("%d:%s|%d:%s|%d:%s|%d:%s|%d:%s|%I64d|%I64u|%d",
+                       StringLen(config.strategy_id),config.strategy_id,
+                       StringLen(config.strategy_version),config.strategy_version,
+                       StringLen(config.parameter_set_id),config.parameter_set_id,
+                       StringLen(context.source_run_id),context.source_run_id,
+                       StringLen(context.symbol),context.symbol,
+                       features.latest_time_msc,context.source_quote_sequence,(int)direction));
+  }
+
+tringFormat("%I64u",STR1_CandidateHash(identity)));
   }
 
 void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
@@ -211,7 +195,7 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
       decision.reason="Observed broker, instrument or exact symbol does not match this parameter set.";
       return;
      }
-   if(context.source_quote_sequence==0 || context.quote_age_ms<0)
+   if(context.source_run_id=="" || context.source_quote_sequence==0 || context.quote_age_ms<0)
      {
       decision.reason_code="QUOTE_IDENTITY_OR_AGE_INVALID";
       decision.reason="A positive source quote sequence and non-negative quote age are required.";
