@@ -220,6 +220,13 @@ jobs:
           New-Item -ItemType Directory -Force $expertTarget | Out-Null
           Copy-Item $integratedExpert (Join-Path $expertTarget "STR1_IntegratedDemoObserver.mq5") -Force
           Copy-Item $integratedExpert build-artifacts/IntegratedEA/ -Force
+          $integratedReadme = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/README.md"
+          $integratedAcceptance = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md"
+          $integratedRunbook = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md"
+          foreach ($document in @($integratedReadme,$integratedAcceptance,$integratedRunbook)) {
+            if (-not (Test-Path $document)) { throw "Integrated DEMO owner documentation missing: $document" }
+          }
+          Copy-Item $integratedReadme,$integratedAcceptance,$integratedRunbook build-artifacts/IntegratedEA/ -Force
           Copy-Item $integratedCandidate,$integratedBridge,$executionContracts build-artifacts/IntegratedEA/ -Force
           Copy-Item (Join-Path $integratedTickScalper "*") build-artifacts/IntegratedEA/ -Recurse -Force
           "STR1_INTEGRATED_EA_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
