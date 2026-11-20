@@ -157,7 +157,7 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         ):
             with self.subTest(token=token):
                 self.assertIn(token, self.expert)
-        self.assertIn("context.session_allowed=ApprovedSessionWindowIsCurrent()", self.expert)
+        self.assertIn("context.session_allowed=(InpOsTimeSync==STR1_TIMESYNC_CONFIRMED_ON && ApprovedSessionWindowIsCurrent())", self.expert)
 
     def test_profile_helper_explicitly_allows_only_eurusd_or_xauusd(self):
         self.assertIn('Str1StartsWithIgnoreCase(symbol,"EURUSD")', self.profiles)
