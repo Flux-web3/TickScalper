@@ -1492,19 +1492,26 @@ void EvaluateLatestFeatures(void)
          if(STR1_BuildTradeIntentFromCandidate(g_candidate_decision,config,context,
                                                g_latest_features,envelope,intent,g_intent_bridge_result))
            {
-            g_last_held_intent_expires_at=intent.expires_at;
             if(intent.intent_id!="" && intent.intent_id!=g_last_logged_intent_id)
               {
-               g_last_logged_intent_id=intent.intent_id;
                string detail="intent="+intent.intent_id+
                              ";side="+(intent.side==STR1_SIDE_BUY ? "BUY" : "SELL")+
                              ";signal="+g_candidate_decision.signal_id+
                              ";submit=false";
-               WriteRunEvent("E3_INTENT_PREPARED_HELD",detail);
+               bool event_logged=WriteRunEvent("E3_INTENT_PREPARED_HELD",detail);
+               bool feature_logged=false;
+               if(event_logged)
+                  feature_logged=WriteFeatureRow("INTENT_PREPARED_HELD");
+               if(!event_logged || !feature_logged)
+                 {
+                  InvalidateRun("E3_INTENT_TELEMETRY_WRITE_FAILED");
+                  return;
+                 }
+               g_last_logged_intent_id=intent.intent_id;
+               g_last_held_intent_expires_at=intent.expires_at;
                PrintFormat("STR1 E3 INTENT PREPARED_HELD id=%s side=%s symbol=%s signal=%s; NO ORDER SUBMITTED",
                            intent.intent_id,(intent.side==STR1_SIDE_BUY ? "BUY" : "SELL"),
                            intent.symbol,g_candidate_decision.signal_id);
-               WriteFeatureRow("INTENT_PREPARED_HELD");
               }
            }
         }
