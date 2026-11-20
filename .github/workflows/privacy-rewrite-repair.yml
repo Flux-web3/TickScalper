@@ -137,7 +137,7 @@ jobs:
                   f"unexpected_ip_count={len(unknown_ips)}, other_paths={invalid_locations[:20]}"
               )
           if not found_accounts or not found_ips or not found_paths:
-              raise SystemExit("Pre-scan did not find the previously identified exposure classes.")
+              raise SystemExit("Pre-scan expected account fields, external IPs, and terminal paths; at least one class was absent.")
           print("Pre-scan PASS.")
           print("Expected MT5 account fields found:", len(found_accounts))
           print("Expected external authorization IPs found:", len(found_ips))
