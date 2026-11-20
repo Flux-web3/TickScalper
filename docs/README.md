@@ -8,6 +8,8 @@ This directory contains concise repository-side reference documents.
 - [GitHub upload workflow and Tickmill community onboarding](GITHUB_WORKFLOW.md)
 - [DEMO execution test plan](DEMO_EXECUTION_TEST_PLAN_v0.1.0.md)
 - [Strategy-to-execution contract](STRATEGY_EXECUTION_CONTRACT_v0.1.0.md)
+- [E1/E2 shared execution core specification](EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md)
+- [E1/E2 source build and compile probe](../src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/README.md)
 - [Notion setup and first validation guide](https://app.notion.com/p/4131ae148ede81ed87e5de61fc5811cd)
 - [Notion Stage 1 specification and acceptance gate](https://app.notion.com/p/4141ae148ede818fab36d009d3f48c71)
 
