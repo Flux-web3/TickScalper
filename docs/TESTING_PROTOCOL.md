@@ -16,7 +16,7 @@ PR #18 is draft, open and unmerged. The integrated EA reuses the v0.4.2 loss-awa
 - `PREPARED_HELD` is local intent evidence only; it is not risk approval or an order.
 - `CAPTURE_ARMED` means recorder-ready only.
 
-Use the PR #18 package's `IntegratedEA/STR1_IntegratedDemoObserver.ex5` and the owner runbook/acceptance matrix from the same artifact. The artifact's `manifest.json` and `compile-results.json` are authoritative for its source commit, binaries and hashes.
+Use the PR #18 package's `IntegratedEA/STR1_IntegratedDemoObserver.ex5` and the owner runbook bundled with that artifact. Use the current branch's E3 acceptance matrix, not the older matrix copy embedded in the original CI ZIP. The selected artifact's `manifest.json` and `compile-results.json` are authoritative for its source commit, binaries and hashes.
 
 ## 2. Immediate owner test — data-only capture
 
