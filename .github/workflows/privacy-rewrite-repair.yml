@@ -48,6 +48,7 @@ jobs:
           docs/tickscalper-reconciliation-2026-11-20
           feature/str01-demo-execution-harness-v0.1.0
           feature/str01-e0-e1-execution-safety-hardening-v0.1.1
+          feature/str01-integrated-demo-ea-v0.1.0
           feature/str01-shared-execution-risk-core-e1-e2-v0.1.0
           feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-current-e0-base
           feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
@@ -66,7 +67,7 @@ jobs:
           TAG_COUNT="$(git --git-dir=repo.git for-each-ref --format='%(refname)' refs/tags | wc -l | tr -d ' ')"
           test "$TAG_COUNT" = "0"
           git --git-dir=repo.git for-each-ref --format='%(refname:short) %(objectname)' refs/heads | sort > /tmp/old-heads.txt
-          echo "Validated 17 branches and no tags."
+          echo "Validated 18 branches and no tags."
 
       - name: Pre-scan every reachable blob
         run: |
@@ -187,6 +188,7 @@ jobs:
               "PR-15": ("feature/str01-e0-e1-execution-safety-hardening-v0.1.1", "feature/str01-strategy-candidate-v0.1.0"),
               "PR-16": ("main", "audit/final-docs-evidence-reconciliation-2026-11-20"),
               "PR-17": ("feature/str01-strategy-candidate-v0.1.0", "audit/docs-and-evidence-reconciliation-2026-11-20"),
+              "PR-18": ("audit/docs-and-evidence-reconciliation-2026-11-20", "feature/str01-integrated-demo-ea-v0.1.0"),
           }
           relations = {}
           for label, (base, head) in pairs.items():
@@ -356,7 +358,7 @@ jobs:
               "reachable_commit_count": len(before_graph),
               "branch_tree_preservation": "PASS; only owner log/text redactions and temporary workflow removal",
               "commit_graph_preservation": "PASS; all original commits retained with identical mapped parent lists",
-              "open_pr_stack_preservation": "PASS; all nine relationships unchanged",
+              "open_pr_stack_preservation": "PASS; all ten relationships unchanged",
               "reachable_blob_privacy_scan": "PASS; exact IDs, external IPs, network fields and local paths absent",
               "changed_head_tree_paths": sorted(changed),
               "rewritten_branch_heads": [{"name": b, "sha": heads[b]} for b in sorted(heads)],
@@ -368,13 +370,13 @@ jobs:
               f.write(f"- Reachable commits: {len(before_graph)}\n")
               f.write("- Source/implementation files: **PRESERVED**\n")
               f.write("- Commit parent topology: **PASS**\n")
-              f.write("- Nine open PR stack relationships: **PASS**\n")
+              f.write("- Ten open PR stack relationships: **PASS**\n")
               f.write("- Reachable blob privacy scan (exact IDs, external IPs, network fields, local paths): **PASS**\n\n")
               f.write("## Rewritten branch heads\n\n")
               for b in sorted(heads): f.write(f"- {b} -> {heads[b]}\n")
               f.write("\n## Changed paths\n\n")
               for p in sorted(changed): f.write(f"- {p}\n")
-          print(f"PASS: {len(after_trees)} branches, {len(before_graph)} commits, 9 PR relationships; all reachable sensitive patterns removed.")
+          print(f"PASS: {len(after_trees)} branches, {len(before_graph)} commits, 10 PR relationships; all reachable sensitive patterns removed.")
           PY
           cp /tmp/rewrite-report.md "$GITHUB_WORKSPACE/rewrite-report.md"
           cp /tmp/rewrite-report.json "$GITHUB_WORKSPACE/rewrite-report.json"
