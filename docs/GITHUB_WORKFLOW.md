@@ -77,6 +77,35 @@ A successful upload is not the same as a passed technical validation. Do not lab
 
 ---
 
+## E3 integrated observer — owner evidence upload
+
+**Use this section for PR #18's read-only Integrated DEMO Observer v0.1.0.** This is not the E0 order-execution harness. Do not upload E0 event/summary files as a substitute for the E3 observer streams.
+
+Upload each instrument/run separately to:
+
+`evidence/project-owner/runtime-integrated-demo-e3/<TESTER-ID>/<RUN-ID>/`
+
+Each run folder must contain:
+
+1. Original `raw_quotes` CSV.
+2. Original `ontick_callbacks` CSV.
+3. Original `poll_log` CSV.
+4. Original `run_events` CSV.
+5. Original `feature_samples` CSV.
+6. Original `symbol_snapshot` CSV.
+7. Original `run_summary` CSV.
+8. Complete MT5 Experts log covering attachment and detachment.
+9. Saved EA `.set` input file and `test-notes.txt` recording tester/run IDs, exact broker/server and symbol, account label, terminal build, date/time, source commit and EX5 SHA-256.
+10. Screenshot showing the exact chart symbol and final observer status, with account login and personal/device identifiers hidden.
+
+Use one folder for EURUSD and another for XAUUSD, each with a unique, never-reused Run ID. Preserve CSV bytes and generated filenames; do not merge runs or edit/re-save source data. Do not upload account numbers, passwords, investor credentials, public IPs, personal information or private terminal paths. If any log exposes these values, keep the original private and upload only a sanitised copy with a note that redaction was applied.
+
+The project owner reviews source/EX5 provenance, seven-file presence and schemas, row counts, timestamps, cursor/collector status, callback and quote-age semantics, queue/write/flush counters, final run disposition and the no-order boundary. An upload is not a PASS. Failed/partial captures remain explicitly FAILED or INCOMPLETE.
+
+**Never enable research-signal evaluation, E0 execution or LIVE use as part of this data-only upload.**
+
+---
+
 ## E0 Tickmill DEMO execution preflight — owner evidence upload
 
 **Use this section for the current E0 execution-harness test. It is different from the read-only observer workflow above.** The observer's seven CSV files (`raw_quotes.csv`, `feature_samples.csv`, etc.) are not produced by this E0 harness and must not be requested for this test.
