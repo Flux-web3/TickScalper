@@ -10,7 +10,7 @@ Native MetaTrader 5 / MQL5 tick-scalping research and execution-validation proje
 - The EA is read-only. It records/reconciles market data and can prepare local `PREPARED_HELD` intent evidence only after separate research approvals. It has no OrderSend/CTrade path and cannot open, modify or close broker positions.
 - `CAPTURE_ARMED` / `ARMED` refers only to the recorder. It is not trading permission.
 - First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
-- The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md).
+- The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md). Use the current branch matrix; the original CI ZIP may contain an older matrix snapshot.
 
 ## Current architecture
 
