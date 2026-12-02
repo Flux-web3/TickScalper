@@ -60,3 +60,4 @@ Run the **default data-only** configuration separately on Tickmill-Demo EURUSD a
 ## Promotion rule
 
 The integrated observer is a data and held-intent evidence build, **not a submission-capable EA**. A prepared intent is not an E2 risk approval or broker order. E0 lifecycle, E1/E2 terminal runtime, per-profile replay, cost/net-edge calibration and protective-exit validation remain separate gates. No setting in this build authorises order submission. LIVE execution and community distribution remain NOT APPROVED.
+| Account allowlist | Typed MT5 login must match the live terminal login and one of seven owner-approved IDs; check occurs before lease/files | **Implemented in source; regression tests added; fresh CI compile/runtime validation pending** |
