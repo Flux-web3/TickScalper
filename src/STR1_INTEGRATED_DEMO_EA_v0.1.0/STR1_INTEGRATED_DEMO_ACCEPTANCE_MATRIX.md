@@ -26,7 +26,7 @@ The compiled EA to install is `IntegratedEA/STR1_IntegratedDemoObserver.ex5`. Us
 | Native MetaEditor | E0, E1/E2 probe, candidate probe, E3 bridge probe and actual Integrated EA | **5/5 targets; each 0 errors / 0 warnings (5.0.0.6368)** |
 | Package provenance | Each EX5 matches compile-results; all manifest file bytes match | **38/38 manifest files and 5/5 EX5 digests verified** |
 
-| Account allowlist runtime | Test one approved login, one unlisted login, blank input and typed/connected-login mismatch | **NOT RUN — source tests and compile only** |\n\n## Owner-terminal acceptance — outstanding
+## Owner-terminal acceptance — outstanding
 
 | Gate | Evidence required | Status |
 |---|---|---|
@@ -49,7 +49,8 @@ The compiled EA to install is `IntegratedEA/STR1_IntegratedDemoObserver.ex5`. Us
 
 Run the **default data-only** configuration separately on Tickmill-Demo EURUSD and XAUUSD, following the exact owner runbook bundled with the selected artifact:
 
-1. Enter the actual connected MT5 login in `InpAuthorizedAccountNumber`; it must be on the approved allowlist.\n2. Set `InpEvaluateResearchSignals=false`.
+1. Enter the actual connected MT5 login in `InpAuthorizedAccountNumber`; it must be on the approved allowlist.
+2. Set `InpEvaluateResearchSignals=false`.
 3. Leave `InpExpectedInstrumentProfileId` and `InpExpectedSymbol` blank.
 4. Keep all parameter, net-edge, protective-exit, tick-flag, session, volatility, risk and cost approvals false; leave the intent envelope at zero/default.
 5. Confirm Tickmill-Demo account/server identity and use the exact Market Watch symbol on each chart.
