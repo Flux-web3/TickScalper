@@ -20,6 +20,10 @@ The work is deliberately separated from the E0 one-shot Tickmill DEMO harness. N
 - \`MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5\`
 - \`tests/test_e1_e2_source_policy.py\`
 
+## Account allowlist
+
+The current MT5 login must be one of the project-owner approved logins before E1 accepts a new entry. The allowlist is maintained in `STR1_AccountAllowlist.mqh` and is shared with the E0 harness. Additions require a source update, regression tests and a new compiled build. Risk-reducing close and reconciliation paths are deliberately not blocked by this entry gate.
+
 ## E1 — execution adapter
 
 The adapter currently provides:
