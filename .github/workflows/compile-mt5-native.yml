@@ -122,6 +122,7 @@ jobs:
             Copy-Item $probe (Join-Path $probeTarget "STR1_ExecutionCore_CompileProbe.mq5") -Force
             Copy-Item $probe build-artifacts/E1-E2/ -Force
             Copy-Item "$includes\*.mqh" build-artifacts/E1-E2/ -Force
+            Copy-Item "$includes\STR1_AccountAllowlist.mqh" build-artifacts/E0/ -Force
             "E1_E2_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           } else {
             "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
