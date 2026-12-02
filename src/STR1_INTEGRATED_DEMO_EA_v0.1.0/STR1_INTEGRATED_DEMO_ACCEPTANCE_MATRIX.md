@@ -22,11 +22,11 @@ The compiled EA to install is `IntegratedEA/STR1_IntegratedDemoObserver.ex5`. Us
 | Lease | Atomic per-symbol terminal lease, run token, safe release, fail closed if lease disappears | **Source-policy PASS; concurrent-terminal test pending** |
 | Non-submission | No E1/E2 route, OrderSend, OrderCheck, CTrade or position mutation; compile-time submission switch false | **Source-policy PASS** |
 | Telemetry schemas | Seven output streams; header/row widths and identity prefixes reconciled | **Source-policy PASS** |
-| Source-policy suites | E1/E2 75; candidate 10; integrated E3 33 | **118/118 PASS on the current verified CI build** |
-| Native MetaEditor | E0, E1/E2 probe, candidate probe, E3 bridge probe and actual Integrated EA | **5/5 targets; each 0 errors / 0 warnings** |
-| Package provenance | Each EX5 matches compile-results; all manifest file bytes match | **PASS for the artifact whose manifest is being used** |
+| Source-policy suites | E1/E2 75; candidate 10; integrated E3 35 | **120/120 PASS** |
+| Native MetaEditor | E0, E1/E2 probe, candidate probe, E3 bridge probe and actual Integrated EA | **5/5 targets; each 0 errors / 0 warnings (5.0.0.6368)** |
+| Package provenance | Each EX5 matches compile-results; all manifest file bytes match | **38/38 manifest files and 5/5 EX5 digests verified** |
 
-## Owner-terminal acceptance — outstanding
+| Account allowlist runtime | Test one approved login, one unlisted login, blank input and typed/connected-login mismatch | **NOT RUN — source tests and compile only** |\n\n## Owner-terminal acceptance — outstanding
 
 | Gate | Evidence required | Status |
 |---|---|---|
@@ -48,16 +48,16 @@ The compiled EA to install is `IntegratedEA/STR1_IntegratedDemoObserver.ex5`. Us
 
 Run the **default data-only** configuration separately on Tickmill-Demo EURUSD and XAUUSD, following the exact owner runbook bundled with the selected artifact:
 
-1. Set `InpEvaluateResearchSignals=false`.
-2. Leave `InpExpectedInstrumentProfileId` and `InpExpectedSymbol` blank.
-3. Keep all parameter, net-edge, protective-exit, tick-flag, session, volatility, risk and cost approvals false; leave the intent envelope at zero/default.
-4. Confirm Tickmill-Demo account/server identity and use the exact Market Watch symbol on each chart.
-5. Preserve one complete run folder per instrument, all seven CSV files, the complete Experts log, the saved input set, the exact artifact/source/EX5 hashes and a no-order/no-deal/no-position check.
-6. Upload each run separately and wait for evidence review before enabling research-signal evaluation.
+1. Enter the actual connected MT5 login in `InpAuthorizedAccountNumber`; it must be on the approved allowlist.\n2. Set `InpEvaluateResearchSignals=false`.
+3. Leave `InpExpectedInstrumentProfileId` and `InpExpectedSymbol` blank.
+4. Keep all parameter, net-edge, protective-exit, tick-flag, session, volatility, risk and cost approvals false; leave the intent envelope at zero/default.
+5. Confirm Tickmill-Demo account/server identity and use the exact Market Watch symbol on each chart.
+6. Preserve one complete run folder per instrument, all seven CSV files, the complete Experts log, the saved input set, the exact artifact/source/EX5 hashes and a no-order/no-deal/no-position check.
+7. Upload each run separately and wait for evidence review before enabling research-signal evaluation.
 
 `CAPTURE_ARMED` / `ARMED` means the recorder is ready; it does not mean that trading is armed. Data-only mode must not create a candidate or intent. Do not manually clear lease variables; if a lease remains after an abnormal stop, use the terminal restart procedure in the owner runbook.
 
 ## Promotion rule
 
 The integrated observer is a data and held-intent evidence build, **not a submission-capable EA**. A prepared intent is not an E2 risk approval or broker order. E0 lifecycle, E1/E2 terminal runtime, per-profile replay, cost/net-edge calibration and protective-exit validation remain separate gates. No setting in this build authorises order submission. LIVE execution and community distribution remain NOT APPROVED.
-| Account allowlist | Typed MT5 login must match the live terminal login and one of seven owner-approved IDs; check occurs before lease/files | **Implemented in source; regression tests added; fresh CI compile/runtime validation pending** |
+| Account allowlist | Typed MT5 login must match the connected MT5 login and one of seven owner-approved IDs; check occurs before lease/files | **Source tests PASS; compiled 0 errors / 0 warnings; owner account-pass/reject test pending** |
