@@ -2,15 +2,15 @@
 
 Native MetaTrader 5 / MQL5 tick-scalping research and execution-validation project for EURUSD and XAUUSD.
 
-## Current workstream — 22 November 2026
+## Current workstream — 2 December 2026
 
 **Next owner action:** validate the new **STR-01 Integrated DEMO Observer v0.1.0** in Tickmill-Demo, data-only mode, separately on EURUSD and XAUUSD.
 
 - [PR #18 — Integrated DEMO EA](https://github.com/Flux-web3/TickScalper/pull/18) is draft, open and unmerged.
 - The EA is read-only. It records/reconciles market data and can prepare local `PREPARED_HELD` intent evidence only after separate research approvals. It has no OrderSend/CTrade path and cannot open, modify or close broker positions.
 - `CAPTURE_ARMED` / `ARMED` refers only to the recorder. It is not trading permission.
-- First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
-- The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md). Use the current branch matrix; the original CI ZIP may contain an older matrix snapshot.
+- Before the EA starts, users must enter their MT5 login in `InpAuthorizedAccountNumber`. It must match the connected account and one of the seven owner-approved IDs embedded in the build; no account numbers are listed in public documentation.\n- First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
+- The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md). Use the latest successful PR #18 artifact; its README, runbook and matrix are packaged together.
 
 ## Current architecture
 
@@ -26,7 +26,7 @@ The E3 observer reuses the loss-aware collection pipeline and connects the candi
 
 ## Build and evidence rules
 
-For every owner run, use the exact artifact's `manifest.json` and `compile-results.json` as the authority for source commit, checked-out commit, CI run, compiler version, EX5 SHA-256 values and package file hashes. Binaries from different artifacts are not interchangeable. The current owner package is available from the successful [PR #18 build run](https://github.com/Flux-web3/TickScalper/actions/runs/44826967007); check the run's artifact entry and expiry before downloading. Save a local copy of the selected package.
+The latest allowlisted build passed 120/120 source-policy tests and compiled all five MetaEditor targets with 0 errors / 0 warnings. For every owner run, use the exact artifact's `manifest.json` and `compile-results.json` as the authority for source commit, checked-out commit, CI run, compiler version, EX5 SHA-256 values and package file hashes. Binaries from different artifacts are not interchangeable. The current allowlisted owner package is available from the latest successful [PR #18 build run](https://github.com/Flux-web3/TickScalper/actions/workflows/compile-mt5-native.yml). The pre-allowlist artifact 14674731999 must not be distributed. Save a local copy of the selected package.
 
 A successful CI compile or source-policy suite is not owner-terminal runtime acceptance, a broker-fill result, a market replay, a profitability claim or release approval. See the [testing protocol](docs/TESTING_PROTOCOL.md) for the ordered gates and [evidence upload workflow](docs/GITHUB_WORKFLOW.md) for evidence handling.
 
