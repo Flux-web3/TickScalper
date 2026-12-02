@@ -5,16 +5,16 @@
 **Order route:** none. The E3 bridge does not invoke E1/E2; broker submission is compile-time disabled.  
 **Instruments:** EURUSD and XAUUSD, using the exact Market Watch symbol for each run.
 
-## Current verified build
+## Latest allowlisted build
 
-- Compiled MQL5 source/package commit: `d6acf0b50193dce60aedffd61f443d67f673cdb9`.
-- CI run: [44826967007](https://github.com/Flux-web3/TickScalper/actions/runs/44826967007); PR validation run: [44826978799](https://github.com/Flux-web3/TickScalper/actions/runs/44826978799).
-- Source-policy suites: E1/E2 75/75, candidate 10/10, E3 33/33 — **118/118**.
-- Native MetaEditor: E0, E1/E2, candidate, E3 bridge and integrated EA — **5/5**, each 0 errors / 0 warnings (MetaEditor/terminal 5.0.0.6327).
-- Artifact: [14674731999](https://github.com/Flux-web3/TickScalper/actions/runs/44826967007/artifacts/14674731999); expires 20 December 2026.
-- The artifact manifest contains 38 files. Its `manifest.json` and `compile-results.json` are authoritative for build/run IDs, source SHA, compiler version, every file size/hash and all five EX5 digests. Do not copy hashes from earlier builds or other PRs.
+The mandatory MT5 account allowlist is implemented and has passed CI:
 
-The original artifact ZIP contains historical snapshots of this README and the acceptance matrix. For current documentation use the **current branch copies** of this README and `STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md`, plus the artifact-bundled `OWNER_TERMINAL_RUNBOOK.md` for installation. Do not use the historical README/matrix copies embedded in the ZIP as build provenance.
+- Source-policy tests: E1/E2 **75/75**, candidate **10/10**, integrated E3 **35/35** — **120/120** total.
+- Native MetaEditor: **5/5 targets**, each **0 errors / 0 warnings**, MetaEditor/terminal **5.0.0.6368**.
+- Package integrity: **38/38 manifest files** and all five EX5 hashes independently verified.
+- The EA input `InpAuthorizedAccountNumber` must match the connected MT5 login and one of the seven owner-approved accounts embedded in this build. Blank, mismatched and unapproved accounts fail closed before capture starts.
+
+Use the newest successful PR #18 build artifact. Its `manifest.json` and `compile-results.json` are authoritative for the exact source commit, compiler, file hashes and EX5 digests. The earlier artifact 14674731999 predates the allowlist and must not be distributed.
 
 ## Architecture and safety boundary
 
