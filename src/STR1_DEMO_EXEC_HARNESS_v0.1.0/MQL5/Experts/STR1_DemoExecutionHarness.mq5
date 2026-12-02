@@ -644,6 +644,10 @@ void SubmitOneOrder()
       g_result="NO_ORDER_TIMEOUT"; g_exit_reason="ARM_WINDOW_EXPIRED_BEFORE_ELIGIBLE_TICK";
       SetState(ST_COMPLETE); LogEvent("ARM_TIMEOUT",g_exit_reason); WriteSummary(); return;
      }
+   long current_login=(long)AccountInfoInteger(ACCOUNT_LOGIN);
+   if(!STR1_IsAccountLoginAllowlisted(current_login) ||
+      current_login!=InpAccountLoginConfirmation)
+     { Fail("ACCOUNT_LOGIN_CHANGED_OR_NOT_ALLOWLISTED_BEFORE_ENTRY"); return; }
    string permission="";
    if(!TradePermissions(permission)) { LogWaitEvent("ENTRY_BLOCKED",permission); return; }
    MqlTick tick; string why="";
