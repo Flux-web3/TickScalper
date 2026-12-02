@@ -72,7 +72,7 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
     def test_account_allowlist_requires_typed_number_to_match_connected_mt5_login(self):
         for login in (25397846, 25397488, 25397487, 25397446, 25398651, 25399329, 25399270):
             with self.subTest(login=login):
-                self.assertIn(f"case {login}:", self.expert)
+                self.assertIn(f"login=={login}", self.expert)
         self.assertIn('input long InpAuthorizedAccountNumber = 0;', self.expert)
         self.assertIn('long actual_login=AccountInfoInteger(ACCOUNT_LOGIN);', self.expert)
         self.assertIn('actual_login!=InpAuthorizedAccountNumber', self.expert)
