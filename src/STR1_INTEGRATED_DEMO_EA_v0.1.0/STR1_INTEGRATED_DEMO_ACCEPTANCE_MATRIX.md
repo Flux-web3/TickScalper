@@ -30,6 +30,7 @@ The compiled EA to install is `IntegratedEA/STR1_IntegratedDemoObserver.ex5`. Us
 
 | Gate | Evidence required | Status |
 |---|---|---|
+| Account allowlist runtime | Test one approved login, one unlisted login, blank input and typed/connected-login mismatch | **NOT RUN — source tests and compile only** |
 | Integrated EA install/data-only test | Exact EX5/source hashes, input snapshot, Experts log, seven CSVs and zero-order evidence | **NOT RUN** |
 | EURUSD capture | Separate Tickmill-Demo run; exact Market Watch symbol; clean final summary; complete evidence | **NOT RUN** |
 | XAUUSD capture | Separate Tickmill-Demo run; exact Market Watch symbol; clean final summary; complete evidence | **NOT RUN** |
