@@ -9,7 +9,8 @@ Native MetaTrader 5 / MQL5 tick-scalping research and execution-validation proje
 - [PR #18 — Integrated DEMO EA](https://github.com/Flux-web3/TickScalper/pull/18) is draft, open and unmerged.
 - The EA is read-only. It records/reconciles market data and can prepare local `PREPARED_HELD` intent evidence only after separate research approvals. It has no OrderSend/CTrade path and cannot open, modify or close broker positions.
 - `CAPTURE_ARMED` / `ARMED` refers only to the recorder. It is not trading permission.
-- Before the EA starts, users must enter their MT5 login in `InpAuthorizedAccountNumber`. It must match the connected account and one of the seven owner-approved IDs embedded in the build; no account numbers are listed in public documentation.\n- First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
+- Before the EA starts, users must enter their MT5 login in `InpAuthorizedAccountNumber`. It must match the connected account and one of the seven owner-approved IDs embedded in the build; no account numbers are listed in public documentation.
+- First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
 - The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md). Use the latest successful PR #18 artifact; its README, runbook and matrix are packaged together.
 
 ## Current architecture
