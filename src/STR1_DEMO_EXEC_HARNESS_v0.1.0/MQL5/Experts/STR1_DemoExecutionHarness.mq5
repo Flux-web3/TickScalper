@@ -7,6 +7,7 @@
 #property description "One-shot Tickmill DEMO execution harness; no signal wiring."
 
 #include <Trade/Trade.mqh>
+#include <STR1/Execution/STR1_AccountAllowlist.mqh>
 #define EXEC_BUILD "STR1_DEMO_EXEC_HARNESS_0.1.0"
 #define EXEC_SCHEMA "STR1_EXEC_SCHEMA_0.1"
 #define EXEC_FOLDER "TickScalper\\STR1_DEMO_EXECUTION"
@@ -20,6 +21,7 @@ input string InpExpectedServer="Tickmill-Demo";
 input string InpExpectedSymbol="";
 input string InpTesterId="";
 input string InpRunId="";
+input long InpAccountLoginConfirmation=0; // Enter the MT5 login shown in the terminal; it must match the connected allowlisted account.
 input ulong InpMagicNumber=0;
 
 input group "02 - Explicit one-shot arming"
@@ -320,6 +322,10 @@ bool ValidateInputs(string &reason)
    reason="";
    if(MQLInfoInteger(MQL_TESTER)) { reason="STRATEGY_TESTER_NOT_ALLOWED"; return false; }
    if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO) { reason="DEMO_ACCOUNT_REQUIRED"; return false; }
+   long actual_login=(long)AccountInfoInteger(ACCOUNT_LOGIN);
+   if(!STR1_IsAccountLoginAllowlisted(actual_login)) { reason="ACCOUNT_LOGIN_NOT_ALLOWLISTED"; return false; }
+   if(InpAccountLoginConfirmation<=0 || InpAccountLoginConfirmation!=actual_login)
+     { reason="ACCOUNT_LOGIN_CONFIRMATION_MISMATCH"; return false; }
    if(!ContainsToken(g_company,InpExpectedCompanyToken)) { reason="TICKMILL_COMPANY_TOKEN_MISMATCH"; return false; }
    if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
    if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
