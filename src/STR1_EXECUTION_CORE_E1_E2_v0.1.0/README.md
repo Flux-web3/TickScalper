@@ -16,6 +16,7 @@ The work is deliberately separated from the E0 one-shot Tickmill DEMO harness. N
 - \`MQL5/Include/STR1/Execution/STR1_ExecutionContracts.mqh\`
 - \`MQL5/Include/STR1/Execution/STR1_AccountRiskGovernor.mqh\`
 - \`MQL5/Include/STR1/Execution/STR1_ExecutionAdapter.mqh\`
+- \`MQL5/Include/STR1/Execution/STR1_AccountAllowlist.mqh\` — project-owner maintained MT5 login allowlist; enforced before new-entry admission.
 - \`MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5\`
 - \`tests/test_e1_e2_source_policy.py\`
 
