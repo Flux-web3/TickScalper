@@ -2,6 +2,7 @@
 #define STR1_EXECUTION_ADAPTER_MQH
 
 #include "STR1_ExecutionContracts.mqh"
+#include "STR1_AccountAllowlist.mqh"
 #include "STR1_AccountRiskGovernor.mqh"
 
 class CSTR1ExecutionAdapter
