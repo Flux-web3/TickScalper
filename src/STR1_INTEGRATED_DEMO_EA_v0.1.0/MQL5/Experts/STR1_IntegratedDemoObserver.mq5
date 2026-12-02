@@ -2337,18 +2337,9 @@ int InitFail(const string reason,const int code)
 // ---------------------------------------------------------------------------
 bool Str1AccountLoginAllowlisted(const long login)
   {
-   switch(login)
-     {
-      case 25397846:
-      case 25397488:
-      case 25397487:
-      case 25397446:
-      case 25398651:
-      case 25399329:
-      case 25399270:
-         return(true);
-     }
-   return(false);
+   return(login==25397846 || login==25397488 || login==25397487 ||
+          login==25397446 || login==25398651 || login==25399329 ||
+          login==25399270);
   }
 
 // ---------------------------------------------------------------------------
