@@ -60,3 +60,6 @@ An upload is not a PASS. Review collector integrity, tick flags, Bid/Ask, callba
 6. Only then design and separately review a submission-capable DEMO build with E2 risk admission before E1 execution.
 
 The earlier PR #15 owner candidate probe (30/30) was run against a different binary using EURUSD synthetic fixtures. It is not a PR #18 owner-runtime pass, market replay, XAUUSD test or profitability evidence. LIVE execution, community distribution and a 48-hour pilot remain **NOT APPROVED**.
+## Account access
+
+Before the EA starts, enter the actual MT5 login number in `InpAuthorizedAccountNumber`. It must match the connected account and one of the seven owner-approved accounts embedded in this build. A blank, mismatched or unapproved number is rejected before capture starts. Future accounts require an updated allowlist and a newly compiled build. Account numbers are intentionally omitted from public instructions and run logs.
