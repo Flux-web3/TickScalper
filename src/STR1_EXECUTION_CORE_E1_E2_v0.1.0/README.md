@@ -1,6 +1,6 @@
 # STR-01 Shared Execution Core — E1/E2 v0.1.0
 
-**Status: native MetaEditor build verified — the E1/E2 compile probe generated EX5 with 0 errors and 0 warnings. Native terminal ledger/runtime validation and strategy integration remain pending. No order is authorised by this compile-probe package.**
+**Current status — 2 December 2026: account-allowlist enforcement is now in source, but the updated adapter has not yet passed a fresh regression run or native MetaEditor build. The earlier 0-error / 0-warning compile result is historical and does not verify this revision. Native terminal ledger/runtime validation and strategy integration remain pending.**
 
 This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
 
