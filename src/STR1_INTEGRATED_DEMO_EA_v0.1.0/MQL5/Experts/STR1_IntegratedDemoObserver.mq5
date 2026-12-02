@@ -21,6 +21,9 @@
 #include <STR1/Strategy/STR1_TickMomentumCandidate.mqh>
 #include <STR1/Integration/STR1_CandidateTradeIntentBridge.mqh>
 
+input group "00 - Account access (REQUIRED)"
+input long InpAuthorizedAccountNumber = 0; // Enter your approved MT5 account number.
+
 input group "01 - Broker profile and tester metadata (ALL REQUIRED)"
 input ENUM_STR1_BROKER_PROFILE InpBrokerProfile      = STR1_PROFILE_UNSELECTED; // This integrated build requires Tickmill DEMO.
 input ENUM_STR1_ACCOUNT_SERVER InpAccountServer      = STR1_SERVER_UNSELECTED;  // This integrated build requires Tickmill-Demo.
@@ -2329,6 +2332,26 @@ int InitFail(const string reason,const int code)
   }
 
 // ---------------------------------------------------------------------------
+// Account access allowlist. Keep account IDs out of telemetry and log messages.
+// Both the typed account number and the connected MT5 login must match.
+// ---------------------------------------------------------------------------
+bool Str1AccountLoginAllowlisted(const long login)
+  {
+   switch(login)
+     {
+      case 25397846:
+      case 25397488:
+      case 25397487:
+      case 25397446:
+      case 25398651:
+      case 25399329:
+      case 25399270:
+         return(true);
+     }
+   return(false);
+  }
+
+// ---------------------------------------------------------------------------
 // Event handlers
 // ---------------------------------------------------------------------------
 int OnInit(void)
@@ -2346,7 +2369,20 @@ int OnInit(void)
    g_company=AccountInfoString(ACCOUNT_COMPANY);
    g_server=AccountInfoString(ACCOUNT_SERVER);
    long account_mode=AccountInfoInteger(ACCOUNT_TRADE_MODE);
+   long actual_login=AccountInfoInteger(ACCOUNT_LOGIN);
    g_account_mode=Str1AccountModeName(account_mode);
+
+   // Fail closed before creating files or acquiring a terminal lease.
+   if(InpAuthorizedAccountNumber<=0 || actual_login!=InpAuthorizedAccountNumber)
+     {
+      Print("STR1 INIT FAILED: enter the account number for the currently connected MT5 account.");
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+   if(!Str1AccountLoginAllowlisted(actual_login))
+     {
+      Print("STR1 INIT FAILED: this MT5 account is not on the approved allowlist.");
+      return(INIT_FAILED);
+     }
    g_profile_name=Str1ProfileName(InpBrokerProfile);
    g_tester_id=(Str1IsValidTesterId(Str1Trim(InpTesterId)) ? Str1Trim(InpTesterId) : "UNSET");
    g_run_id=GenerateRunId();
