@@ -80,3 +80,6 @@ Remove the EA and retain the output when the terminal/server identity is wrong, 
 ## 7. Promotion boundary
 
 This observer build is not the submission-capable Integrated DEMO EA. Separate gates remain for E0 entry/initial-SL/close/History lifecycle, E1/E2 owner-terminal risk ledger/restart/concurrency/HALT tests, exact-profile Tickmill-Demo replay, cost/net-edge calibration and protective-exit validation. A later build must explicitly integrate E2 reservation followed by E1 submission and must undergo a separate review. LIVE execution and community distribution are not approved.
+## 2. Account access check (required)
+
+In the EA Inputs tab, enter your **actual MT5 account number** in `InpAuthorizedAccountNumber`. The number must match the account currently logged into the terminal and must be on the owner's approved allowlist. If it is blank, typed incorrectly, or not approved, the EA stops before creating files or starting a run. The seven approved account numbers are built into this version; future additions require a new reviewed build. Do not share account numbers in screenshots or run evidence.
