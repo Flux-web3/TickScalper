@@ -5,6 +5,7 @@ on:
     branches:
       - feature/str01-demo-execution-harness-v0.1.0
       - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
+      - feature/str01-e0-e1-execution-safety-hardening-v0.1.1
   pull_request:
     paths:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
