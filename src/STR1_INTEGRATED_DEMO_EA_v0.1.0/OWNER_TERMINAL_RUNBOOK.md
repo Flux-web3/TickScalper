@@ -15,7 +15,7 @@
 
 The .ex5 is the runtime file. The .mq5, .mqh, compiler logs and manifest shipped beside it are source/provenance evidence and are not needed for the terminal to load the already-compiled EA.
 
-## 2. Required account and operator metadata
+## 3. Required broker and operator metadata
 
 In the EA Inputs tab, set the following values to match the terminal/account actually being used:
 
@@ -31,7 +31,7 @@ In the EA Inputs tab, set the following values to match the terminal/account act
 
 The EA independently verifies the account is DEMO, the company identifies Tickmill, and the connected server is exactly Tickmill-Demo. It accepts EURUSD and XAUUSD symbol prefixes only. Do not run it on a LIVE account or a different broker/server.
 
-## 3. First run: data capture only
+## 4. First run: data capture only
 
 Keep these settings unchanged for the first observer run:
 
@@ -52,13 +52,13 @@ When research evaluation is enabled in a future, separately reviewed run, the ex
 
 Do not turn on research evaluation merely to test whether the EA loads. Complete profile/data-quality review and strategy calibration first.
 
-## 4. What “ARMED” means here
+## 5. What “ARMED” means here
 
 CAPTURE_ARMED and the chart status ARMED refer only to the read-only recorder after its warm-up, quote-cursor priming and stream checks pass. They do not mean that trading is armed. The EA has no OrderSend, CTrade, E1 execution-adapter or E2 risk-governor route.
 
 Even when a future research configuration passes its gates, the only output from this build is a locally held PREPARED_HELD TradeIntent record. No broker request is made.
 
-## 5. Evidence files
+## 6. Evidence files
 
 Open MT5 **File → Open Data Folder**, then go to **MQL5/Files/TickScalper/STR1_INTEGRATED_DEMO_EA_v0.1.0/**.
 
@@ -73,11 +73,11 @@ Each run gets a unique Run ID in its filenames. Do not rename files before shari
 
 Also preserve the MT5 Experts log covering attachment and detachment. Share the complete run folder for each symbol, plus the run ID and the compiled EA SHA-256 from the manifest. Do not share account numbers, passwords, investor credentials or unrelated terminal data.
 
-## 6. Stop conditions
+## 7. Stop conditions
 
 Remove the EA and retain the output when the terminal/server identity is wrong, the symbol is not supported, the cursor reports an incomplete/faulted run, quote age becomes stale, file/queue integrity fails, or the run ends as INVALID / INCOMPLETE_DATA_RECOVERY. Do not treat a failed or incomplete data capture as strategy evidence.
 
-## 7. Promotion boundary
+## 8. Promotion boundary
 
 This observer build is not the submission-capable Integrated DEMO EA. Separate gates remain for E0 entry/initial-SL/close/History lifecycle, E1/E2 owner-terminal risk ledger/restart/concurrency/HALT tests, exact-profile Tickmill-Demo replay, cost/net-edge calibration and protective-exit validation. A later build must explicitly integrate E2 reservation followed by E1 submission and must undergo a separate review. LIVE execution and community distribution are not approved.
 ## 2. Account access check (required)
