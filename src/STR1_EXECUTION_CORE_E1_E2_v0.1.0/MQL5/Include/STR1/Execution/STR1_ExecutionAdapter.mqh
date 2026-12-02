@@ -97,6 +97,13 @@ private:
          reason="RISK_DECISION_NOT_ALLOW";
          return false;
         }
+      // Block new entries unless the live terminal login is explicitly authorised.
+      // Keep this out of TradePermissions so existing positions can still be closed.
+      if(!STR1_IsAccountLoginAllowlisted((long)AccountInfoInteger(ACCOUNT_LOGIN)))
+        {
+         reason="ACCOUNT_LOGIN_NOT_ALLOWLISTED";
+         return false;
+        }
       datetime now=TimeTradeServer();
       if(!policy.master_enabled ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
