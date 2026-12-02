@@ -21,6 +21,13 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 - One synchronous entry request only. Unknown entry outcomes are reconciled; entry is never retried. Close retries are permitted only for the explicit transient rejections `TRADE_RETCODE_REQUOTE`, `TRADE_RETCODE_PRICE_CHANGED` and `TRADE_RETCODE_PRICE_OFF`, after confirming that no close order is pending. `DONE` is not resent while the position remains visible; the harness allows a 10-second reconciliation window before manual intervention. `DONE_PARTIAL`, `PLACED`, timeout, connection, generic error, unknown outcome and non-transient rejection are not automatically retried. A flat position without a matched exit deal is REVIEW, not PASS. EA removal with any position on the symbol (including an unexpected/unowned Magic Number), any pending order, or an unresolved UNKNOWN/CLOSING request state triggers manual intervention; removing the EA does not resolve an ambiguous broker outcome.
 - No strategy signals, re-entry, grid, martingale, averaging, scale-in or trailing. Each EA instance handles one chart symbol only; the supervised two-symbol test uses two independent instances and is not a production portfolio-risk engine.
 
+## Account access
+
+- The EA reads the real MT5 login from the connected terminal. Enter that same number in `InpAccountLoginConfirmation`; it is a confirmation field, not a way to change the connected account.
+- The live login must also be in the compiled project allowlist. Blank, mistyped and unlisted logins are refused, including unarmed preflight.
+- To authorise another user later, add their login to `STR1_AccountAllowlist.mqh`, rerun the tests and native MetaEditor build, then issue the newly built EA. Do not ask users to edit the source or weaken the check.
+- E1 applies the same allowlist before new entries. The allowlist is not applied to risk-reducing close/reconciliation paths, so an account mismatch cannot itself prevent an existing position from being closed.
+
 ## Measurements
 
 Exact broker/account/symbol identity; account currency, leverage and margin mode; symbol stops/freeze levels and execution/filling modes; terminal ping reading; quote age and spread preflight; planned stop-loss exposure; planned margin/free-margin share; OrderCheck/OrderSend retcodes; separate OrderCheck and OrderSend call durations; first trade-transaction callback interval; one-second position-poll detection interval (not a precise server fill timestamp); actual volume, entry/exit price, signed adverse/favourable slippage points, commission, swap and realised deal P&L; close attempts.
