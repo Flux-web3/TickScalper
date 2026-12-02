@@ -28,6 +28,9 @@ class AccountAllowlistPolicyTests(unittest.TestCase):
         self.assertIn("STR1_IsAccountLoginAllowlisted(actual_login)", validator)
         self.assertIn("InpAccountLoginConfirmation!=actual_login", validator)
         self.assertLess(validator.index("ACCOUNT_LOGIN_NOT_ALLOWLISTED"), validator.index("if(!InpArmExecution)"))
+        submit = HARNESS.split("void SubmitOneOrder", 1)[1].split("bool HasOwnedPendingOrder", 1)[0]
+        self.assertIn("current_login!=InpAccountLoginConfirmation", submit)
+        self.assertIn("ACCOUNT_LOGIN_CHANGED_OR_NOT_ALLOWLISTED_BEFORE_ENTRY", submit)
 
     def test_e1_blocks_new_entries_for_unlisted_logins_but_keeps_exit_path_independent(self):
         self.assertIn('#include "STR1_AccountAllowlist.mqh"', ADAPTER)
