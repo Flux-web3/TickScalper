@@ -1,6 +1,7 @@
 name: TickScalper Native MetaEditor Build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/str01-demo-execution-harness-v0.1.0
