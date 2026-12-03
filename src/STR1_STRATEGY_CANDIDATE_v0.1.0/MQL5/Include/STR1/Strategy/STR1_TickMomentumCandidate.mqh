@@ -56,6 +56,7 @@ struct SSTR1CandidateContext
    long   quote_age_ms;
    bool   evaluation_enabled;
    bool   terminal_connected;
+   bool   live_quote_seen;
    bool   symbol_synchronized;
    bool   collector_integrity_ok;
    bool   tick_flag_quality_reviewed;
@@ -244,6 +245,12 @@ void STR1_EvaluateCandidate(const SFeatureSnapshot &features,
      {
       decision.reason_code="TERMINAL_DISCONNECTED";
       decision.reason="The terminal is not connected.";
+      return;
+     }
+   if(!context.live_quote_seen)
+     {
+      decision.reason_code="WAITING_FOR_LIVE_QUOTE_EVENT";
+      decision.reason="Only priming/history ticks are available; a live OnTick quote event has not yet been observed.";
       return;
      }
    if(!context.symbol_synchronized)

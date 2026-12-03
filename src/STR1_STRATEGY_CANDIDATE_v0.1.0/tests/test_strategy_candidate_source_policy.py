@@ -46,6 +46,10 @@ class StrategyCandidateSourcePolicy(unittest.TestCase):
                     rf"config\.{re.escape(field)}\s*(?:<=|<|>|>=)",
                 )
 
+    def test_live_quote_event_is_required_after_priming(self):
+        self.assertIn("live_quote_seen", self.module)
+        self.assertIn("WAITING_FOR_LIVE_QUOTE_EVENT", self.module)
+
     def test_unreviewed_tick_flags_fail_closed(self):
         self.assertIn("tick_flag_quality_reviewed", self.module)
         self.assertIn("TICK_FLAG_QUALITY_REVIEW_PENDING", self.module)

@@ -14,3 +14,5 @@ This directory contains concise repository-side reference documents.
 - [Notion Stage 1 specification and acceptance gate](https://app.notion.com/p/4141ae148ede818fab36d009d3f48c71)
 
 The Notion pages are the detailed working instructions. Update this repository's summaries when the agreed test scope or release state changes.
+
+- [STR-01 Integrated DEMO EA — E3 bridge v0.1.0](../src/STR1_INTEGRATED_DEMO_EA_v0.1.0/README.md) — candidate-to-TradeIntent contract mapping; non-submitting until E0/E1/E2 and strategy gates pass.

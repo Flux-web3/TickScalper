@@ -1,6 +1,6 @@
 # STR-01 Strategy Candidate v0.1.0
 
-**Status:** Native MetaEditor compile **PASS**; in-terminal synthetic probe **NOT RUN**; market-data replay and strategy calibration **NOT STARTED**. This is a research candidate, not a trade-enabled EA.  
+**Status:** Native MetaEditor compile **PASS**; owner-terminal synthetic probe **PASS — 30/30**; market-data replay and strategy calibration **NOT STARTED**. This remains a research candidate, not a trade-enabled EA.  
 **PR:** [#15 — fail-closed tick-momentum strategy candidate](https://github.com/Flux-web3/TickScalper/pull/15), open / draft / unmerged.  
 **Base:** PR #14 safety-hardened E0/E1/E2 source stack at `40c740f27326124beb4351157b085d8e835df657`.  
 **Strategy:** STR-01 short-horizon tick-momentum continuation.  
@@ -45,7 +45,7 @@ Pull-request CI validated the current PR head `d4176acf218d95c0549cdea80773ac400
 - Candidate probe EX5 SHA-256: `712F84FA4E4E98DD2047C914B466FF38B407AAAD7A57C8538C2D331EFB4E14FA`.
 - [Build artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438), created 20 November 2026 and due to expire 20 December 2026.
 
-**Verification boundary:** CI compiled the synthetic probe; it did not execute that EX5 inside the owner's MT5 terminal. The in-terminal probe is still NOT RUN.
+**Owner-terminal verification — 20 November 2026:** the committed logs under `evidence/project-owner/runtime-smoke-test/new submission/` record the candidate probe executing 30 assertions with 30 passed and 0 failed. This is a synthetic component-test PASS, not market replay or broker execution. The exact owner-run EX5 hash and source commit were not submitted, so this result is not cryptographically bound to artifact 14597014438 or the later PR #17 rebuild.
 
 ## Current data-quality boundary
 
@@ -63,19 +63,19 @@ The terminal Journal includes an earlier Tickmill-Live session before the subseq
 
 ## Remaining validation and promotion gates
 
-1. Run the compiled synthetic candidate probe inside MT5; retain the complete Experts output and require `failed=0` and `STR-01 CANDIDATE TESTS: ALL PASSED`.
+1. Preserve the 20 November owner-terminal synthetic probe log and obtain the exact owner-run EX5 hash/source commit so the binary provenance can be reconciled.
 2. Replay separate Tickmill DEMO EURUSD and XAUUSD quote captures through the candidate. Keep profile identities separate and review tick flags per profile.
 3. Freeze versioned provisional parameter sets per instrument; label them experimental until calibrated.
 4. Perform chronological signal/outcome analysis, including rejection reasons, trade frequency and signal-to-outcome distributions. Do not report profitability or win probability without executable prices and complete costs.
 5. Complete net-edge estimation and protective-stop, invalidation, decay and maximum-hold rules before risk review.
 6. Complete E0 paired DEMO BUY/SELL lifecycle and E1/E2 terminal ledger, restart, concurrency and risk-runtime acceptance.
-7. Integrate STR-01 with E2/E1 only through a separate reviewed implementation after the above gates pass.
+7. Complete E0/E1/E2 runtime gates before any submission-capable integration. The E3 candidate-to-TradeIntent bridge is tracked separately in the Integrated DEMO EA build; its submission switch is hard-disabled.
 
 ## Synthetic probe coverage
 
 `MQL5/Scripts/STR1_StrategyCandidate_CompileProbe.mq5` contains synthetic cases for BUY, SELL, FLAT, persistence, stale quote, collector health, tick-flag review, symbol/profile identity, session, volatility regime, open-position/pending-intent, cooldown, spread, inter-tick gap, total horizon, RMS variation, deterministic signal identity, approval boundary and invalid configuration.
 
-These are synthetic component tests. A successful compile is not an executed probe; neither compile nor probe execution validates Tickmill feed quality, profitability, broker execution or E1/E2 runtime.
+These are synthetic component tests. The owner reported 30/30 passing in MT5 on 20 November, but compile or synthetic probe execution does not validate Tickmill feed quality, profitability, broker execution or E1/E2 runtime.
 
 ## Hard safety boundary
 

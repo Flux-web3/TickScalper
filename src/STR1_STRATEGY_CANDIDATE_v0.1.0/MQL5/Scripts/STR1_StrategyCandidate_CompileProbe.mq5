@@ -59,6 +59,7 @@ void BaseContext(SSTR1CandidateContext &context)
    context.quote_age_ms=50;
    context.evaluation_enabled=true;
    context.terminal_connected=true;
+   context.live_quote_seen=true;
    context.symbol_synchronized=true;
    context.collector_integrity_ok=true;
    context.tick_flag_quality_reviewed=true;
@@ -140,6 +141,12 @@ void TestMarketDataGates(void)
    SSTR1CandidateDecision decision;
    BaseConfig(config); BaseContext(context); BaseFeatures(features);
 
+   context.live_quote_seen=false;
+   STR1_EvaluateCandidate(features,context,config,decision);
+   Check("data: priming/history without live quote blocks candidate",
+         decision.reason_code=="WAITING_FOR_LIVE_QUOTE_EVENT");
+
+   BaseContext(context);
    context.quote_age_ms=1001;
    STR1_EvaluateCandidate(features,context,config,decision);
    Check("data: stale quote blocks candidate",decision.reason_code=="STALE_QUOTE");
