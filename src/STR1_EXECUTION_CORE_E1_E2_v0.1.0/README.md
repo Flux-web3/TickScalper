@@ -1,6 +1,6 @@
 # STR-01 Shared Execution Core — E1/E2 v0.1.0
 
-**Current status — 3 December 2026:** the shared E1/E2 source uses the project allowlist before admitting new entries; it does not block risk-reducing close/reconciliation. The latest policy suite passed 81/81, and the native E1/E2 compile probe generated an EX5 with 0 errors / 0 warnings in MetaEditor 5.0.0.6368. The E0 harness and E1/E2 probe are packaged together in PR #14's build. The E1/E2 EX5 is a no-trade compile probe, not a standalone EA. Owner-terminal ledger, restart, concurrency, risk/HALT tests and strategy integration remain outstanding.
+**Current status — 3 December 2026:** the shared E1/E2 source and risk governor check the allowlist before accepting a new entry or creating/revalidating a risk reservation; they do not block risk-reducing close/reconciliation. The latest E1/E2 policy suite passed 81/81. Native MetaEditor 5.0.0.6368 compiled the E1/E2 probe with 0 errors / 0 warnings. Latest build: CI run `47035097393`, artifact `15684937534`, source revision `36de6edc3c82c2610dbe0835b2888d65a6b640b1`. The E1/E2 EX5 is a no-trade compile probe, not a standalone EA. Owner-terminal ledger, restart, concurrency, risk/HALT tests and strategy integration remain outstanding.
 
 This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
 
