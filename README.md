@@ -19,6 +19,15 @@ The repository has separate observer, strategy-research and execution workstream
 - E1/E2 compile-probe EX5 SHA-256: `FE75F0CCA9C8320E64FD494F74BC65AAD7512BD98647DF9F1680E3D6D6604BF4`.
 - Build artifact [15684033939](https://github.com/Flux-web3/TickScalper/actions/runs/47032461383/artifacts/15684033939); outer ZIP SHA-256: `64C33B69ED8734EE2200303AA29D4F868CCF925C6DD61C87F490561CF3BA31C5`. All **13/13** manifest entries were independently checked for exact bytes and SHA-256. The package contains the allowlist source alongside both binaries.
 
+## E3 allowlisted observer build — separate from E0/E1/E2
+
+- PR [#18](https://github.com/Flux-web3/TickScalper/pull/18) is still draft, open and unmerged. The observer is **read-only** and has no broker order-submission or position-management route.
+- It requires testers to enter `InpAuthorizedAccountNumber`; the value must match the connected MT5 login and the private allowlist.
+- Compiled source commit: `2bdeb23a71d0dc15166219e09c7de92b4ebd71e4`. Later changes through the current PR #18 head are documentation-only.
+- CI: [run 46936494423](https://github.com/Flux-web3/TickScalper/actions/runs/46936494423), [artifact 15638310388](https://github.com/Flux-web3/TickScalper/actions/runs/46936494423/artifacts/15638310388). Tests **120/120**, MetaEditor **5/5 targets at 0 errors / 0 warnings**, manifest **38/38** files verified.
+- Integrated observer EX5 SHA-256: `043733C25C6957B45A7C3D202AD6A1553576E04273935832767138CAA456FD11`.
+- Next: owner-terminal data-only captures on exact EURUSD and XAUUSD symbols, with the typed account login, research evaluation off, approvals false, zeroed intent inputs and zero broker orders/deals/positions. Account pass/reject, E3 bridge runtime, replay and same-symbol lease checks remain open.
+
 ## Next required owner steps
 
 1. Repeat unarmed preflight with this exact build on the authorised Tickmill-Demo account, separately for the exact EURUSD and XAUUSD Market Watch symbols. Confirm the typed login matches the connected account; verify READY_UNARMED and zero orders/deals/positions.
