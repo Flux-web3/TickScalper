@@ -10,7 +10,7 @@ ADAPTER = (ROOT / "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execut
 
 class AccountAllowlistPolicyTests(unittest.TestCase):
     def test_allowlist_contains_exactly_the_seven_owner_supplied_logins(self):
-        actual = {int(x) for x in re.findall(r"case\s+(\d+)\s*:", ALLOWLIST)}
+        actual = {int(x) for x in re.findall(r"login\s*==\s*(\d+)", ALLOWLIST)}
         expected = {25397846, 25397488, 25397487, 25397446, 25398651, 25399329, 25399270}
         self.assertEqual(actual, expected)
         self.assertEqual(len(actual), 7)
