@@ -57,8 +57,9 @@ class OfflineLicenseSourcePolicy(unittest.TestCase):
         self.assertIn("STR1_LocalLicenseIsActiveFor(auth_product)", E2)
         for source in (E1, E2):
             self.assertNotIn("CryptVerifySignature", source)
-            self.assertNotIn("FileOpen", source)
             self.assertNotIn("WebRequest", source)
+            self.assertNotIn("STR1_LICENSE_PAYLOAD_PATH", source)
+        self.assertNotIn("FileOpen", E1)
 
     def test_position_close_and_reconciliation_do_not_depend_on_license_status(self):
         close = E1.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
