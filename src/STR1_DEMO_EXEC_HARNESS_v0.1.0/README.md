@@ -1,6 +1,6 @@
 # STR-01 Tickmill DEMO Execution Harness v0.1.0
 
-**Current status — 3 December 2026: E0/E1/E2 account-policy suites passed 56/56 and 81/81 at the initial allowlist revision. Native MetaEditor reported 0 errors / 1 warning for E0 because a `switch` narrowed the 64-bit login. That warning has been corrected with `long` comparisons, but the corrected source has not yet been recompiled. No updated EX5 is approved for delivery. Tickmill-Demo runtime acceptance remains pending. This is a DEMO test harness, not the STR-01 alpha EA or a LIVE-approved build.**
+**Current status — 3 December 2026:** the latest account-gated source is compiled and packaged. E0 safety tests passed 56/56, allowlist tests 4/4 and E1/E2 tests 81/81 (141/141 total). Native MetaEditor 5.0.0.6368 compiled the E0 harness and E1/E2 probe with 0 errors / 0 warnings; all 13 manifest entries were verified. The compiled source commit is `059f3a5fe8f13dd432e3e01820b5015fd68477ec`. Owner-terminal verification of this exact binary, allowlist pass/reject and E0 BUY/SELL lifecycle remain outstanding. This is a one-shot DEMO test harness, not the STR-01 strategy or a LIVE-approved build.
 
 The EA is an execution-test harness, not STR-01's alpha strategy. The default `InpArmExecution=false` is the intentional safe starting configuration for metadata/preflight. Arming is a separate one-shot DEMO test action after instrument-specific contract, spread, stop, commission, slippage, risk-budget and margin inputs have been confirmed from the actual Tickmill-Demo terminal. Do not use this harness on LIVE.
 
