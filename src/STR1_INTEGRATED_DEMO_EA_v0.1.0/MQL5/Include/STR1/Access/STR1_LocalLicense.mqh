@@ -116,7 +116,7 @@ bool STR1_LicenseVerifySignature(uchar &payload[],const int payload_size,
 
    ulong provider=0,key=0,hash=0;
    bool acquired=false,imported=false,hashed=false,verified=false;
-   if(CryptAcquireContextW(provider,"","Microsoft Enhanced RSA and AES Cryptographic Provider",
+   if(CryptAcquireContextW(provider,NULL,"Microsoft Enhanced RSA and AES Cryptographic Provider",
                            24,0xF0000000)!=0)
      {
       acquired=true;
