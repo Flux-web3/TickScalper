@@ -36,7 +36,7 @@ Client-side timings are not pure network RTT, one-way broker latency or matching
 
 Leverage is observed, not changed. Margin requirements are calculated from current broker/account/symbol conditions. Leverage does not reduce underlying position risk.
 
-## Current acceptance status — 18 November 2026 (latest hardened source)
+## Historical acceptance snapshot — 18 November 2026 (superseded by the current 3 December status above)
 
 - **Latest code-tested PR #14 head:** `8b42aea0fa255c75772b43b4ea415cb866ff354a`.
 - **PR #14 build-context commit:** `ecf4ccafcd4fb6c7b711840dabc4922646bc4a2f` (the GitHub Actions merge-context commit used for the native build).
