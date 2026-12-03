@@ -147,15 +147,15 @@ bool STR1_LicenseParsePayload(const string payload_text,
      }
    string lines[];
    int count=StringSplit(payload_text,10,lines);
-   if(count!=9)
+   if(count!=10)
      {
       reason="LICENSE_PAYLOAD_FIELD_COUNT_INVALID";
       return(false);
      }
-   string expected[9]={"format","license_id","account_login","company","server",
-                       "account_mode","products","valid_from_epoch","expires_at_epoch"};
-   string values[9];
-   for(int i=0;i<9;i++)
+   string expected[10]={"format","key_id","license_id","account_login","company","server",
+                        "account_mode","products","valid_from_epoch","expires_at_epoch"};
+   string values[10];
+   for(int i=0;i<10;i++)
      {
       int sep=StringFind(lines[i],"=");
       if(sep<=0 || StringSubstr(lines[i],0,sep)!=expected[i])
@@ -175,29 +175,34 @@ bool STR1_LicenseParsePayload(const string payload_text,
       reason="LICENSE_FORMAT_UNSUPPORTED";
       return(false);
      }
-   if(StringLen(values[1])<16 || StringLen(values[1])>64)
+   if(values[1]!=STR1_LICENSE_KEY_ID)
+     {
+      reason="LICENSE_KEY_ID_MISMATCH";
+      return(false);
+     }
+   if(StringLen(values[2])<16 || StringLen(values[2])>64)
      {
       reason="LICENSE_ID_INVALID";
       return(false);
      }
-   login=StringToInteger(values[2]);
-   if(login<=0 || (string)login!=values[2])
+   login=StringToInteger(values[3]);
+   if(login<=0 || (string)login!=values[3])
      {
       reason="LICENSE_ACCOUNT_LOGIN_INVALID";
       return(false);
      }
-   valid_from=StringToInteger(values[7]);
-   expires=StringToInteger(values[8]);
+   valid_from=StringToInteger(values[8]);
+   expires=StringToInteger(values[9]);
    if(valid_from<=0 || expires<=valid_from)
      {
       reason="LICENSE_VALIDITY_WINDOW_INVALID";
       return(false);
      }
-   license_id=values[1];
-   company=values[3];
-   server=values[4];
-   account_mode=values[5];
-   products=values[6];
+   license_id=values[2];
+   company=values[4];
+   server=values[5];
+   account_mode=values[6];
+   products=values[7];
    return(true);
   }
 
@@ -261,7 +266,11 @@ bool STR1_LocalLicenseRefresh(string &reason)
      }
 
    g_str1_license_last_utc=now;
-   GlobalVariableSet(STR1_LocalLicenseClockKey(g_str1_license_login),(double)now);
+   if(now-g_str1_license_last_utc>=60 || g_str1_license_last_utc==0)
+     {
+      GlobalVariableSet(STR1_LocalLicenseClockKey(g_str1_license_login),(double)now);
+      g_str1_license_last_utc=now;
+     }
    g_str1_license_active=true;
    return(true);
   }
@@ -379,6 +388,12 @@ bool STR1_LocalLicenseInitialize(const long expected_login,const string product,
 bool STR1_LocalLicenseIsActive()
   {
    return(g_str1_license_loaded && g_str1_license_active);
+  }
+
+bool STR1_LocalLicenseIsActiveFor(const string product)
+  {
+   return(STR1_LocalLicenseIsActive() &&
+          STR1_LicenseContainsProduct(g_str1_license_products,product));
   }
 
 long STR1_LocalLicenseExpiryUtc()
