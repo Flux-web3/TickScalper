@@ -1,6 +1,6 @@
 # STR-01 Shared Execution Core — E1/E2 v0.1.0
 
-**Current status — 2 December 2026: account-allowlist enforcement is now in source, but the updated adapter has not yet passed a fresh regression run or native MetaEditor build. The earlier 0-error / 0-warning compile result is historical and does not verify this revision. Native terminal ledger/runtime validation and strategy integration remain pending.**
+**Current status — 3 December 2026: E1/E2 policy suite passed 81/81 at the initial account-allowlist revision. The first native build stopped after E0 produced 0 errors / 1 warning; the E1/E2 compile target was not reached. The warning was traced to a `switch` narrowing an MT5 `long` login and the shared allowlist now uses direct `long` comparisons. The corrected source still needs a fresh policy run and native compile. E1/E2 terminal ledger/runtime validation and strategy integration remain pending.**
 
 This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
 
