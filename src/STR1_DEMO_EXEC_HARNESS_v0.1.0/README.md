@@ -25,7 +25,7 @@ A one-shot execution lifecycle test utility. It is not a strategy and is separat
 
 - The EA reads the real MT5 login from the connected terminal. Enter that same number in `InpAccountLoginConfirmation`; it is a confirmation field, not a way to change the connected account.
 - The live login must also be in the compiled project allowlist. Blank, mistyped and unlisted logins are refused, including unarmed preflight.
-- To authorise another user later, add their login to `STR1_AccountAllowlist.mqh`, rerun the tests and native MetaEditor build, then issue the newly built EA. Do not ask users to edit the source or weaken the check.
+- To authorise another user later, update `STR1_AccountAllowlist.mqh` for E0/E1/E2 **and** `Str1AccountLoginAllowlisted` in the E3 observer source. Rerun each workstream's policy tests, rebuild both EAs and issue the new binaries. Do not ask users to edit source or weaken the check.
 - E1 applies the same allowlist before new entries. The allowlist is not applied to risk-reducing close/reconciliation paths, so an account mismatch cannot itself prevent an existing position from being closed.
 
 ## Measurements
