@@ -3,20 +3,17 @@
 
 // Project-owner maintained MT5 login allowlist.
 // Add new authorised logins here, then rebuild and redistribute the EA.
+// Use long comparisons: switch can narrow MT5's long ACCOUNT_LOGIN value.
 bool STR1_IsAccountLoginAllowlisted(const long login)
   {
    if(login<=0) return false;
-   switch(login)
-     {
-      case 25397846:
-      case 25397488:
-      case 25397487:
-      case 25397446:
-      case 25398651:
-      case 25399329:
-      case 25399270:
-         return true;
-     }
+   if(login==25397846) return true;
+   if(login==25397488) return true;
+   if(login==25397487) return true;
+   if(login==25397446) return true;
+   if(login==25398651) return true;
+   if(login==25399329) return true;
+   if(login==25399270) return true;
    return false;
   }
 
