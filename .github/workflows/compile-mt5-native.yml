@@ -141,6 +141,7 @@ jobs:
           }
 
       - name: Compile with native MetaEditor
+        # Fail on every compiler warning: MT5 account logins are 64-bit values and must never be narrowed.
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
