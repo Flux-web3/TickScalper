@@ -646,8 +646,6 @@ void SubmitOneOrder()
      }
    string permission="";
    if(!TradePermissions(permission)) { LogWaitEvent("ENTRY_BLOCKED",permission); return; }
-   if(!STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",permission))
-     { Fail("RUNTIME_ACCOUNT_AUTH_FAILED "+permission); return; }
    MqlTick tick; string why="";
    if(!FreshQuote(tick,why)) { LogWaitEvent("ENTRY_WAIT",why); return; }
    g_last_wait_key="";
