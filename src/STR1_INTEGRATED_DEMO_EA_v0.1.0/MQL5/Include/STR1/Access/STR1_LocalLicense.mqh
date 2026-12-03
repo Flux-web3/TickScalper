@@ -224,6 +224,15 @@ bool STR1_LicenseContainsProduct(const string products,const string requested)
    return(false);
   }
 
+string STR1_LocalProductForStrategy(const string strategy_id)
+  {
+   if(strategy_id=="STR1" || strategy_id=="STR-01" || strategy_id=="STR01")
+      return("STR01");
+   if(strategy_id=="STR2" || strategy_id=="STR-02" || strategy_id=="STR02")
+      return("STR02");
+   return("");
+  }
+
 string STR1_LocalLicenseClockKey(const long login)
   {
    return("TSLC1_"+(string)login);
