@@ -2,6 +2,7 @@
 #define STR1_EXECUTION_ADAPTER_MQH
 
 #include "STR1_ExecutionContracts.mqh"
+#include <STR1/Access/STR1_RuntimeAccountAuthorization.mqh>
 #include "STR1_AccountRiskGovernor.mqh"
 
 class CSTR1ExecutionAdapter
@@ -94,6 +95,14 @@ private:
       if(!decision.allowed || decision.reason_code!=STR1_RISK_ALLOW)
         {
          reason="RISK_DECISION_NOT_ALLOW";
+         return false;
+        }
+      string auth_product=STR1_RuntimeProductForStrategy(intent.strategy_id);
+      string auth_reason="";
+      if(auth_product=="" ||
+         !STR1_RuntimeAuthorizeAccount(policy.expected_account_login,auth_product,auth_reason))
+        {
+         reason="RUNTIME_ACCOUNT_AUTH_FAILED "+auth_reason;
          return false;
         }
       datetime now=TimeTradeServer();
