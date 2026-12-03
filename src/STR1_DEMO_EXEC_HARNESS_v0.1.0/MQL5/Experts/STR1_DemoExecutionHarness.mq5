@@ -7,6 +7,7 @@
 #property description "One-shot Tickmill DEMO execution harness; no signal wiring."
 
 #include <Trade/Trade.mqh>
+#include <STR1/Access/STR1_RuntimeAccountAuthorization.mqh>
 #define EXEC_BUILD "STR1_DEMO_EXEC_HARNESS_0.1.0"
 #define EXEC_SCHEMA "STR1_EXEC_SCHEMA_0.1"
 #define EXEC_FOLDER "TickScalper\\STR1_DEMO_EXECUTION"
@@ -20,6 +21,7 @@ input string InpExpectedServer="Tickmill-Demo";
 input string InpExpectedSymbol="";
 input string InpTesterId="";
 input string InpRunId="";
+input long InpAccountLoginConfirmation=0; // Must match the connected Tickmill-Demo login.
 input ulong InpMagicNumber=0;
 
 input group "02 - Explicit one-shot arming"
@@ -322,6 +324,10 @@ bool ValidateInputs(string &reason)
    if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO) { reason="DEMO_ACCOUNT_REQUIRED"; return false; }
    if(!ContainsToken(g_company,InpExpectedCompanyToken)) { reason="TICKMILL_COMPANY_TOKEN_MISMATCH"; return false; }
    if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
+   if(InpAccountLoginConfirmation<=0 || (long)AccountInfoInteger(ACCOUNT_LOGIN)!=InpAccountLoginConfirmation)
+     { reason="ACCOUNT_LOGIN_CONFIRMATION_MISMATCH"; return false; }
+   if(!STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",reason))
+     { reason="RUNTIME_ACCOUNT_AUTH_FAILED "+reason; return false; }
    if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
    if(!SupportedTestInstrument(_Symbol)) { reason="ONLY_EURUSD_OR_XAUUSD_SUPPORTED"; return false; }
    if(!ValidRunId(InpTesterId)) { reason="TESTER_ID_REQUIRED_AND_MUST_BE_6_TO_24_SAFE_CHARACTERS"; return false; }
@@ -640,6 +646,8 @@ void SubmitOneOrder()
      }
    string permission="";
    if(!TradePermissions(permission)) { LogWaitEvent("ENTRY_BLOCKED",permission); return; }
+   if(!STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",permission))
+     { Fail("RUNTIME_ACCOUNT_AUTH_FAILED "+permission); return; }
    MqlTick tick; string why="";
    if(!FreshQuote(tick,why)) { LogWaitEvent("ENTRY_WAIT",why); return; }
    g_last_wait_key="";
