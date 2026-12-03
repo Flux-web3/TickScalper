@@ -18,7 +18,7 @@
 #include <TickScalper/Strategies/TickMomentum.mqh>
 #include <TickScalper/Telemetry/Headers.mqh>
 #include <TickScalper/Telemetry/RunStream.mqh>
-#include <STR1/Access/STR1_RuntimeAccountAuthorization.mqh>
+#include <STR1/Access/STR1_LocalLicense.mqh>
 #include <STR1/Strategy/STR1_TickMomentumCandidate.mqh>
 #include <STR1/Integration/STR1_CandidateTradeIntentBridge.mqh>
 
@@ -2360,9 +2360,9 @@ int OnInit(void)
       return(INIT_PARAMETERS_INCORRECT);
      }
    string authorization_reason="";
-   if(!STR1_RuntimeAuthorizeAccount(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason))
+   if(!STR1_LocalLicenseInitialize(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason))
      {
-      Print("STR1 INIT FAILED: runtime account authorization denied: "+authorization_reason);
+      Print("STR1 INIT FAILED: offline local licence refused: "+authorization_reason);
       return(INIT_FAILED);
      }
    g_profile_name=Str1ProfileName(InpBrokerProfile);
@@ -2484,7 +2484,7 @@ void OnDeinit(const int reason)
 void OnTick(void)
   {
    ulong entry_us=GetMicrosecondCount();   // first executable statement: handler-entry monotonic time
-   if(g_finalized || g_run_invalid)
+   if(g_finalized || g_run_invalid || !STR1_LocalLicenseIsActive())
       return;
    g_callback_seq++;
    MqlTick snap;
@@ -2520,6 +2520,13 @@ void OnTimer(void)
   {
    if(g_finalized)
       return;
+   string license_reason="";
+   if(!STR1_LocalLicenseRefresh(license_reason))
+     {
+      InvalidateRun("LOCAL_LICENSE_EXPIRED_OR_INVALID "+license_reason);
+      FlushQueues(InpMaxLinesPerFlush);
+      return;
+     }
    if(!g_run_invalid)
      {
       if(g_state==STR1_STATE_WARMING_UP && g_start_set &&
