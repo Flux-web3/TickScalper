@@ -29,6 +29,16 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Run E0 and account-access source-policy regression suites
+        if: hashFiles('src/STR1_DEMO_EXEC_HARNESS_v0.1.0/tests/test_source_policy.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-Location "src/STR1_DEMO_EXEC_HARNESS_v0.1.0"
+          python -m compileall -q tests
+          python -m unittest discover -s tests -p "test_source_policy.py" -v
+          python -m unittest discover -s tests -p "test_account_allowlist_policy.py" -v
+
       - name: Run E1/E2 source-policy regression suite
         if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
         shell: pwsh
