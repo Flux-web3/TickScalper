@@ -7,7 +7,7 @@
 #property description "One-shot Tickmill DEMO execution harness; no signal wiring."
 
 #include <Trade/Trade.mqh>
-#include <STR1/Access/STR1_RuntimeAccountAuthorization.mqh>
+#include <STR1/Access/STR1_LocalLicense.mqh>
 #define EXEC_BUILD "STR1_DEMO_EXEC_HARNESS_0.1.0"
 #define EXEC_SCHEMA "STR1_EXEC_SCHEMA_0.1"
 #define EXEC_FOLDER "TickScalper\\STR1_DEMO_EXECUTION"
@@ -326,8 +326,8 @@ bool ValidateInputs(string &reason)
    if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
    if(InpAccountLoginConfirmation<=0 || (long)AccountInfoInteger(ACCOUNT_LOGIN)!=InpAccountLoginConfirmation)
      { reason="ACCOUNT_LOGIN_CONFIRMATION_MISMATCH"; return false; }
-   if(!STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",reason))
-     { reason="RUNTIME_ACCOUNT_AUTH_FAILED "+reason; return false; }
+   if(!STR1_LocalLicenseInitialize(InpAccountLoginConfirmation,"E0_TEST",reason))
+     { reason="LOCAL_LICENSE_REFUSED "+reason; return false; }
    if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
    if(!SupportedTestInstrument(_Symbol)) { reason="ONLY_EURUSD_OR_XAUUSD_SUPPORTED"; return false; }
    if(!ValidRunId(InpTesterId)) { reason="TESTER_ID_REQUIRED_AND_MUST_BE_6_TO_24_SAFE_CHARACTERS"; return false; }
@@ -1055,10 +1055,17 @@ int OnInit()
   }
 void OnTick()
   {
-   if(g_state==ST_ARMED) SubmitOneOrder();
+   if(g_state==ST_ARMED && STR1_LocalLicenseIsActive()) SubmitOneOrder();
   }
 void OnTimer()
   {
+   string license_reason="";
+   if(!STR1_LocalLicenseRefresh(license_reason) &&
+      g_state==ST_ARMED && !g_order_attempted)
+     {
+      Fail("LOCAL_LICENSE_EXPIRED_OR_INVALID "+license_reason);
+      return;
+     }
    if(g_state==ST_ARMED)
      {
       if(GetMicrosecondCount()-g_arm_start_us>(ulong)InpArmTimeoutSeconds*1000000)
