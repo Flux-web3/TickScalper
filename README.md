@@ -5,22 +5,28 @@ The repository has separate observer, strategy-research and execution workstream
 ## Current execution workstream
 
 - [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) contains the E0 one-shot Tickmill-Demo execution harness and the shared E1/E2 execution/risk hardening stack. It is open and unmerged.
-- The E0 harness is a supervised mechanical test tool, not the STR-01 strategy. It can submit one DEMO test order only when separately armed by the project owner. The current user guide requires **unarmed** use only.
-- The seven-login allowlist is private source code. E0 asks the tester to enter their MT5 login in `InpAccountLoginConfirmation`; it compares that number with the real connected login. E1/E2 also reject new entries and reservations for unlisted logins. The allowlist does not block close/reconciliation paths.
-- [PR #18](https://github.com/Flux-web3/TickScalper/pull/18) is a separate read-only Integrated DEMO Observer. It does not place orders.
+- E0 is a supervised mechanical test tool, not the STR-01 strategy. It can send one DEMO test order only after a separate one-shot arm. For the immediate owner task, use **unarmed** mode only.
+- The seven-login allowlist is private source code. E0 requires the tester to type the MT5 login into `InpAccountLoginConfirmation`; it must match the real connected login and the compiled allowlist. E1 checks the same allowlist before new-entry admission. Close and reconciliation paths remain available if the entry gate fails.
+- [PR #18](https://github.com/Flux-web3/TickScalper/pull/18) is a separate read-only Integrated DEMO Observer. It cannot place orders.
 
-## Latest verification
+## Latest verified allowlist build
 
-- E0 policy suite: **56/56 PASS** and E1/E2 policy suite: **81/81 PASS** at commit `6f923fb5cf22ec99802880502163ff2ca6b11a82`; runs [47031883887](https://github.com/Flux-web3/TickScalper/actions/runs/47031883887) and [47031883797](https://github.com/Flux-web3/TickScalper/actions/runs/47031883797).
-- Native MetaEditor run [47031877667](https://github.com/Flux-web3/TickScalper/actions/runs/47031877667) generated the E0 binary with **0 errors / 1 warning**. The warning was a narrowing conversion from MT5's 64-bit `long` login to `int` in the initial `switch` implementation. The build correctly failed the zero-warning release gate; E1/E2 compilation was not reached.
-- The allowlist now uses direct `long` comparisons, and the tests were updated. Current PR #14 source head: `d53f9e4a9d3f20d5d9219970bcbf57f2e8b66b40`.
-- **No validated updated EX5 exists yet.** The failed-run artifact contains source and compiler log, not an installable release. Do not give users an older EX5 as the account-allowlist build.
+- Source commit: `059f3a5fe8f13dd432e3e01820b5015fd68477ec` on the PR #14 branch.
+- E0 safety tests: **56/56 PASS**; allowlist-specific tests: **4/4 PASS**; E1/E2 tests: **81/81 PASS** — **141/141 total**.
+- CI: push build [47032461383](https://github.com/Flux-web3/TickScalper/actions/runs/47032461383) and PR build [47032468888](https://github.com/Flux-web3/TickScalper/actions/runs/47032468888); both succeeded. Separate E0 and E1/E2 policy workflows [47032468918](https://github.com/Flux-web3/TickScalper/actions/runs/47032468918) and [47032468904](https://github.com/Flux-web3/TickScalper/actions/runs/47032468904) also succeeded.
+- Native MetaEditor / MT5 **5.0.0.6368** compiled the E0 harness and E1/E2 compile probe with **0 errors / 0 warnings**. Both logs report code generation. MetaEditor returned process exit code 1 for each invocation; the workflow verdict checks the complete compiler Result line plus fresh EX5 output, not that process code by itself.
+- E0 `STR1_DemoExecutionHarness.ex5` SHA-256: `70CED0C375387A3C61EFB5468113DBE6735A6B1908C042E268D71DE5A9E4DA50`.
+- E1/E2 compile-probe EX5 SHA-256: `FE75F0CCA9C8320E64FD494F74BC65AAD7512BD98647DF9F1680E3D6D6604BF4`.
+- Build artifact [15684033939](https://github.com/Flux-web3/TickScalper/actions/runs/47032461383/artifacts/15684033939); outer ZIP SHA-256: `64C33B69ED8734EE2200303AA29D4F868CCF925C6DD61C87F490561CF3BA31C5`. All **13/13** manifest entries were independently checked for exact bytes and SHA-256. The package contains the allowlist source alongside both binaries.
 
-## Next required step
+## Next required owner steps
 
-Run the native MetaEditor workflow on the current PR #14 head. Both E0 and E1/E2 must compile with **0 errors / 0 warnings**, and the resulting package manifest and binary hashes must be checked before delivery. Then repeat unarmed owner-terminal preflight on Tickmill-Demo EURUSD and XAUUSD using the exact new binary. The earlier 20 November unarmed run is not bound to this new allowlist binary and does not count as its acceptance.
+1. Repeat unarmed preflight with this exact build on the authorised Tickmill-Demo account, separately for the exact EURUSD and XAUUSD Market Watch symbols. Confirm the typed login matches the connected account; verify READY_UNARMED and zero orders/deals/positions.
+2. Test refusal on a non-allowlisted DEMO login if a safe test account is available. Do not alter the allowlist to make a negative test pass.
+3. Only after owner review, run the supervised one-shot E0 DEMO BUY/SELL lifecycle tests with distinct Run IDs and Magic Numbers, verified risk/cost inputs, server-side SL, close and full History reconciliation.
+4. Run E1/E2 account-ledger, restart, concurrency, risk-boundary and HALT/CLEAR checks. Strategy integration and calibration follow as separate work.
 
-**Release boundary:** E0 order lifecycle, E1/E2 terminal runtime, STR-01 strategy integration/replay/calibration and broker execution-quality validation remain separate outstanding gates. LIVE use, profitability claims and community trading distribution are **NOT APPROVED**.
+**Not accepted yet:** the allowlist source and binaries have not been validated on the owner's MT5 terminal; E0 BUY/SELL runtime acceptance and E1/E2 runtime acceptance remain open. The current E1/E2 file is a compile probe, not a standalone execution EA. STR-01 strategy execution is not integrated into this package. LIVE use, profitability claims and community trading distribution are **NOT APPROVED**.
 
 ---
 
