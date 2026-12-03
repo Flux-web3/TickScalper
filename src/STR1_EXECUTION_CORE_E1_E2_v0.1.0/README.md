@@ -1,6 +1,6 @@
 # STR-01 Shared Execution Core — E1/E2 v0.1.0
 
-**Status: native MetaEditor build verified — the E1/E2 compile probe generated EX5 with 0 errors and 0 warnings. Native terminal ledger/runtime validation and strategy integration remain pending. No order is authorised by this compile-probe package.**
+**Current status — 3 December 2026:** the shared E1/E2 source and risk governor check the allowlist before accepting a new entry or creating/revalidating a risk reservation; they do not block risk-reducing close/reconciliation. The latest E1/E2 policy suite passed 81/81. Native MetaEditor 5.0.0.6368 compiled the E1/E2 probe with 0 errors / 0 warnings. Latest build: CI run `47035097393`, artifact `15684937534`, source revision `36de6edc3c82c2610dbe0835b2888d65a6b640b1`. The E1/E2 EX5 is a no-trade compile probe, not a standalone EA. Owner-terminal ledger, restart, concurrency, risk/HALT tests and strategy integration remain outstanding.
 
 This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
 
@@ -16,8 +16,13 @@ The work is deliberately separated from the E0 one-shot Tickmill DEMO harness. N
 - \`MQL5/Include/STR1/Execution/STR1_ExecutionContracts.mqh\`
 - \`MQL5/Include/STR1/Execution/STR1_AccountRiskGovernor.mqh\`
 - \`MQL5/Include/STR1/Execution/STR1_ExecutionAdapter.mqh\`
+- \`MQL5/Include/STR1/Execution/STR1_AccountAllowlist.mqh\` — project-owner maintained MT5 login allowlist; enforced before new-entry admission.
 - \`MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5\`
 - \`tests/test_e1_e2_source_policy.py\`
+
+## Account allowlist
+
+The current MT5 login must be one of the project-owner approved logins before E1 accepts a new entry. The allowlist is maintained in `STR1_AccountAllowlist.mqh` and is shared with the E0 harness. Additions require a source update, regression tests and a new compiled build. Risk-reducing close and reconciliation paths are deliberately not blocked by this entry gate.
 
 ## E1 — execution adapter
 
@@ -90,27 +95,40 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Build and validation
 
-**Native compile completed:** the reconciled PR #13 branch was compiled by MetaEditor/MT5 5.0.0.6324 in [GitHub Actions run 44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515). The E1/E2 compile probe and E0 harness each produced EX5 with 0 errors / 0 warnings. The compile probe remains a no-trade script.
+**Historical combined PR #14 source/build evidence — 18 November 2026 (superseded by the 3 December current status above):**
 
-1. The compiled E1/E2 shared include files are in the delivered package under `E1-E2/`. Their SHA-256 values are recorded in the package manifest.
-2. The no-trade probe was compiled; it has **not yet been executed** inside a native Tickmill terminal.
-3. When approved for a dedicated DEMO runtime check, copy the shared include folder into the terminal's `MQL5/Include/STR1/Execution/` and copy `STR1_ExecutionCore_CompileProbe.ex5` into `MQL5/Scripts/`. Run the probe only as a separate no-trade acceptance step. It initializes/validates the file ledger and prints account identity and exact EURUSD/XAUUSD Market Watch execution/filling/order/contract metadata; it does not evaluate a trade intent or send an order.
-4. Complete native ledger replay, malformed/tampered-row handling, restart/crash recovery, same-host two-chart/two-terminal lock contention, risk-boundary, HALT/CLEAR, emergency-close and manual-recovery tests.
-5. E0 Tickmill-Demo paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance remains required before any E1/E2 adapter arming or strategy-intent connection.
-6. The compiled, hash-bound ZIP is delivered with the GitHub build/evidence references. GitHub remains the canonical source/evidence record.
+- Tested PR #14 code head: `8b42aea0fa255c75772b43b4ea415cb866ff354a`; build-context commit: `ecf4ccafcd4fb6c7b711840dabc4922646bc4a2f`.
+- E0 source-policy: **52/52 PASS**, [run 44373681266](https://github.com/Flux-web3/TickScalper/actions/runs/44373681266).
+- E1/E2 source-policy: **75/75 PASS**, [run 44373681358](https://github.com/Flux-web3/TickScalper/actions/runs/44373681358).
+- Native MetaEditor / MT5 5.0.0.6325: E0 harness and E1/E2 compile probe both generated EX5 with **0 errors / 0 warnings**, [run 44373687489](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489).
+- E0 harness EX5 SHA-256: `13042DE711A0D87AF5E7B05266647339A97AA9C82AF356902718A9C285979887`.
+- E1/E2 no-trade compile-probe EX5 SHA-256: `3644AB2EDEF2F531237114473170AEBB5A528C84A1E3EB87C9C2FCF3E0AB62E3`.
+- [Build artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299); artifact ZIP SHA-256: `cc10305d2d3ba438ff9bcce0d4c686018fef63bf2ba42a3d7dcf878eeb5418ac`. All 11 manifest entries' hashes and byte counts were independently recomputed and matched.
+- PR #13 is the shared E1/E2 source branch; PR #14 is the latest safety-hardening layer. Both remain open and unmerged. PR #10 is the original E0 baseline. None is merged into `main`.
 
-## Validation state — 18 November 2026
+MetaEditor returned process exit code `1` for each single-file compile. This is the count of successfully compiled files. The workflow verifies the compiler's `Result: 0 errors, 0 warnings` line and the freshly generated EX5. See [MetaEditor integration documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
 
-- Python source-policy suite: **74/74 passed**, including the direct no-trade probe regression, in [PR #13 run 44348993449](https://github.com/Flux-web3/TickScalper/actions/runs/44348993449).
-- Native MetaEditor build: **PASS — both E0 and E1/E2 compile probes generated EX5 with 0 errors / 0 warnings** in [run 44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515).
-- E0 EX5 SHA-256: `D547A7B6364F96542EC95F717145F34CC2C243A1864DDF81963952F1D0604A08`.
-- E1/E2 probe EX5 SHA-256: `D9108518859F66C6B1A109FADB5FFFCAFB7858C60037AAA2C174307930AB36FC`.
-- [Compiled artifact 14446713491](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515/artifacts/14446713491) contains the source, shared headers, compiler logs, both EX5 files and verified manifest.
-- Current PR #13 head: `45b3560a07b0a8a3c53b511b611fa81d75b7e2d5`; the branch is reconciled with the latest E0 baseline.
-- Native compile-probe execution: **NOT RUN**.
-- Native ledger replay, restart/crash, multi-chart/terminal lock contention and E1/E2 DEMO execution: **NOT RUN**.
-- E0 Tickmill-Demo paired order lifecycle: **NOT RUN**.
-- STR-01 / STR-02 integration: **NOT STARTED**.
+### Quote timestamp correction in PR #14
+
+The E1 adapter validates a positive tick millisecond timestamp, preserves the exact `MqlTick.time_msc` used to build the request, and writes it to `STR1_ExecutionReport.request_quote_time_msc` before `OrderCheck()`. It no longer approximates that value with `TimeTradeServer()*1000`. This preserves the feed timestamp used for the request; it does not turn client-side API timing into a pure network-latency measurement.
+
+### Native runtime acceptance still outstanding
+
+1. Run the no-trade E1/E2 compile probe inside the actual Tickmill-Demo terminal, using the exact EURUSD/XAUUSD Market Watch symbols (including suffixes).
+2. Verify account identity, ledger initialization and the exact contract/filling/execution metadata.
+3. Test ledger replay, malformed/tampered rows, restart/crash recovery, and same-host two-chart/two-terminal lock contention.
+4. Test risk boundaries, stale quotes, pending orders, missing stops, HALT/CLEAR, emergency close and manual recovery.
+5. Complete E0 unarmed preflight, negative tests and paired EURUSD/XAUUSD BUY/SELL lifecycle before connecting STR-01 or STR-02 trade intents.
+
+The E1/E2 compile probe is a **no-trade script**. It initializes/validates the account-scoped ledger and prints account/symbol metadata; it does not evaluate a TradeIntent, create a reservation or send an order. Source-policy tests are regression checks over source text, not native terminal runtime tests.
+
+## Validation boundary
+
+The current evidence establishes source-policy regression coverage and successful native MQL5 compilation/code generation on a Windows MetaEditor runner. It does not establish broker-connected execution, FILE_COMMON runtime locking/recovery, demo/live execution parity, strategy performance, profitability, or LIVE readiness.
+
+- E1/E2 adapter integration with STR-01: **NOT STARTED**.
+- E1/E2 terminal ledger/restart/concurrency tests: **NOT RUN**.
+- Current allowlisted E0 owner-terminal preflight and allowlist pass/reject: **NOT RUN**. The 20 November unarmed preflight used a different, unbound binary and does not count for this build. E0 paired BUY/SELL lifecycle: **NOT RUN**.
 - LIVE execution and community distribution: **NOT APPROVED**.
 
 See [E1/E2 build specification](../../../../docs/EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md).

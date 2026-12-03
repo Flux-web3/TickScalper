@@ -1,10 +1,12 @@
 name: TickScalper Native MetaEditor Build
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - feature/str01-demo-execution-harness-v0.1.0
       - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
+      - feature/str01-e0-e1-execution-safety-hardening-v0.1.1
   pull_request:
     paths:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
@@ -26,6 +28,16 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Run E0 and account-access source-policy regression suites
+        if: hashFiles('src/STR1_DEMO_EXEC_HARNESS_v0.1.0/tests/test_source_policy.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-Location "src/STR1_DEMO_EXEC_HARNESS_v0.1.0"
+          python -m compileall -q tests
+          python -m unittest discover -s tests -p "test_source_policy.py" -v
+          python -m unittest discover -s tests -p "test_account_allowlist_policy.py" -v
 
       - name: Run E1/E2 source-policy regression suite
         if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
@@ -122,12 +134,14 @@ jobs:
             Copy-Item $probe (Join-Path $probeTarget "STR1_ExecutionCore_CompileProbe.mq5") -Force
             Copy-Item $probe build-artifacts/E1-E2/ -Force
             Copy-Item "$includes\*.mqh" build-artifacts/E1-E2/ -Force
+            Copy-Item "$includes\STR1_AccountAllowlist.mqh" build-artifacts/E0/ -Force
             "E1_E2_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           } else {
             "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           }
 
       - name: Compile with native MetaEditor
+        # Fail on every compiler warning: MT5 account logins are 64-bit values and must never be narrowed.
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"

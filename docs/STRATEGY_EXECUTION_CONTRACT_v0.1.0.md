@@ -134,8 +134,10 @@ Record quote and server timestamps separately from local monotonic timings. Dist
 
 These client-observed values are not pure one-way network latency, broker matching-engine time or guaranteed LP execution time. Demo fills are not proof of live slippage/liquidity.
 
-## Current implementation status
+## Current implementation status — 3 December 2026
 
-- E0 source draft is in [PR #10](https://github.com/Flux-web3/TickScalper/pull/10). It has not been compiled or run in MT5.
-- E1–E5 are contract/design scope; they are not represented as completed implementation.
-- Historical Strategy Tester coverage and observer data-quality research continue in parallel. They remain required for strategy-performance claims, not for starting E0 mechanical DEMO tests.
+- **E0 one-shot DEMO harness / E1-E2 execution and risk core:** PR [#14](https://github.com/Flux-web3/TickScalper/pull/14) remains open and unmerged. Latest native build: CI [run 47035097393](https://github.com/Flux-web3/TickScalper/actions/runs/47035097393), artifact [15684937534](https://github.com/Flux-web3/TickScalper/actions/runs/47035097393/artifacts/15684937534), source revision `36de6edc3c82c2610dbe0835b2888d65a6b640b1`. Policy tests: E0 52/52, allowlist 5/5 and E1/E2 81/81 — **138/138 total**. MetaEditor 5.0.0.6368 compiled E0 and E1/E2 with 0 errors / 0 warnings; 13/13 manifest entries were verified. E0 EX5 SHA-256: `1E222146DBFFCB1B3480E46BC5475B278C2973B97C495EECDACAF904A28B265F`.
+- **E3 Integrated DEMO Observer:** PR [#18](https://github.com/Flux-web3/TickScalper/pull/18) remains draft, open and unmerged. Source commit `2bdeb23a71d0dc15166219e09c7de92b4ebd71e4`; source-policy 120/120, MetaEditor 5/5 at 0 errors / 0 warnings, 38/38 manifest entries verified. It is a read-only observer and its bridge does not call E1/E2.
+- **Owner-terminal validation:** the newly allowlisted E0 build has not passed owner-terminal preflight/pass-reject checks; the prior 20 November preflight used a different unbound binary. E0 paired BUY/SELL lifecycle and E1/E2 ledger/restart/concurrency/risk runtime remain NOT RUN for the new allowlisted build. E3 EURUSD/XAUUSD captures, bridge runtime and chronological replay are also pending.
+- **Strategy and release boundary:** STR-01 is not yet integrated into a submission-capable execution EA. Strategy replay, calibration, executable costs/net edge and protective exits remain unfinished. LIVE use, profitability claims and community trading distribution remain NOT APPROVED.
+- The native E1/E2 compile probe is a no-trade script, not a standalone trading EA. Source-policy tests and compilation do not establish broker runtime or trading performance.

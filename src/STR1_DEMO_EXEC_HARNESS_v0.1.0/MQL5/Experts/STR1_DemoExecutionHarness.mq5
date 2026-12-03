@@ -7,6 +7,7 @@
 #property description "One-shot Tickmill DEMO execution harness; no signal wiring."
 
 #include <Trade/Trade.mqh>
+#include <STR1/Execution/STR1_AccountAllowlist.mqh>
 #define EXEC_BUILD "STR1_DEMO_EXEC_HARNESS_0.1.0"
 #define EXEC_SCHEMA "STR1_EXEC_SCHEMA_0.1"
 #define EXEC_FOLDER "TickScalper\\STR1_DEMO_EXECUTION"
@@ -20,6 +21,7 @@ input string InpExpectedServer="Tickmill-Demo";
 input string InpExpectedSymbol="";
 input string InpTesterId="";
 input string InpRunId="";
+input long InpAccountLoginConfirmation=0; // Enter the MT5 login shown in the terminal; it must match the connected allowlisted account.
 input ulong InpMagicNumber=0;
 
 input group "02 - Explicit one-shot arming"
@@ -320,6 +322,10 @@ bool ValidateInputs(string &reason)
    reason="";
    if(MQLInfoInteger(MQL_TESTER)) { reason="STRATEGY_TESTER_NOT_ALLOWED"; return false; }
    if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO) { reason="DEMO_ACCOUNT_REQUIRED"; return false; }
+   long actual_login=(long)AccountInfoInteger(ACCOUNT_LOGIN);
+   if(!STR1_IsAccountLoginAllowlisted(actual_login)) { reason="ACCOUNT_LOGIN_NOT_ALLOWLISTED"; return false; }
+   if(InpAccountLoginConfirmation<=0 || InpAccountLoginConfirmation!=actual_login)
+     { reason="ACCOUNT_LOGIN_CONFIRMATION_MISMATCH"; return false; }
    if(!ContainsToken(g_company,InpExpectedCompanyToken)) { reason="TICKMILL_COMPANY_TOKEN_MISMATCH"; return false; }
    if(InpExpectedServer!="Tickmill-Demo" || g_server!=InpExpectedServer) { reason="EXACT_TICKMILL_DEMO_SERVER_REQUIRED"; return false; }
    if(InpExpectedSymbol=="" || _Symbol!=InpExpectedSymbol) { reason="EXACT_SYMBOL_REQUIRED"; return false; }
@@ -392,9 +398,35 @@ bool ExistingExposure(string &reason)
   {
    reason="";
    for(int i=0;i<PositionsTotal();i++)
-     { ulong t=PositionGetTicket(i); if(t>0 && PositionGetString(POSITION_SYMBOL)==_Symbol) { reason="EXISTING_POSITION_ON_SYMBOL"; return true; } }
+     {
+      ulong ticket=PositionGetTicket(i);
+      // A failed enumeration is unknown exposure, not an empty account.
+      if(ticket==0)
+        {
+         reason="POSITION_ENUMERATION_FAILED_FAIL_CLOSED error="+(string)GetLastError();
+         return true;
+        }
+      if(PositionGetString(POSITION_SYMBOL)==_Symbol)
+        {
+         reason="EXISTING_POSITION_ON_SYMBOL";
+         return true;
+        }
+     }
    for(int j=0;j<OrdersTotal();j++)
-     { ulong t=OrderGetTicket(j); if(t>0 && OrderGetString(ORDER_SYMBOL)==_Symbol) { reason="EXISTING_PENDING_ORDER_ON_SYMBOL"; return true; } }
+     {
+      ulong ticket=OrderGetTicket(j);
+      // A failed enumeration is unknown pending exposure, not a clear symbol.
+      if(ticket==0)
+        {
+         reason="ORDER_ENUMERATION_FAILED_FAIL_CLOSED error="+(string)GetLastError();
+         return true;
+        }
+      if(OrderGetString(ORDER_SYMBOL)==_Symbol)
+        {
+         reason="EXISTING_PENDING_ORDER_ON_SYMBOL";
+         return true;
+        }
+     }
    return false;
   }
 bool TradePermissions(string &reason)
@@ -499,6 +531,51 @@ bool SelectOwnedPosition()
       return false;
    return true;
   }
+bool IsKnownDefinitiveCloseRejectRetcode(const uint retcode)
+  {
+   // Whitelist server responses that explicitly reject the close request.
+   // Unknown codes remain ambiguous and are never automatically retried.
+   switch(retcode)
+     {
+      case TRADE_RETCODE_REQUOTE:
+      case TRADE_RETCODE_REJECT:
+      case TRADE_RETCODE_CANCEL:
+      case TRADE_RETCODE_INVALID:
+      case TRADE_RETCODE_INVALID_VOLUME:
+      case TRADE_RETCODE_INVALID_PRICE:
+      case TRADE_RETCODE_INVALID_STOPS:
+      case TRADE_RETCODE_TRADE_DISABLED:
+      case TRADE_RETCODE_MARKET_CLOSED:
+      case TRADE_RETCODE_NO_MONEY:
+      case TRADE_RETCODE_PRICE_CHANGED:
+      case TRADE_RETCODE_PRICE_OFF:
+      case TRADE_RETCODE_INVALID_EXPIRATION:
+      case TRADE_RETCODE_INVALID_FILL:
+      case TRADE_RETCODE_ONLY_REAL:
+      case TRADE_RETCODE_LIMIT_ORDERS:
+      case TRADE_RETCODE_LIMIT_VOLUME:
+      case TRADE_RETCODE_INVALID_ORDER:
+      case TRADE_RETCODE_LIMIT_POSITIONS:
+      case TRADE_RETCODE_REJECT_CANCEL:
+      case TRADE_RETCODE_LONG_ONLY:
+      case TRADE_RETCODE_SHORT_ONLY:
+      case TRADE_RETCODE_CLOSE_ONLY:
+      case TRADE_RETCODE_FIFO_CLOSE:
+      case TRADE_RETCODE_HEDGE_PROHIBITED:
+         return true;
+     }
+   return false;
+  }
+
+bool IsCloseRetryableRejectRetcode(const uint retcode)
+  {
+   // Only transient, unambiguously rejected price/quote responses are retried.
+   // DONE_PARTIAL, PLACED, timeouts, connection errors and unknown codes are not.
+   return(retcode==TRADE_RETCODE_REQUOTE ||
+          retcode==TRADE_RETCODE_PRICE_CHANGED ||
+          retcode==TRADE_RETCODE_PRICE_OFF);
+  }
+
 void BeginClose(string reason)
   {
    if(!PositionSelect(_Symbol))
@@ -519,20 +596,33 @@ void BeginClose(string reason)
    g_close_return_us=GetMicrosecondCount();
    g_retcode=g_trade.ResultRetcode();
    g_close_retcode=g_retcode;
-   bool close_accepted=(g_retcode==TRADE_RETCODE_DONE ||
+   bool close_complete=(g_retcode==TRADE_RETCODE_DONE);
+   bool close_accepted=(close_complete ||
                         g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
                         g_retcode==TRADE_RETCODE_PLACED);
-   g_close_outcome_uncertain=(g_retcode==TRADE_RETCODE_TIMEOUT ||
+   bool retryable_rejection=IsCloseRetryableRejectRetcode(g_retcode);
+   bool known_rejection=IsKnownDefinitiveCloseRejectRetcode(g_retcode);
+   // A close is retryable only when the server explicitly rejected it for a
+   // transient quote/price condition. Partial, placed, transport, unknown and
+   // non-transient rejection outcomes retain the close state for reconciliation.
+   g_close_outcome_uncertain=(g_retcode==TRADE_RETCODE_DONE_PARTIAL ||
+                              g_retcode==TRADE_RETCODE_PLACED ||
+                              g_retcode==TRADE_RETCODE_TIMEOUT ||
                               g_retcode==TRADE_RETCODE_CONNECTION ||
-                              g_retcode==TRADE_RETCODE_ERROR);
-   LogEvent("CLOSE_RETURN",StringFormat("api_ok=%s accepted=%s uncertain=%s retcode=%u %s call_us=%I64u",
+                              g_retcode==TRADE_RETCODE_ERROR ||
+                              (!close_complete && !retryable_rejection && !known_rejection));
+   LogEvent("CLOSE_RETURN",StringFormat("api_ok=%s accepted=%s uncertain=%s retryable_rejection=%s retcode=%u %s call_us=%I64u",
                ok?"true":"false",close_accepted?"true":"false",
-               g_close_outcome_uncertain?"true":"false",g_retcode,
-               g_trade.ResultRetcodeDescription(),g_close_return_us-g_close_start_us));
-   if(g_close_outcome_uncertain)
-      LogEvent("CLOSE_OUTCOME_UNCERTAIN","Do not retry automatically; reconcile account history and position state.");
-   else if(!close_accepted)
-      LogEvent("CLOSE_REQUEST_REJECTED","A bounded retry may be considered only after confirming no close order is pending.");
+               g_close_outcome_uncertain?"true":"false",retryable_rejection?"true":"false",
+               g_retcode,g_trade.ResultRetcodeDescription(),g_close_return_us-g_close_start_us));
+   if(close_complete)
+      LogEvent("CLOSE_DONE_AWAITING_RECONCILIATION","Do not submit another close; verify position and complete history.");
+   else if(g_close_outcome_uncertain)
+      LogEvent("CLOSE_OUTCOME_UNCERTAIN","Do not retry automatically; reconcile account history, orders and position state.");
+   else if(retryable_rejection)
+      LogEvent("CLOSE_REQUEST_REJECTED","Explicit transient rejection; retry only after confirming no close order is pending.");
+   else
+      LogEvent("CLOSE_NONRETRYABLE_REJECTION","Known rejection is not on the transient retry whitelist; require operator review.");
   }
 void LogWaitEvent(const string event_name,const string reason)
   {
@@ -554,6 +644,10 @@ void SubmitOneOrder()
       g_result="NO_ORDER_TIMEOUT"; g_exit_reason="ARM_WINDOW_EXPIRED_BEFORE_ELIGIBLE_TICK";
       SetState(ST_COMPLETE); LogEvent("ARM_TIMEOUT",g_exit_reason); WriteSummary(); return;
      }
+   long current_login=(long)AccountInfoInteger(ACCOUNT_LOGIN);
+   if(!STR1_IsAccountLoginAllowlisted(current_login) ||
+      current_login!=InpAccountLoginConfirmation)
+     { Fail("ACCOUNT_LOGIN_CHANGED_OR_NOT_ALLOWLISTED_BEFORE_ENTRY"); return; }
    string permission="";
    if(!TradePermissions(permission)) { LogWaitEvent("ENTRY_BLOCKED",permission); return; }
    MqlTick tick; string why="";
@@ -632,11 +726,13 @@ bool HasPendingOrderOnSymbol()
   {
    // This harness is a one-symbol/one-order test. Any pending order on the
    // symbol invalidates the assumed isolated state, even if another Magic
-   // Number owns it. Never claim flat/pass while any order remains.
+   // Number owns it. Enumeration failure is treated as an unresolved order.
    for(int i=0;i<OrdersTotal();i++)
      {
       ulong ticket=OrderGetTicket(i);
-      if(ticket>0 && OrderGetString(ORDER_SYMBOL)==_Symbol)
+      if(ticket==0)
+         return true;
+      if(OrderGetString(ORDER_SYMBOL)==_Symbol)
          return true;
      }
    return false;
@@ -897,6 +993,19 @@ void ReconcilePosition()
          ManualIntervention("CLOSE_OUTCOME_UNCERTAIN_POSITION_STILL_OPEN_RECONCILE_MANUALLY");
          return;
         }
+      if(g_close_retcode==TRADE_RETCODE_DONE)
+        {
+         // A DONE response is not permission to send a second close. Allow a
+         // bounded broker/terminal reconciliation window, then escalate.
+         if(GetMicrosecondCount()-g_last_close_us>10000000)
+            ManualIntervention("CLOSE_REPORTED_DONE_BUT_POSITION_STILL_OPEN_AFTER_10_SECONDS");
+         return;
+        }
+      if(!IsCloseRetryableRejectRetcode(g_close_retcode))
+        {
+         ManualIntervention("CLOSE_REJECTION_NOT_ON_TRANSIENT_RETRY_WHITELIST");
+         return;
+        }
       if(g_close_attempts>=InpMaxCloseAttempts) { ManualIntervention("POSITION_STILL_OPEN_AFTER_MAX_CLOSE_ATTEMPTS"); return; }
       if(GetMicrosecondCount()-g_last_close_us>=2000000) BeginClose("CLOSE_RETRY");
      }
@@ -1019,19 +1128,48 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,const MqlTradeRequest &
 void OnDeinit(const int reason)
   {
    EventKillTimer();
-   // On removal, inspect the whole symbol rather than only our Magic Number.
-   // An unexpected/unowned position is still exposure and must be surfaced.
-   if(PositionSelect(_Symbol))
+   // Enumerate every position on this symbol. PositionSelect(symbol) alone
+   // can conceal additional hedging-mode positions and must not be treated as
+   // a complete account-exposure scan.
+   int symbol_position_count=0;
+   int unowned_position_count=0;
+   bool position_enumeration_failed=false;
+   ulong first_symbol_ticket=0;
+   for(int i=0;i<PositionsTotal();i++)
      {
-      ulong current_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
-      string ownership=(current_magic==InpMagicNumber ? "OWNED" : "UNOWNED");
-      LogEvent("DEINIT_OPEN_POSITION",ownership+" position remains; server-side SL is only a fallback. Reconcile and close manually now.");
-      Alert("STR1 DEMO EXECUTION: POSITION STILL EXISTS ON "+_Symbol+" ("+ownership+"). Verify and close/reconcile it manually in MT5 now.");
-      g_result="MANUAL_INTERVENTION_REQUIRED"; g_last_error="EA_REMOVED_WHILE_POSITION_OPEN_"+ownership; SetState(ST_MANUAL);
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0)
+        {
+         position_enumeration_failed=true;
+         break;
+        }
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol)
+         continue;
+      symbol_position_count++;
+      if(first_symbol_ticket==0)
+         first_symbol_ticket=ticket;
+      if((ulong)PositionGetInteger(POSITION_MAGIC)!=InpMagicNumber)
+         unowned_position_count++;
+     }
+
+   if(position_enumeration_failed)
+     {
+      ManualIntervention("DEINIT_POSITION_ENUMERATION_FAILED_FAIL_CLOSED_RECONCILE_ACCOUNT_MANUALLY");
+     }
+   else if(symbol_position_count>0)
+     {
+      string ownership=(unowned_position_count>0?"UNOWNED_PRESENT":"OWNED");
+      string detail=StringFormat("%s positions=%d unowned=%d first_ticket=%I64u",
+                                 ownership,symbol_position_count,unowned_position_count,first_symbol_ticket);
+      LogEvent("DEINIT_OPEN_POSITION",detail+" position remains; server-side SL is only a fallback. Reconcile and close manually now.");
+      Alert("STR1 DEMO EXECUTION: "+(string)symbol_position_count+" POSITION(S) STILL EXIST ON "+_Symbol+" ("+ownership+"). Verify and close/reconcile them manually in MT5 now.");
+      g_result="MANUAL_INTERVENTION_REQUIRED";
+      g_last_error="EA_REMOVED_WHILE_POSITION_OPEN_"+ownership;
+      SetState(ST_MANUAL);
      }
    else if(HasPendingOrderOnSymbol())
      {
-      ManualIntervention("EA_REMOVED_WHILE_SYMBOL_ORDER_PENDING_RECONCILE_OR_CANCEL_IN_MT5_NOW");
+      ManualIntervention("EA_REMOVED_WHILE_SYMBOL_ORDER_PENDING_OR_ENUMERATION_FAILED_RECONCILE_OR_CANCEL_IN_MT5_NOW");
      }
    else if(g_state==ST_UNKNOWN || g_state==ST_CLOSING)
      {

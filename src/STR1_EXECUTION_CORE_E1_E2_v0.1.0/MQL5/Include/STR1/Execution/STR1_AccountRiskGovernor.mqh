@@ -2,6 +2,7 @@
 #define STR1_ACCOUNT_RISK_GOVERNOR_MQH
 
 #include "STR1_ExecutionContracts.mqh"
+#include "STR1_AccountAllowlist.mqh"
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
@@ -1492,6 +1493,13 @@ public:
          decision.reason=reason;
          return false;
         }
+      if(!STR1_IsAccountLoginAllowlisted((long)AccountInfoInteger(ACCOUNT_LOGIN)))
+        {
+         reason="ACCOUNT_LOGIN_NOT_ALLOWLISTED";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
+         decision.reason=reason;
+         return false;
+        }
       if(!ValidatePolicy(policy,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_POLICY;
@@ -1556,6 +1564,15 @@ public:
         {
          reason="MASTER_TRADING_DISABLED";
          decision.reason_code=STR1_RISK_MASTER_DISABLED;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      // Recheck the live login under the account lock before reserving risk.
+      if(!STR1_IsAccountLoginAllowlisted((long)AccountInfoInteger(ACCOUNT_LOGIN)))
+        {
+         reason="ACCOUNT_LOGIN_NOT_ALLOWLISTED";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
@@ -2183,7 +2200,9 @@ public:
          reason="RISK_DECISION_NOT_VALID_OR_GOVERNOR_NOT_INITIALIZED";
          return false;
         }
-      if(MQLInfoInteger(MQL_TESTER) || !policy.master_enabled ||
+      if(MQLInfoInteger(MQL_TESTER) ||
+         !STR1_IsAccountLoginAllowlisted((long)AccountInfoInteger(ACCOUNT_LOGIN)) ||
+         !policy.master_enabled ||
          !ValidatePolicy(policy,reason) || !AccountMatchesPolicy(policy) ||
          decision.policy_id!=policy.policy_id)
         {

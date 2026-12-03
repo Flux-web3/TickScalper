@@ -1,35 +1,81 @@
-# E1/E2 native MetaEditor and source-policy acceptance — 18 November 2026
+# TickScalper E0/E1/E2 source-policy and native MetaEditor acceptance — 18 November 2026
 
-## Result
+## Latest verified build
 
-**PASS — 74/74 E1/E2 source-policy tests; E0 and E1/E2 MetaEditor builds both generated EX5 with 0 errors and 0 warnings.**
+**PASS — E0 source-policy 52/52; E1/E2 source-policy 75/75; native MetaEditor built both the E0 harness and E1/E2 no-trade probe with 0 errors / 0 warnings.**
 
-- PR #13: https://github.com/Flux-web3/TickScalper/pull/13
-- Reconciled PR head: `45b3560a07b0a8a3c53b511b611fa81d75b7e2d5`
-- PR branch now includes the current E0 baseline as its first parent; compare against the E0 base branch reports 0 commits behind.
-- Source-policy PR run: [44348993449](https://github.com/Flux-web3/TickScalper/actions/runs/44348993449), 74 tests passed, `OK`.
-- Native MetaEditor PR run: [44348993515](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515), full workflow success.
-- MetaEditor / MT5 terminal: 5.0.0.6324.
+- Repository: `Flux-web3/TickScalper`
+- [PR #10 — original E0 harness](https://github.com/Flux-web3/TickScalper/pull/10): open, unmerged.
+- [PR #13 — E1/E2 shared execution and risk core](https://github.com/Flux-web3/TickScalper/pull/13): open, unmerged.
+- [PR #14 — latest E0/E1 execution-safety hardening](https://github.com/Flux-web3/TickScalper/pull/14): open, unmerged.
+- PR #14 tested code head: `8b42aea0fa255c75772b43b4ea415cb866ff354a`.
+- Build-context commit used by the native compile workflow: `ecf4ccafcd4fb6c7b711840dabc4922646bc4a2f`.
+- PR #14 base / PR #13 head: `bde3c6df479e4538346da10088b347725e98bdf5`.
+- MetaEditor / MT5 version: `5.0.0.6325`.
 
-## Compile results
+## CI evidence
+
+- E0 source-policy: [run 44373681266](https://github.com/Flux-web3/TickScalper/actions/runs/44373681266) — 52/52 tests passed.
+- E1/E2 source-policy: [run 44373681358](https://github.com/Flux-web3/TickScalper/actions/runs/44373681358) — 75/75 tests passed.
+- Native MetaEditor build: [run 44373687489](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489) — workflow success; both targets generated fresh EX5 files with zero errors and zero warnings.
+- The three workflow runs are associated with the tested PR #14 code head `8b42aea0fa255c75772b43b4ea415cb866ff354a`.
+
+## Compile results and binary hashes
 
 | Target | Compiler result | EX5 SHA-256 |
 | --- | --- | --- |
-| E0 `STR1_DemoExecutionHarness` | 0 errors / 0 warnings | `D547A7B6364F96542EC95F717145F34CC2C243A1864DDF81963952F1D0604A08` |
-| E1/E2 `STR1_ExecutionCore_CompileProbe` | 0 errors / 0 warnings | `D9108518859F66C6B1A109FADB5FFFCAFB7858C60037AAA2C174307930AB36FC` |
+| E0 `STR1_DemoExecutionHarness` | 0 errors / 0 warnings | `13042DE711A0D87AF5E7B05266647339A97AA9C82AF356902718A9C285979887` |
+| E1/E2 `STR1_ExecutionCore_CompileProbe` | 0 errors / 0 warnings | `3644AB2EDEF2F531237114473170AEBB5A528C84A1E3EB87C9C2FCF3E0AB62E3` |
 
-Build artifact: [14446713491](https://github.com/Flux-web3/TickScalper/actions/runs/44348993515/artifacts/14446713491).
+Current GitHub Actions artifact: [14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299).
 
-The package contains both EX5 files, corresponding MQ5 source, all three E1/E2 shared include files, compiler logs, compile-results JSON, build-environment record and manifest. The manifest source commit is `b00633d43ca437f7ac8d3e87a81a0464cb6aab94`, representing the GitHub PR build merge context. The tested PR head is `45b3560a07b0a8a3c53b511b611fa81d75b7e2d5`. Every manifest file hash was independently recomputed and matched after download.
+- Artifact ZIP SHA-256: `cc10305d2d3ba438ff9bcce0d4c686018fef63bf2ba42a3d7dcf878eeb5418ac`.
+- Manifest entries: 11.
+- Independent verification: all 11 entries' byte counts and SHA-256 values were recomputed after download and **11/11 matched**.
+- The artifact contains E0 source and EX5, E1/E2 no-trade probe source and EX5, the three shared headers, both compiler logs, compile results, build environment and manifest.
 
-## Interpretation and remaining tests
+MetaEditor returned process exit code `1` for each single-file compile. This is expected: it reports the number of successfully compiled files, one per invocation. The workflow checks the compiler log's `Result: 0 errors, 0 warnings` and verifies that a fresh EX5 exists. It does not rely on an assumed zero process exit code. References: [MetaEditor external compiler documentation](https://www.metatrader5.com/en/metaeditor/help/beginning/integration_ide) and [MQL5 moderator clarification](https://www.mql5.com/en/forum/521041).
 
-This establishes source-policy and native MQL5 compilation/code generation. It does not establish runtime behaviour of FILE_COMMON, cross-chart lock correctness, broker acceptance, or strategy profitability.
+## Safety corrections in PR #14
 
-Still required:
-1. Run the no-trade E1/E2 compile probe in a native Tickmill-Demo terminal and verify account identity, ledger initialization and exact EURUSD/XAUUSD symbol profiles.
-2. Native ledger replay, malformed/tampered-row handling, restart/crash recovery, same-host two-chart/two-terminal lock contention and reservation lifecycle tests.
-3. Risk-boundary, stale quote, pending-order, missing-stop, HALT/CLEAR, emergency-close and manual recovery tests.
-4. Complete E0 Tickmill-Demo unarmed preflight/negative matrix and paired EURUSD/XAUUSD BUY/SELL lifecycle acceptance before connecting STR-01 or STR-02 strategy intents to the shared adapter.
+### E0 close lifecycle
 
-The E1/E2 compile probe is a no-trade script. It initializes/validates the ledger and reports account/symbol metadata, but sends no order. The shared execution core is not yet connected to STR-01/STR-02. This code is not LIVE approved and is not approved for community distribution.
+- Automatic close retry is limited to explicit transient price/quote rejections: `TRADE_RETCODE_REQUOTE`, `TRADE_RETCODE_PRICE_CHANGED`, and `TRADE_RETCODE_PRICE_OFF`, after verifying that no close order remains pending.
+- A `TRADE_RETCODE_DONE` response is not resent while the position remains visible. The harness waits up to 10 seconds for reconciliation, then requires manual intervention.
+- `DONE_PARTIAL`, `PLACED`, timeout, connection, generic error, unknown outcomes and known non-transient rejections are not automatically retried.
+- Final flat/PASS still requires matching position history, not merely a flat chart.
+
+### E0 exposure enumeration and EA removal
+
+- Failed position or order enumeration is treated as unknown exposure and blocks entry.
+- EA removal checks every position on the chart symbol, including additional positions in hedging mode and positions owned by another Magic Number.
+- Incomplete enumeration, a pending order, or unresolved UNKNOWN/CLOSING state triggers manual intervention.
+
+### E1 request quote timestamp
+
+- The adapter requires a positive `MqlTick.time_msc`.
+- It preserves the exact millisecond timestamp of the quote used to construct the request in `STR1_ExecutionReport.request_quote_time_msc`, before `OrderCheck()`.
+- The previous whole-second `TimeTradeServer()*1000` approximation is removed.
+
+## What this proves — and what it does not
+
+This evidence proves source-policy regression checks and native MQL5 compilation/code generation for the tested source revision. It does **not** prove Tickmill broker-connected runtime behaviour, order acceptance, live execution parity or strategy profitability.
+
+Still outstanding:
+
+1. E0 attach/load and unarmed metadata preflight in the actual Tickmill-Demo terminal on the exact EURUSD and XAUUSD Market Watch symbols.
+2. E0 negative preflight cases, with no order submission.
+3. After the owner reviews the metadata and approves account-specific inputs: supervised DEMO BUY/SELL lifecycle tests and full request/order/deal/position-ID/server-SL/close/history/flat reconciliation.
+4. E1/E2 no-trade probe in the actual terminal, followed by ledger replay, malformed/tampered-row handling, restart/crash recovery and same-host lock-contention tests.
+5. E1/E2 risk-boundary, HALT/CLEAR, emergency-close and manual-recovery runtime tests.
+6. Only after the preceding E0 and E1/E2 gates pass: STR-01 TradeIntent integration through the shared adapter.
+
+The E1/E2 compile probe contains no order-submission or position-close call. It only initializes/validates the ledger and prints account/symbol metadata. PR #10, #13 and #14 remain open and unmerged. No LIVE execution, community distribution or profitability claim is approved.
+
+## Next owner action
+
+Use the latest [E0 DEMO preflight package, artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299). Attach only with `InpArmExecution=false`, collect separate EURUSD and XAUUSD event/summary CSVs, and submit the logs and settings under:
+
+`evidence/project-owner/runtime-execution-e0/<TESTER-ID>/<RUN-ID>/`
+
+The required files and upload steps are in [docs/GITHUB_WORKFLOW.md](https://github.com/Flux-web3/TickScalper/blob/feature/str01-e0-e1-execution-safety-hardening-v0.1.1/docs/GITHUB_WORKFLOW.md). Do not arm an order during this first metadata-only test.

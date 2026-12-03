@@ -103,6 +103,15 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("EXISTING_POSITION_ON_SYMBOL", SOURCE)
         self.assertIn("EXISTING_PENDING_ORDER_ON_SYMBOL", SOURCE)
 
+    def test_position_and_order_enumeration_failures_block_entry(self):
+        exposure = SOURCE.split("bool ExistingExposure", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("POSITION_ENUMERATION_FAILED_FAIL_CLOSED", exposure)
+        self.assertIn("ORDER_ENUMERATION_FAILED_FAIL_CLOSED", exposure)
+        self.assertIn("if(ticket==0)", exposure)
+        pending = SOURCE.split("bool HasPendingOrderOnSymbol()", 1)[1].split("bool ReconcileClosedPositionHistory", 1)[0]
+        self.assertIn("if(ticket==0)", pending)
+        self.assertIn("return true;", pending)
+
     def test_unknown_request_is_reconciled_not_retried(self):
         self.assertIn("REQUEST_SENT_RECONCILIATION_REQUIRED", SOURCE)
         self.assertIn("No automatic entry retry.", SOURCE)
@@ -313,13 +322,43 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpMaxMarginUsePercent>2.0", SOURCE)
 
 
-    def test_deinit_surfaces_any_position_and_unresolved_request(self):
+    def test_deinit_surfaces_every_symbol_position_and_unresolved_request(self):
         deinit = SOURCE.split("void OnDeinit", 1)[1].split("void OnTick", 1)[0]
-        self.assertIn("if(PositionSelect(_Symbol))", deinit)
+        self.assertIn("for(int i=0;i<PositionsTotal();i++)", deinit)
+        self.assertIn("PositionGetTicket(i)", deinit)
+        self.assertIn("DEINIT_POSITION_ENUMERATION_FAILED_FAIL_CLOSED", deinit)
+        self.assertIn("symbol_position_count++", deinit)
+        self.assertIn("unowned_position_count++", deinit)
         self.assertIn("EA_REMOVED_WHILE_POSITION_OPEN_", deinit)
         self.assertIn("HasPendingOrderOnSymbol()", deinit)
         self.assertIn("g_state==ST_UNKNOWN || g_state==ST_CLOSING", deinit)
         self.assertIn("EA_REMOVED_WITH_UNRESOLVED_REQUEST_OR_CLOSE_STATE", deinit)
+
+
+    def test_close_retries_are_limited_to_explicit_transient_rejections(self):
+        helper = SOURCE.split("bool IsCloseRetryableRejectRetcode", 1)[1].split("void BeginClose", 1)[0]
+        for retcode in ("TRADE_RETCODE_REQUOTE", "TRADE_RETCODE_PRICE_CHANGED",
+                        "TRADE_RETCODE_PRICE_OFF"):
+            self.assertIn(retcode, helper)
+        for retcode in ("TRADE_RETCODE_DONE_PARTIAL", "TRADE_RETCODE_PLACED",
+                        "TRADE_RETCODE_TIMEOUT", "TRADE_RETCODE_CONNECTION",
+                        "TRADE_RETCODE_ERROR"):
+            self.assertNotIn(retcode, helper)
+
+        close = SOURCE.split("if(g_state==ST_CLOSING)", 1)[1].split("int OnInit()", 1)[0]
+        self.assertIn("if(g_close_retcode==TRADE_RETCODE_DONE)", close)
+        self.assertIn("CLOSE_REPORTED_DONE_BUT_POSITION_STILL_OPEN_AFTER_10_SECONDS", close)
+        self.assertIn("CLOSE_REJECTION_NOT_ON_TRANSIENT_RETRY_WHITELIST", close)
+        self.assertIn("IsCloseRetryableRejectRetcode(g_close_retcode)", close)
+
+    def test_partial_placed_and_unknown_close_outcomes_are_never_auto_retried(self):
+        begin = SOURCE.split("void BeginClose", 1)[1].split("void LogWaitEvent", 1)[0]
+        self.assertIn("g_retcode==TRADE_RETCODE_DONE_PARTIAL", begin)
+        self.assertIn("g_retcode==TRADE_RETCODE_PLACED", begin)
+        self.assertIn("!close_complete && !retryable_rejection && !known_rejection", begin)
+        reconcile = SOURCE.split("if(g_state==ST_CLOSING)", 1)[1].split("int OnInit()", 1)[0]
+        self.assertLess(reconcile.index("if(g_close_outcome_uncertain)"),
+                        reconcile.index("if(g_close_attempts>=InpMaxCloseAttempts)"))
 
 
 if __name__ == "__main__":
