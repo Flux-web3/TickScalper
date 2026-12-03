@@ -18,6 +18,7 @@
 #include <TickScalper/Strategies/TickMomentum.mqh>
 #include <TickScalper/Telemetry/Headers.mqh>
 #include <TickScalper/Telemetry/RunStream.mqh>
+#include <STR1/Access/STR1_RuntimeAccountAuthorization.mqh>
 #include <STR1/Strategy/STR1_TickMomentumCandidate.mqh>
 #include <STR1/Integration/STR1_CandidateTradeIntentBridge.mqh>
 
@@ -2332,17 +2333,6 @@ int InitFail(const string reason,const int code)
   }
 
 // ---------------------------------------------------------------------------
-// Account access allowlist. Keep account IDs out of telemetry and log messages.
-// Both the typed account number and the connected MT5 login must match.
-// ---------------------------------------------------------------------------
-bool Str1AccountLoginAllowlisted(const long login)
-  {
-   return(login==25397846 || login==25397488 || login==25397487 ||
-          login==25397446 || login==25398651 || login==25399329 ||
-          login==25399270);
-  }
-
-// ---------------------------------------------------------------------------
 // Event handlers
 // ---------------------------------------------------------------------------
 int OnInit(void)
@@ -2369,9 +2359,10 @@ int OnInit(void)
       Print("STR1 INIT FAILED: enter the account number for the currently connected MT5 account.");
       return(INIT_PARAMETERS_INCORRECT);
      }
-   if(!Str1AccountLoginAllowlisted(actual_login))
+   string authorization_reason="";
+   if(!STR1_RuntimeAuthorizeAccount(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason))
      {
-      Print("STR1 INIT FAILED: this MT5 account is not on the approved allowlist.");
+      Print("STR1 INIT FAILED: runtime account authorization denied: "+authorization_reason);
       return(INIT_FAILED);
      }
    g_profile_name=Str1ProfileName(InpBrokerProfile);
