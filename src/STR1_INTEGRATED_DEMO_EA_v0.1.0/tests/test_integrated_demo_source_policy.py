@@ -69,17 +69,18 @@ class IntegratedDemoSourcePolicy(unittest.TestCase):
         self.assertNotIn("if(GlobalVariableCheck(g_lock_name))", self.expert)
         self.assertNotIn("GlobalVariableDel(g_lock_name)", self.expert)
 
-    def test_account_access_uses_runtime_authority_and_contains_no_embedded_logins(self):
+    def test_account_access_uses_local_signed_license_and_contains_no_embedded_logins(self):
         self.assertIn('input long InpAuthorizedAccountNumber = 0;', self.expert)
         self.assertIn('long actual_login=AccountInfoInteger(ACCOUNT_LOGIN);', self.expert)
         self.assertIn('actual_login!=InpAuthorizedAccountNumber', self.expert)
-        self.assertIn('STR1_RuntimeAuthorizeAccount(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason)', self.expert)
+        self.assertIn('STR1_LocalLicenseInitialize(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason)', self.expert)
+        self.assertIn('#include <STR1/Access/STR1_LocalLicense.mqh>', self.expert)
         for login in ("25397846", "25397488", "25397487", "25397446", "25398651", "25399329", "25399270"):
             self.assertNotIn(login, self.expert)
 
-    def test_runtime_access_fails_before_terminal_lease_or_output_creation(self):
+    def test_local_license_fails_before_terminal_lease_or_output_creation(self):
         init = self.expert.split('int OnInit(void)', 1)[1].split('void OnDeinit', 1)[0]
-        account_check = init.index('STR1_RuntimeAuthorizeAccount(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason)')
+        account_check = init.index('STR1_LocalLicenseInitialize(InpAuthorizedAccountNumber,"E3_OBSERVER",authorization_reason)')
         self.assertLess(account_check, init.index('AcquireLock()'))
         self.assertLess(account_check, init.index('FolderCreate("TickScalper")'))
         self.assertIn('return(INIT_PARAMETERS_INCORRECT);', init[:account_check])
