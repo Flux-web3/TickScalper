@@ -95,7 +95,7 @@ The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching
 
 ## Build and validation
 
-**Latest combined PR #14 source/build evidence — 18 November 2026:**
+**Historical combined PR #14 source/build evidence — 18 November 2026 (superseded by the 3 December current status above):**
 
 - Tested PR #14 code head: `8b42aea0fa255c75772b43b4ea415cb866ff354a`; build-context commit: `ecf4ccafcd4fb6c7b711840dabc4922646bc4a2f`.
 - E0 source-policy: **52/52 PASS**, [run 44373681266](https://github.com/Flux-web3/TickScalper/actions/runs/44373681266).
