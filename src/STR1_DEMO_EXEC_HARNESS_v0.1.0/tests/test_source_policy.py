@@ -16,11 +16,13 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpArmToken!=ExpectedArmToken()", SOURCE)
         self.assertIn("ARM_STR1_DEMO_", SOURCE)
 
-    def test_account_access_uses_runtime_allowlist_without_compiling_login_literals(self):
+    def test_account_access_uses_local_signed_license_and_no_embedded_login_list(self):
         self.assertIn("input long InpAccountLoginConfirmation=0;", SOURCE)
-        self.assertIn('STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",reason)', SOURCE)
-        submit=SOURCE.split("void SubmitOneOrder()",1)[1].split("bool HasOwnedPendingOrder()",1)[0]
-        self.assertIn('STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",permission)', submit)
+        self.assertIn('#include <STR1/Access/STR1_LocalLicense.mqh>', SOURCE)
+        self.assertIn('STR1_LocalLicenseInitialize(InpAccountLoginConfirmation,"E0_TEST",reason)', SOURCE)
+        self.assertIn("STR1_LocalLicenseRefresh(license_reason)", SOURCE)
+        self.assertIn("STR1_LocalLicenseIsActive()", SOURCE)
+        self.assertIn("STR1_LICENSE_PAYLOAD_PATH", (Path(__file__).resolve().parents[2] / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh").read_text(encoding="utf-8"))
         for login in ("25397846", "25397488", "25397487", "25397446", "25398651", "25399329", "25399270"):
             self.assertNotIn(login, SOURCE)
 
