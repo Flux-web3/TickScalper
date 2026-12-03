@@ -13,8 +13,7 @@ on:
       - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
       - "src/STR1_STRATEGY_CANDIDATE_v0.1.0/**"
       - "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/**"
-      - "supabase/functions/tickscalper-authorize/**"
-      - "supabase/migrations/**"
+      - "tools/tickscalper_license/**"
       - ".github/workflows/compile-mt5-native.yml"
 
 permissions:
@@ -61,6 +60,23 @@ jobs:
           Set-Location "src/STR1_INTEGRATED_DEMO_EA_v0.1.0"
           python -m compileall -q tests
           python -m unittest discover -s tests -v
+      
+      - name: Run offline licence issuer tests
+        if: hashFiles('tools/tickscalper_license/tests/test_license_issuer.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install -r tools/tickscalper_license/requirements.txt
+          python -m unittest discover -s tools/tickscalper_license/tests -p "test_license_issuer.py" -v
+
+      - name: Verify CryptoAPI RSA signature interop on Windows
+        if: hashFiles('tools/tickscalper_license/tests/test_cryptoapi_interop.ps1') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $fixture = Join-Path $env:RUNNER_TEMP "tickscalper-cryptoapi-fixture"
+          python tools/tickscalper_license/tests/generate_cryptoapi_fixture.py --out $fixture
+          pwsh -NoProfile -File tools/tickscalper_license/tests/test_cryptoapi_interop.ps1 -FixtureDirectory $fixture
 
       - name: Install official MetaTrader 5 and initialise standard MQL5 headers
         shell: pwsh
@@ -132,12 +148,17 @@ jobs:
           $ErrorActionPreference = "Stop"
           $mql5Root = $env:MT5_MQL5_ROOT
 
-          $runtimeAuthorization = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/STR1/Access/STR1_RuntimeAccountAuthorization.mqh"
-          if (-not (Test-Path $runtimeAuthorization)) { throw "Shared runtime account authorization module missing" }
-          $runtimeAccessTarget = Join-Path $mql5Root "Include\\STR1\\Access"
-          New-Item -ItemType Directory -Force $runtimeAccessTarget | Out-Null
-          Copy-Item $runtimeAuthorization $runtimeAccessTarget -Force
-          Copy-Item $runtimeAuthorization build-artifacts/Access/ -Force
+          $localLicense = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/STR1/Access/STR1_LocalLicense.mqh"
+          if (-not (Test-Path $localLicense)) { throw "Offline signed licence verifier module missing" }
+          $licenseAccessTarget = Join-Path $mql5Root "Include\STR1\Access"
+          New-Item -ItemType Directory -Force $licenseAccessTarget | Out-Null
+          Copy-Item $localLicense $licenseAccessTarget -Force
+          Copy-Item $localLicense build-artifacts/Access/ -Force
+          $licenseProbe = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Scripts/STR1_LocalLicense_CompileProbe.mq5"
+          if (-not (Test-Path $licenseProbe)) { throw "Offline licence compile probe missing" }
+          Copy-Item $licenseProbe (Join-Path $mql5Root "Scripts\STR1_LocalLicense_CompileProbe.mq5") -Force
+          Copy-Item $licenseProbe build-artifacts/Access/ -Force
+          "STR1_LOCAL_LICENSE_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
           $harness = "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/MQL5/Experts/STR1_DemoExecutionHarness.mq5"
           if (-not (Test-Path $harness)) { throw "E0 harness source missing" }
@@ -145,7 +166,7 @@ jobs:
           New-Item -ItemType Directory -Force $e0Target | Out-Null
           Copy-Item $harness (Join-Path $e0Target "STR1_DemoExecutionHarness.mq5") -Force
           Copy-Item $harness build-artifacts/E0/ -Force
-          Copy-Item $runtimeAuthorization build-artifacts/E0/ -Force
+          Copy-Item $localLicense build-artifacts/E0/ -Force
 
           $probe = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5"
           $includes = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
@@ -157,6 +178,7 @@ jobs:
             Copy-Item $probe (Join-Path $probeTarget "STR1_ExecutionCore_CompileProbe.mq5") -Force
             Copy-Item $probe build-artifacts/E1-E2/ -Force
             Copy-Item "$includes\*.mqh" build-artifacts/E1-E2/ -Force
+            Copy-Item $localLicense build-artifacts/E1-E2/ -Force
             "E1_E2_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           } else {
             "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
@@ -231,7 +253,7 @@ jobs:
           New-Item -ItemType Directory -Force $expertTarget | Out-Null
           Copy-Item $integratedExpert (Join-Path $expertTarget "STR1_IntegratedDemoObserver.mq5") -Force
           Copy-Item $integratedExpert build-artifacts/IntegratedEA/ -Force
-          Copy-Item $runtimeAuthorization build-artifacts/IntegratedEA/ -Force
+          Copy-Item $localLicense build-artifacts/IntegratedEA/ -Force
           $integratedReadme = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/README.md"
           $integratedAcceptance = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md"
           $integratedRunbook = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md"
@@ -250,6 +272,9 @@ jobs:
           $items = @(
             @{ Name="E0_STR1_DemoExecutionHarness"; Path=(Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper\STR1_DemoExecutionHarness.mq5"); Dir="build-artifacts/E0" }
           )
+          if ($env:STR1_LOCAL_LICENSE_PRESENT -eq "true") {
+            $items += @{ Name="STR1_LocalLicense_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_LocalLicense_CompileProbe.mq5"); Dir="build-artifacts/Access" }
+          }
           if ($env:E1_E2_PRESENT -eq "true") {
             $items += @{ Name="E1E2_ExecutionCore_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_ExecutionCore_CompileProbe.mq5"); Dir="build-artifacts/E1-E2" }
           }
