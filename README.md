@@ -11,13 +11,13 @@ The repository has separate observer, strategy-research and execution workstream
 
 ## Latest verified allowlist build
 
-- Source commit: `059f3a5fe8f13dd432e3e01820b5015fd68477ec` on the PR #14 branch.
-- E0 safety tests: **56/56 PASS**; allowlist-specific tests: **4/4 PASS**; E1/E2 tests: **81/81 PASS** — **141/141 total**.
-- CI: push build [47032461383](https://github.com/Flux-web3/TickScalper/actions/runs/47032461383) and PR build [47032468888](https://github.com/Flux-web3/TickScalper/actions/runs/47032468888); both succeeded. Separate E0 and E1/E2 policy workflows [47032468918](https://github.com/Flux-web3/TickScalper/actions/runs/47032468918) and [47032468904](https://github.com/Flux-web3/TickScalper/actions/runs/47032468904) also succeeded.
-- Native MetaEditor / MT5 **5.0.0.6368** compiled the E0 harness and E1/E2 compile probe with **0 errors / 0 warnings**. Both logs report code generation. MetaEditor returned process exit code 1 for each invocation; the workflow verdict checks the complete compiler Result line plus fresh EX5 output, not that process code by itself.
-- E0 `STR1_DemoExecutionHarness.ex5` SHA-256: `70CED0C375387A3C61EFB5468113DBE6735A6B1908C042E268D71DE5A9E4DA50`.
-- E1/E2 compile-probe EX5 SHA-256: `FE75F0CCA9C8320E64FD494F74BC65AAD7512BD98647DF9F1680E3D6D6604BF4`.
-- Build artifact [15684033939](https://github.com/Flux-web3/TickScalper/actions/runs/47032461383/artifacts/15684033939); outer ZIP SHA-256: `64C33B69ED8734EE2200303AA29D4F868CCF925C6DD61C87F490561CF3BA31C5`. All **13/13** manifest entries were independently checked for exact bytes and SHA-256. The package contains the allowlist source alongside both binaries.
+- Latest CI source revision: `36de6edc3c82c2610dbe0835b2888d65a6b640b1`. MQL5 source files are unchanged from code revision `059f3a5fe8f13dd432e3e01820b5015fd68477ec`; the added change was an E2 allowlist regression assertion.
+- Regression tests: E0 source-policy **52/52 PASS**, account-allowlist suite **5/5 PASS**, E1/E2 **81/81 PASS** — **138/138 total**.
+- CI push build [47035097393](https://github.com/Flux-web3/TickScalper/actions/runs/47035097393), PR build [47035104680](https://github.com/Flux-web3/TickScalper/actions/runs/47035104680), and E0/E1/E2 source-policy runs [47035104636](https://github.com/Flux-web3/TickScalper/actions/runs/47035104636) / [47035104812](https://github.com/Flux-web3/TickScalper/actions/runs/47035104812): all succeeded.
+- Native MetaEditor / MT5 **5.0.0.6368** compiled E0 and the E1/E2 compile probe with **0 errors / 0 warnings**. Both logs report code generation. MetaEditor process exit code 1 is not used alone as the verdict; the workflow checks complete compiler logs, fresh EX5 outputs and hashes.
+- E0 `STR1_DemoExecutionHarness.ex5` SHA-256: `1E222146DBFFCB1B3480E46BC5475B278C2973B97C495EECDACAF904A28B265F`.
+- E1/E2 compile-probe EX5 SHA-256: `3062BBCA3FD0F2AA77B9C18FDE00F6A8CB1A6AF4415EC11FC9EEB010C9DB6790`.
+- Build artifact [15684937534](https://github.com/Flux-web3/TickScalper/actions/runs/47035097393/artifacts/15684937534); outer ZIP SHA-256: `A5B728F0175819FBBBFC39062A9AC0A9381DB54A9A929862EF48D99BB8A99FF1`. All **13/13** manifest entries were independently verified against exact sizes and hashes. The package contains the allowlist source alongside both binaries.
 
 ## E3 allowlisted observer build — separate from E0/E1/E2
 
