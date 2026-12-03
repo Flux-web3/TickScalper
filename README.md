@@ -1,35 +1,26 @@
-# Current owner direction — execution-first validation — 18 November 2026
+# Current owner direction — account-gated DEMO execution validation — 3 December 2026
 
-The repository contains separate research and execution workstreams. Do not mix their binaries or test evidence.
+The repository has separate observer, strategy-research and execution workstreams. Do not mix their binaries or runtime evidence.
 
-1. **Read-only observer:** STR-01 v0.4.2 remains in [PR #8](https://github.com/Flux-web3/TickScalper/pull/8). It collects market data only; it is not the execution EA.
-2. **Historical-data coverage probe:** the separate no-trade MT5 Strategy Tester probe remains in [PR #9](https://github.com/Flux-web3/TickScalper/pull/9). It is not the E0 execution test.
-3. **E0 mechanical DEMO execution:** [PR #10](https://github.com/Flux-web3/TickScalper/pull/10) is the original harness baseline. [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) contains the latest close-retry, exposure-enumeration and related safety hardening. Use PR #14's tested source/build, not an older PR #10 artifact.
-4. **E1/E2 shared execution and risk foundation:** [PR #13](https://github.com/Flux-web3/TickScalper/pull/13) contains the shared TradeIntent/execution/risk layer. PR #14 is stacked on that branch.
+## Current execution workstream
 
-## Latest verified source/build
+- [PR #14](https://github.com/Flux-web3/TickScalper/pull/14) contains the E0 one-shot Tickmill-Demo execution harness and the shared E1/E2 execution/risk hardening stack. It is open and unmerged.
+- The E0 harness is a supervised mechanical test tool, not the STR-01 strategy. It can submit one DEMO test order only when separately armed by the project owner. The current user guide requires **unarmed** use only.
+- The seven-login allowlist is private source code. E0 asks the tester to enter their MT5 login in `InpAccountLoginConfirmation`; it compares that number with the real connected login. E1/E2 also reject new entries and reservations for unlisted logins. The allowlist does not block close/reconciliation paths.
+- [PR #18](https://github.com/Flux-web3/TickScalper/pull/18) is a separate read-only Integrated DEMO Observer. It does not place orders.
 
-- PR #14 tested code head: `8b42aea0fa255c75772b43b4ea415cb866ff354a`.
-- E0 source-policy: **52/52 passed**, [run 44373681266](https://github.com/Flux-web3/TickScalper/actions/runs/44373681266).
-- E1/E2 source-policy: **75/75 passed**, [run 44373681358](https://github.com/Flux-web3/TickScalper/actions/runs/44373681358).
-- Native MetaEditor / MT5 5.0.0.6325 compiled the E0 harness and E1/E2 no-trade probe with **0 errors / 0 warnings**, [run 44373687489](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489).
-- E0 EX5 SHA-256: `13042DE711A0D87AF5E7B05266647339A97AA9C82AF356902718A9C285979887`.
-- E1/E2 probe EX5 SHA-256: `3644AB2EDEF2F531237114473170AEBB5A528C84A1E3EB87C9C2FCF3E0AB62E3`.
-- [Build artifact 14460626299](https://github.com/Flux-web3/TickScalper/actions/runs/44373687489/artifacts/14460626299); artifact ZIP SHA-256: `cc10305d2d3ba438ff9bcce0d4c686018fef63bf2ba42a3d7dcf878eeb5418ac`. All 11 manifest entries were independently hash/size verified.
+## Latest verification
 
-PR #10, #13 and #14 are open and unmerged. No execution branch is promoted to `main`.
+- E0 policy suite: **56/56 PASS** and E1/E2 policy suite: **81/81 PASS** at commit `6f923fb5cf22ec99802880502163ff2ca6b11a82`; runs [47031883887](https://github.com/Flux-web3/TickScalper/actions/runs/47031883887) and [47031883797](https://github.com/Flux-web3/TickScalper/actions/runs/47031883797).
+- Native MetaEditor run [47031877667](https://github.com/Flux-web3/TickScalper/actions/runs/47031877667) generated the E0 binary with **0 errors / 1 warning**. The warning was a narrowing conversion from MT5's 64-bit `long` login to `int` in the initial `switch` implementation. The build correctly failed the zero-warning release gate; E1/E2 compilation was not reached.
+- The allowlist now uses direct `long` comparisons, and the tests were updated. Current PR #14 source head: `d53f9e4a9d3f20d5d9219970bcbf57f2e8b66b40`.
+- **No validated updated EX5 exists yet.** The failed-run artifact contains source and compiler log, not an installable release. Do not give users an older EX5 as the account-allowlist build.
 
-## Immediate next test
+## Next required step
 
-The next action is an **unarmed metadata-only preflight** in the actual Tickmill-Demo MT5 terminal, separately on EURUSD and XAUUSD. Keep MT5 Algo Trading OFF, keep the EA's Allow Algo Trading option unchecked, and set `InpArmExecution=false`. Expected result: `READY_UNARMED`, separate events/summary CSVs, and no order/deal/position. The terminal test has **not** yet been run.
+Run the native MetaEditor workflow on the current PR #14 head. Both E0 and E1/E2 must compile with **0 errors / 0 warnings**, and the resulting package manifest and binary hashes must be checked before delivery. Then repeat unarmed owner-terminal preflight on Tickmill-Demo EURUSD and XAUUSD using the exact new binary. The earlier 20 November unarmed run is not bound to this new allowlist binary and does not count as its acceptance.
 
-Upload the two CSVs, saved `.set` inputs, complete Experts/Journal logs, screenshots and short run notes to:
-
-`evidence/project-owner/runtime-execution-e0/<TESTER-ID>/<RUN-ID>/`
-
-Follow [docs/GITHUB_WORKFLOW.md](docs/GITHUB_WORKFLOW.md) for the exact upload contents and path. Do not run BUY/SELL until the actual symbol contract/cost data are reviewed and the owner approves separate risk inputs.
-
-**Safety boundary:** E0 is a mechanical test harness, not the STR-01 alpha strategy. No profitability or LIVE execution is proven. LIVE trading and community distribution are not approved.
+**Release boundary:** E0 order lifecycle, E1/E2 terminal runtime, STR-01 strategy integration/replay/calibration and broker execution-quality validation remain separate outstanding gates. LIVE use, profitability claims and community trading distribution are **NOT APPROVED**.
 
 ---
 
