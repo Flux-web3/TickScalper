@@ -21,7 +21,7 @@ class OfflineLicenseSourcePolicy(unittest.TestCase):
 
     def test_mql_license_uses_windows_cryptoapi_and_rsa_public_key_signature(self):
         for token in ("CryptAcquireContextW", "CryptImportKey", "CryptCreateHash",
-                      "CryptHashData", "CryptVerifySignatureW", "CRYPT_HASH",
+                      "CryptHashData", "CryptVerifySignatureW", "0x0000800C",
                       "STR1_LICENSE_RSA_BYTES", "LICENSE_SIGNATURE_INVALID"):
             self.assertIn(token, LICENSE)
         self.assertIn('#import "advapi32.dll"', LICENSE)
