@@ -6,12 +6,15 @@ on:
       - feature/str01-demo-execution-harness-v0.1.0
       - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
       - feature/str01-integrated-demo-ea-v0.1.0
+      - feature/str01-str02-runtime-auth-execution-integration-v0.2.0
   pull_request:
     paths:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
       - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
       - "src/STR1_STRATEGY_CANDIDATE_v0.1.0/**"
       - "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/**"
+      - "supabase/functions/tickscalper-authorize/**"
+      - "supabase/migrations/**"
       - ".github/workflows/compile-mt5-native.yml"
 
 permissions:
@@ -110,7 +113,7 @@ jobs:
           "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "TERMINAL_PATH=$($terminal.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "MT5_MQL5_ROOT=$installRoot\MQL5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/IntegratedEA | Out-Null
+          New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/IntegratedEA,build-artifacts/Access | Out-Null
           @(
             "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
             "Installer signer: $($signature.SignerCertificate.Subject)"
@@ -129,12 +132,20 @@ jobs:
           $ErrorActionPreference = "Stop"
           $mql5Root = $env:MT5_MQL5_ROOT
 
+          $runtimeAuthorization = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/STR1/Access/STR1_RuntimeAccountAuthorization.mqh"
+          if (-not (Test-Path $runtimeAuthorization)) { throw "Shared runtime account authorization module missing" }
+          $runtimeAccessTarget = Join-Path $mql5Root "Include\\STR1\\Access"
+          New-Item -ItemType Directory -Force $runtimeAccessTarget | Out-Null
+          Copy-Item $runtimeAuthorization $runtimeAccessTarget -Force
+          Copy-Item $runtimeAuthorization build-artifacts/Access/ -Force
+
           $harness = "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/MQL5/Experts/STR1_DemoExecutionHarness.mq5"
           if (-not (Test-Path $harness)) { throw "E0 harness source missing" }
           $e0Target = Join-Path $mql5Root "Experts\TickScalper"
           New-Item -ItemType Directory -Force $e0Target | Out-Null
           Copy-Item $harness (Join-Path $e0Target "STR1_DemoExecutionHarness.mq5") -Force
           Copy-Item $harness build-artifacts/E0/ -Force
+          Copy-Item $runtimeAuthorization build-artifacts/E0/ -Force
 
           $probe = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Scripts/STR1_ExecutionCore_CompileProbe.mq5"
           $includes = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
@@ -220,6 +231,7 @@ jobs:
           New-Item -ItemType Directory -Force $expertTarget | Out-Null
           Copy-Item $integratedExpert (Join-Path $expertTarget "STR1_IntegratedDemoObserver.mq5") -Force
           Copy-Item $integratedExpert build-artifacts/IntegratedEA/ -Force
+          Copy-Item $runtimeAuthorization build-artifacts/IntegratedEA/ -Force
           $integratedReadme = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/README.md"
           $integratedAcceptance = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md"
           $integratedRunbook = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md"
@@ -320,7 +332,7 @@ jobs:
             })
           }
           $manifest | ConvertTo-Json -Depth 8 | Set-Content build-artifacts/manifest.json -Encoding utf8
-          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/IntegratedEA,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
+          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/IntegratedEA,build-artifacts/Access,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
 
       - name: Upload logs, EX5 binaries and package
         if: always()
