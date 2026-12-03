@@ -11,6 +11,7 @@
 #define EXEC_BUILD "STR1_DEMO_EXEC_HARNESS_0.1.0"
 #define EXEC_SCHEMA "STR1_EXEC_SCHEMA_0.1"
 #define EXEC_FOLDER "TickScalper\\STR1_DEMO_EXECUTION"
+#define STR1_HARD_MAX_RISK_PERCENT 2.0
 
 enum ENUM_EXEC_SIDE { EXEC_BUY=0, EXEC_SELL=1 };
 enum ENUM_EXEC_STATE { ST_INIT=0, ST_READY=1, ST_ARMED=2, ST_UNKNOWN=3, ST_PROTECTED=4, ST_CLOSING=5, ST_COMPLETE=6, ST_FAILED=7, ST_MANUAL=8 };
@@ -30,11 +31,12 @@ input string InpArmToken="";
 input ENUM_EXEC_SIDE InpSide=EXEC_BUY;
 
 input group "03 - Strict risk and execution bounds"
-input double InpRiskBudgetAccountCurrency=0.0;
+input double InpRiskPercentPerTrade=0.50; // Target risk as a percentage of current account balance; hard cap 2.00%.
 input double InpMaxVolumeLots=0.01;
 input int InpStopDistancePoints=0;
 input int InpMaxSpreadPoints=0;
 input double InpRoundTurnCommissionReservePerLot=0.0;
+input double InpSwapReservePerLot=0.0;
 input double InpSlippageReservePerLot=0.0;
 input double InpOtherFeeReservePerLot=0.0;
 input bool InpCostModelConfirmed=false; // Operator confirms commission, fee and slippage inputs for this DEMO symbol.
@@ -192,7 +194,9 @@ void WriteSummary()
    WriteField("currency_margin",SymbolInfoString(_Symbol,SYMBOL_CURRENCY_MARGIN));
    WriteField("stop_distance_points",IntegerToString(InpStopDistancePoints));
    WriteField("max_spread_points",IntegerToString(InpMaxSpreadPoints));
-   WriteField("risk_budget_account_currency",DoubleToString(InpRiskBudgetAccountCurrency,2));
+   WriteField("risk_percent_per_trade",DoubleToString(InpRiskPercentPerTrade,4));
+   WriteField("hard_max_risk_percent",DoubleToString(STR1_HARD_MAX_RISK_PERCENT,2));
+   WriteField("risk_budget_account_currency",DoubleToString(g_balance_before_request*InpRiskPercentPerTrade/100.0,2));
    WriteField("max_volume_lots",DoubleToString(InpMaxVolumeLots,8));
    WriteField("commission_reserve_per_lot",DoubleToString(InpRoundTurnCommissionReservePerLot,4));
    WriteField("slippage_reserve_per_lot",DoubleToString(InpSlippageReservePerLot,4));
@@ -358,8 +362,14 @@ bool ValidateInputs(string &reason)
    if(!InpArmExecution)
       return true;
 
-   if(!MathIsValidNumber(InpRiskBudgetAccountCurrency) || InpRiskBudgetAccountCurrency<=0.0)
-     { reason="POSITIVE_RISK_BUDGET_REQUIRED"; return false; }
+   if(!MathIsValidNumber(InpRiskPercentPerTrade) ||
+      InpRiskPercentPerTrade<=0.0 ||
+      InpRiskPercentPerTrade>STR1_HARD_MAX_RISK_PERCENT)
+     { reason="RISK_PERCENT_MUST_BE_ABOVE_ZERO_AND_NOT_EXCEED_HARD_2_PERCENT_CAP"; return false; }
+   double balance_for_risk=AccountInfoDouble(ACCOUNT_BALANCE);
+   if(!MathIsValidNumber(balance_for_risk) || balance_for_risk<=0.0 ||
+      !MathIsValidNumber(balance_for_risk*InpRiskPercentPerTrade/100.0))
+     { reason="ACCOUNT_BALANCE_OR_PERCENT_RISK_BUDGET_INVALID"; return false; }
    if(!MathIsValidNumber(InpMaxVolumeLots) || InpMaxVolumeLots<=0.0 || InpMaxVolumeLots>0.01)
      { reason="VOLUME_CAP_MUST_BE_AT_MOST_0_01"; return false; }
    if(vmin>InpMaxVolumeLots)
@@ -367,9 +377,10 @@ bool ValidateInputs(string &reason)
    if(InpStopDistancePoints<=0 || InpMaxSpreadPoints<=0)
      { reason="STOP_AND_SPREAD_LIMITS_REQUIRED"; return false; }
    if(!MathIsValidNumber(InpRoundTurnCommissionReservePerLot) ||
+      !MathIsValidNumber(InpSwapReservePerLot) ||
       !MathIsValidNumber(InpSlippageReservePerLot) ||
       !MathIsValidNumber(InpOtherFeeReservePerLot) ||
-      InpRoundTurnCommissionReservePerLot<0.0 ||
+      InpRoundTurnCommissionReservePerLot<0.0 || InpSwapReservePerLot<0.0 ||
       InpSlippageReservePerLot<0.0 || InpOtherFeeReservePerLot<0.0)
      { reason="COST_RESERVES_MUST_BE_FINITE_AND_NONNEGATIVE"; return false; }
    if(!InpCostModelConfirmed)
@@ -492,7 +503,15 @@ bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,do
    if(!ChooseFilling(fill)) return false;
    ENUM_ORDER_TYPE type=(InpSide==EXEC_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
    double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
-   if(free_margin<=0.0) return false;
+   double balance=AccountInfoDouble(ACCOUNT_BALANCE);
+   if(free_margin<=0.0 || !MathIsValidNumber(balance) || balance<=0.0 ||
+      !MathIsValidNumber(InpRiskPercentPerTrade) ||
+      InpRiskPercentPerTrade<=0.0 ||
+      InpRiskPercentPerTrade>STR1_HARD_MAX_RISK_PERCENT)
+      return false;
+   double risk_budget=balance*InpRiskPercentPerTrade/100.0;
+   if(!MathIsValidNumber(risk_budget) || risk_budget<=0.0)
+      return false;
    double candidate=MathMin(MathMin(InpMaxVolumeLots,vmax),0.01);
    candidate=MathFloor(candidate/vstep+1e-9)*vstep;
    int steps=(int)MathFloor((candidate-vmin)/vstep+1e-9);
@@ -504,8 +523,11 @@ bool BuildRequest(const MqlTick &tick,MqlTradeRequest &request,double &volume,do
       if(test<vmin-1e-9) break;
       double pl=0.0;
       if(!OrderCalcProfit(type,_Symbol,test,entry,sl,pl) || !MathIsValidNumber(pl) || pl>=0.0) continue;
-      double total_risk=MathAbs(pl)+(InpRoundTurnCommissionReservePerLot+InpSlippageReservePerLot+InpOtherFeeReservePerLot)*test;
-      if(total_risk>InpRiskBudgetAccountCurrency) continue;
+      double total_risk=MathAbs(pl)+(InpRoundTurnCommissionReservePerLot+
+                                      InpSwapReservePerLot+
+                                      InpSlippageReservePerLot+
+                                      InpOtherFeeReservePerLot)*test;
+      if(total_risk>risk_budget) continue;
       double required=0.0;
       if(!OrderCalcMargin(type,_Symbol,test,entry,required) || !MathIsValidNumber(required) || required<=0.0) continue;
       double usage=100.0*required/free_margin;
@@ -1041,7 +1063,7 @@ int OnInit()
       g_arm_start_us=GetMicrosecondCount(); SetState(ST_ARMED);
       LogEvent("ARMED","One market order maximum. No automatic entry retry.");
       PrintFormat("STR1 EXEC ARMED DEMO run=%s token=%s side=%s risk=%g %s",
-                  InpRunId,ExpectedArmToken(),SideText(),InpRiskBudgetAccountCurrency,g_currency);
+                  InpRunId,ExpectedArmToken(),SideText(),InpRiskPercentPerTrade,g_currency);
      }
    else { SetState(ST_READY); LogEvent("READY_UNARMED","InpArmExecution=false; no order can be sent."); }
 
