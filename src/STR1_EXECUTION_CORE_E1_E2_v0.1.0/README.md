@@ -128,7 +128,7 @@ The current evidence establishes source-policy regression coverage and successfu
 
 - E1/E2 adapter integration with STR-01: **NOT STARTED**.
 - E1/E2 terminal ledger/restart/concurrency tests: **NOT RUN**.
-- E0 Tickmill-Demo attach/preflight and paired order lifecycle: **NOT RUN**.
+- Current allowlisted E0 owner-terminal preflight and allowlist pass/reject: **NOT RUN**. The 20 November unarmed preflight used a different, unbound binary and does not count for this build. E0 paired BUY/SELL lifecycle: **NOT RUN**.
 - LIVE execution and community distribution: **NOT APPROVED**.
 
 See [E1/E2 build specification](../../../../docs/EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md).
