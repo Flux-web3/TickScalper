@@ -43,7 +43,7 @@ alter table public.tickscalper_mt5_authorization_audit enable row level security
 revoke all on table public.tickscalper_mt5_account_allowlist from public, anon, authenticated;
 revoke all on table public.tickscalper_mt5_authorization_audit from public, anon, authenticated;
 grant select on table public.tickscalper_mt5_account_allowlist to service_role;
-grant insert on table public.tickscalper_mt5_authorization_audit to service_role;
+grant select, insert on table public.tickscalper_mt5_authorization_audit to service_role;
 
 comment on table public.tickscalper_mt5_account_allowlist is
   'Private runtime MT5 account allowlist for TickScalper. Changes take effect without recompiling any EA.';
