@@ -42,15 +42,17 @@ class AccountAllowlistPolicyTests(unittest.TestCase):
 
     def test_e2_blocks_unlisted_account_before_reservation_and_before_submit(self):
         self.assertIn('#include "STR1_AccountAllowlist.mqh"', GOVERNOR)
-        reserve = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool ", 1)[0]
+        reserve = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
         self.assertGreaterEqual(reserve.count("STR1_IsAccountLoginAllowlisted"), 2)
         self.assertIn("ACCOUNT_LOGIN_NOT_ALLOWLISTED", reserve)
-        revalidate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool ", 1)[0]
+        revalidate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
         self.assertIn("STR1_IsAccountLoginAllowlisted", revalidate)
 
     def test_risk_reduction_close_paths_are_not_blocked_by_allowlist(self):
-        close = GOVERNOR.split("bool ClosePosition", 1)[-1] if "bool ClosePosition" in GOVERNOR else GOVERNOR
-        self.assertNotIn("STR1_IsAccountLoginAllowlisted", close)
+        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ReleasePreSend", 1)[0]
+        after_flat = GOVERNOR.split("bool ReleaseAfterFlatHistory", 1)[1]
+        self.assertNotIn("STR1_IsAccountLoginAllowlisted", visible)
+        self.assertNotIn("STR1_IsAccountLoginAllowlisted", after_flat)
 
 
 if __name__ == "__main__":
