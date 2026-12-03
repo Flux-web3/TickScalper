@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[3]
 ALLOWLIST = (ROOT / "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution/STR1_AccountAllowlist.mqh").read_text(encoding="utf-8")
 HARNESS = (ROOT / "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/MQL5/Experts/STR1_DemoExecutionHarness.mq5").read_text(encoding="utf-8")
 ADAPTER = (ROOT / "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution/STR1_ExecutionAdapter.mqh").read_text(encoding="utf-8")
+GOVERNOR = (ROOT / "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution/STR1_AccountRiskGovernor.mqh").read_text(encoding="utf-8")
 
 
 class AccountAllowlistPolicyTests(unittest.TestCase):
@@ -38,6 +39,18 @@ class AccountAllowlistPolicyTests(unittest.TestCase):
         self.assertIn("STR1_IsAccountLoginAllowlisted((long)AccountInfoInteger(ACCOUNT_LOGIN))", validator)
         permissions = ADAPTER.split("bool TradePermissions", 1)[1].split("bool ValidateIntentDecision", 1)[0]
         self.assertNotIn("STR1_IsAccountLoginAllowlisted", permissions)
+
+    def test_e2_blocks_unlisted_account_before_reservation_and_before_submit(self):
+        self.assertIn('#include "STR1_AccountAllowlist.mqh"', GOVERNOR)
+        reserve = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool ", 1)[0]
+        self.assertGreaterEqual(reserve.count("STR1_IsAccountLoginAllowlisted"), 2)
+        self.assertIn("ACCOUNT_LOGIN_NOT_ALLOWLISTED", reserve)
+        revalidate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool ", 1)[0]
+        self.assertIn("STR1_IsAccountLoginAllowlisted", revalidate)
+
+    def test_risk_reduction_close_paths_are_not_blocked_by_allowlist(self):
+        close = GOVERNOR.split("bool ClosePosition", 1)[-1] if "bool ClosePosition" in GOVERNOR else GOVERNOR
+        self.assertNotIn("STR1_IsAccountLoginAllowlisted", close)
 
 
 if __name__ == "__main__":
