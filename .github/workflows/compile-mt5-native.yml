@@ -11,6 +11,7 @@ on:
     paths:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
       - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
+      - "src/STR1_STRATEGY_CANDIDATE_v0.1.0/**"
       - ".github/workflows/compile-mt5-native.yml"
 
 permissions:
@@ -45,6 +46,15 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Set-Location "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0"
+          python -m compileall -q tests
+          python -m unittest discover -s tests -v
+
+      - name: Run STR-01 candidate source-policy regression suite
+        if: hashFiles('src/STR1_STRATEGY_CANDIDATE_v0.1.0/tests/test_strategy_candidate_source_policy.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-Location "src/STR1_STRATEGY_CANDIDATE_v0.1.0"
           python -m compileall -q tests
           python -m unittest discover -s tests -v
 
@@ -99,7 +109,7 @@ jobs:
           "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "TERMINAL_PATH=$($terminal.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "MT5_MQL5_ROOT=$installRoot\MQL5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2 | Out-Null
+          New-Item -ItemType Directory -Force build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate | Out-Null
           @(
             "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
             "Installer signer: $($signature.SignerCertificate.Subject)"
@@ -140,6 +150,28 @@ jobs:
             "E1_E2_PRESENT=false" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           }
 
+          $candidateModule = "src/STR1_STRATEGY_CANDIDATE_v0.1.0/MQL5/Include/STR1/Strategy/STR1_TickMomentumCandidate.mqh"
+          $candidateProbe = "src/STR1_STRATEGY_CANDIDATE_v0.1.0/MQL5/Scripts/STR1_StrategyCandidate_CompileProbe.mq5"
+          $featureEngine = "src/STR1_v0.4.2/MQL5/Include/TickScalper/Features/FeatureEngine.mqh"
+          $tickBuffer = "src/STR1_v0.4.2/MQL5/Include/TickScalper/MarketData/TickBuffer.mqh"
+          $tickMomentum = "src/STR1_v0.4.2/MQL5/Include/TickScalper/Strategies/TickMomentum.mqh"
+          foreach ($required in @($candidateModule,$candidateProbe,$featureEngine,$tickBuffer,$tickMomentum)) {
+            if (-not (Test-Path $required)) { throw "STR-01 candidate build dependency missing: $required" }
+          }
+          $candidateIncludeTarget = Join-Path $mql5Root "Include\STR1\Strategy"
+          $featureTarget = Join-Path $mql5Root "Include\TickScalper\Features"
+          $marketDataTarget = Join-Path $mql5Root "Include\TickScalper\MarketData"
+          $strategyTarget = Join-Path $mql5Root "Include\TickScalper\Strategies"
+          $candidateProbeTarget = Join-Path $mql5Root "Scripts"
+          New-Item -ItemType Directory -Force $candidateIncludeTarget,$featureTarget,$marketDataTarget,$strategyTarget,$candidateProbeTarget | Out-Null
+          Copy-Item $candidateModule (Join-Path $candidateIncludeTarget "STR1_TickMomentumCandidate.mqh") -Force
+          Copy-Item $featureEngine (Join-Path $featureTarget "FeatureEngine.mqh") -Force
+          Copy-Item $tickBuffer (Join-Path $marketDataTarget "TickBuffer.mqh") -Force
+          Copy-Item $tickMomentum (Join-Path $strategyTarget "TickMomentum.mqh") -Force
+          Copy-Item $candidateProbe (Join-Path $candidateProbeTarget "STR1_StrategyCandidate_CompileProbe.mq5") -Force
+          Copy-Item $candidateModule,$candidateProbe build-artifacts/Candidate/ -Force
+          "STR1_CANDIDATE_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Compile with native MetaEditor
         # Fail on every compiler warning: MT5 account logins are 64-bit values and must never be narrowed.
         shell: pwsh
@@ -150,6 +182,9 @@ jobs:
           )
           if ($env:E1_E2_PRESENT -eq "true") {
             $items += @{ Name="E1E2_ExecutionCore_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_ExecutionCore_CompileProbe.mq5"); Dir="build-artifacts/E1-E2" }
+          }
+          if ($env:STR1_CANDIDATE_PRESENT -eq "true") {
+            $items += @{ Name="STR1_StrategyCandidate_CompileProbe"; Path=(Join-Path $env:MT5_MQL5_ROOT "Scripts\STR1_StrategyCandidate_CompileProbe.mq5"); Dir="build-artifacts/Candidate" }
           }
           $results = @()
           foreach ($item in $items) {
@@ -220,7 +255,7 @@ jobs:
             })
           }
           $manifest | ConvertTo-Json -Depth 8 | Set-Content build-artifacts/manifest.json -Encoding utf8
-          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
+          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
 
       - name: Upload logs, EX5 binaries and package
         if: always()

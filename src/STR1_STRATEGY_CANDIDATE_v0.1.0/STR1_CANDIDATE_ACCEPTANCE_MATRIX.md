@@ -1,0 +1,34 @@
+# STR-01 Candidate v0.1.0 — Acceptance Matrix
+
+**Candidate PR:** [#15](https://github.com/Flux-web3/TickScalper/pull/15) — open, draft, unmerged.  
+**CI source head:** `a52e60442ee6f0ff938bd968965ad3b36774589a`.  
+**CI run:** [44661945978](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978), 20 November 2026.  
+**Artifact:** [14595234563](https://github.com/Flux-web3/TickScalper/actions/runs/44661945978/artifacts/14595234563).
+
+| Gate | Required evidence | Current state |
+|---|---|---|
+| Candidate source added | Versioned module on isolated branch | **PASS** — PR #15 |
+| Candidate source-policy | Forbidden execution APIs absent; configuration and approval boundaries checked | **PASS** — 9/9 |
+| Existing E1/E2 source-policy | Regression suite remains green | **PASS** — 75/75 |
+| Native MetaEditor compile | E0, E1/E2 and candidate synthetic probe compile | **PASS** — MetaEditor 5.0.0.6327; 0 errors / 0 warnings on all three targets |
+| Build manifest | Hash and byte-count validation | **PASS** — 15/15 |
+| Candidate probe inside owner MT5 | Synthetic assertions execute; Experts output proves all pass | **NOT RUN** — compile only |
+| Config validation | Missing, non-finite, zero and out-of-range values fail closed | Implemented; native in-terminal probe pending |
+| BUY / SELL / FLAT | Deterministic direction and threshold behavior | Implemented; native in-terminal probe pending |
+| Feed and quote integrity | Connection, synchronization, collector, age and tick-flag review | Implemented as explicit gates; per-profile evidence review pending |
+| Instrument separation | Exact broker profile, instrument profile and symbol | Implemented; calibrated per-instrument settings pending |
+| Session / volatility | Explicit eligibility inputs and RMS variation bounds | Implemented as gates; calibration pending |
+| Duplicate / cooldown | Existing exposure, pending intent and cooldown block new candidates | Implemented as context gates; native probe pending |
+| Signal identity | Stable ID bound to strategy, parameter set, source run, quote sequence and direction | Implemented; collision/property testing pending |
+| Net-edge model | Executable-side outcome estimate less commission, slippage and other costs | Not implemented / not approved |
+| Protective stop and exits | Stop, invalidation, decay and maximum-hold policy | Not implemented / not approved |
+| E2 risk approval | Account identity, risk, margin, exposure, daily loss and kill switch | Separate source exists; terminal runtime pending |
+| E1 execution | Request validation, submission, unknown outcome, protection, reconciliation and close | Separate source exists; terminal runtime pending |
+| E0 order lifecycle | Paired supervised DEMO BUY and SELL round trips | **NOT TESTED** by the 20 November unarmed submission |
+| Community experiment | Integrated DEMO EA, owner runtime verification and controlled 48-hour pilot | **NOT APPROVED** |
+
+## Promotion rule
+
+A directional candidate is not an executable trade. No TradeIntent may be generated until parameter, net-edge and protective-exit approvals are explicit. A TradeIntent still requires an independent E2 ALLOW decision and E1 execution validation.
+
+A community pilot may be labelled experimental only after a separately approved integrated DEMO EA exists. It must not bypass protective stops, account-level risk controls, idempotency, reconciliation, emergency halt or owner-side broker-runtime validation.
