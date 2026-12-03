@@ -32,6 +32,10 @@ long   g_str1_license_expires=0;
 long   g_str1_license_last_utc=0;
 bool   g_str1_license_loaded=false;
 bool   g_str1_license_active=false;
+bool   g_str1_license_str01=false;
+bool   g_str1_license_str02=false;
+bool   g_str1_license_e0=false;
+bool   g_str1_license_e3=false;
 string g_str1_license_product="";
 
 string STR1_LicensePublicKeyBlobHex()
@@ -301,6 +305,10 @@ bool STR1_LocalLicenseInitialize(const long expected_login,const string product,
    reason="";
    g_str1_license_loaded=false;
    g_str1_license_active=false;
+   g_str1_license_str01=false;
+   g_str1_license_str02=false;
+   g_str1_license_e0=false;
+   g_str1_license_e3=false;
    g_str1_license_id="";
    g_str1_license_products="";
    g_str1_license_login=0;
@@ -376,6 +384,10 @@ bool STR1_LocalLicenseInitialize(const long expected_login,const string product,
 
    g_str1_license_id=license_id;
    g_str1_license_products=products;
+   g_str1_license_str01=STR1_LicenseContainsProduct(products,"STR01");
+   g_str1_license_str02=STR1_LicenseContainsProduct(products,"STR02");
+   g_str1_license_e0=STR1_LicenseContainsProduct(products,"E0_TEST");
+   g_str1_license_e3=STR1_LicenseContainsProduct(products,"E3_OBSERVER");
    g_str1_license_login=login;
    g_str1_license_valid_from=valid_from;
    g_str1_license_expires=expires;
@@ -409,8 +421,13 @@ bool STR1_LocalLicenseIsActive()
 
 bool STR1_LocalLicenseIsActiveFor(const string product)
   {
-   return(STR1_LocalLicenseIsActive() &&
-          STR1_LicenseContainsProduct(g_str1_license_products,product));
+   if(!STR1_LocalLicenseIsActive())
+      return(false);
+   if(product=="STR01") return(g_str1_license_str01);
+   if(product=="STR02") return(g_str1_license_str02);
+   if(product=="E0_TEST") return(g_str1_license_e0);
+   if(product=="E3_OBSERVER") return(g_str1_license_e3);
+   return(false);
   }
 
 long STR1_LocalLicenseExpiryUtc()
