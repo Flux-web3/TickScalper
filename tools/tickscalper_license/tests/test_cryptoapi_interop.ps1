@@ -29,7 +29,7 @@ $signature = [IO.File]::ReadAllBytes((Join-Path $FixtureDirectory "signature.bin
 if ($blob.Length -ne 404 -or $signature.Length -ne 384) { throw "Unexpected fixture dimensions" }
 $provider = [IntPtr]::Zero; $key = [IntPtr]::Zero; $hash = [IntPtr]::Zero
 try {
-  if (-not [TickScalperCryptoApiInterop]::CryptAcquireContextW([ref]$provider, "", "Microsoft Enhanced RSA and AES Cryptographic Provider", 24, 0xF0000000)) { throw "CryptAcquireContextW failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
+  if (-not [TickScalperCryptoApiInterop]::CryptAcquireContextW([ref]$provider, $null, "Microsoft Enhanced RSA and AES Cryptographic Provider", 24, 0xF0000000)) { throw "CryptAcquireContextW failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
   if (-not [TickScalperCryptoApiInterop]::CryptImportKey($provider, $blob, [uint32]$blob.Length, [IntPtr]::Zero, 0, [ref]$key)) { throw "CryptImportKey failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
   if (-not [TickScalperCryptoApiInterop]::CryptCreateHash($provider, 0x0000800C, [IntPtr]::Zero, 0, [ref]$hash)) { throw "CryptCreateHash failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
   if (-not [TickScalperCryptoApiInterop]::CryptHashData($hash, $payload, [uint32]$payload.Length, 0)) { throw "CryptHashData failed: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" }
