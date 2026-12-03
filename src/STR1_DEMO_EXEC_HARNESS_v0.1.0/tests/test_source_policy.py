@@ -16,6 +16,14 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpArmToken!=ExpectedArmToken()", SOURCE)
         self.assertIn("ARM_STR1_DEMO_", SOURCE)
 
+    def test_account_access_uses_runtime_allowlist_without_compiling_login_literals(self):
+        self.assertIn("input long InpAccountLoginConfirmation=0;", SOURCE)
+        self.assertIn('STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",reason)', SOURCE)
+        submit=SOURCE.split("void SubmitOneOrder()",1)[1].split("bool HasOwnedPendingOrder()",1)[0]
+        self.assertIn('STR1_RuntimeAuthorizeAccount(InpAccountLoginConfirmation,"E0_TEST",permission)', submit)
+        for login in ("25397846", "25397488", "25397487", "25397446", "25398651", "25399329", "25399270"):
+            self.assertNotIn(login, SOURCE)
+
     def test_run_identity_and_symbol_are_mandatory(self):
         self.assertIn("ValidRunId(InpTesterId)", SOURCE)
         self.assertIn("ValidRunId(InpRunId)", SOURCE)
