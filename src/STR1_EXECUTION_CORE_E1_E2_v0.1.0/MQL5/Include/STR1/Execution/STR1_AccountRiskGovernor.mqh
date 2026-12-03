@@ -2,6 +2,7 @@
 #define STR1_ACCOUNT_RISK_GOVERNOR_MQH
 
 #include "STR1_ExecutionContracts.mqh"
+#include <STR1/Access/STR1_RuntimeAccountAuthorization.mqh>
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
@@ -1492,6 +1493,16 @@ public:
          decision.reason=reason;
          return false;
         }
+      string auth_product=STR1_RuntimeProductForStrategy(intent.strategy_id);
+      string auth_reason="";
+      if(auth_product=="" ||
+         !STR1_RuntimeAuthorizeAccount(policy.expected_account_login,auth_product,auth_reason))
+        {
+         reason="RUNTIME_ACCOUNT_AUTH_FAILED "+auth_reason;
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
+         decision.reason=reason;
+         return false;
+        }
       if(!ValidatePolicy(policy,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_POLICY;
@@ -2183,9 +2194,16 @@ public:
          reason="RISK_DECISION_NOT_VALID_OR_GOVERNOR_NOT_INITIALIZED";
          return false;
         }
-      if(MQLInfoInteger(MQL_TESTER) || !policy.master_enabled ||
-         !ValidatePolicy(policy,reason) || !AccountMatchesPolicy(policy) ||
-         decision.policy_id!=policy.policy_id)
+      string auth_product=STR1_RuntimeProductForStrategy(intent.strategy_id);
+      string auth_reason="";
+      if(MQLInfoInteger(MQL_TESTER) || auth_product=="" ||
+         !STR1_RuntimeAuthorizeAccount(policy.expected_account_login,auth_product,auth_reason))
+        {
+         reason="RUNTIME_ACCOUNT_AUTH_FAILED "+auth_reason;
+         return false;
+        }
+      if(!policy.master_enabled || !ValidatePolicy(policy,reason) ||
+         !AccountMatchesPolicy(policy) || decision.policy_id!=policy.policy_id)
         {
          if(reason=="") reason="CURRENT_ACCOUNT_POLICY_OR_MASTER_ENABLE_MISMATCH";
          return false;
