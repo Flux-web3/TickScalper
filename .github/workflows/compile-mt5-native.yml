@@ -13,6 +13,7 @@ on:
       - "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/**"
       - "src/STR1_STRATEGY_CANDIDATE_v0.1.0/**"
       - "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/**"
+      - "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/**"
       - "tools/tickscalper_license/**"
       - ".github/workflows/compile-mt5-native.yml"
 
@@ -61,6 +62,15 @@ jobs:
           python -m compileall -q tests
           python -m unittest discover -s tests -v
       
+      - name: Run dual-strategy DEMO EA source-policy regression suite
+        if: hashFiles('src/DUAL_STRATEGY_DEMO_EA_v0.1.0/tests/test_dual_strategy_source_policy.py') != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Set-Location "src/DUAL_STRATEGY_DEMO_EA_v0.1.0"
+          python -m compileall -q tests
+          python -m unittest discover -s tests -v
+
       - name: Run offline licence issuer tests
         if: hashFiles('tools/tickscalper_license/tests/test_license_issuer.py') != ''
         shell: pwsh
@@ -265,6 +275,36 @@ jobs:
           Copy-Item (Join-Path $integratedTickScalper "*") build-artifacts/IntegratedEA/ -Recurse -Force
           "STR1_INTEGRATED_EA_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
+          $dualExpert = "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Experts/DualStrategyDemoEA.mq5"
+          $dualStrategy = "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Include/STR1/Strategy/STR1_SessionMomentum.mqh"
+          $dualIncludeRoot = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/TickScalper"
+          $dualExecutionRoot = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
+          $dualFeature = Join-Path $dualIncludeRoot "Features\FeatureEngine.mqh"
+          $dualTickBuffer = Join-Path $dualIncludeRoot "MarketData\TickBuffer.mqh"
+          $dualTickMomentum = Join-Path $dualIncludeRoot "Strategies\TickMomentum.mqh"
+          foreach ($required in @($dualExpert,$dualStrategy,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualTickMomentum)) {
+            if (-not (Test-Path $required)) { throw "Dual-strategy DEMO EA dependency missing: $required" }
+          }
+          $dualExpertTarget = Join-Path $mql5Root "Experts\TickScalper"
+          $dualStrategyTarget = Join-Path $mql5Root "Include\STR1\Strategy"
+          $dualAccessTarget = Join-Path $mql5Root "Include\STR1\Access"
+          $dualExecutionTarget = Join-Path $mql5Root "Include\STR1\Execution"
+          $dualFeatureTarget = Join-Path $mql5Root "Include\TickScalper\Features"
+          $dualMarketTarget = Join-Path $mql5Root "Include\TickScalper\MarketData"
+          $dualTickStrategyTarget = Join-Path $mql5Root "Include\TickScalper\Strategies"
+          New-Item -ItemType Directory -Force $dualExpertTarget,$dualStrategyTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,build-artifacts/DualStrategyEA | Out-Null
+          Copy-Item $dualExpert (Join-Path $dualExpertTarget "DualStrategyDemoEA.mq5") -Force
+          Copy-Item $dualStrategy $dualStrategyTarget -Force
+          Copy-Item $localLicense $dualAccessTarget -Force
+          Copy-Item "$dualExecutionRoot\*.mqh" $dualExecutionTarget -Force
+          Copy-Item $dualFeature $dualFeatureTarget -Force
+          Copy-Item $dualTickBuffer $dualMarketTarget -Force
+          Copy-Item $dualTickMomentum $dualTickStrategyTarget -Force
+          Copy-Item $dualExpert,$dualStrategy build-artifacts/DualStrategyEA/ -Force
+          Copy-Item $localLicense,"$dualExecutionRoot\*.mqh",$dualFeature,$dualTickBuffer,$dualTickMomentum build-artifacts/DualStrategyEA/ -Force
+          Copy-Item "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/README.md","src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md" build-artifacts/DualStrategyEA/ -Force
+          "DUAL_STRATEGY_EA_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Compile with native MetaEditor
         shell: pwsh
         run: |
@@ -286,6 +326,9 @@ jobs:
           }
           if ($env:STR1_INTEGRATED_EA_PRESENT -eq "true") {
             $items += @{ Name="STR1_IntegratedDemoObserver_EA"; Path=(Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper\STR1_IntegratedDemoObserver.mq5"); Dir="build-artifacts/IntegratedEA" }
+          }
+          if ($env:DUAL_STRATEGY_EA_PRESENT -eq "true") {
+            $items += @{ Name="TickScalper_DualStrategy_DEMO_EA"; Path=(Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper\DualStrategyDemoEA.mq5"); Dir="build-artifacts/DualStrategyEA" }
           }
           $results = @()
           foreach ($item in $items) {
@@ -357,7 +400,7 @@ jobs:
             })
           }
           $manifest | ConvertTo-Json -Depth 8 | Set-Content build-artifacts/manifest.json -Encoding utf8
-          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/IntegratedEA,build-artifacts/Access,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
+          Compress-Archive -Path build-artifacts/E0,build-artifacts/E1-E2,build-artifacts/Candidate,build-artifacts/Integration,build-artifacts/IntegratedEA,build-artifacts/DualStrategyEA,build-artifacts/Access,build-artifacts/build-environment.txt,build-artifacts/compile-results.json,build-artifacts/manifest.json -DestinationPath build-artifacts/TickScalper_MT5_build.zip -Force
 
       - name: Upload logs, EX5 binaries and package
         if: always()

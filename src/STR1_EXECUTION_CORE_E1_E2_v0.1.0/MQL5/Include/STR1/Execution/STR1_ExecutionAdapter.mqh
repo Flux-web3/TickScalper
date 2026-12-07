@@ -98,11 +98,19 @@ private:
          return false;
         }
       string auth_product=STR1_LocalProductForStrategy(intent.strategy_id);
+#ifdef STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE
+      if(auth_product=="")
+        {
+         reason="UNKNOWN_STRATEGY_ID";
+         return false;
+        }
+#else
       if(auth_product=="" || !STR1_LocalLicenseIsActiveFor(auth_product))
         {
          reason="LOCAL_LICENSE_NOT_ACTIVE_FOR_STRATEGY";
          return false;
         }
+#endif
       datetime now=TimeTradeServer();
       if(!policy.master_enabled ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
@@ -434,15 +442,35 @@ public:
          reason="CONFIRMATION_RISK_DECISION_INVALID";
          return false;
         }
-      if(!PositionSelect(intent.symbol))
+      ulong observed_magic=0;
+      ENUM_POSITION_TYPE observed_side=POSITION_TYPE_BUY;
+      ulong observed_position_id=0;
+      bool owned_position_found=false;
+      for(int position_index=0;position_index<PositionsTotal();position_index++)
+        {
+         ulong position_ticket=PositionGetTicket(position_index);
+         if(position_ticket==0)
+           {
+            reason="POSITION_ENUMERATION_FAILED_DURING_FILL_CONFIRMATION";
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==intent.symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number &&
+            PositionGetInteger(POSITION_TYPE)==
+              (intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+           {
+            observed_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+            observed_side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+            observed_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+            owned_position_found=true;
+            break;
+           }
+        }
+      if(!owned_position_found)
         {
          reason="POSITION_NOT_VISIBLE_YET";
          return false;
         }
-
-      ulong observed_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
-      ENUM_POSITION_TYPE observed_side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-      ulong observed_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
       if(observed_position_id==0)
         {
          reason="POSITION_IDENTIFIER_MISSING_AFTER_FILL";

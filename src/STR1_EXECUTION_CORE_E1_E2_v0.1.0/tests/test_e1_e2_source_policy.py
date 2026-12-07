@@ -85,6 +85,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("INTENT_ID_ALREADY_SEEN_NEVER_REUSE", GOVERNOR)
         self.assertIn("ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED", GOVERNOR)
         self.assertIn("ACTIVE_SYMBOL_ALREADY_RESERVED", GOVERNOR)
+        self.assertIn("FindActiveStrategySymbolReservation", GOVERNOR)
+        self.assertIn("rows[i].strategy_id==strategy", GOVERNOR)
         self.assertIn("FindActiveMagicSymbol", GOVERNOR)
         self.assertIn("ValidateReservedIntent", GOVERNOR)
         self.assertIn("row.approved_volume", GOVERNOR)
@@ -109,7 +111,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("MASTER_TRADING_DISABLED", GOVERNOR)
         self.assertIn("max_margin_use_percent_equity>4.0", validate)
         self.assertIn("max_order_volume_lots>0.01", validate)
-        self.assertIn("max_open_positions>2", validate)
+        self.assertIn("max_open_positions>4", validate)
 
     def test_account_identity_is_exact_and_includes_mode(self):
         match = GOVERNOR.split("bool AccountMatchesPolicy", 1)[1].split("bool IsValidIntent", 1)[0]
@@ -128,7 +130,9 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_pending_orders_block_new_risk_until_reconciled(self):
         self.assertIn("OrdersTotal()>0", GOVERNOR)
         self.assertIn("PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION", GOVERNOR)
-        self.assertIn("SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE", GOVERNOR)
+        self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", GOVERNOR)
+        self.assertNotIn("SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE", GOVERNOR)
+        self.assertIn("HEDGING_ACCOUNT_REQUIRED_FOR_INDEPENDENT_SAME_SYMBOL_STRATEGIES", GOVERNOR)
 
     def test_reservations_are_included_in_account_and_symbol_risk(self):
         measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
@@ -242,7 +246,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_reservation_release_requires_flat_history(self):
         verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
-        for token in ("PositionSelect(symbol)", "HasMatchingPositionOrOrder", "HistorySelectByPosition",
+        self.assertNotIn("PositionSelect(symbol)", verify)
+        for token in ("HasMatchingPositionOrOrder", "HistorySelectByPosition",
                       "DEAL_POSITION_ID", "DEAL_ENTRY_INOUT", "DEAL_VOLUME",
                       "DEAL_REASON_SL", "DEAL_REASON_EXPERT"):
             self.assertIn(token, verify)

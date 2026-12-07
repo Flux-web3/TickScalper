@@ -156,10 +156,11 @@ private:
       return -1;
      }
 
-   int FindActiveSymbolReservation(STR1_Reservation &rows[],const string symbol)
+   int FindActiveStrategySymbolReservation(STR1_Reservation &rows[],const string symbol,const string strategy)
      {
       for(int i=0;i<ArraySize(rows);i++)
-         if(rows[i].state!=STR1_RESERVATION_RELEASED && rows[i].symbol==symbol)
+         if(rows[i].state!=STR1_RESERVATION_RELEASED &&
+            rows[i].symbol==symbol && rows[i].strategy_id==strategy)
             return i;
       return -1;
      }
@@ -532,7 +533,7 @@ private:
          policy.max_margin_use_percent_equity<=0.0 ||
          policy.max_margin_use_percent_equity>4.0 ||
          policy.max_daily_loss_currency<=0.0 ||
-         policy.max_open_positions<1 || policy.max_open_positions>2 ||
+         policy.max_open_positions<1 || policy.max_open_positions>4 ||
          policy.commission_reserve_per_lot<0.0 ||
          policy.swap_reserve_per_lot<0.0 ||
          policy.slippage_reserve_per_lot<0.0 ||
@@ -858,7 +859,7 @@ private:
          reason="ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED";
          return false;
         }
-      if(FindActiveSymbolReservation(rows,intent.symbol)>=0)
+      if(FindActiveStrategySymbolReservation(rows,intent.symbol,intent.strategy_id)>=0)
         {
          reason="ACTIVE_SYMBOL_ALREADY_RESERVED";
          return false;
@@ -1186,11 +1187,6 @@ private:
          reason="POSITION_IDENTIFIER_REQUIRED_FOR_RELEASE";
          return false;
         }
-      if(PositionSelect(symbol))
-        {
-         reason="SYMBOL_POSITION_STILL_OPEN";
-         return false;
-        }
       if(HasMatchingPositionOrOrder(symbol,magic))
         {
          reason="OWNED_POSITION_OR_ORDER_STILL_EXISTS";
@@ -1323,6 +1319,51 @@ public:
      }
 
    bool IsInitialized(void) { return m_initialized; }
+
+   // Resolve one strategy-owned reservation without confusing another strategy
+   // that may own a position on the same symbol on a hedging account.
+   bool FindActiveReservationForPosition(const string symbol,const ulong magic,
+                                         STR1_Reservation &reservation,string &reason)
+     {
+      reason="";
+      if(!m_initialized || symbol=="" || magic==0)
+        {
+         reason="GOVERNOR_NOT_READY_OR_POSITION_KEY_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int found=-1;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].state==STR1_RESERVATION_RELEASED ||
+            rows[i].symbol!=symbol || rows[i].magic_number!=magic)
+            continue;
+         if(found>=0)
+           {
+            reason="MULTIPLE_ACTIVE_RESERVATIONS_FOR_STRATEGY_SYMBOL_MAGIC";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         found=i;
+        }
+      if(found<0)
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         reason="";
+         return false;
+        }
+      CopyReservation(reservation,rows[found]);
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
 
    bool RebindAccountRiskPolicy(const STR1_RiskPolicy &policy,
                                 const string operator_confirmation,string &reason)
@@ -1493,7 +1534,23 @@ public:
          decision.reason=reason;
          return false;
         }
+      if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+        {
+         reason="HEDGING_ACCOUNT_REQUIRED_FOR_INDEPENDENT_SAME_SYMBOL_STRATEGIES";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
+         decision.reason=reason;
+         return false;
+        }
       string auth_product=STR1_LocalProductForStrategy(intent.strategy_id);
+#ifdef STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE
+      if(auth_product=="")
+        {
+         reason="UNKNOWN_STRATEGY_ID";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
+         decision.reason=reason;
+         return false;
+        }
+#else
       if(auth_product=="" || !STR1_LocalLicenseIsActiveFor(auth_product))
         {
          reason="LOCAL_LICENSE_NOT_ACTIVE_FOR_STRATEGY";
@@ -1501,6 +1558,7 @@ public:
          decision.reason=reason;
          return false;
         }
+#endif
       if(!ValidatePolicy(policy,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_POLICY;
@@ -1631,14 +1689,6 @@ public:
         }
       decision.account_risk_before=current_risk;
       decision.symbol_risk_before=symbol_risk;
-      if(PositionSelect(intent.symbol))
-        {
-         reason="SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE";
-         decision.reason_code=STR1_RISK_SYMBOL_ALREADY_EXPOSED;
-         decision.reason=reason;
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
       if(open_count>=policy.max_open_positions)
         {
          reason="MAX_OPEN_POSITION_COUNT_REACHED";
@@ -1961,12 +2011,24 @@ public:
       // The actual broker position must be the exact position opened by this
       // reservation. If ownership cannot be proved, block the account.
       bool exact_position=false;
-      if(PositionSelect(intent.symbol))
+      for(int position_index=0;position_index<PositionsTotal();position_index++)
         {
-         exact_position=((ulong)PositionGetInteger(POSITION_IDENTIFIER)==position_id &&
-                         (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number &&
-                         PositionGetInteger(POSITION_TYPE)==
-                           (intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL));
+         ulong position_ticket=PositionGetTicket(position_index);
+         if(position_ticket==0)
+           {
+            reason="POST_FILL_POSITION_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==intent.symbol &&
+            (ulong)PositionGetInteger(POSITION_IDENTIFIER)==position_id &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number &&
+            PositionGetInteger(POSITION_TYPE)==
+              (intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+           {
+            exact_position=true;
+            break;
+           }
         }
       if(!exact_position)
         {
@@ -2193,12 +2255,24 @@ public:
          return false;
         }
       string auth_product=STR1_LocalProductForStrategy(intent.strategy_id);
-      if(MQLInfoInteger(MQL_TESTER) || auth_product=="" ||
-         !STR1_LocalLicenseIsActiveFor(auth_product))
+      if(MQLInfoInteger(MQL_TESTER))
+        {
+         reason="STRATEGY_TESTER_NOT_ALLOWED_FOR_E1_E2_DEMO_EXECUTION";
+         return false;
+        }
+#ifdef STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE
+      if(auth_product=="")
+        {
+         reason="UNKNOWN_STRATEGY_ID";
+         return false;
+        }
+#else
+      if(auth_product=="" || !STR1_LocalLicenseIsActiveFor(auth_product))
         {
          reason="LOCAL_LICENSE_NOT_ACTIVE_FOR_STRATEGY";
          return false;
         }
+#endif
       if(!policy.master_enabled || !ValidatePolicy(policy,reason) ||
          !AccountMatchesPolicy(policy) || decision.policy_id!=policy.policy_id)
         {
