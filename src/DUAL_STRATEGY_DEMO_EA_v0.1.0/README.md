@@ -20,6 +20,6 @@ Private owner-test EA containing independently switchable STR-01 tick momentum a
 
 ## Outstanding risk-control caveat
 
-The E2 daily-loss calculation still needs correction and adversarial testing: all deal types since broker-server midnight are summed with aggregate floating PnL, so deposits/credits and floating gains can distort the result. The daily-loss currency threshold is fixed from equity at first policy binding, not automatically recalculated each broker day. **Do not enable master trading until this is corrected and retested.**
+The E2 daily-loss calculation has now been corrected in source: external cash movements are excluded, unsupported corrections/cancelled trades fail closed, and only negative floating PnL is added so open gains cannot offset realised losses. Floating losses from older positions are included conservatively. The daily-loss currency threshold remains fixed from equity at first policy binding; it does not automatically recalculate each broker day. The correction still requires native compilation and adversarial/terminal tests before master trading is enabled.
 
 See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) and [PR #19](https://github.com/Flux-web3/TickScalper/pull/19). No LIVE use, community distribution or profitability claim is approved.
