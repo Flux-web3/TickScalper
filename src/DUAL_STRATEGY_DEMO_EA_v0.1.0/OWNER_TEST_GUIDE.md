@@ -3,11 +3,10 @@
 ## Verified build
 
 - Source commit: `ad68f191bd6c2ccf3b9d78a0713318946d140f5f`.
-- CI: [native MetaEditor build 47883556510](https://github.com/Flux-web3/TickScalper/actions/runs/47883556510), artifact 16088811563.
-- MetaEditor/terminal 5.0.0.6380; 7/7 targets at 0 errors / 0 warnings; 58/58 manifest entries verified.
-- Dual EA SHA-256: `E5D29A813FD97531AB82985F12483F4C85A5F457563E4B1BC3BD1F2C6754B760`.
+- The prior STR-02-only build [47883556510](https://github.com/Flux-web3/TickScalper/actions/runs/47883556510) passed 7/7 targets, but it predates the E2 daily-loss correction.
+- The first daily-loss build [47884240311](https://github.com/Flux-web3/TickScalper/actions/runs/47884240311) failed on an invalid MQL5 tax-deal enum spelling. The source now uses `DEAL_TAX`; a fresh native build and artifact/manifest verification are required.
 
-The prior EX5 from run 47878669600 is superseded. Use only the binary from the verified build above.
+**No current EX5 is approved for trading.** Do not use artifacts from runs 47878669600 or 47883556510 for this revised source.
 
 ## Mandatory risk hold
 
