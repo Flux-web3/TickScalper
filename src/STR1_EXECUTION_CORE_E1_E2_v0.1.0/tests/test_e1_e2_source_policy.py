@@ -149,10 +149,16 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("matched[reservation_index]=true", GOVERNOR)
         self.assertIn("open_position_count++", GOVERNOR)
 
-    def test_daily_loss_includes_realised_costs_and_current_floating_pnl(self):
+    def test_daily_loss_excludes_cashflows_and_never_nets_floating_gains(self):
         daily = GOVERNOR.split("bool CalculateDailyNetPnl", 1)[1].split("int FindRowsAndCheckDuplicate", 1)[0]
-        for token in ("DEAL_PROFIT", "DEAL_COMMISSION", "DEAL_SWAP", "DEAL_FEE", "ACCOUNT_PROFIT"):
+        for token in ("DEAL_TYPE_BUY", "DEAL_TYPE_SELL", "DEAL_COMMISSION",
+                      "DEAL_SWAP", "DEAL_FEE", "DEAL_TYPE_BALANCE",
+                      "DEAL_TYPE_CREDIT", "DEAL_TYPE_CORRECTION",
+                      "POSITION_PROFIT", "POSITION_SWAP",
+                      "MathMin(0.0,position_net)"):
             self.assertIn(token, daily)
+        self.assertNotIn("ACCOUNT_PROFIT", daily)
+        self.assertIn("DAILY_HISTORY_CORRECTION_OR_CANCELED_TRADE_REQUIRES_RECONCILIATION", daily)
         self.assertIn("DAILY_LOSS_LIMIT_REACHED", GOVERNOR)
 
     def test_kill_switch_is_persistent_and_clear_requires_operator_confirmation(self):
