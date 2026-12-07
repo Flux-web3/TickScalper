@@ -53,6 +53,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("CopyRates(symbol,PERIOD_M1,1,needed,bars)", self.str2)
         self.assertIn("double displacement=bars[0].close-bars[lookback_bars].close", self.str2)
         self.assertIn("double change=bars[i].close-bars[i+1].close", self.str2)
+        self.assertIn("const int max_quote_age_seconds", self.str2)
+        self.assertIn("(long)now-(long)tick.time>max_quote_age_seconds", self.str2)
         self.assertIn("STR2_IsSessionOpen", self.str2)
         self.assertIn("impulse<min_impulse_atr", self.str2)
         self.assertIn("efficiency<min_directional_efficiency", self.str2)
