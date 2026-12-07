@@ -845,7 +845,7 @@ private:
             case DEAL_TYPE_COMMISSION_AGENT_MONTHLY:
             case DEAL_TYPE_CHARGE:
             case DEAL_TYPE_INTEREST:
-            case DEAL_TYPE_TAX:
+            case DEAL_TAX:
                realised+=HistoryDealGetDouble(deal,DEAL_PROFIT);
                realised+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
                realised+=HistoryDealGetDouble(deal,DEAL_SWAP);
