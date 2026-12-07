@@ -51,6 +51,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
 
     def test_str2_is_session_conditioned_and_uses_closed_m1_bars(self):
         self.assertIn("CopyRates(symbol,PERIOD_M1,1,needed,bars)", self.str2)
+        self.assertIn("double displacement=bars[0].close-bars[lookback_bars].close", self.str2)
+        self.assertIn("double change=bars[i].close-bars[i+1].close", self.str2)
         self.assertIn("STR2_IsSessionOpen", self.str2)
         self.assertIn("impulse<min_impulse_atr", self.str2)
         self.assertIn("efficiency<min_directional_efficiency", self.str2)
