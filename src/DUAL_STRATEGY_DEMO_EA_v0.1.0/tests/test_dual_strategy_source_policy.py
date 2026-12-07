@@ -25,6 +25,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn('TryOpenStrategyTrade("STR2"', self.expert)
         self.assertIn("InpSTR01MagicNumber", self.expert)
         self.assertIn("InpSTR02MagicNumber", self.expert)
+        self.assertIn("config.max_lookback_elapsed_ms=InpSTR01MaxFeatureHorizonMs", self.expert)
+        self.assertIn("InpSTR01MaxFeatureHorizonMs<=0", self.expert)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
 
     def test_shared_risk_and_execution_are_mandatory(self):

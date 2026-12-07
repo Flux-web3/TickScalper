@@ -58,6 +58,7 @@ input double InpSTR01MinDisplacementTicks=10.0;
 input double InpSTR01MinDirectionalPersistence=0.65;
 input double InpSTR01MaxSpreadTicks=25.0;
 input long   InpSTR01MaxIntertickGapMs=15000;
+input long   InpSTR01MaxFeatureHorizonMs=15000; // Maximum oldest-to-latest feature window.
 input int    InpSTR01CooldownSeconds=10;
 input double InpSTR01StopATRMultiple=1.50;
 input double InpSTR01TargetATRMultiple=2.00;
@@ -157,6 +158,7 @@ bool ValidInputs(void)
       InpSTR01MinDirectionalPersistence<0.0 || InpSTR01MinDirectionalPersistence>1.0 ||
       !MathIsValidNumber(InpSTR01MaxSpreadTicks) || InpSTR01MaxSpreadTicks<=0.0 ||
       InpSTR01MaxIntertickGapMs<=0 ||
+      InpSTR01MaxFeatureHorizonMs<=0 ||
       !MathIsValidNumber(InpSTR02MinImpulseATR) || InpSTR02MinImpulseATR<=0.0 ||
       !MathIsValidNumber(InpSTR02MinDirectionalEfficiency) ||
       InpSTR02MinDirectionalEfficiency<=0.0 || InpSTR02MinDirectionalEfficiency>1.0 ||
@@ -294,6 +296,7 @@ void EvaluateSTR01(void)
    config.min_directional_persistence=InpSTR01MinDirectionalPersistence;
    config.max_spread_ticks=InpSTR01MaxSpreadTicks;
    config.max_intertick_gap_ms=InpSTR01MaxIntertickGapMs;
+   config.max_lookback_elapsed_ms=InpSTR01MaxFeatureHorizonMs;
 
    g_str01_engine.Evaluate(g_str01_features,config,g_str01_core_decision);
    if(!g_str01_core_decision.quality_candidate)
