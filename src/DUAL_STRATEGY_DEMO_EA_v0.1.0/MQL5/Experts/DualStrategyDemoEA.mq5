@@ -350,7 +350,7 @@ void EvaluateSTR02(void)
                                     InpSTR02UseSessionFilter,
                                     InpSTR02SessionStartHour,
                                     InpSTR02SessionEndHour,
-                                    InpMaxSpreadPoints,signal))
+                                    InpMaxSpreadPoints,InpMaxQuoteAgeSeconds,signal))
      {
       g_str02_decision=signal;
       g_str02_signal.reason=signal.reason;
