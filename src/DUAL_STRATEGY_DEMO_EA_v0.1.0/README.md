@@ -14,12 +14,12 @@ Private owner-test EA containing independently switchable STR-01 tick momentum a
 ## Audited source and build
 
 - Source commit: `ad68f191bd6c2ccf3b9d78a0713318946d140f5f`.
-- Native build: [CI run 47883556510](https://github.com/Flux-web3/TickScalper/actions/runs/47883556510); artifact 16088811563.
+- STR-02 build [47883556510](https://github.com/Flux-web3/TickScalper/actions/runs/47883556510) passed before the E2 daily-loss changes. The first daily-loss build [47884240311](https://github.com/Flux-web3/TickScalper/actions/runs/47884240311) failed because the tax deal enum was incorrectly named; source now uses documented `DEAL_TAX`. A fresh full build is required.
 - MetaEditor/terminal 5.0.0.6380; 7/7 targets compiled with 0 errors / 0 warnings; 58/58 manifest entries independently verified.
-- Dual EA SHA-256: `E5D29A813FD97531AB82985F12483F4C85A5F457563E4B1BC3BD1F2C6754B760`.
+- The earlier dual EA SHA-256 `E5D29A813FD97531AB82985F12483F4C85A5F457563E4B1BC3BD1F2C6754B760` does not include the daily-loss correction and is not the current binary.
 
 ## Outstanding risk-control caveat
 
-The E2 daily-loss calculation has now been corrected in source: external cash movements are excluded, unsupported corrections/cancelled trades fail closed, and only negative floating PnL is added so open gains cannot offset realised losses. Floating losses from older positions are included conservatively. The daily-loss currency threshold remains fixed from equity at first policy binding; it does not automatically recalculate each broker day. The correction still requires native compilation and adversarial/terminal tests before master trading is enabled.
+The E2 daily-loss source correction excludes external cash movements, fails closed on corrections/cancelled trades, and adds only negative floating PnL so open gains cannot offset realised losses. Older floating losses are included conservatively. The tax deal enum spelling was corrected after the first compiler attempt; a fresh native build and adversarial/terminal tests remain required. The daily-loss currency threshold is fixed from equity at first policy binding and does not automatically recalculate each broker day.
 
 See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) and [PR #19](https://github.com/Flux-web3/TickScalper/pull/19). No LIVE use, community distribution or profitability claim is approved.
