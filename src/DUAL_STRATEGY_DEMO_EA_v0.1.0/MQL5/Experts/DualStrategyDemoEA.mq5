@@ -348,6 +348,12 @@ void EvaluateSTR02(void)
       return;
      }
 
+   if(signal.last_closed_bar_time<=g_last_str02_bar)
+     {
+      g_str02_signal.reason="WAITING_FOR_NEW_CLOSED_M1_BAR";
+      return;
+     }
+   g_last_str02_bar=signal.last_closed_bar_time;
    g_str02_decision=signal;
    g_str02_signal.active=true;
    g_str02_signal.direction=signal.direction;

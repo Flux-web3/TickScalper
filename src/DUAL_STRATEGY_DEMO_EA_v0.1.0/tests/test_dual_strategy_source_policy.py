@@ -53,6 +53,10 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("OrderSend(", self.str2)
         self.assertNotIn("CTrade", self.str2)
 
+    def test_str2_only_generates_one_signal_per_closed_m1_bar(self):
+        self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
+        self.assertIn("g_last_str02_bar=signal.last_closed_bar_time", self.expert)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
