@@ -56,6 +56,7 @@ bool STR2_EvaluateSessionMomentum(const string symbol,
                                   const int session_start_hour,
                                   const int session_end_hour,
                                   const int max_spread_points,
+                                  const int max_quote_age_seconds,
                                   SSTR2Signal &signal)
   {
    STR2_ClearSignal(signal);
@@ -69,7 +70,7 @@ bool STR2_EvaluateSessionMomentum(const string symbol,
       !MathIsValidNumber(min_impulse_atr) || min_impulse_atr<=0.0 ||
       !MathIsValidNumber(min_directional_efficiency) ||
       min_directional_efficiency<=0.0 || min_directional_efficiency>1.0 ||
-      max_spread_points<=0)
+      max_spread_points<=0 || max_quote_age_seconds<1 || max_quote_age_seconds>10)
      {
       signal.reason="INVALID_STR2_PARAMETERS";
       return(false);
@@ -91,7 +92,7 @@ bool STR2_EvaluateSessionMomentum(const string symbol,
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
       tick.bid<=0.0 || tick.ask<tick.bid ||
       (long)now-(long)tick.time<0 ||
-      (long)now-(long)tick.time>3 ||
+      (long)now-(long)tick.time>max_quote_age_seconds ||
       (tick.ask-tick.bid)/point>(double)max_spread_points)
      {
       signal.reason="QUOTE_OR_SPREAD_GATE";
