@@ -831,12 +831,76 @@ private:
             reason="DAILY_HISTORY_DEAL_READ_FAILED";
             return false;
            }
-         realised+=HistoryDealGetDouble(deal,DEAL_PROFIT);
-         realised+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
-         realised+=HistoryDealGetDouble(deal,DEAL_SWAP);
-         realised+=HistoryDealGetDouble(deal,DEAL_FEE);
+
+         ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
+         switch(deal_type)
+           {
+            // Trading PnL and trading costs are included.
+            case DEAL_TYPE_BUY:
+            case DEAL_TYPE_SELL:
+            case DEAL_TYPE_COMMISSION:
+            case DEAL_TYPE_COMMISSION_DAILY:
+            case DEAL_TYPE_COMMISSION_MONTHLY:
+            case DEAL_TYPE_COMMISSION_AGENT_DAILY:
+            case DEAL_TYPE_COMMISSION_AGENT_MONTHLY:
+            case DEAL_TYPE_CHARGE:
+            case DEAL_TYPE_INTEREST:
+            case DEAL_TYPE_TAX:
+               realised+=HistoryDealGetDouble(deal,DEAL_PROFIT);
+               realised+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
+               realised+=HistoryDealGetDouble(deal,DEAL_SWAP);
+               realised+=HistoryDealGetDouble(deal,DEAL_FEE);
+               break;
+
+            // External cash movements and non-trading distributions must not
+            // offset trading losses in the daily risk calculation.
+            case DEAL_TYPE_BALANCE:
+            case DEAL_TYPE_CREDIT:
+            case DEAL_TYPE_BONUS:
+            case DEAL_DIVIDEND:
+            case DEAL_DIVIDEND_FRANKED:
+               break;
+
+            // Corrections/cancelled trades need operator reconciliation; do
+            // not infer daily PnL from a rewritten trade history.
+            case DEAL_TYPE_CORRECTION:
+            case DEAL_TYPE_BUY_CANCELED:
+            case DEAL_TYPE_SELL_CANCELED:
+               reason="DAILY_HISTORY_CORRECTION_OR_CANCELED_TRADE_REQUIRES_RECONCILIATION";
+               return false;
+
+            default:
+               reason="DAILY_HISTORY_UNSUPPORTED_DEAL_TYPE_"+(string)deal_type;
+               return false;
+           }
         }
-      daily_net=realised+AccountInfoDouble(ACCOUNT_PROFIT);
+
+      // Count each open position's loss, but never allow floating gains to
+      // offset today's realised losses. This is deliberately conservative:
+      // an older losing position may cause an earlier daily halt.
+      double floating_losses=0.0;
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         ulong position_ticket=PositionGetTicket(p);
+         if(position_ticket==0)
+           {
+            reason="DAILY_FLOATING_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         double position_profit=PositionGetDouble(POSITION_PROFIT);
+         double position_swap=PositionGetDouble(POSITION_SWAP);
+         double position_net=position_profit+position_swap;
+         if(!MathIsValidNumber(position_profit) ||
+            !MathIsValidNumber(position_swap) ||
+            !MathIsValidNumber(position_net))
+           {
+            reason="DAILY_FLOATING_POSITION_PNL_INVALID";
+            return false;
+           }
+         floating_losses+=MathMin(0.0,position_net);
+        }
+
+      daily_net=realised+floating_losses;
       if(!MathIsValidNumber(daily_net))
         {
          reason="DAILY_NET_PNL_NONFINITE";
