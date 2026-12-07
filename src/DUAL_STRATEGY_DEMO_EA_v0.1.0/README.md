@@ -16,7 +16,7 @@ Private owner-test EA containing independently switchable STR-01 tick momentum a
 - Source commit: `ad68f191bd6c2ccf3b9d78a0713318946d140f5f`.
 - STR-02 build [47883556510](https://github.com/Flux-web3/TickScalper/actions/runs/47883556510) passed before the E2 daily-loss changes. The first daily-loss build [47884240311](https://github.com/Flux-web3/TickScalper/actions/runs/47884240311) failed because the tax deal enum was incorrectly named; source now uses documented `DEAL_TAX`. A fresh full build is required.
 - MetaEditor/terminal 5.0.0.6380; 7/7 targets compiled with 0 errors / 0 warnings; 58/58 manifest entries independently verified.
-- The earlier dual EA SHA-256 `E5D29A813FD97531AB82985F12483F4C85A5F457563E4B1BC3BD1F2C6754B760` does not include the daily-loss correction and is not the current binary.
+- Dual EA SHA-256: `F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`.
 
 ## Outstanding risk-control caveat
 
