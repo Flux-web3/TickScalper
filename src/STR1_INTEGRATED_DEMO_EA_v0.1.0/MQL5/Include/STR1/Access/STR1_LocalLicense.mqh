@@ -88,11 +88,11 @@ bool STR1_LicenseReadBinary(const string path,uchar &data[],int &data_size)
       FileClose(handle);
       return(false);
      }
-   int read=FileReadArray(handle,data,0,(int)size);
+   uint read=FileReadArray(handle,data,0,(uint)size);
    FileClose(handle);
-   if(read!=(int)size)
+   if(read!=(uint)size)
       return(false);
-   data_size=read;
+   data_size=(int)read;
    return(true);
   }
 
@@ -371,7 +371,7 @@ bool STR1_LocalLicenseInitialize(const long expected_login,const string product,
       return(false);
      }
    if(company!="Tickmill" || server!="Tickmill-Demo" || account_mode!="DEMO" ||
-      company!=terminal_company && StringFind(terminal_company,company)<0 ||
+      (company!=terminal_company && StringFind(terminal_company,company)<0) ||
       server!=terminal_server)
      {
       reason="LICENSE_BROKER_OR_ACCOUNT_MODE_MISMATCH";
