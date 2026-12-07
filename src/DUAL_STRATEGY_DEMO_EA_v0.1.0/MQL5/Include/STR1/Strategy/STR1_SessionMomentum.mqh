@@ -108,7 +108,7 @@ bool STR2_EvaluateSessionMomentum(const string symbol,
       return(false);
      }
 
-   double displacement=bars[0].close-bars[lookback_bars-1].close;
+   // Match the full lookback_bars interval path below: bars[0] is the\n   // newest closed bar and bars[lookback_bars] is the oldest endpoint.\n   double displacement=bars[0].close-bars[lookback_bars].close;
    double path_length=0.0;
    double atr_sum=0.0;
    for(int i=0;i<lookback_bars;i++)
