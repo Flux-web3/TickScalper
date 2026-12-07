@@ -7,6 +7,7 @@ on:
       - feature/str01-shared-execution-risk-core-e1-e2-v0.1.0-review-r2
       - feature/str01-integrated-demo-ea-v0.1.0
       - feature/str01-str02-runtime-auth-execution-integration-v0.2.0
+      - feature/dual-strategy-demo-ea-v0.1.0
   pull_request:
     paths:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
