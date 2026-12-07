@@ -26,6 +26,7 @@ input bool   InpEnableSTR02=true;          // STR-02 can be disabled without dis
 input string InpRunId="OWNER_DEMO_TEST_01";
 input bool   InpRiskInputsConfirmed=false;
 input bool   InpCostModelConfirmed=false;
+input datetime InpTradingStartServerTime=0; // Set the SAME future Tickmill server time on both charts.
 input string InpRebindRiskPolicyConfirmation=""; // Only use when flat and deliberately changing the saved policy.
 
 input group "01 - Independent strategy identity"
@@ -170,6 +171,11 @@ bool ValidInputs(void)
       !MathIsValidNumber(InpOtherFeeReservePerLot) ||
       InpRoundTurnCommissionReservePerLot<0.0 || InpSwapReservePerLot<0.0 ||
       InpSlippageReservePerLot<0.0 || InpOtherFeeReservePerLot<0.0)
+      return(false);
+
+   if(InpEnableMasterTrading &&
+      (InpTradingStartServerTime<=0 ||
+       InpTradingStartServerTime<=TimeTradeServer()+120))
       return(false);
 
    if(!InpEnableSTR01 && !InpEnableSTR02)
@@ -401,7 +407,8 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
 
    datetime now=TimeTradeServer();
-   if(now<=0 || (last_entry>0 && now-last_entry<cooldown_seconds))
+   if(now<=0 || now<InpTradingStartServerTime ||
+      (last_entry>0 && now-last_entry<cooldown_seconds))
       return;
 
    ulong existing_ticket=0,existing_position_id=0;
@@ -672,10 +679,11 @@ int OnInit(void)
      }
 
    g_initialised=true;
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.0 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s",
+   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.0 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start_server=%s",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
-               (InpEnableMasterTrading ? "ON" : "OFF"));
+               (InpEnableMasterTrading ? "ON" : "OFF"),
+               TimeToString(InpTradingStartServerTime,TIME_DATE|TIME_MINUTES));
    Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
    if(InpEnableMasterTrading && (!InpRiskInputsConfirmed || !InpCostModelConfirmed))
       Print("TRADING BLOCKED: confirm risk inputs and enter broker-specific commission/swap/slippage reserves before enabling entries.");

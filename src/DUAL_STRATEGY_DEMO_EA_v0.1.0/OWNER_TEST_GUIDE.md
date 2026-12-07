@@ -13,16 +13,19 @@ The EA's master trading switch is OFF by default. The two strategies are separat
 5. Attach the EA to the exact EURUSD Market Watch symbol. Attach a second instance to the exact XAUUSD Market Watch symbol.
 6. Keep the shared risk and cost inputs identical on both charts. Use different Run IDs for each chart.
 
-## Inputs to check
+## Inputs to check before attaching both charts
 - Keep **InpEnableSTR01 = true** and **InpEnableSTR02 = true** for the combined test. Each can be disabled without disabling the other.
-- Use different Magic Numbers for STR-01 and STR-02. The defaults are already different; keep them different.
+- Use different Magic Numbers for STR-01 and STR-02. Keep the defaults different.
 - Keep **InpRequestedVolumeLots = 0.01** for the first run.
-- Check the Tickmill account currency, commission, swap and likely slippage. Enter conservative values in the four `...ReservePerLot` inputs. These are account-currency amounts per lot, not percentages.
-- Review the per-trade and account risk percentages. The EA hard caps order volume at 0.01 lots and account margin use at 4% of equity.
+- Check the Tickmill account currency, commission, swap and likely slippage. Enter accurate or conservative values in the four `...ReservePerLot` inputs. These are account-currency amounts per lot, not percentages. Do not confirm the cost model while these values are unknown.
+- Review the risk percentages. The EA caps order volume at 0.01 lots and account margin use at 4% of equity.
+- Set **InpSTR01MaxFeatureHorizonMs** to a suitable provisional maximum; the default is 15,000 milliseconds.
 - For STR-02, set the session start/end using **Tickmill broker-server time**, not your PC clock.
-- The STR-01 and STR-02 thresholds, ATR stops/targets, session window and cooldowns are provisional. Record any changes in your test notes.
+- STR-01/STR-02 thresholds, ATR stops/targets, session window and cooldowns are provisional. Record any changes.
 
-When all risk and cost values are checked, set **InpRiskInputsConfirmed = true** and **InpCostModelConfirmed = true**. Then turn MT5 **Algo Trading ON**, and set **InpEnableMasterTrading = true** on both chart instances. The EA independently checks terminal/account permissions before sending orders.
+**Important for the shared risk policy:** configure all inputs before starting either chart. Use the same account-risk, cost-reserve and maximum-spread settings on both charts. Set **InpRiskInputsConfirmed = true**, **InpCostModelConfirmed = true** and **InpEnableMasterTrading = true** on both chart instances. Set the exact same **InpTradingStartServerTime** on both charts, at least two minutes in the future according to Tickmill server time. This gives both instances time to initialise with the same account equity and risk-policy snapshot before either can submit an order. Do not change risk inputs or reattach one chart after trading begins. The EA refuses a master-enabled configuration whose start time is missing or less than two minutes away.
+
+Then turn MT5 **Algo Trading ON**. The EA independently checks terminal/account permissions before sending orders.
 
 ## Test sequence
 1. Run STR-01 alone on EURUSD: set STR-02 off. Record entries, server-side SL/TP, exits and logs.
