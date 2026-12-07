@@ -1,4 +1,5 @@
 name: TickScalper Native MetaEditor Build
+# Audit rebuild after STR-02 M1-window and quote-age corrections.
 
 on:
   push:
