@@ -11,9 +11,9 @@ The prior EX5 from run 47878669600 is superseded. Use only the binary from the v
 
 ## Mandatory risk hold
 
-A further E2 audit found that daily-loss PnL currently sums all deal types since broker-server midnight and adds aggregate account floating PnL. Deposits/credits can distort realised PnL, and floating gains can offset realised losses. The daily-loss currency threshold is derived from equity when the shared policy is first bound and does not automatically recalculate each broker day.
+A further E2 audit found a daily-loss accounting defect. It has been corrected in source: external cash movements are excluded; corrections/cancelled trades fail closed pending reconciliation; only negative floating PnL is added, so floating gains cannot offset realised losses. This deliberately counts floating losses from older positions and may trigger an earlier halt. The daily-loss currency threshold remains fixed from equity at first policy binding and does not automatically recalculate each broker day.
 
-**Do not enable `InpEnableMasterTrading` or submit trades until this calculation is corrected and adversarially tested.** Installation/startup checks may be performed on a dedicated DEMO account with master trading OFF. The other risk controls do not replace this missing validation.
+**Do not enable `InpEnableMasterTrading` or submit trades until the corrected source passes native compilation and adversarial/terminal tests.** Installation/startup checks may be performed on a dedicated DEMO account with master trading OFF.
 
 ## Before attaching
 
