@@ -31,6 +31,12 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("now<InpTradingStartServerTime", self.expert)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
 
+    def test_daily_loss_limit_defaults_to_ten_percent_and_remains_editable(self):
+        self.assertIn("input double InpDailyLossLimitPercent=10.00;", self.expert)
+        self.assertIn("InpDailyLossLimitPercent>10.0", self.expert)
+        self.assertIn("g_policy.max_daily_loss_currency=equity*InpDailyLossLimitPercent/100.0;", self.expert)
+        self.assertIn("g_governor.RebindAccountRiskPolicy", self.expert)
+
     def test_shared_risk_and_execution_are_mandatory(self):
         self.assertIn("EvaluateAndReserve", self.expert)
         self.assertIn("SubmitMarketOnce", self.expert)
