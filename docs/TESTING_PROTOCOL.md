@@ -1,79 +1,88 @@
-# TickScalper — Current Testing and Release Protocol
+# TickScalper — current testing and release protocol
 
-**Status date:** 22 November 2026  
-**Current owner stage:** PR #18 — STR-01 Integrated DEMO Observer v0.1.0  
-**Broker/account:** Tickmill MT5 DEMO only  
-**Instruments:** EURUSD and XAUUSD, each with its exact Market Watch symbol  
-**Mode for the next owner run:** data-only; no candidate, intent or broker order
+**Status date:** 8 December 2026  
+**Current build:** PR #19 — private dual-strategy DEMO EA  
+**Broker/account:** Tickmill MT5 DEMO, hedging account only  
+**Symbols:** exact EURUSD and XAUUSD Market Watch names  
+**Allowed now:** installation and no-trade startup checks only
 
-## 1. Current build boundary
+## 1. Verified build
 
-PR #18 is draft, open and unmerged. The integrated EA reuses the v0.4.2 loss-aware collector and adds fail-closed STR-01 candidate checks plus an E3 mapping to the existing E1/E2 TradeIntent contract. It is still a **read-only observer**:
+Use only [artifact 16089670739](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174/artifacts/16089670739) from [build run 47884875174](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174).
 
-- No E1 execution adapter or E2 account risk governor is invoked.
-- No OrderSend, OrderCheck, CTrade or position-mutation API is present.
-- The E3 submission switch is compile-time false.
-- `PREPARED_HELD` is local intent evidence only; it is not risk approval or an order.
-- `CAPTURE_ARMED` means recorder-ready only.
+- Compiled MQL5 source commit: `bd8313b2b3d44dcd81728431854d5f4fa09236bc`
+- MetaEditor/MT5: 5.0.0.6380
+- Native build: 7/7 targets, 0 errors, 0 warnings
+- Package check: 58/58 files
+- EA SHA-256: `F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`
 
-Use the PR #18 package's `IntegratedEA/STR1_IntegratedDemoObserver.ex5` and the owner runbook bundled with that artifact. Use the current branch's E3 acceptance matrix, not the older matrix copy embedded in the original CI ZIP. The selected artifact's `manifest.json` and `compile-results.json` are authoritative for its source commit, binaries and hashes.
+A successful build confirms compilation and package checks only. It does not prove safe broker execution, risk behaviour or profitability.
 
-## 2. Immediate owner test — data-only capture
+## 2. Current owner check — attach without trading
 
-Run one chart instance per instrument in the same Tickmill-Demo terminal. Use separate Run IDs and evidence folders.
+Follow the [Dual Strategy DEMO EA owner test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
 
-1. Download and retain the exact PR #18 artifact. Verify the outer artifact SHA-256 and the inner `TickScalper_MT5_build.zip` SHA-256 against the download record/package documentation. Extract the package.
-2. Copy `IntegratedEA/STR1_IntegratedDemoObserver.ex5` to the terminal data folder `MQL5/Experts/TickScalper/`. Refresh MT5 Navigator.
-3. Attach it to the exact EURUSD Market Watch symbol. Repeat on the exact XAUUSD Market Watch symbol. Do not guess or normalise suffixes.
-4. Set the account inputs exactly:
-   - `InpBrokerProfile = STR1_PROFILE_TICKMILL_DEMO`
-   - `InpAccountServer = STR1_SERVER_TICKMILL_DEMO`
-   - `InpAccountLabel` = Raw Demo or Classic Demo to match the actual account
-   - a unique `InpTesterId` (2–32 chars: letters, digits, underscore, hyphen)
-   - descriptive `InpSessionLabel`, the actual PC timezone label, and truthful OS time-sync status
-5. Keep the data-only inputs:
-   - `InpEvaluateResearchSignals = false`
-   - `InpExpectedInstrumentProfileId = ""`
-   - `InpExpectedSymbol = ""`
-   - all parameter, net-edge, protective-exit, tick-flag review, session, volatility, owner-risk and cost approvals = false
-   - intent magic, volume, stop, target, max risk, max spread and max quote age = zero/default
-6. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading option unchecked. Do not run E0/E1/E2 probes as part of this capture. Do not place manual orders.
-7. Allow the capture to complete and detach cleanly. Record terminal build, exact symbol, account/server profile labels, tester/run IDs, date/time, source commit and EX5 SHA. Confirm no order, deal or position was created.
+1. Use a dedicated Tickmill-Demo hedging account in one MT5 terminal. Start with no unrelated open positions or pending orders.
+2. Install `DualStrategyEA/DualStrategyDemoEA.ex5` in `MQL5/Experts/TickScalper/` and refresh Navigator.
+3. Attach one instance to the exact EURUSD chart and one to the exact XAUUSD chart.
+4. On both charts set `InpEnableMasterTrading=false`; leave the risk and cost confirmations false; leave `InpTradingStartServerTime=0`; and leave the rebind confirmation blank.
+5. Keep MT5 Algo Trading OFF and the EA's **Allow Algo Trading** option unchecked.
+6. Check **Toolbox → Experts** on both charts for `TICKSCALPER DUAL DEMO EA v0.1.0 READY` and `master_trading=OFF`.
+7. Confirm that no new order, deal or position was created.
 
-Do not enable research evaluation to test whether the EA loads. Candidate mode requires exact symbol/profile identity, calibrated approvals, a post-arm live quote, clean collector data and all session/volatility/exposure/cooldown gates.
+Use a different `InpRunId` on each chart. Keep each strategy's Magic Number the same across charts and keep STR-01 and STR-02 Magic Numbers different. Keep shared risk and cost inputs identical on both charts.
 
-## 3. Evidence required for each instrument
+Stop on an initialization error, wrong broker/account/symbol, risk-ledger error or any unexpected order/position. Do not edit the shared risk files.
 
-Preserve the following original files from `MQL5/Files/TickScalper/STR1_INTEGRATED_DEMO_EA_v0.1.0/`:
+## 3. Daily-loss checks — required before enabling trade entry
 
-1. `raw_quotes`
-2. `ontick_callbacks`
-3. `poll_log`
-4. `run_events`
-5. `feature_samples`
-6. `symbol_snapshot`
-7. `run_summary`
+The corrected E2 calculation is in the verified build:
 
-Also include the complete MT5 Experts log covering attach through detach, saved EA `.set` inputs, a short test-notes file, and a screenshot showing the exact chart symbol and final state. Preserve one run folder per instrument. Do not edit, rename or merge the seven CSVs. Redact account numbers, personal identifiers, IP addresses and local device paths from shared screenshots/logs.
+- Deposits and credits are excluded from trading P&L.
+- Trading results and trading costs are counted.
+- Corrections, cancelled trades and unsupported history entries fail closed and require reconciliation.
+- Negative floating PnL is added; floating profits cannot offset realised losses.
+- Losses on older open positions are included conservatively.
+- The daily-loss cash threshold is fixed from equity when the shared risk policy is first bound. It does not automatically recalculate at each broker-day change.
 
-The run is **not PASS** merely because the EA attaches or displays ARMED. Require a clean final run summary, complete streams, no unresolved collector/recovery/queue/write fault, and zero orders/deals/positions. Keep failed or incomplete captures as evidence; do not repair or relabel them.
+Before enabling trade entry, test at least: deposits/withdrawals, commissions and fees, positions held over midnight, offsetting open winners and losers, corrected/cancelled history entries, unsupported deal types and broker-day rollover. Verify that the ledger never understates loss or releases risk before positions and costs are reconciled.
 
-Upload each run separately using the E3 evidence section in [docs/GITHUB_WORKFLOW.md](GITHUB_WORKFLOW.md). Do not place two instruments or multiple runs in one folder.
+These tests and owner-terminal acceptance are still outstanding. Keep master trading OFF until they are reviewed and accepted.
 
-## 4. Ordered acceptance after data-only runs
+## 4. Remaining DEMO runtime acceptance
 
-1. Review each instrument's quote flags, Bid/Ask consistency, collector/callback age, cursor continuity, duplicates/gaps, queues, flush and final reconciliation.
-2. Replay exact-profile Tickmill-Demo EURUSD and XAUUSD data chronologically; keep instrument profiles and datasets separate.
-3. Run the compiled E3 synthetic bridge probe in owner MT5, then test post-arm quote scheduling, held-intent telemetry and two-chart same-symbol lease contention under controlled conditions.
-4. Separately complete E0 negative preflight and supervised DEMO BUY/SELL → acknowledgement/fill → initial server-side SL → close → flat History reconciliation.
-5. Separately complete E1/E2 native terminal ledger, restart/crash, concurrency, duplicate/ambiguous outcome, risk-boundary and HALT/CLEAR tests.
-6. Freeze per-instrument parameters and validate executable-side costs, net edge, protective exits and chronological out-of-sample performance.
-7. Only after all prerequisites pass may a separate submission-capable DEMO integration be designed and reviewed. It must request E2 risk admission before E1 execution.
+After the daily-loss gate passes, obtain separate owner approval for controlled DEMO order tests. Use both chart instances in the same terminal. Test:
 
-Each stage requires its own exact build/hash and owner evidence. A pass in one track does not close another.
+1. STR-01 alone on both symbols.
+2. STR-02 alone on both symbols.
+3. Both strategies together on both symbols.
+4. Same-symbol ownership: one strategy must never modify or close the other's position.
+5. Broker-side initial SL/TP, fills, close and final flat-history reconciliation.
+6. Restart/recovery, duplicate or uncertain order outcomes, account margin/position limits and HALT behaviour.
 
-## 5. Stop and release rules
+Do not force all four possible positions to open. A valid denial by the shared risk governor is a successful safety result.
 
-Stop and retain evidence on wrong broker/server/account mode, unsupported symbol, stale quote, collector recovery fault, incomplete cursor, queue/file failure or INVALID/INCOMPLETE summary. Do not manually delete terminal lease variables. After an abnormal stop, verify no same-symbol instance remains, fully close/restart MT5 and reattach only after restart.
+For an approved trade test only, review and confirm the real account costs and risk settings first. Then set both charts to the same strategy switches and shared risk/cost inputs. Set the same `InpTradingStartServerTime` on both charts to a Tickmill server time more than two minutes in the future. This time is only the earliest allowed entry time; it does not initialize or confirm the account risk policy. Enable master trading and MT5 Algo Trading only for the separately approved supervised test.
 
-No LIVE execution, community distribution, 48-hour pilot or profitability claim is approved. Tickmill DEMO evidence cannot establish live slippage or live fill quality.
+## 5. Strategy and market-data acceptance
+
+Keep EURUSD and XAUUSD separate. Do not copy contract assumptions or numeric parameters from one to the other.
+
+Before making a performance claim, collect and review exact-profile Tickmill data, replay it chronologically, calibrate each instrument separately, include executable Bid/Ask prices and realistic spread/commission/swap/fee/slippage costs, validate protective exits, and test on untouched out-of-sample periods. The earlier PR #15 30/30 result used EURUSD synthetic fixtures only; it is not a market replay or a PR #19 test.
+
+## 6. Evidence and stop rules
+
+For each startup check, save:
+
+- Complete MT5 Experts log and the EA `.set` file.
+- Screenshot of each chart and its Inputs.
+- Exact Market Watch symbol, terminal build, Run ID, date/time, source commit and EX5 SHA-256.
+- Confirmation that no order, deal or position was created.
+
+For an approved trade test, also save order/deal/position IDs, fill prices, volume, broker-side SL/TP, commission, swaps, fees, slippage and final position state. Keep original evidence private and redact account numbers, personal details and device paths from shared copies. Never upload passwords or investor passwords.
+
+Stop on `UNKNOWN`, `MANUAL_INTERVENTION`, persistent HALT, a missing protective stop, an ownership mismatch or an unreconciled trade. Never retry an order with an uncertain result. The shared risk files are under MT5 Common Files → `Files/TickScalper/SharedRisk`; never edit or delete them manually.
+
+## 7. Release boundary
+
+PR #19 is open, draft and unmerged. No LIVE execution, community distribution, 48-hour pilot or profitability claim is approved. The older PR #18 E3 observer and E0 harness have their own separate procedures and evidence; neither is this trading EA.
