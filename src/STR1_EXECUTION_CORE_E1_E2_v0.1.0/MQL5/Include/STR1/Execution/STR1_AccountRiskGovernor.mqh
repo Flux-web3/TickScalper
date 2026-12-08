@@ -689,6 +689,7 @@ private:
      }
 
    bool MeasureAccountExposure(STR1_Reservation &rows[],const STR1_RiskPolicy &policy,
+                               const int max_quote_age_seconds,
                                const string proposed_symbol,const string proposed_strategy,
                                double &total_risk,double &symbol_risk,
                                double &strategy_risk,double &margin_used,
@@ -757,7 +758,7 @@ private:
             return false;
            }
          long exposure_age=(long)TimeTradeServer()-(long)exposure_tick.time;
-         if(exposure_age<0 || exposure_age>30)
+         if(exposure_age<0 || exposure_age>max_quote_age_seconds)
            {
             reason="EXISTING_POSITION_QUOTE_STALE_"+symbol;
             return false;
@@ -1889,7 +1890,8 @@ public:
 
       double current_risk=0.0,symbol_risk=0.0,strategy_risk=0.0,margin_used=0.0;
       int open_count=0;
-      if(!MeasureAccountExposure(rows,policy,intent.symbol,intent.strategy_id,
+      if(!MeasureAccountExposure(rows,policy,intent.max_quote_age_seconds,
+                                 intent.symbol,intent.strategy_id,
                                  current_risk,symbol_risk,strategy_risk,
                                  margin_used,open_count,reason))
         {
@@ -2377,7 +2379,7 @@ public:
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
          tick.time<=0 || (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>30)
+         (long)TimeTradeServer()-(long)tick.time>intent.max_quote_age_seconds)
         {
          reason="POST_FILL_CURRENT_QUOTE_INVALID_OR_STALE";
          string halt_error="";
@@ -2412,7 +2414,8 @@ public:
 
       double total_risk=0.0,symbol_risk=0.0,strategy_risk=0.0,margin_used=0.0;
       int open_count=0;
-      if(!MeasureAccountExposure(rows,policy,intent.symbol,intent.strategy_id,
+      if(!MeasureAccountExposure(rows,policy,intent.max_quote_age_seconds,
+                                 intent.symbol,intent.strategy_id,
                                  total_risk,symbol_risk,strategy_risk,
                                  margin_used,open_count,reason))
         {
