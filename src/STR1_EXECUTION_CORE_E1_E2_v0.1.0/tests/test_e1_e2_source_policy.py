@@ -163,7 +163,9 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("ACCOUNT_PROFIT", daily)
         self.assertNotIn("DEAL_TYPE_TAX", daily)
         self.assertIn("DAILY_HISTORY_CORRECTION_OR_CANCELED_TRADE_REQUIRES_RECONCILIATION", daily)
-        self.assertIn("DAILY_LOSS_LIMIT_REACHED", GOVERNOR)
+        admission = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
+        self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY", admission)
+        self.assertNotIn("PersistAccountHalt", admission.split("DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY", 1)[0].split("double daily_net", 1)[-1])
 
     def test_kill_switch_is_persistent_and_clear_requires_operator_confirmation(self):
         self.assertIn(".kill", GOVERNOR)
@@ -248,8 +250,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
                       "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
                       "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
-                      "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
-                      "POST_FILL_DAILY_LOSS_LIMIT_REACHED"):
+                      "POST_FILL_MAX_POSITION_COUNT_OVERRUN"):
             self.assertIn(token, filled)
 
     def test_close_requires_owned_position_but_not_protective_stop_and_ordercheck(self):
@@ -542,10 +543,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertLess(confirm.index("governor.ValidateFilledPositionRisk"),
                         confirm.index("governor.MarkBrokerVisible"))
         filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
-        for token in ("OrderCalcProfit", "MeasureAccountExposure", "CalculateDailyNetPnl",
+        for token in ("OrderCalcProfit", "MeasureAccountExposure",
                       "PersistAccountHalt", 'AppendEvent(ledger_handle,"UNKNOWN",row,position_id',
                       "POSITION_IDENTIFIER", "POSITION_SL", "POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION"):
             self.assertIn(token, filled)
+        self.assertNotIn("CalculateDailyNetPnl", filled)
+        presend = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
+        self.assertIn("CalculateDailyNetPnl(daily_net,daily_reason)", presend)
+        self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION", presend)
 
     def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_account(self):
         filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
@@ -555,7 +560,6 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
                       "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
-                      "POST_FILL_DAILY_LOSS_LIMIT_REACHED",
                       "PersistAccountHalt(ledger_handle,breach,halt_error)"):
             self.assertIn(token, filled)
         self.assertIn('AppendEvent(ledger_handle,"UNKNOWN",row,position_id', filled)
