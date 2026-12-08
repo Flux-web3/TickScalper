@@ -191,9 +191,9 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("ManageAllStrategyPositions", timer)
 
     def test_quote_age_input_is_used_through_entire_risk_and_execution_path(self):
-        self.assertIn("intent.max_quote_age_seconds>0", self.governor)
+        self.assertIn("intent.max_quote_age_seconds<1", self.governor)
         self.assertIn("exposure_age>max_quote_age_seconds", self.governor)
-        self.assertIn("tick.time>intent.max_quote_age_seconds", self.governor)
+        self.assertIn("(long)TimeTradeServer()-(long)tick.time>intent.max_quote_age_seconds", self.governor)
         self.assertIn("intent.max_quote_age_seconds=InpMaxQuoteAgeSeconds;", self.expert)
 
     def test_status_panel_shows_all_algo_permissions(self):
