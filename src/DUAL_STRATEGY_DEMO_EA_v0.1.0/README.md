@@ -48,8 +48,8 @@ Applying updated settings preserves the saved equity reference. The separate **R
 - Exact requested-lot risk and protective prices are calculated from the same validated quote before admission; the execution adapter rechecks quote freshness and price movement before sending.
 - Position closing uses the same editable maximum quote-age setting as the entry path, but is not blocked by the entry spread ceiling. The configured deviation applies to close requests as well as entries.
 - Flat-history reconciliation accepts fully matched SL, TP, stop-out, EA and manual terminal/mobile/web exits; position ID, direction and complete entry/exit volume must still match.
-- The daily-loss stop blocks new entries for the rest of the broker-server day and is recalculated after broker-day rollover. It does not create a permanent emergency HALT.
-- A one-time **Clear Persistent Emergency Halt** input supports recovery after the underlying issue is resolved, with master trading OFF, no open positions/orders and no active reservations.
+- The daily-loss stop is checked at admission and again immediately before OrderSend. It blocks new entries for the rest of the broker-server day and is recalculated after rollover. If the threshold is crossed only after an accepted order, that protected position is reconciled/managed normally; the next entry is blocked. It does not create a permanent emergency HALT.
+- A pre-send validation failure releases its unused reservation only after the governor verifies no matching position/order exists. A one-time **Clear Persistent Emergency Halt** input supports recovery from genuine execution-integrity halts after the cause is resolved, with master trading OFF, no open positions/orders and no active reservations.
 - Empty-position reservation reconciliation is rate-limited; live-position safety checks remain active.
 - The shared reservation ledger remains exclusive and fail-closed. Any account pending order, or existing position with missing/unmeasurable stop risk, blocks new entries until the exposure is reconciled.
 - Broker-side SL/TP remains mandatory and is not removed by the EA.
