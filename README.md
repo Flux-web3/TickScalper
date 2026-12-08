@@ -1,42 +1,63 @@
 # TickScalper
 
-Native MetaTrader 5 / MQL5 tick-scalping research and execution-validation project for EURUSD and XAUUSD.
+MetaTrader 5 / MQL5 project researching and validating tick-based trading strategies for EURUSD and XAUUSD.
 
-## Current workstream — 2 December 2026
+## Current build — 8 December 2026
 
-**Next owner action:** validate the new **STR-01 Integrated DEMO Observer v0.1.0** in Tickmill-Demo, data-only mode, separately on EURUSD and XAUUSD.
+The current private owner-test EA is **PR #19 — Dual Strategy DEMO EA**. It contains STR-01 and STR-02, each independently switchable, with separate trade ownership and shared account-risk/order-handling code.
 
-- [PR #18 — Integrated DEMO EA](https://github.com/Flux-web3/TickScalper/pull/18) is draft, open and unmerged.
-- The EA is read-only. It records/reconciles market data and can prepare local `PREPARED_HELD` intent evidence only after separate research approvals. It has no OrderSend/CTrade path and cannot open, modify or close broker positions.
-- `CAPTURE_ARMED` / `ARMED` refers only to the recorder. It is not trading permission.
-- Before the EA starts, users must enter their MT5 login in `InpAuthorizedAccountNumber`. It must match the connected account and one of the seven owner-approved IDs embedded in the build; no account numbers are listed in public documentation.
-- First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
-- The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md). Use the latest successful PR #18 artifact; its README, runbook and matrix are packaged together.
+- [PR #19](https://github.com/Flux-web3/TickScalper/pull/19) is open, draft and unmerged.
+- [Verified build run 47884875174](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174) passed 7/7 native build targets with 0 errors and 0 warnings; 58/58 package files were verified.
+- [Download artifact 16089670739](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174/artifacts/16089670739).
+- Compiled MQL5 source commit: `bd8313b2b3d44dcd81728431854d5f4fa09236bc`.
+- Dual EA SHA-256: `F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`.
 
-## Current architecture
+The build passed. **Broker execution and risk behaviour have not yet passed owner-terminal testing.**
 
-| Track | Responsibility | Current boundary |
+## Current owner step — no-trade startup check
+
+Use the [Dual Strategy DEMO EA owner test guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
+
+For now:
+
+- Use a dedicated Tickmill-Demo hedging account.
+- Attach one EA instance to the exact EURUSD chart and one to the exact XAUUSD chart, in the same MT5 terminal.
+- Keep `InpEnableMasterTrading=false`.
+- Keep MT5 Algo Trading OFF and **Allow Algo Trading** unchecked.
+- Confirm both charts initialise correctly and no order, deal or position is created.
+
+Do not enable trade entry yet. The guide describes the exact installation and startup settings.
+
+## Project parts and boundaries
+
+| Part | Purpose | Current boundary |
 |---|---|---|
-| STR-01 v0.4.2 observer | Historical/read-only data collection | Separate observer lineage; not the new integrated EA |
-| E0 | Mechanical DEMO order harness | Independent execution lifecycle validation |
-| E1/E2 | Shared execution adapter and account risk governor | Independent runtime and risk acceptance still required |
-| STR-01 candidate | Tick-momentum signal evaluation | Research candidate; not independently execution-capable |
-| E3 Integrated DEMO EA | Data collection, candidate gating and local held-intent telemetry | Tickmill-Demo only; non-submitting |
+| PR #19 dual-strategy EA | Runs STR-01 and STR-02 through shared E1/E2 risk and execution code | Private DEMO owner test; trading remains disabled |
+| E1/E2 | Shared order-handling and account-risk code | Owner-terminal risk and execution acceptance still required |
+| PR #18 E3 observer | Collects market data and records candidate/held-intent evidence | Separate read-only observer; cannot send orders |
+| E0 harness | Tests a single mechanical DEMO order cycle | Older, separate test tool |
+| v0.4.1/v0.4.2 observers | Historical/read-only market-data collection | Separate builds; not the PR #19 EA |
 
-The E3 observer reuses the loss-aware collection pipeline and connects the candidate to the typed E1/E2 TradeIntent contract, but it does **not** invoke E1 or E2. Submission is compile-time disabled. Do not merge the boundaries or transfer test results between separate builds.
+Do not transfer EX5 files, settings, hashes or test results between these different builds.
 
-## Build and evidence rules
+## Testing and evidence
 
-The latest allowlisted build passed 120/120 source-policy tests and compiled all five MetaEditor targets with 0 errors / 0 warnings. For every owner run, use the exact artifact's `manifest.json` and `compile-results.json` as the authority for source commit, checked-out commit, CI run, compiler version, EX5 SHA-256 values and package file hashes. Binaries from different artifacts are not interchangeable. The current allowlisted owner package is available from the latest successful [PR #18 build run](https://github.com/Flux-web3/TickScalper/actions/workflows/compile-mt5-native.yml). The pre-allowlist artifact 14674731999 must not be distributed. Save a local copy of the selected package.
+See [the current testing protocol](docs/TESTING_PROTOCOL.md) for release gates and [the GitHub evidence workflow](docs/GITHUB_WORKFLOW.md) for how to save owner test evidence.
 
-A successful CI compile or source-policy suite is not owner-terminal runtime acceptance, a broker-fill result, a market replay, a profitability claim or release approval. See the [testing protocol](docs/TESTING_PROTOCOL.md) for the ordered gates and [evidence upload workflow](docs/GITHUB_WORKFLOW.md) for evidence handling.
+Build success is not proof of a successful broker order, safe risk behaviour, a market replay or profitability. The following remain outstanding:
+
+- Daily-loss scenario tests, including deposits/withdrawals, fees, overnight positions, open gains/losses, corrected history and broker-day rollover.
+- Independent STR-01 and STR-02 order/close tests, same-symbol ownership and broker-side protective stops.
+- Restart/recovery, flat-history reconciliation, shared risk limits and uncertain-order handling.
+- Separate EURUSD/XAUUSD data review, chronological replay, calibration, realistic costs, protective exits and out-of-sample validation.
 
 ## Release boundary
 
 - No LIVE execution.
 - No community distribution or 48-hour community pilot.
-- No profitability, win-rate, latency or execution-quality claims beyond the evidence actually collected.
-- Do not enable research candidate evaluation until profile-specific data quality, parameter set, net-edge model, protective-exit model, cost model, session/regime and owner-risk references have been approved.
-- Keep evidence separate by broker, account mode, exact instrument and Run ID. Preserve original CSV/log bytes and redact account/device identifiers before sharing.
+- No profitability, win-rate, latency or execution-quality claims beyond collected evidence.
+- Do not turn on trade entry until the outstanding DEMO risk/execution checks pass and the owner explicitly approves the next test stage.
 
-Historical observer and execution work remains documented in the project's versioned Notion archive and Git history. Dated snapshots are not current operating instructions unless explicitly linked from this README.
+Keep evidence separate by broker, account mode, exact symbol and Run ID. Keep account details and credentials private; redact identifiers from shared logs and screenshots.
+
+Historical observer, E0 harness, research and broker records remain in the repository and Notion archive. Use their procedures only when explicitly running those separate builds.
