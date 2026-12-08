@@ -66,11 +66,11 @@ bool STR2_EvaluateSessionMomentum(const string symbol,
       signal.reason="UNSUPPORTED_SYMBOL";
       return(false);
      }
-   if(lookback_bars<4 || lookback_bars>120 ||
+   if(lookback_bars<4 ||
       !MathIsValidNumber(min_impulse_atr) || min_impulse_atr<=0.0 ||
       !MathIsValidNumber(min_directional_efficiency) ||
       min_directional_efficiency<=0.0 || min_directional_efficiency>1.0 ||
-      max_spread_points<=0 || max_quote_age_seconds<1 || max_quote_age_seconds>10)
+      max_spread_points<=0 || max_quote_age_seconds<1)
      {
       signal.reason="INVALID_STR2_PARAMETERS";
       return(false);
