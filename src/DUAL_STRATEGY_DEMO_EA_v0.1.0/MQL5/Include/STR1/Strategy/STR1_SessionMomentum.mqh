@@ -99,6 +99,13 @@ bool STR2_EvaluateSessionMomentum(const string symbol,
       return(false);
      }
 
+   int available_closed_bars=Bars(symbol,PERIOD_M1)-1;
+   if(available_closed_bars<lookback_bars)
+     {
+      signal.reason="NOT_ENOUGH_CLOSED_M1_BARS";
+      return(false);
+     }
+
    MqlRates bars[];
    ArraySetAsSeries(bars,true);
    int needed=lookback_bars+1;
