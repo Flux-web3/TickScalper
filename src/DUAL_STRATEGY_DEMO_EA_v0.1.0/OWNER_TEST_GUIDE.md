@@ -69,8 +69,11 @@ The tick-buffer capacity must be at least 32 and at least one greater than STR-0
 |---|---|
 | **Apply Updated Risk Settings** | Saves changed shared risk or lot limits while master trading is OFF and the account is flat. It preserves the existing saved equity reference. |
 | **Reset Risk Reference to Current Equity** | Also resets the saved equity baseline to current account equity. Use only when you deliberately want a new reference. |
+| **Clear Persistent Emergency Halt** | One-time recovery from a separate safety shutdown. It works only with master trading OFF, no open positions/orders and no active EA reservations. Resolve the original issue first. |
 
-The apply/reset checkboxes are one-time actions. After a successful update, turn them OFF and reinitialise the chart before enabling trading.
+The apply/reset/clear checkboxes are one-time actions. After an action, turn its checkbox OFF and reinitialise the chart before enabling trading.
+
+**Daily-loss behaviour:** the cash threshold is based on the saved equity reference and stays the same across restarts. The P&L measurement window resets at the start of each Tickmill server day. Reaching the daily limit blocks new entries for the rest of that broker day; it does not permanently latch the emergency kill switch and it does not automatically close existing positions.
 
 ## 3. Lot size and risk: important difference
 
@@ -100,6 +103,17 @@ The shared risk policy is tied to the account and its saved equity reference. Wh
 
 This update preserves your existing saved equity reference. Use **Reset Risk Reference to Current Equity** only when you intentionally want a new cash-risk baseline; it must be applied under the same flat-account and master-OFF conditions.
 
+### Recover from a persistent emergency halt
+
+A persistent HALT is different from the daily-loss stop. It is raised for serious execution or reconciliation problems, such as an uncertain fill or a post-fill safety mismatch. It is not safe to clear just because a new day has started.
+
+1. Stop new entries. Keep the EA attached while any position or uncertain order/close remains.
+2. Resolve the cause shown in the Experts log. Confirm the account has **no open positions, no pending orders and no active EA reservations**.
+3. Turn OFF MT5 global Algo Trading and **Allow DEMO Trading** on both charts.
+4. On one chart only, turn **Clear Persistent Emergency Halt** ON and reinitialise the EA.
+5. Proceed only if the log confirms **Emergency halt cleared**. Turn that checkbox OFF and reinitialise both charts before any later trading.
+6. If the EA refuses to clear it, do not delete Common Files or force a reset. Reconcile the outstanding position/order/history first.
+
 Do not edit or delete files in MT5 Common Files manually. Do not change shared risk settings while EA positions are open.
 
 ## 5. Enable DEMO orders
@@ -110,7 +124,8 @@ Orders require all of the following:
 2. **Allow Algo Trading** checked in the EA properties on both charts.
 3. MT5's global **Algo Trading** toolbar button ON.
 4. **Broker Costs Reviewed** ON after you have checked and entered the actual cost reserve.
-5. Tickmill-Demo, hedging, quote freshness, spread, stop, risk and margin checks passing.
+5. Tickmill-Demo, hedging, quote freshness, **entry** spread, stop, risk and margin checks passing.
+6. The symbol must use the broker execution mode supported by this build. At attach time, check the Experts log for **BROKER SYMBOL PREFLIGHT** and confirm **entry_compatible=YES**. This build accepts price-bounded Request/Instant execution with FOK; Market/Exchange entry execution is deliberately blocked because the configured entry-deviation limit cannot be guaranteed before fill.
 
 There is no manual start-time input. The EA becomes eligible to trade as soon as permissions and safety checks pass.
 
@@ -127,7 +142,9 @@ The panel shows:
 - Broker-cost review and reserve.
 - Current strategy signals and the reason a new entry is blocked.
 
-A risk, spread, quote, margin or broker-contract block is intentional. Read the explanation before changing a setting.
+A risk, entry-spread, quote, margin or broker-contract block is intentional. Read the explanation before changing a setting. The entry spread ceiling is not applied to position closes: closing reduces exposure, so a wider spread alone does not stop an exit. A close still requires a fresh valid quote, permissions and broker-supported FOK; broker-side SL/TP remains the fallback protection.
+
+New entries are account-wide risk checked. An unrelated pending order blocks new entries because pending-order risk is not modelled. Existing positions without a usable server-side stop, unavailable/stale exposure quotes or uncomputable stop risk also block new entries. This is a fail-closed account protection, not a limit on lot size.
 
 ## 7. Run the DEMO tests
 
@@ -141,7 +158,7 @@ Do not force entries, manually duplicate orders or retry orders with uncertain o
 
 ## 8. Evidence and safety
 
-Keep the EA running while it owns positions or unresolved trade/close operations. Stop new entries and investigate if the log reports UNKNOWN, a persistent HALT, a missing protective stop, stale quote, ownership mismatch or unreconciled trade. Broker-side SL/TP must remain in place.
+Keep the EA running while it owns positions or unresolved trade/close operations. Stop new entries and investigate if the log reports UNKNOWN, a persistent HALT, a missing protective stop, stale quote, ownership mismatch or unreconciled trade. Broker-side SL/TP must remain in place. TP, SL, broker stop-out and fully reconciled manual terminal/mobile/web exits are recognised as valid exit reasons; a reservation is released only after matching position-ID history and full entry/exit volume reconciliation.
 
 Save both chart Experts logs, both .set files, screenshots of Inputs and charts, exact symbols, MT5 build, timestamps, source commit and EX5 hash. For each trade, record order/deal/position IDs, requested and filled lot size, entry/exit prices, SL/TP, fees, slippage and final state. Redact account numbers before sharing logs.
 
