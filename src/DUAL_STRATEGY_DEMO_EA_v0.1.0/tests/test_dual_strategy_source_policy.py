@@ -76,7 +76,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
             "InpSTR02UseSessionFilter", "InpSTR02SessionStartHour",
             "InpSTR02SessionEndHour", "InpSTR02CooldownSeconds",
             "InpSTR02StopATRMultiple", "InpSTR02TargetATRMultiple",
-            "InpSTR02MaxHoldMinutes",
+            "InpSTR02MaxHoldMinutes", "InpOrderIntentLifetimeSeconds",
         )
         for name in names:
             self.assertIn("input ", self.expert[self.expert.index(name)-30:self.expert.index(name)+len(name)+2])
@@ -118,6 +118,18 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("requested_total_risk>risk_budget", entry)
         self.assertIn("The EA will not silently resize this order", entry)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", self.governor)
+
+    def test_one_validated_quote_drives_protection_and_requested_lot_risk(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertIn("BuildProtectivePrices(tick,signal.direction", entry)
+        self.assertIn("double requested_entry=(signal.direction>0 ? tick.ask : tick.bid);", entry)
+        self.assertNotIn("SymbolInfoTick(_Symbol,risk_tick)", entry)
+        builder = self.expert.split("bool BuildProtectivePrices", 1)[1].split("void BuildRiskPolicy", 1)[0]
+        self.assertNotIn("SymbolInfoTick(_Symbol,tick)", builder)
+
+    def test_order_intent_lifetime_is_editable(self):
+        self.assertIn("input int    InpOrderIntentLifetimeSeconds=10;", self.expert)
+        self.assertIn("intent.expires_at=now+InpOrderIntentLifetimeSeconds;", self.expert)
 
     def test_str01_atr_period_is_editable_and_not_artificially_capped(self):
         self.assertIn("input int    InpSTR01ATRPeriod=14;", self.expert)
@@ -203,11 +215,15 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         timer = self.expert.split("void OnTimer", 1)[1]
         self.assertIn("ManageAllStrategyPositions", timer)
 
-    def test_quote_age_input_is_used_through_entire_risk_and_execution_path(self):
+    def test_quote_age_input_is_used_through_entry_exposure_and_position_close_paths(self):
         self.assertIn("intent.max_quote_age_seconds<1", self.governor)
         self.assertIn("exposure_age>max_quote_age_seconds", self.governor)
         self.assertIn("(long)TimeTradeServer()-(long)tick.time>intent.max_quote_age_seconds", self.governor)
         self.assertIn("intent.max_quote_age_seconds=InpMaxQuoteAgeSeconds;", self.expert)
+        self.assertIn("max_spread_points,max_quote_age_seconds", self.expert)
+        self.assertIn("max_quote_age_seconds<1", self.adapter)
+        self.assertIn("(long)TimeTradeServer()-(long)tick.time>max_quote_age_seconds", self.adapter)
+        self.assertNotIn("(long)TimeTradeServer()-(long)tick.time>3", self.adapter)
 
     def test_status_panel_shows_all_algo_permissions(self):
         self.assertIn("TERMINAL_TRADE_ALLOWED", self.expert)
