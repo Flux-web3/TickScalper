@@ -20,50 +20,61 @@
 #include <TickScalper/Strategies/TickMomentum.mqh>
 #include <STR1/Strategy/STR1_SessionMomentum.mqh>
 
-input group "01 - Trading (Tickmill DEMO only)"
-input bool   InpAllowDemoTrading=false; // Main ON/OFF switch. Keep OFF until both charts and all settings are checked.
+input group "01 - Basic Trading (Tickmill DEMO only)"
+input bool   InpAllowDemoTrading=false; // Main ON/OFF switch for new trades. Keep OFF while configuring.
 input bool   InpEnableSTR01=true;       // Allow Strategy 1 (tick momentum) to trade.
 input bool   InpEnableSTR02=true;       // Allow Strategy 2 (M1 session momentum) to trade.
-input double InpEntryVolumeLots=0.01;   // Requested size per entry. The EA will NEVER exceed 0.01 lots.
-input double InpRiskPerTradePercent=0.25; // Maximum planned loss for one trade, as % of saved account reference.
-input double InpDailyLossLimitPercent=10.00; // Daily account loss stop. Editable above 0% up to 10%; 10% is the hard maximum.
-input double InpMaxMarginUsePercent=4.00; // Maximum margin used by this EA, as % of saved reference equity. Hard maximum 4%.
-input int    InpMaxOpenPositions=4;       // Maximum combined EA positions across both symbols. Hard maximum 4.
-input bool   InpBrokerCostsReviewed=false; // Turn ON only after checking the cost estimate below for this exact Tickmill account.
-input double InpTradingCostReservePerLot=0.0; // Total extra commission/swap/fees/slippage per 1.00 lot, in account currency. Use 0 only if confirmed free.
-input bool   InpResetRiskReferenceToCurrentEquity=false; // One-time reset only: flat account, no orders, master OFF. Set back to false afterwards.
+input double InpEntryVolumeLots=0.01;   // Requested lot size for EACH trade. 0.01 is only the default; change it as needed.
+input double InpRiskPerTradePercent=0.25; // Maximum planned loss for one trade, as % of saved account equity.
+input double InpDailyLossLimitPercent=10.00; // Stop new trades after this daily loss, as % of saved account equity.
+input double InpMaxMarginUsePercent=4.00; // Maximum margin this EA may use, as % of saved account equity.
+input int    InpMaxOpenPositions=4;      // Maximum combined open positions owned by this EA across both symbols.
+input bool   InpBrokerCostsReviewed=false; // Turn ON only after checking your actual broker costs.
+input double InpTradingCostReservePerLot=0.0; // Combined extra commission, swap, fees and slippage per 1.00 lot, in account currency.
 
-// Technical strategy thresholds and IDs are intentionally hidden from the normal Inputs tab.
-// Change these only through a reviewed source update.
+input group "02 - Total Account Risk Limits"
+input double InpTotalOpenRiskPercent=1.00; // Maximum combined stop-loss risk of all open EA trades, as % of saved equity.
+input double InpPerSymbolRiskPercent=0.75; // Maximum combined stop-loss risk on one symbol, as % of saved equity.
+input double InpPerStrategyRiskPercent=0.75; // Maximum combined stop-loss risk for one strategy, as % of saved equity.
+
+input group "03 - Broker Execution Checks"
+input int    InpMaxDeviationPoints=5; // Maximum entry price deviation allowed by this EA, in broker points.
+input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
+input int    InpMaxQuoteAgeSeconds=3; // Reject a price quote older than this many seconds.
+
+input group "04 - STR-01 Settings (Advanced)"
+input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
+input int    InpSTR01LookbackChanges=20; // Number of recent tick-to-tick changes analysed.
+input double InpSTR01MinDisplacementTicks=10.0; // Minimum directional price movement, in trade ticks.
+input double InpSTR01MinDirectionalPersistence=0.65; // Minimum directional consistency, from 0.00 to 1.00.
+input double InpSTR01MaxSpreadTicks=25.0; // Maximum spread for STR-01, measured in trade ticks.
+input long   InpSTR01MaxIntertickGapMs=15000; // Reject an analysis window containing a larger gap between ticks.
+input long   InpSTR01MaxFeatureHorizonMs=15000; // Maximum time span covered by the STR-01 tick analysis.
+input int    InpSTR01CooldownSeconds=10; // Minimum wait after a STR-01 entry before another entry.
+input double InpSTR01StopATRMultiple=1.50; // Stop-loss distance, as a multiple of M1 ATR.
+input double InpSTR01TargetATRMultiple=2.00; // Take-profit distance, as a multiple of M1 ATR.
+input int    InpSTR01MaxHoldMinutes=10; // Close an STR-01 position after this holding time.
+
+input group "05 - STR-02 Settings (Advanced)"
+input int    InpSTR02LookbackM1Bars=12; // Number of completed M1 bars used to measure momentum.
+input double InpSTR02MinImpulseATR=0.55; // Minimum price impulse, measured in ATR multiples.
+input double InpSTR02MinDirectionalEfficiency=0.55; // Minimum directional efficiency, from 0.00 to 1.00.
+input bool   InpSTR02UseSessionFilter=true; // Restrict STR-02 to the session hours below.
+input int    InpSTR02SessionStartHour=7; // Session start hour in Tickmill server time (0-23).
+input int    InpSTR02SessionEndHour=20; // Session end hour in Tickmill server time (0-23).
+input int    InpSTR02CooldownSeconds=60; // Minimum wait after a STR-02 entry before another entry.
+input double InpSTR02StopATRMultiple=1.50; // Stop-loss distance, as a multiple of M1 ATR.
+input double InpSTR02TargetATRMultiple=2.00; // Take-profit distance, as a multiple of M1 ATR.
+input int    InpSTR02MaxHoldMinutes=120; // Close an STR-02 position after this holding time.
+
+input group "06 - One-time Risk Policy Maintenance"
+input bool   InpApplyUpdatedRiskSettings=false; // Apply changed risk/lot limits while master trading is OFF and account is flat. Keeps saved equity reference.
+input bool   InpResetRiskReferenceToCurrentEquity=false; // Optional: also reset the saved equity reference. Use only when flat and master trading is OFF.
+
+// Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
 const string InpRunId="OWNER_DEMO_TEST_01";
 const ulong  InpSTR01MagicNumber=8600101;
 const ulong  InpSTR02MagicNumber=8600201;
-const double InpTotalOpenRiskPercent=1.00;
-const double InpPerSymbolRiskPercent=0.75;
-const double InpPerStrategyRiskPercent=0.75;
-const int    InpMaxDeviationPoints=5;
-const int    InpMaxSpreadPoints=50;
-const int    InpMaxQuoteAgeSeconds=3;
-const int    InpSTR01LookbackChanges=20;
-const double InpSTR01MinDisplacementTicks=10.0;
-const double InpSTR01MinDirectionalPersistence=0.65;
-const double InpSTR01MaxSpreadTicks=25.0;
-const long   InpSTR01MaxIntertickGapMs=15000;
-const long   InpSTR01MaxFeatureHorizonMs=15000;
-const int    InpSTR01CooldownSeconds=10;
-const double InpSTR01StopATRMultiple=1.50;
-const double InpSTR01TargetATRMultiple=2.00;
-const int    InpSTR01MaxHoldMinutes=10;
-const int    InpSTR02LookbackM1Bars=12;
-const double InpSTR02MinImpulseATR=0.55;
-const double InpSTR02MinDirectionalEfficiency=0.55;
-const bool   InpSTR02UseSessionFilter=true;
-const int    InpSTR02SessionStartHour=7;
-const int    InpSTR02SessionEndHour=20;
-const int    InpSTR02CooldownSeconds=60;
-const double InpSTR02StopATRMultiple=1.50;
-const double InpSTR02TargetATRMultiple=2.00;
-const int    InpSTR02MaxHoldMinutes=120;
 
 struct SStrategySignal
   {
@@ -104,10 +115,16 @@ datetime g_last_str02_reservation_check=0;
 string g_str01_last_manager_error="";
 string g_str02_last_manager_error="";
 string g_last_trading_status="";
+string g_policy_update_message="";
+bool   g_policy_update_required=false;
+string g_status_throttle_key="";
+ulong  g_status_throttle_last_ms=0;
 
 
 void SetTradingStatus(const string reason)
   {
+   g_status_throttle_key="";
+   g_status_throttle_last_ms=0;
    if(reason!=g_last_trading_status)
      {
       g_last_trading_status=reason;
@@ -115,6 +132,24 @@ void SetTradingStatus(const string reason)
          PrintFormat("TRADING STATUS: %s",reason);
       else
          Print("TRADING STATUS: entry prerequisites are clear.");
+     }
+   UpdateStatusPanel();
+  }
+
+void SetTradingStatusThrottled(const string key,const string reason,
+                               const uint interval_ms=30000)
+  {
+   ulong now_ms=GetTickCount64();
+   bool log_now=(key!=g_status_throttle_key ||
+                 g_status_throttle_last_ms==0 ||
+                 now_ms<g_status_throttle_last_ms ||
+                 now_ms-g_status_throttle_last_ms>=interval_ms);
+   g_last_trading_status=reason;
+   if(log_now)
+     {
+      PrintFormat("TRADING STATUS: %s",reason);
+      g_status_throttle_key=key;
+      g_status_throttle_last_ms=now_ms;
      }
    UpdateStatusPanel();
   }
@@ -161,14 +196,22 @@ void UpdateStatusPanel(void)
    panel+="MT5 Algo Trading: "+(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "ON" : "OFF");
    panel+=" | This chart allows algo: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
    panel+=" | Account allows: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
-   panel+="Requested size: "+DoubleToString(InpEntryVolumeLots,2)+" lot (0.01 hard cap)";
+   panel+="Requested size: "+DoubleToString(InpEntryVolumeLots,2)+" lots (broker limits apply)";
    panel+=" | Risk/trade: "+DoubleToString(InpRiskPerTradePercent,2)+"%";
-   panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%\n";
+   panel+=" ("+DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")";
+   panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%";
+   panel+=" ("+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")\n";
    panel+="Risk reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency;
-   panel+=" | Daily cash stop: "+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+"\n";
-   panel+="EA-owned positions: "+(string)CountTickScalperPositions()+" / "+(string)InpMaxOpenPositions+"\n";
+   panel+=" | Total open risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
+   panel+=" | Per symbol: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
+   panel+=" | Per strategy: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
+   panel+="Margin ceiling: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
+   panel+=" | EA-owned positions: "+(string)CountTickScalperPositions()+" / "+(string)InpMaxOpenPositions+"\n";
    panel+="Broker costs reviewed: "+(InpBrokerCostsReviewed ? "YES" : "NO");
    panel+=" | Reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+" per 1.00 lot\n";
+   panel+="Spread ceiling: "+(string)InpMaxSpreadPoints+" points";
+   panel+=" | Quote age: "+(string)InpMaxQuoteAgeSeconds+" sec";
+   panel+=" | Max deviation: "+(string)InpMaxDeviationPoints+" points\n";
    panel+="STR-01 signal: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason)+"\n";
    panel+="STR-02 signal: "+(g_str02_signal.active ? "CANDIDATE" : g_str02_signal.reason)+"\n";
    panel+="Shared risk ledger: "+(g_shared_policy_ready ? "READY" : "NOT READY");
@@ -191,46 +234,95 @@ bool IsSupportedSymbol(const string symbol)
    return(StringFind(symbol,"EURUSD")==0 || StringFind(symbol,"XAUUSD")==0);
   }
 
-bool ValidInputs(void)
+bool ValidInputs(string &reason)
   {
+   reason="";
    if(InpRunId=="" || StringLen(InpRunId)>40 ||
       InpSTR01MagicNumber==0 || InpSTR02MagicNumber==0 ||
-      InpSTR01MagicNumber==InpSTR02MagicNumber ||
-      !MathIsValidNumber(InpEntryVolumeLots) ||
-      InpEntryVolumeLots<=0.0 || InpEntryVolumeLots>0.01 ||
-      !MathIsValidNumber(InpRiskPerTradePercent) ||
-      InpRiskPerTradePercent<=0.0 || InpRiskPerTradePercent>1.0 ||
-      !MathIsValidNumber(InpDailyLossLimitPercent) ||
-      InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>10.0 ||
-      !MathIsValidNumber(InpMaxMarginUsePercent) ||
-      InpMaxMarginUsePercent<=0.0 || InpMaxMarginUsePercent>4.0 ||
-      InpMaxOpenPositions<1 || InpMaxOpenPositions>4 ||
-      !MathIsValidNumber(InpTradingCostReservePerLot) ||
-      InpTradingCostReservePerLot<0.0 ||
-      InpSTR01LookbackChanges<2 || InpSTR01LookbackChanges>512 ||
-      InpSTR02LookbackM1Bars<4 || InpSTR02LookbackM1Bars>120 ||
-      InpSTR01CooldownSeconds<0 || InpSTR02CooldownSeconds<0 ||
+      InpSTR01MagicNumber==InpSTR02MagicNumber)
+     {
+      reason="The EA's internal strategy identity is invalid. Restore the official EA build.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpEntryVolumeLots) || InpEntryVolumeLots<=0.0)
+     {
+      reason="Entry Volume must be greater than zero. Its maximum is determined by Tickmill's symbol rules.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0)
+     {
+      reason="Risk per Trade must be greater than zero.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpDailyLossLimitPercent) || InpDailyLossLimitPercent<=0.0)
+     {
+      reason="Daily Loss Limit must be greater than zero.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpMaxMarginUsePercent) || InpMaxMarginUsePercent<=0.0)
+     {
+      reason="Maximum Margin Use must be greater than zero.";
+      return(false);
+     }
+   if(InpMaxOpenPositions<1)
+     {
+      reason="Maximum Open Positions must be at least one.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpTradingCostReservePerLot) || InpTradingCostReservePerLot<0.0)
+     {
+      reason="Trading Cost Reserve per Lot cannot be negative or invalid.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpTotalOpenRiskPercent) || InpTotalOpenRiskPercent<=0.0 ||
+      !MathIsValidNumber(InpPerSymbolRiskPercent) || InpPerSymbolRiskPercent<=0.0 ||
+      !MathIsValidNumber(InpPerStrategyRiskPercent) || InpPerStrategyRiskPercent<=0.0)
+     {
+      reason="All three combined open-risk limits must be greater than zero.";
+      return(false);
+     }
+   if(InpMaxDeviationPoints<0 || InpMaxSpreadPoints<1 || InpMaxQuoteAgeSeconds<1)
+     {
+      reason="Execution settings are invalid: deviation cannot be negative, spread must be positive and quote age must be at least one second.";
+      return(false);
+     }
+   if(InpTickBufferCapacity<32 || InpSTR01LookbackChanges<2 ||
+      InpTickBufferCapacity<InpSTR01LookbackChanges+1)
+     {
+      reason="Tick Buffer Capacity must be at least 32 and at least one greater than STR-01 Lookback Changes.";
+      return(false);
+     }
+   if(InpSTR01CooldownSeconds<0 || InpSTR02CooldownSeconds<0 ||
       InpSTR01MaxHoldMinutes<1 || InpSTR02MaxHoldMinutes<1 ||
-      InpMaxSpreadPoints<1 || InpMaxQuoteAgeSeconds<1 || InpMaxQuoteAgeSeconds>10 ||
-      InpMaxDeviationPoints<0 ||
-      !MathIsValidNumber(InpSTR01StopATRMultiple) || InpSTR01StopATRMultiple<=0.0 ||
+      InpSTR01MaxIntertickGapMs<=0 || InpSTR01MaxFeatureHorizonMs<=0)
+     {
+      reason="Cooldowns cannot be negative; maximum holding times and STR-01 time windows must be positive.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpSTR01StopATRMultiple) || InpSTR01StopATRMultiple<=0.0 ||
       !MathIsValidNumber(InpSTR01TargetATRMultiple) || InpSTR01TargetATRMultiple<=0.0 ||
-      !MathIsValidNumber(InpSTR02StopATRMultiple) || InpSTR02StopATRMultiple<=0.0 ||
-      !MathIsValidNumber(InpSTR02TargetATRMultiple) || InpSTR02TargetATRMultiple<=0.0 ||
       !MathIsValidNumber(InpSTR01MinDisplacementTicks) || InpSTR01MinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpSTR01MinDirectionalPersistence) ||
       InpSTR01MinDirectionalPersistence<0.0 || InpSTR01MinDirectionalPersistence>1.0 ||
-      !MathIsValidNumber(InpSTR01MaxSpreadTicks) || InpSTR01MaxSpreadTicks<=0.0 ||
-      InpSTR01MaxIntertickGapMs<=0 || InpSTR01MaxFeatureHorizonMs<=0 ||
+      !MathIsValidNumber(InpSTR01MaxSpreadTicks) || InpSTR01MaxSpreadTicks<=0.0)
+     {
+      reason="One or more STR-01 settings are invalid. Distances and spread must be positive; directional persistence must be from 0 to 1.";
+      return(false);
+     }
+   if(InpSTR02LookbackM1Bars<4 ||
       !MathIsValidNumber(InpSTR02MinImpulseATR) || InpSTR02MinImpulseATR<=0.0 ||
       !MathIsValidNumber(InpSTR02MinDirectionalEfficiency) ||
       InpSTR02MinDirectionalEfficiency<=0.0 || InpSTR02MinDirectionalEfficiency>1.0 ||
+      !MathIsValidNumber(InpSTR02StopATRMultiple) || InpSTR02StopATRMultiple<=0.0 ||
+      !MathIsValidNumber(InpSTR02TargetATRMultiple) || InpSTR02TargetATRMultiple<=0.0 ||
       InpSTR02SessionStartHour<0 || InpSTR02SessionStartHour>23 ||
-      InpSTR02SessionEndHour<0 || InpSTR02SessionEndHour>23)
+      InpSTR02SessionEndHour<0 || InpSTR02SessionEndHour>23 ||
+      (InpSTR02UseSessionFilter && InpSTR02SessionStartHour==InpSTR02SessionEndHour))
+     {
+      reason="One or more STR-02 settings are invalid. Lookback must be at least four bars, ratios and distances must be positive, efficiency must be from 0 to 1, and session hours must be valid and different.";
       return(false);
-
-   if(!InpEnableSTR01 && !InpEnableSTR02)
-      return(false);
+     }
+   // Both strategies may be switched OFF without causing the EA to fail initialisation.
    return(true);
   }
 bool CalculateATR(const string symbol,const int period,double &atr)
@@ -312,7 +404,6 @@ void BuildRiskPolicy(const double reference_equity)
   {
    double equity=reference_equity;
    g_policy.reference_equity=reference_equity;
-   double max_trade_pct=InpRiskPerTradePercent;
    g_policy.policy_id="TS_DUAL_DEMO_V010";
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
@@ -320,8 +411,8 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.expected_account_login=(long)AccountInfoInteger(ACCOUNT_LOGIN);
    g_policy.expected_account_mode=ACCOUNT_TRADE_MODE_DEMO;
    g_policy.master_enabled=InpAllowDemoTrading;
-   g_policy.max_trade_risk_currency=equity*max_trade_pct/100.0;
-   g_policy.max_order_volume_lots=0.01;
+   g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;
+   g_policy.max_order_volume_lots=InpEntryVolumeLots;
    g_policy.max_total_open_risk_currency=equity*InpTotalOpenRiskPercent/100.0;
    g_policy.max_symbol_open_risk_currency=equity*InpPerSymbolRiskPercent/100.0;
    g_policy.max_strategy_open_risk_currency=equity*InpPerStrategyRiskPercent/100.0;
@@ -516,6 +607,12 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
       return;
      }
+   if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
+     {
+      SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
+                       "Risk settings must be applied while master trading is OFF and the account is flat.");
+      return;
+     }
    string permission_reason="";
    if(!TradingPermissionsReady(permission_reason))
      {
@@ -574,43 +671,64 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
      }
 
-   // Explain a minimum-lot trade that cannot fit inside the selected risk limit.
+   // Validate the exact lot size selected in Inputs against this symbol's live contract.
    double broker_min_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
-   if(!MathIsValidNumber(broker_min_lots) || broker_min_lots<=0.0)
+   double broker_max_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   double broker_volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   if(!MathIsValidNumber(broker_min_lots) || !MathIsValidNumber(broker_max_lots) ||
+      !MathIsValidNumber(broker_volume_step) || broker_min_lots<=0.0 ||
+      broker_max_lots<broker_min_lots || broker_volume_step<=0.0)
      {
-      SetTradingStatus(strategy_id+" entry blocked: the broker minimum lot size could not be read.");
+      SetTradingStatus(strategy_id+" entry blocked: Tickmill volume rules could not be read for this symbol.");
       return;
      }
-   if(broker_min_lots>InpEntryVolumeLots+0.00000001)
+   if(InpEntryVolumeLots<broker_min_lots-0.00000001 ||
+      InpEntryVolumeLots>broker_max_lots+0.00000001)
      {
-      SetTradingStatus(strategy_id+" entry blocked: broker minimum is "+DoubleToString(broker_min_lots,2)+
-                       " lots, above your "+DoubleToString(InpEntryVolumeLots,2)+
-                       "-lot setting and the 0.01-lot hard cap.");
+      SetTradingStatus(strategy_id+" entry blocked: requested "+DoubleToString(InpEntryVolumeLots,2)+
+                       " lots is outside this symbol's broker range ("+
+                       DoubleToString(broker_min_lots,2)+" to "+DoubleToString(broker_max_lots,2)+").");
+      return;
+     }
+   double volume_steps=(InpEntryVolumeLots-broker_min_lots)/broker_volume_step;
+   double rounded_volume=broker_min_lots+MathRound(volume_steps)*broker_volume_step;
+   if(MathAbs(rounded_volume-InpEntryVolumeLots)>broker_volume_step*0.0001)
+     {
+      SetTradingStatus(strategy_id+" entry blocked: requested lot size does not match the broker's "+
+                       DoubleToString(broker_volume_step,4)+"-lot volume step.");
       return;
      }
    MqlTick risk_tick;
    ZeroMemory(risk_tick);
    if(!SymbolInfoTick(_Symbol,risk_tick) || risk_tick.bid<=0.0 || risk_tick.ask<=risk_tick.bid)
      {
-      SetTradingStatus(strategy_id+" entry blocked: a current quote is required to estimate minimum-lot risk.");
+      SetTradingStatusThrottled("QUOTE_UNAVAILABLE_"+strategy_id,
+                                strategy_id+" entry blocked: a live bid/ask quote is required to calculate the requested lot size's risk. Check that this symbol is receiving prices.",
+                                30000);
       return;
      }
-   ENUM_ORDER_TYPE minimum_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
-   double minimum_entry=(signal.direction>0 ? risk_tick.ask : risk_tick.bid);
-   double minimum_loss=0.0;
-   if(!OrderCalcProfit(minimum_order_type,_Symbol,broker_min_lots,minimum_entry,stop_loss,minimum_loss) ||
-      !MathIsValidNumber(minimum_loss) || minimum_loss>=0.0)
+   ENUM_ORDER_TYPE requested_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
+   double requested_entry=(signal.direction>0 ? risk_tick.ask : risk_tick.bid);
+   double requested_loss=0.0;
+   if(!OrderCalcProfit(requested_order_type,_Symbol,InpEntryVolumeLots,
+                       requested_entry,stop_loss,requested_loss) ||
+      !MathIsValidNumber(requested_loss) || requested_loss>=0.0)
      {
-      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate the broker minimum-lot loss at the proposed stop.");
+      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate the risk for your requested lot size and proposed stop.");
       return;
      }
-   double minimum_total_risk=MathAbs(minimum_loss)+InpTradingCostReservePerLot*broker_min_lots;
-   if(minimum_total_risk>risk_budget+0.01)
+   double requested_total_risk=MathAbs(requested_loss)+
+                               InpTradingCostReservePerLot*InpEntryVolumeLots;
+   if(requested_total_risk>risk_budget+0.01)
      {
-      SetTradingStatus(strategy_id+" entry blocked: broker minimum "+DoubleToString(broker_min_lots,2)+
-                       " lots risks about "+DoubleToString(minimum_total_risk,2)+" "+g_currency+
-                       ", above your per-trade allowance of "+DoubleToString(risk_budget,2)+" "+g_currency+
-                       ". The EA will not increase your risk or lot size to force this trade.");
+      SetTradingStatusThrottled("REQUESTED_LOT_RISK_"+strategy_id,
+                                strategy_id+" entry blocked: your requested "+
+                                DoubleToString(InpEntryVolumeLots,2)+" lots would risk about "+
+                                DoubleToString(requested_total_risk,2)+" "+g_currency+
+                                ", above your per-trade allowance of "+
+                                DoubleToString(risk_budget,2)+" "+g_currency+
+                                ". Reduce the lot size or change your risk setting. The EA will not silently resize this order.",
+                                30000);
       return;
      }
 
@@ -793,9 +911,16 @@ void ManageAllStrategyPositions(void)
 
 int OnInit(void)
   {
-   if(!ValidInputs() || !IsSupportedSymbol(_Symbol))
+   string input_error="";
+   if(!ValidInputs(input_error))
      {
-      Print("DUAL EA INIT FAILED: invalid inputs or unsupported symbol. Attach to exact EURUSD/XAUUSD Market Watch symbols.");
+      PrintFormat("DUAL EA INIT FAILED: %s",input_error);
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+   if(!IsSupportedSymbol(_Symbol))
+     {
+      PrintFormat("DUAL EA INIT FAILED: chart symbol '%s' is not supported. Use the exact Tickmill Market Watch EURUSD or XAUUSD symbol.",
+                  _Symbol);
       return(INIT_PARAMETERS_INCORRECT);
      }
    if(MQLInfoInteger(MQL_TESTER))
@@ -826,9 +951,10 @@ int OnInit(void)
       Print("DUAL EA INIT FAILED: broker trade tick size is unavailable.");
       return(INIT_FAILED);
      }
-   if(!g_tick_buffer.Init(2048))
+   if(!g_tick_buffer.Init(InpTickBufferCapacity))
      {
-      Print("DUAL EA INIT FAILED: tick buffer allocation failed.");
+      PrintFormat("DUAL EA INIT FAILED: could not allocate the requested tick buffer (%d points).",
+                  InpTickBufferCapacity);
       return(INIT_FAILED);
      }
 
@@ -863,22 +989,45 @@ int OnInit(void)
    BuildRiskPolicy(reference_equity);
    if(legacy_policy && !InpResetRiskReferenceToCurrentEquity)
       Print("RISK POLICY UPDATE REQUIRED: the saved policy is an older format. Rebind once while flat before enabling new entries.");
-   if(InpResetRiskReferenceToCurrentEquity)
+   bool risk_policy_rebound=false;
+   if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity)
      {
       if(InpAllowDemoTrading)
         {
-         Print("DUAL EA INIT FAILED: turn OFF Allow DEMO Trading before resetting the saved risk reference.");
-         return(INIT_FAILED);
+         g_policy_update_required=true;
+         g_policy_update_message="Risk settings were NOT applied. Turn OFF Allow DEMO Trading on both charts first.";
         }
-      if(!g_governor.RebindAccountRiskPolicy(g_policy,
-                                             "REBIND_STR1_ACCOUNT_RISK_POLICY",reason))
+      else if(!g_governor.RebindAccountRiskPolicy(g_policy,
+                                                   "REBIND_STR1_ACCOUNT_RISK_POLICY",reason))
         {
-         PrintFormat("DUAL EA INIT FAILED: risk-policy rebind refused: %s",reason);
-         return(INIT_FAILED);
+         g_policy_update_required=true;
+         g_policy_update_message="Risk settings were NOT applied: "+reason+
+                                 ". The account must be flat, with no pending orders or active EA reservations.";
+        }
+      else
+        {
+         risk_policy_rebound=true;
+         g_policy_update_message="Risk settings applied. Turn OFF both one-time checkboxes and reinitialise both charts before trading.";
+         PrintFormat("RISK POLICY APPLIED: saved equity reference=%.2f %s; requested lot=%.2f; risk/trade=%.2f%%; daily loss=%.2f%%; margin=%.2f%%; max positions=%d",
+                     g_policy.reference_equity,g_currency,InpEntryVolumeLots,
+                     InpRiskPerTradePercent,InpDailyLossLimitPercent,
+                     InpMaxMarginUsePercent,InpMaxOpenPositions);
         }
      }
 
-   g_shared_policy_ready=(!legacy_policy || InpResetRiskReferenceToCurrentEquity);
+   g_shared_policy_ready=(!legacy_policy || risk_policy_rebound);
+   if(!InpApplyUpdatedRiskSettings && !InpResetRiskReferenceToCurrentEquity &&
+      policy_binding_exists && !legacy_policy)
+     {
+      if(!g_governor.CheckAccountRiskPolicyBinding(g_policy,reason))
+        {
+         g_policy_update_required=true;
+         g_shared_policy_ready=false;
+         g_policy_update_message="Your editable risk or lot settings differ from the saved account policy. With the account flat, turn OFF master trading, enable Apply Updated Risk Settings on one chart, and reinitialise it.";
+         if(reason!="")
+            PrintFormat("RISK POLICY UPDATE REQUIRED: %s (%s)",g_policy_update_message,reason);
+        }
+     }
    if(!g_governor.GetLastStrategyIntentTime(_Symbol,"STR1",InpSTR01MagicNumber,
                                            g_last_str01_entry,reason) ||
       !g_governor.GetLastStrategyIntentTime(_Symbol,"STR2",InpSTR02MagicNumber,
@@ -906,10 +1055,13 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("OWNER SETTINGS: volume=%.2f lots; risk/trade=%.2f%%; daily stop=%.2f%%; max margin=%.2f%%; max positions=%d; broker costs reviewed=%s",
-               InpEntryVolumeLots,InpRiskPerTradePercent,InpDailyLossLimitPercent,
-               InpMaxMarginUsePercent,InpMaxOpenPositions,
-               (InpBrokerCostsReviewed ? "YES" : "NO"));
+   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+               InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
+               InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
+               InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
+               InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
+               (InpBrokerCostsReviewed ? "YES" : "NO"),
+               InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
   }
 
@@ -960,6 +1112,9 @@ void OnTimer(void)
                         InpSTR02CooldownSeconds,g_last_str02_entry);
    if(!InpAllowDemoTrading)
       SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
+   else if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
+      SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
+                       "Risk settings must be applied while master trading is OFF and the account is flat.");
    else
      {
       string permission_reason="";
