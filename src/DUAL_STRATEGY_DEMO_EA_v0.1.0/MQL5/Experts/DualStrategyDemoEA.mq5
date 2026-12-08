@@ -1,5 +1,5 @@
 //+------------------------------------------------------------------+
-//| TickScalper Dual Strategy DEMO EA v0.1.0                         |
+//| TickScalper Dual Strategy DEMO EA v0.1.1                         |
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
@@ -896,7 +896,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       return; // SUBMITTED/UNKNOWN states require reconciliation, not a new action.
 
    bool time_exit=(opened_at>0 && now>opened_at &&
-                   now-opened_at>max_hold_minutes*60);
+                   now-opened_at>(long)max_hold_minutes*60);
    bool reverse_exit=(signal.active &&
                       ((side==POSITION_TYPE_BUY && signal.direction<0) ||
                        (side==POSITION_TYPE_SELL && signal.direction>0)));
