@@ -210,7 +210,9 @@ void UpdateStatusPanel(void)
    panel+=" | Per symbol: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
    panel+=" | Per strategy: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
    panel+="Margin ceiling: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
-   panel+=" | EA-owned positions: "+(string)CountTickScalperPositions()+" / "+(string)InpMaxOpenPositions+"\n";
+   panel+=" | Account positions visible: "+(string)PositionsTotal();
+   panel+=" | EA-owned visible: "+(string)CountTickScalperPositions();
+   panel+=" | Position cap (incl. active reservations): "+(string)InpMaxOpenPositions+"\n";
    panel+="Broker costs reviewed: "+(InpBrokerCostsReviewed ? "YES" : "NO");
    panel+=" | Reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+" per 1.00 lot\n";
    panel+="Spread ceiling: "+(string)InpMaxSpreadPoints+" points";
