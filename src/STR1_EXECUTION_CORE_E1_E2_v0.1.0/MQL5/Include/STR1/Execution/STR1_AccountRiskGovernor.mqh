@@ -54,7 +54,7 @@ private:
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
          DoubleToString(policy.reference_equity,12)+"|"+
-         DoubleToString(policy.max_trade_risk_currency,12)+"|"
+         DoubleToString(policy.max_trade_risk_currency,12)+"|"+
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
