@@ -7,53 +7,46 @@ Private owner-test EA for MT5. It contains two independently switchable strategi
 
 Each strategy has separate Magic Number ownership and cooldown state. Both share the E1/E2 account-risk governor, durable reservation ledger and order-execution adapter.
 
-## Latest verified build
+## Editable owner settings
 
-- [CI run 48093205537](https://github.com/Flux-web3/TickScalper/actions/runs/48093205537)
-- [Artifact 16181154668](https://github.com/Flux-web3/TickScalper/actions/runs/48093205537/artifacts/16181154668)
-- Source commit: `a2bbb16b11441bc39e137899951f8f5066cc9b06`
-- MetaEditor/MT5 5.0.0.6380; 7/7 native targets compiled with zero errors and warnings.
-- Automated tests: **161 passed**. Windows CryptoAPI signature interop passed.
-- 58/58 packaged files independently matched their manifest hashes and byte counts.
-- Dual EA SHA-256: `3B8EA26D4713F9BB02C8BC7F0BBC93E3A59975ED421530EAD58AFB0D42B30EA7`.
+The Inputs tab exposes the owner controls and advanced strategy settings in groups:
 
-The build and automated tests do not prove broker fills, runtime account behaviour or profitability.
+- Requested entry lot size (default **0.01 lots**; no EA-specific 0.01 maximum).
+- Risk per trade (default 0.25%).
+- Daily-loss stop (default 10%).
+- Maximum margin use (default 4%).
+- Maximum EA-owned open positions (default 4).
+- Combined total, per-symbol and per-strategy open-risk limits.
+- Cost reserve, spread, price deviation and quote-age limits.
+- STR-01 and STR-02 lookback, signal thresholds, cooldown, stop/target distances and maximum holding time.
 
-## Normal Inputs
+The percentages, number of positions, execution thresholds and lot size are editable. The EA validates positive/finite values and the broker's actual volume minimum, maximum and step. There is no fixed 0.01 lot ceiling in the owner EA or shared governor.
 
-| Input | Meaning | Default / limit |
-|---|---|---|
-| `InpAllowDemoTrading` | Main DEMO trading switch | OFF until both charts are ready |
-| `InpEnableSTR01` | Enable STR-01 | ON |
-| `InpEnableSTR02` | Enable STR-02 | ON |
-| `InpEntryVolumeLots` | Requested size per entry | 0.01 lots; hard cap |
-| `InpRiskPerTradePercent` | Max planned loss per trade | 0.25% of saved reference |
-| `InpDailyLossLimitPercent` | Daily account loss stop | 10.00%; editable up to 10% |
-| `InpMaxMarginUsePercent` | Maximum EA margin use | 4%; hard cap |
-| `InpMaxOpenPositions` | Maximum EA-owned positions | 4; hard cap |
-| `InpBrokerCostsReviewed` | Confirm cost estimates were reviewed | OFF until reviewed |
-| `InpTradingCostReservePerLot` | Combined extra cost reserve per 1.00 lot, in account currency | 0.00; only if confirmed free |
-| `InpResetRiskReferenceToCurrentEquity` | One-time flat-account risk reference reset | OFF |
+The EA submits the exact lot size selected. It does not silently reduce the request to fit risk. If the selected size does not fit the per-trade, combined-risk or margin limits, it declines the order and reports the reason. The broker's contract rules and available margin remain authoritative.
 
-Technical strategy thresholds and internal IDs are hidden from the normal Inputs tab.
+## Shared risk-policy changes
 
-## Behaviour and diagnostics
+Shared risk and cost settings are bound to the account. When you change the requested lot, risk percentages, margin limit, position limit or cost reserve:
 
-- The main switch, MT5 global Algo Trading, per-chart EA permission, account permission, broker-cost confirmation, account identity and risk checks must all pass before a new entry.
-- There is no manual future start-time field. The EA becomes eligible once all permissions and safety checks pass.
-- The on-chart status panel shows account/server, symbol, both strategy states, trading permissions, risk reference, cash daily-loss limit, cost review, signals, EA-owned positions and current block reason.
-- Before requesting an order, the EA estimates the broker minimum-lot loss at the proposed stop. If it exceeds the per-trade allowance, the entry is rejected with both amounts displayed. The EA never increases size or risk to force a trade.
-- Reservation reads no longer run on every market tick. Empty-symbol reconciliation is rate-limited, status messages distinguish an empty-symbol maintenance delay from an actual live-position management pause, and the account risk governor remains fail-closed.
-- The exclusive shared ledger still validates the full policy and reservation before any new order.
+1. Keep the account flat with no pending orders or active EA reservations.
+2. Turn OFF the global Algo Trading switch and the EA master switch on both charts.
+3. Set identical shared values on both charts.
+4. On one chart only, set **Apply Updated Risk Settings** ON and reinitialise.
+5. Confirm **RISK POLICY APPLIED** in Toolbox → Experts.
+6. Turn that one-time checkbox OFF, reinitialise, and verify the second chart uses the same policy.
 
-## Account and safety limits
+Applying updated settings preserves the saved equity reference. The separate **Reset Risk Reference to Current Equity** checkbox also resets that baseline when deliberately required.
 
-- Tickmill-Demo only; LIVE accounts are rejected.
-- Hedging account only; Strategy Tester is rejected.
-- EURUSD and XAUUSD chart instances in one MT5 terminal/account.
-- 0.01 lots maximum per entry; 4% maximum margin use; four open positions maximum.
-- Daily-loss maximum 10%; broker-side SL/TP and independent strategy ownership remain required.
+## Diagnostics and execution
 
-See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) for the plain-language setup and [testing protocol](../../../docs/TESTING_PROTOCOL.md) for verification.
+- Tickmill-Demo only; LIVE accounts and Strategy Tester are rejected.
+- A hedging account is required so both strategy Magic Numbers can own separate positions.
+- The on-chart status panel shows trading permissions, requested lots, cash risk limits, risk ceilings, margin ceiling, signals, EA-owned positions and the current entry-block reason.
+- Exact requested-lot risk is estimated at the proposed stop before admission.
+- Empty-position reservation reconciliation is rate-limited; live-position safety checks remain active.
+- The shared reservation ledger remains exclusive and fail-closed.
+- Broker-side SL/TP remains mandatory and is not removed by the EA.
 
-No LIVE use, community distribution or profitability claim is approved.
+See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) for setup and input explanations. Use the [testing protocol](../../../docs/TESTING_PROTOCOL.md) for the owner DEMO sequence.
+
+**Private DEMO testing only. LIVE use, community distribution and profitability claims are not approved.**
