@@ -17,7 +17,10 @@ InpDailyLossLimitPercent is an editable EA input, defaulting to **10.00%** (grea
 
 ## Build and safety
 
-The 10% default changed the MQL5 source, so do not use previous EX5 artifacts, especially artifact 16089670739 (2% default). Install only the latest successful native build generated from the updated PR #19 head; verify the manifest, source commit and EX5 SHA-256.
+The 10% default and subsequent restart-safety fixes are included in the latest native build. Do not use earlier EX5 artifacts, especially artifact 16089670739 (2% default). Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794). Source commit: `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`; dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. - [Latest CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053), [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`.
+- MetaEditor/MT5 5.0.0.6380; 7/7 native targets compiled with 0 errors / 0 warnings. Automated suites: E1/E2 82, STR-01 candidate 10, integrated DEMO 46, dual-strategy 12, offline licence issuer 5 — **155 passed**. Windows CryptoAPI signature interop passed.
+- Dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. ZIP artifact SHA-256: `0f2f171bf2d8f52d1a9ecc7cc37a781fc4bb3947584e8a21a7356c6d43fb4a66`.
+- The saved account-risk policy now retains its original reference equity across restarts; both chart instances synchronise to that saved value. Strategy cooldown timestamps are recovered from the durable ledger, and STR-02 waits for a new closed M1 bar after attach/restart. Offline licence clock rollback protection now persists and verifies a monotonic watermark.
 
 - Tickmill-Demo only; LIVE accounts rejected.
 - Hedging account only; Strategy Tester rejected.
