@@ -287,13 +287,16 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
         self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", clear)
 
-    def test_broker_execution_mode_blocker_is_reported_at_attach_time(self):
+    def test_broker_execution_mode_preflight_supports_tickmill_market_mode_safely(self):
         self.assertIn("SYMBOL_TRADE_EXEMODE", self.expert)
         self.assertIn("SYMBOL_FILLING_MODE", self.expert)
         self.assertIn("BROKER SYMBOL PREFLIGHT", self.expert)
         self.assertIn("BROKER SYMBOL ENTRY BLOCK", self.expert)
-        self.assertIn("PriceBoundedEntryExecution", self.adapter)
-        self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED", self.adapter)
+        self.assertIn("Market Execution is enabled with FOK", self.expert)
+        self.assertIn("post_fill_deviation_guard=YES", self.expert)
+        self.assertIn("SupportedEntryExecutionMode", self.adapter)
+        self.assertIn("EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED", self.adapter)
+        self.assertIn("FokAllowed(intent.symbol)", self.adapter)
 
     def test_margin_ceiling_uses_saved_equity_reference_pre_and_post_fill(self):
         self.assertIn("available_margin=policy.reference_equity*policy.max_margin_use_percent_equity/100.0-margin_used", self.governor)
