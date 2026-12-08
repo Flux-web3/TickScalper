@@ -1374,7 +1374,16 @@ private:
             bool expected_exit_type=(entry_type_seen==DEAL_TYPE_BUY?
                                      deal_type==DEAL_TYPE_SELL:
                                      deal_type==DEAL_TYPE_BUY);
+            // A fully reconciled position may close through its broker-side
+            // SL or TP, an EA close, a deliberate manual terminal/mobile/web
+            // close, or a broker stop-out. Position ID, symbol, opposite deal
+            // direction and aggregate closed volume are still verified below.
             bool expected_exit_reason=(deal_reason==DEAL_REASON_SL ||
+                                       deal_reason==DEAL_REASON_TP ||
+                                       deal_reason==DEAL_REASON_SO ||
+                                       deal_reason==DEAL_REASON_CLIENT ||
+                                       deal_reason==DEAL_REASON_MOBILE ||
+                                       deal_reason==DEAL_REASON_WEB ||
                                        (deal_reason==DEAL_REASON_EXPERT && deal_magic==magic));
             if(!expected_exit_type || !expected_exit_reason)
               {
@@ -1872,16 +1881,11 @@ public:
       decision.daily_net_pnl=daily_net;
       if(daily_net<=-policy.max_daily_loss_currency)
         {
-         string halt_error="";
-         if(!PersistAccountHalt(ledger_handle,"DAILY_LOSS_LIMIT_REACHED",halt_error))
-           {
-            reason="DAILY_LOSS_LIMIT_REACHED_AND_PERSISTENT_HALT_FAILED "+halt_error;
-            decision.reason_code=STR1_RISK_LEDGER_UNAVAILABLE;
-            decision.reason=reason;
-            EndTransaction(lock_handle,ledger_handle);
-            return false;
-           }
-         reason="DAILY_NET_PNL_LIMIT_REACHED";
+         // A daily-loss stop blocks new entries for the remainder of this
+         // broker-server day. CalculateDailyNetPnl() re-evaluates from the
+         // next broker day; this is not an emergency account kill switch and
+         // must not create a permanent cross-day lockout.
+         reason="DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY";
          decision.reason_code=STR1_RISK_DAILY_LOSS_LIMIT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
