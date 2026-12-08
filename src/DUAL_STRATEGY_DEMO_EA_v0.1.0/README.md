@@ -1,4 +1,4 @@
-# TickScalper Dual Strategy DEMO EA v0.1.0
+# TickScalper Dual Strategy DEMO EA v0.1.1
 
 Private owner-test EA for MT5. It contains two independently switchable strategies:
 
@@ -17,12 +17,14 @@ The Inputs tab exposes the owner controls and advanced strategy settings in grou
 - Maximum margin use (default 4%).
 - Maximum EA-owned open positions (default 4).
 - Combined total, per-symbol and per-strategy open-risk limits.
-- Cost reserve, spread, price deviation and quote-age limits.
+- Cost reserve, spread, price deviation, quote-age and order-intent-lifetime limits.
 - STR-01 and STR-02 lookback, the STR-01 ATR period, signal thresholds, cooldown, stop/target distances and maximum holding time.
 
 The percentages, number of positions, execution thresholds and lot size are editable. The EA validates positive/finite values and the broker's actual volume minimum, maximum and step. There is no fixed 0.01 lot ceiling in the owner EA or shared governor.
 
 The EA submits the exact lot size selected. It does not silently reduce the request to fit risk. If the selected size does not fit the per-trade, combined-risk or margin limits, it declines the order and reports the reason. The broker's contract rules and available margin remain authoritative.
+
+STR-01 ATR Period is editable (default 14 completed M1 bars). The maximum quote age is applied to both entries and position closes. Order Intent Lifetime is editable. The same validated quote is reused for protective prices and initial cash-risk calculation so those checks cannot read two different quotes.
 
 ## Shared risk-policy changes
 
@@ -42,7 +44,8 @@ Applying updated settings preserves the saved equity reference. The separate **R
 - Tickmill-Demo only; LIVE accounts and Strategy Tester are rejected.
 - A hedging account is required so both strategy Magic Numbers can own separate positions.
 - The on-chart status panel shows trading permissions, requested lots, cash risk limits, risk ceilings, margin ceiling, signals, EA-owned positions and the current entry-block reason.
-- Exact requested-lot risk is estimated at the proposed stop before admission.
+- Exact requested-lot risk and protective prices are calculated from the same validated quote before admission; the execution adapter rechecks quote freshness and price movement before sending.
+- Position closing uses the same editable maximum quote-age setting as the entry path.
 - Empty-position reservation reconciliation is rate-limited; live-position safety checks remain active.
 - The shared reservation ledger remains exclusive and fail-closed.
 - Broker-side SL/TP remains mandatory and is not removed by the EA.
