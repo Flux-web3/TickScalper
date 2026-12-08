@@ -2436,17 +2436,15 @@ public:
 
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
       double margin_limit=policy.reference_equity*policy.max_margin_use_percent_equity/100.0;
-      double daily_net=0.0;
       if(!MathIsValidNumber(equity) || equity<=0.0 ||
          !MathIsValidNumber(margin_used) || margin_used<0.0 ||
          !MathIsValidNumber(actual_position_risk) ||
          !MathIsValidNumber(total_risk) ||
          !MathIsValidNumber(symbol_risk) ||
          !MathIsValidNumber(strategy_risk) ||
-         !MathIsValidNumber(margin_limit) ||
-         !CalculateDailyNetPnl(daily_net,calc_reason))
+         !MathIsValidNumber(margin_limit))
         {
-         reason="POST_FILL_ACCOUNT_LIMIT_OR_DAILY_PNL_UNMEASURABLE_"+calc_reason;
+         reason="POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE";
          string halt_error="";
          bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE",halt_error);
          string event_reason="";
@@ -2471,8 +2469,9 @@ public:
          breach="POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN";
       else if(open_count>policy.max_open_positions)
          breach="POST_FILL_MAX_POSITION_COUNT_OVERRUN";
-      else if(daily_net<=-policy.max_daily_loss_currency)
-         breach="POST_FILL_DAILY_LOSS_LIMIT_REACHED";
+      // Daily P&L is a new-entry gate, not an execution-integrity breach.
+      // If it is crossed after this accepted order, keep the protected
+      // position visible/manageable and deny the next entry on the same day.
 
       if(breach!="")
         {
@@ -2545,6 +2544,25 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+
+      // Recheck the broker-server daily stop immediately before the adapter
+      // performs OrderCheck/OrderSend. The order is still RESERVED here, so
+      // a hit can be released safely without an emergency HALT.
+      double daily_net=0.0;
+      string daily_reason="";
+      if(!CalculateDailyNetPnl(daily_net,daily_reason))
+        {
+         reason="PRE_SUBMISSION_DAILY_PNL_UNMEASURABLE_"+daily_reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(daily_net<=-policy.max_daily_loss_currency)
+        {
+         reason="DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
       int index=FindReservation(rows,intent.intent_id);
       if(index<0 || rows[index].state!=STR1_RESERVATION_RESERVED)
         {
