@@ -7,7 +7,7 @@
 
 ## 1. Build gate
 
-The 10% daily-loss default is a source change. Do not reuse artifact 16089670739; it contains the older 2% default. Use only the new artifact produced by the successful native-build workflow for the updated PR #19 head. Confirm its manifest, source commit and EX5 hash before installing it.
+Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), built from source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`. Dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed and Windows CryptoAPI signature interop passed. Artifact ZIP SHA-256: `0f2f171bf2d8f52d1a9ecc7cc37a781fc4bb3947584e8a21a7356c6d43fb4a66`. Do not use artifact 16089670739 or any earlier EX5.
 
 A successful native compile and source-policy suite are necessary, but they do not prove broker execution, risk behaviour or profitability.
 
@@ -15,16 +15,16 @@ A successful native compile and source-policy suite are necessary, but they do n
 
 - InpDailyLossLimitPercent is an editable EA input. Its default is **10.00%**; valid values are greater than 0 and no more than 10.00%.
 - The EA converts that percentage into an account-currency limit using account equity when the shared risk policy is bound.
-- The saved cash threshold stays fixed. It does not automatically recalculate at each broker-day change.
+- The saved reference equity and cash threshold persist across EA restarts. The threshold does not automatically recalculate at each broker-day change. Both chart instances synchronise to the same account-wide saved value.
 - Changing the percentage after a policy has been bound requires an explicit policy rebind while the account is flat, with no pending orders or active reservations.
 - Both chart instances must use the same daily-loss percentage and the same shared risk/cost limits. Different values cause a policy mismatch and block new entries.
-- Rebinding requires InpRebindRiskPolicyConfirmation="REBIND_STR1_ACCOUNT_RISK_POLICY". Use the token on one chart only, with master trading OFF and MT5 Algo Trading OFF. Wait for a successful READY log. Leave the token blank on the second chart. Do not manually edit or delete Common Files.
+- Rebinding requires InpRebindRiskPolicyConfirmation="REBIND_STR1_ACCOUNT_RISK_POLICY". Use the token on one chart only, with master trading OFF and MT5 Algo Trading OFF. Wait for a successful READY log. Leave the token blank on the second chart and clear the token on the first after success. The old policy format also needs one explicit flat-account rebind. Do not manually edit or delete Common Files.
 
 The daily-loss calculation counts trading results and trading costs, excludes deposits/credits and other external cash movements, adds only negative floating PnL, and fails closed on corrected/cancelled or unsupported deal history. Older open losses are included conservatively.
 
 ## 3. Trading setup — no separate no-trade acceptance stage
 
-The previous no-trade startup check is skipped as a standalone test. Attach and initialise both EA instances as part of the controlled trading setup, then proceed to actual DEMO order testing.
+The previous no-trade startup check is skipped as a standalone test. Attach and initialise both EA instances as part of the controlled trading setup, then proceed to actual DEMO order testing. After each attach/restart, STR-02 waits for the next newly completed M1 bar instead of acting on a candle that closed before attachment.
 
 1. Use a dedicated Tickmill-Demo hedging account in one MT5 terminal. Start flat: no unrelated positions or pending orders. Use the exact EURUSD and XAUUSD Market Watch symbols, including suffixes.
 2. Install the new PR #19 artifact in MQL5/Experts/TickScalper/. Attach one EA instance to EURUSD and one to XAUUSD in the same terminal/account.
@@ -55,7 +55,7 @@ These checks no longer form a separate pre-trading stage. Run the automated/sour
 
 - Daily-loss accounting: deposits/credits excluded; commission, swap, fees and trading PnL included; open losses counted without offset from floating gains; overnight positions; broker-day rollover; corrections/cancelled/unsupported history fail closed.
 - Execution: order-check outcomes, price deviation, partial/uncertain outcomes, duplicate prevention, fill identity and broker-side protective stops.
-- Position lifecycle: STR-01/STR-02 same-symbol ownership, close handling, restart recovery, reservation release and final flat-history reconciliation.
+- Position lifecycle: STR-01/STR-02 same-symbol ownership, close handling, durable cooldown recovery after restart, reservation release and final flat-history reconciliation. The shared policy reference equity must also remain unchanged across restarts.
 - Account risk: per-trade, per-symbol, per-strategy, total exposure, margin and four-position limits.
 - Research: keep EURUSD and XAUUSD separate; collect exact-profile data, replay chronologically, validate session/threshold/ATR settings, include realistic costs and use untouched out-of-sample data.
 
