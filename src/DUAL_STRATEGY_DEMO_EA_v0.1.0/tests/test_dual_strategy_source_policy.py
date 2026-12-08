@@ -309,6 +309,27 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.1", self.expert)
         self.assertIn("now-opened_at>(long)max_hold_minutes*60", self.expert)
 
+    def test_pre_submission_rechecks_daily_loss_and_does_not_create_persistent_halt(self):
+        pre_send = self.governor.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
+        self.assertIn("CalculateDailyNetPnl(daily_net,daily_reason)", pre_send)
+        self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION", pre_send)
+        self.assertNotIn("PersistAccountHalt", pre_send)
+        self.assertIn("bool ValidateFilledPositionRisk", self.governor)
+        post_fill = self.governor.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        self.assertNotIn("CalculateDailyNetPnl", post_fill)
+        self.assertNotIn("POST_FILL_DAILY_LOSS_LIMIT_REACHED", post_fill)
+        self.assertIn("POST_FILL_SINGLE_TRADE_RISK_OVERRUN", post_fill)
+
+    def test_failed_pre_submission_validation_releases_only_a_verified_unused_reservation(self):
+        submit = self.adapter.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
+        block = submit.split("if(!governor.ValidateReservedIntent", 1)[1].split("MqlTradeRequest request", 1)[0]
+        self.assertIn("governor.ReleasePreSend(intent.intent_id,release_reason)", block)
+        self.assertIn("PRE_SUBMISSION_VALIDATION_FAILED_NO_ORDER_SENT_RESERVATION_RELEASED", block)
+        release = self.governor.split("bool ReleasePreSend", 1)[1].split("bool ReleaseDefinitiveRejection", 1)[0]
+        self.assertIn("rows[index].state!=STR1_RESERVATION_RESERVED", release)
+        self.assertIn("HasMatchingPositionOrOrder(row.symbol,row.magic_number)", release)
+        self.assertIn("CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS", release)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
