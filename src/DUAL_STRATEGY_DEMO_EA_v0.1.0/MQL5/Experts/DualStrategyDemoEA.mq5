@@ -72,6 +72,7 @@ input int    InpSTR02MaxHoldMinutes=120; // Close an STR-02 position after this 
 input group "06 - One-time Risk Policy Maintenance"
 input bool   InpApplyUpdatedRiskSettings=false; // Apply changed risk/lot limits while master trading is OFF and account is flat. Keeps saved equity reference.
 input bool   InpResetRiskReferenceToCurrentEquity=false; // Optional: also reset the saved equity reference. Use only when flat and master trading is OFF.
+input bool   InpClearPersistentEmergencyHalt=false; // One-time recovery only: clear a prior safety halt after its cause is resolved and the account is fully flat.
 
 // Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
 const string InpRunId="OWNER_DEMO_TEST_02";
@@ -119,6 +120,7 @@ string g_str02_last_manager_error="";
 string g_last_trading_status="";
 string g_policy_update_message="";
 bool   g_policy_update_required=false;
+string g_maintenance_action_message="";
 string g_status_throttle_key="";
 ulong  g_status_throttle_last_ms=0;
 
@@ -614,6 +616,12 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           const double stop_multiple,const double target_multiple,
                           const int cooldown_seconds,datetime &last_entry)
   {
+   if(InpClearPersistentEmergencyHalt || g_maintenance_action_message!="")
+     {
+      SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
+                       "Emergency halt maintenance is active. Turn OFF the one-time checkbox and reinitialise both charts before trading.");
+      return;
+     }
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
      {
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
@@ -811,7 +819,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
                             const SStrategySignal &signal,const int max_hold_minutes,
-                            const int max_spread_points,const int max_quote_age_seconds,
+                            const int max_quote_age_seconds,
                             datetime &last_reservation_check,string &last_manager_error)
   {
    ulong ticket=0,position_identifier=0;
@@ -897,7 +905,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    string close_reason="";
    if(g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
                                        ticket,(ulong)InpMaxDeviationPoints,
-                                       max_spread_points,max_quote_age_seconds,
+                                       max_quote_age_seconds,
                                        g_governor,report,close_reason))
       PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
                   strategy_id,reservation.intent_id,ticket,
@@ -910,10 +918,10 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
 void ManageAllStrategyPositions(void)
   {
    ManageStrategyPosition("STR1",InpSTR01MagicNumber,g_str01_signal,
-                          InpSTR01MaxHoldMinutes,InpMaxSpreadPoints,InpMaxQuoteAgeSeconds,
+                          InpSTR01MaxHoldMinutes,InpMaxQuoteAgeSeconds,
                           g_last_str01_reservation_check,g_str01_last_manager_error);
    ManageStrategyPosition("STR2",InpSTR02MagicNumber,g_str02_signal,
-                          InpSTR02MaxHoldMinutes,InpMaxSpreadPoints,InpMaxQuoteAgeSeconds,
+                          InpSTR02MaxHoldMinutes,InpMaxQuoteAgeSeconds,
                           g_last_str02_reservation_check,g_str02_last_manager_error);
   }
 
@@ -921,6 +929,7 @@ int OnInit(void)
   {
    g_policy_update_required=false;
    g_policy_update_message="";
+   g_maintenance_action_message="";
    g_status_throttle_key="";
    g_status_throttle_last_ms=0;
    string input_error="";
@@ -975,6 +984,18 @@ int OnInit(void)
      {
       PrintFormat("DUAL EA INIT FAILED: shared risk ledger unavailable: %s",reason);
       return(INIT_FAILED);
+     }
+
+   if(InpClearPersistentEmergencyHalt)
+     {
+      if(InpAllowDemoTrading)
+         g_maintenance_action_message="Emergency halt NOT cleared. Turn OFF Allow DEMO Trading on this chart and both charts before attempting recovery.";
+      else if(!g_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason))
+         g_maintenance_action_message="Emergency halt NOT cleared: "+reason+
+                                      ". Resolve the cause, flatten all positions/orders and reconcile all EA reservations first.";
+      else
+         g_maintenance_action_message="Emergency halt cleared. Turn OFF Clear Persistent Emergency Halt and reinitialise both charts before enabling trading.";
+      PrintFormat("EMERGENCY HALT MAINTENANCE: %s",g_maintenance_action_message);
      }
 
    double reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
@@ -1133,7 +1154,10 @@ void OnTimer(void)
    TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
                         InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
                         InpSTR02CooldownSeconds,g_last_str02_entry);
-   if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
+   if(InpClearPersistentEmergencyHalt || g_maintenance_action_message!="")
+      SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
+                       "Emergency halt maintenance is active. Turn OFF the one-time checkbox and reinitialise both charts before trading.");
+   else if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
                        "Risk settings must be applied while master trading is OFF and the account is flat.");
    else if(!InpAllowDemoTrading)
