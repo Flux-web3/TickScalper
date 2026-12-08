@@ -516,27 +516,34 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("ValidatePolicy(policy", submitted)
         self.assertNotIn("ValidateAccountPolicyBinding", submitted)
 
-    def test_new_entries_require_price_bounded_request_or_instant_execution(self):
-        bounded = ADAPTER.split("bool PriceBoundedEntryExecution", 1)[1].split("bool TradePermissions", 1)[0]
-        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", bounded)
-        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", bounded)
-        self.assertNotIn("SYMBOL_TRADE_EXECUTION_MARKET", bounded)
-        self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", bounded)
+    def test_entries_support_request_instant_and_market_but_not_exchange_execution(self):
+        supported = ADAPTER.split("bool SupportedEntryExecutionMode", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", supported)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", supported)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_MARKET", supported)
+        self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", supported)
         build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("PriceBoundedEntryExecution(intent.symbol)", build)
-        self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1", build)
+        self.assertIn("SupportedEntryExecutionMode(intent.symbol,price_bounded_execution)", build)
+        self.assertIn("EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED", build)
+        self.assertIn("FokAllowed(intent.symbol)", build)
 
-    def test_price_bounded_execution_is_required_only_for_new_entries(self):
-        bounded = ADAPTER.split("bool PriceBoundedEntryExecution", 1)[1].split("bool TradePermissions", 1)[0]
-        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", bounded)
-        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", bounded)
-        self.assertNotIn("SYMBOL_TRADE_EXECUTION_MARKET", bounded)
-        self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", bounded)
-        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("PriceBoundedEntryExecution(intent.symbol)", build)
-        self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1", build)
+    def test_market_execution_requires_fok_and_defers_deviation_check_until_actual_fill(self):
+        supported = ADAPTER.split("bool SupportedEntryExecutionMode", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("execution==SYMBOL_TRADE_EXECUTION_MARKET", supported)
+        fok = ADAPTER.split("bool FokAllowed", 1)[1].split("bool SupportedEntryExecutionMode", 1)[0]
+        self.assertIn("(modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK", fok)
+        request = ADAPTER.split("request.type=order_type", 1)[1].split("request.type_filling=ORDER_FILLING_FOK", 1)[0]
+        self.assertIn("request.price=(price_bounded_execution ? entry : 0.0)", request)
+        self.assertIn("policy.max_entry_deviation_points : 0", request)
+        self.assertIn("POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION", GOVERNOR)
+        self.assertIn("POST_FILL_SINGLE_TRADE_RISK_OVERRUN", GOVERNOR)
+
+    def test_price_bounded_execution_is_only_used_for_request_and_instant_modes(self):
+        supported = ADAPTER.split("bool SupportedEntryExecutionMode", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("price_bounded=(execution==SYMBOL_TRADE_EXECUTION_REQUEST", supported)
+        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", supported)
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        self.assertNotIn("PriceBoundedEntryExecution", close)
+        self.assertNotIn("SupportedEntryExecutionMode", close)
 
     def test_postfill_risk_validation_runs_before_position_becomes_visible(self):
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
