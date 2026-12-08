@@ -109,6 +109,8 @@ datetime g_last_str01_entry=0;
 datetime g_last_str02_entry=0;
 datetime g_last_str02_bar=0;
 bool g_str02_bar_initialized=false;
+datetime g_last_policy_refresh_time=0;
+bool g_shared_policy_ready=false;
 bool g_initialised=false;
 
 void ClearStrategySignal(SStrategySignal &signal,const string reason)
@@ -414,6 +416,20 @@ bool FindOwnedPosition(const string symbol,const ulong magic,
 
 bool RefreshSharedRiskPolicy(void)
   {
+   datetime now=TimeTradeServer();
+   if(now<=0)
+     {
+      g_shared_policy_ready=false;
+      return(false);
+     }
+   // Shared FILE_COMMON policy reads are deliberately rate-limited. The
+   // execution governor still validates the exact policy at reservation time.
+   if(g_last_policy_refresh_time>0 && now>=g_last_policy_refresh_time &&
+      now-g_last_policy_refresh_time<1)
+      return(g_shared_policy_ready);
+
+   g_last_policy_refresh_time=now;
+   g_shared_policy_ready=false;
    double reference_equity=g_policy.reference_equity;
    bool binding_exists=false,legacy_policy=false;
    string reason="";
@@ -439,6 +455,7 @@ bool RefreshSharedRiskPolicy(void)
       PrintFormat("SHARED RISK POLICY SYNCHRONISED: reference equity %.2f %s",
                   g_policy.reference_equity,g_currency);
      }
+   g_shared_policy_ready=true;
    return(true);
   }
 
