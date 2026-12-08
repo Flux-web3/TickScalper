@@ -1,52 +1,37 @@
 # TickScalper
 
-MT5 trading-strategy research and controlled DEMO execution project for EURUSD and XAUUSD.
+MT5 strategy research and controlled DEMO execution for EURUSD and XAUUSD.
 
 ## Current stage
 
-PR #19 is the private dual-strategy owner-test EA, with independently switchable STR-01 and STR-02 strategies using the shared account-risk governor and execution adapter.
+PR #19 contains the private owner-test EA with independently switchable STR-01 and STR-02 strategies using a shared account-risk governor and execution adapter.
 
-- [PR #19](https://github.com/Flux-web3/TickScalper/pull/19) remains open, draft and unmerged.
-- Test only on a dedicated **Tickmill-Demo hedging account**.
-- The separate no-trade startup acceptance stage is skipped. This stage is controlled DEMO order testing.
-- Follow the [plain-language owner guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md) and [testing protocol](docs/TESTING_PROTOCOL.md).
+- [PR #19](https://github.com/Flux-web3/TickScalper/pull/19) is open, draft and unmerged.
+- Test only on a dedicated **Tickmill-Demo hedging account** in one MT5 terminal.
+- Follow the [owner guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md) and [current test protocol](docs/TESTING_PROTOCOL.md).
 
 ## Editable trading controls
 
-The normal Inputs tab includes the requested lot size, per-trade risk, daily-loss limit, margin use, maximum open positions, combined total/per-symbol/per-strategy risk, cost reserve, spread, deviation, quote age and advanced STR-01/STR-02 settings.
+**0.01 lots is the default, not an EA maximum.** The exact requested lot is checked against the broker's minimum, maximum and volume step. The EA does not silently resize it. An order is denied when that exact size exceeds the selected per-trade, total, symbol or strategy risk budget, configured cost reserve, or available margin.
 
-**0.01 lots is the default, not an EA-level maximum.** The owner can request 0.05 lots or another broker-supported size. The EA validates the exact request against Tickmill's symbol minimum, maximum and volume step. It calculates the planned loss at the proposed stop and checks the selected risk and margin budgets. The requested lot is not silently reduced; an order that does not fit is declined with an explanation.
+Risk percentages, daily loss, margin use, open-position count, total/symbol/strategy risk, spread, deviation, quote age, order lifetime and strategy parameters are editable. The saved equity reference anchors the percentage-based cash limits. Applying updated policy preserves the reference; resetting it is a separate deliberate operation.
 
-Default values are starting settings, not hardcoded ceilings. Broker contract rules and actual account margin remain authoritative.
+Account exposure is measured account-wide: manual and other-EA positions contribute to total/per-symbol risk, used margin and the position count. Any pending account order or unprotected/unmeasurable existing position blocks new entries until reconciled. STR-01 and STR-02 can hold separate positions on the same symbol on a hedging account, but each strategy can have only one active reservation per symbol.
 
-## Applying shared policy changes
+## Execution and recovery
 
-Changes to the shared risk and cost settings are applied while the account is flat, with pending orders and active EA reservations cleared and master trading OFF. The new **Apply Updated Risk Settings** checkbox updates the shared account policy without changing the saved equity reference. The separate **Reset Risk Reference to Current Equity** checkbox also changes that baseline.
+- Entry spread is checked before entry; it does not block a risk-reducing close. Closes still require a fresh quote, valid permissions and FOK.
+- The daily-loss stop blocks new entries for the remainder of the broker-server day and is recalculated at the next broker-day rollover. It is separate from a persistent emergency HALT.
+- The emergency HALT requires operator recovery after the cause is resolved, the account is flat and every reservation is released.
+- On attach, check **BROKER SYMBOL PREFLIGHT** in the Experts log. This build requires price-bounded Request/Instant execution with FOK. Market/Exchange entry modes are deliberately rejected until a safe post-fill deviation/risk remediation path is implemented.
+- The shared reservation ledger and risk checks remain fail-closed. Its 50,000-intent capacity and same-host FILE_COMMON lock are technical constraints, not owner-adjustable trading limits.
 
-Both charts must use the same shared settings. See the owner guide before applying changes.
+## Permissions
 
-## Permissions and diagnostics
+Orders require Allow DEMO Trading ON on both charts, **Allow Algo Trading** checked on both EA instances, MT5 global Algo Trading ON, reviewed broker costs and all account/quote/stop/risk/margin checks passing.
 
-Orders require:
-1. Main DEMO trading switch ON on both charts.
-2. The EA's **Allow Algo Trading** permission checked on both charts.
-3. MT5 global **Algo Trading** ON.
-4. Broker-cost confirmation and all broker/account/risk/quote/stop checks passing.
+## Evidence boundary
 
-The chart status panel shows the three trading permissions, requested lots, cash-risk values, risk ceilings, margin, signals, EA-owned positions and current entry-block reason. There is no manual start-time input.
+The earlier owner log showed the old EA still running beside the newer build, repeated legacy lock errors and minimum-lot risk rejections. It contained no confirmed broker order submission or position fill. The latest source changes fix verified ledger/exit and daily-stop defects; a fresh native build is required before using it.
 
-## Log review finding
-
-The latest owner log showed an older **TickScalper-DualStrategyDemoEA** instance still running alongside the newer **DualStrategyDemoEA** instance. Remove the old instance from all charts before the next test. The log showed repeated legacy lock errors, risk-budget rejections from the newer build, quote-unavailable moments and generic invalid-input initialisations. It recorded no confirmed order submission or position fill.
-
-## Safety and release boundary
-
-- Tickmill-Demo only; LIVE accounts rejected.
-- Hedging account required; Strategy Tester rejected.
-- Exact broker lot rules, margin, risk and stop checks are enforced.
-- Broker-side SL/TP and independent strategy ownership remain required.
-- The shared reservation ledger remains exclusive and fail-closed.
-
-The previous build is superseded by the current editable-limits source changes. Use only the new CI artifact after its compilation, regression tests and manifest verification succeed. A clean build does not prove broker fills, live risk behaviour or profitability.
-
-No LIVE trading, community distribution, 48-hour pilot or profitability claim is approved.
+A successful compile and automated tests do not prove broker fills, runtime risk behaviour, correct live slippage or profitability. **LIVE use, community distribution and profitability claims are not approved.**
