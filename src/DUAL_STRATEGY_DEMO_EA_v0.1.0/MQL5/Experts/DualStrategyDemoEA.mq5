@@ -608,15 +608,15 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           const double stop_multiple,const double target_multiple,
                           const int cooldown_seconds,datetime &last_entry)
   {
-   if(!InpAllowDemoTrading)
-     {
-      SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
-      return;
-     }
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
      {
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
                        "Risk settings must be applied while master trading is OFF and the account is flat.");
+      return;
+     }
+   if(!InpAllowDemoTrading)
+     {
+      SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
       return;
      }
    string permission_reason="";
@@ -1120,11 +1120,11 @@ void OnTimer(void)
    TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
                         InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
                         InpSTR02CooldownSeconds,g_last_str02_entry);
-   if(!InpAllowDemoTrading)
-      SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
-   else if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
+   if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
                        "Risk settings must be applied while master trading is OFF and the account is flat.");
+   else if(!InpAllowDemoTrading)
+      SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
    else
      {
       string permission_reason="";
