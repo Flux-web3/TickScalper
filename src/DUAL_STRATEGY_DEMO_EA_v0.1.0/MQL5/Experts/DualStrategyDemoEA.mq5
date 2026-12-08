@@ -45,6 +45,7 @@ input int    InpMaxQuoteAgeSeconds=3; // Reject a price quote older than this ma
 input group "04 - STR-01 Settings (Advanced)"
 input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
 input int    InpSTR01LookbackChanges=20; // Number of recent tick-to-tick changes analysed.
+input int    InpSTR01ATRPeriod=14; // Number of completed M1 bars used to calculate STR-01 ATR.
 input double InpSTR01MinDisplacementTicks=10.0; // Minimum directional price movement, in trade ticks.
 input double InpSTR01MinDirectionalPersistence=0.65; // Minimum directional consistency, from 0.00 to 1.00.
 input double InpSTR01MaxSpreadTicks=25.0; // Maximum spread for STR-01, measured in trade ticks.
@@ -292,6 +293,11 @@ bool ValidInputs(string &reason)
       reason="Tick Buffer Capacity must be at least 32 and at least one greater than STR-01 Lookback Changes.";
       return(false);
      }
+   if(InpSTR01ATRPeriod<2)
+     {
+      reason="STR-01 ATR Period must be at least two completed M1 bars.";
+      return(false);
+     }
    if(InpSTR01CooldownSeconds<0 || InpSTR02CooldownSeconds<0 ||
       InpSTR01MaxHoldMinutes<1 || InpSTR02MaxHoldMinutes<1 ||
       InpSTR01MaxIntertickGapMs<=0 || InpSTR01MaxFeatureHorizonMs<=0)
@@ -328,7 +334,7 @@ bool ValidInputs(string &reason)
 bool CalculateATR(const string symbol,const int period,double &atr)
   {
    atr=0.0;
-   if(period<2 || period>100)
+   if(period<2)
       return(false);
    MqlRates bars[];
    ArraySetAsSeries(bars,true);
@@ -467,7 +473,7 @@ void EvaluateSTR01(void)
      }
 
    double atr=0.0;
-   if(!CalculateATR(_Symbol,14,atr))
+   if(!CalculateATR(_Symbol,InpSTR01ATRPeriod,atr))
      {
       g_str01_signal.reason="M1_ATR_NOT_READY";
       return;
