@@ -3,8 +3,8 @@
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.000"
-#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Temporary owner-test build; not community or LIVE approved."
+#property version   "1.001"
+#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.1; not community or LIVE approved."
 // Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
 
 // This compile-time bypass is intentionally defined only in this private
@@ -40,7 +40,8 @@ input double InpPerStrategyRiskPercent=0.75; // Maximum combined stop-loss risk 
 input group "03 - Broker Execution Checks"
 input int    InpMaxDeviationPoints=5; // Maximum entry price deviation allowed by this EA, in broker points.
 input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
-input int    InpMaxQuoteAgeSeconds=3; // Reject a price quote older than this many seconds.
+input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
+input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
 
 input group "04 - STR-01 Settings (Advanced)"
 input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
@@ -73,7 +74,7 @@ input bool   InpApplyUpdatedRiskSettings=false; // Apply changed risk/lot limits
 input bool   InpResetRiskReferenceToCurrentEquity=false; // Optional: also reset the saved equity reference. Use only when flat and master trading is OFF.
 
 // Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
-const string InpRunId="OWNER_DEMO_TEST_01";
+const string InpRunId="OWNER_DEMO_TEST_02";
 const ulong  InpSTR01MagicNumber=8600101;
 const ulong  InpSTR02MagicNumber=8600201;
 
@@ -282,9 +283,10 @@ bool ValidInputs(string &reason)
       reason="All three combined open-risk limits must be greater than zero.";
       return(false);
      }
-   if(InpMaxDeviationPoints<0 || InpMaxSpreadPoints<1 || InpMaxQuoteAgeSeconds<1)
+   if(InpMaxDeviationPoints<0 || InpMaxSpreadPoints<1 ||
+      InpMaxQuoteAgeSeconds<1 || InpOrderIntentLifetimeSeconds<1)
      {
-      reason="Execution settings are invalid: deviation cannot be negative, spread must be positive and quote age must be at least one second.";
+      reason="Execution settings are invalid: deviation cannot be negative, spread and quote age must be positive, and order-intent lifetime must be at least one second.";
       return(false);
      }
    if(InpTickBufferCapacity<32 || InpSTR01LookbackChanges<2 ||
@@ -371,18 +373,16 @@ double RoundUpToTick(const double price,const double tick_size,const int digits)
    return(NormalizeDouble(MathCeil(price/tick_size-1e-9)*tick_size,digits));
   }
 
-bool BuildProtectivePrices(const int direction,const double atr,
+bool BuildProtectivePrices(const MqlTick &tick,const int direction,const double atr,
                            const double stop_multiple,const double target_multiple,
                            double &stop_loss,double &take_profit)
   {
    stop_loss=0.0;
    take_profit=0.0;
    if((direction!=1 && direction!=-1) ||
-      !MathIsValidNumber(atr) || atr<=0.0)
-      return(false);
-
-   MqlTick tick;
-   if(!SymbolInfoTick(_Symbol,tick) || tick.bid<=0.0 || tick.ask<tick.bid)
+      !MathIsValidNumber(atr) || atr<=0.0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<=tick.bid)
       return(false);
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
@@ -659,7 +659,9 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    MqlTick tick;
    ZeroMemory(tick);
-   if(!SymbolInfoTick(_Symbol,tick) || tick.time<=0 ||
+   if(!SymbolInfoTick(_Symbol,tick) || tick.time<=0 || tick.time_msc<=0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<=tick.bid ||
       (long)now-(long)tick.time<0 ||
       (long)now-(long)tick.time>InpMaxQuoteAgeSeconds)
      {
@@ -668,7 +670,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      }
 
    double stop_loss=0.0,take_profit=0.0;
-   if(!BuildProtectivePrices(signal.direction,signal.atr,stop_multiple,target_multiple,
+   if(!BuildProtectivePrices(tick,signal.direction,signal.atr,stop_multiple,target_multiple,
                              stop_loss,take_profit))
      {
       PrintFormat("%s ENTRY BLOCKED: protective SL/TP could not be calculated.",strategy_id);
@@ -710,17 +712,10 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                        DoubleToString(broker_volume_step,4)+"-lot volume step.");
       return;
      }
-   MqlTick risk_tick;
-   ZeroMemory(risk_tick);
-   if(!SymbolInfoTick(_Symbol,risk_tick) || risk_tick.bid<=0.0 || risk_tick.ask<=risk_tick.bid)
-     {
-      SetTradingStatusThrottled("QUOTE_UNAVAILABLE_"+strategy_id,
-                                strategy_id+" entry blocked: a live bid/ask quote is required to calculate the requested lot size's risk. Check that this symbol is receiving prices.",
-                                30000);
-      return;
-     }
+   // Reuse the same validated quote for protective prices, risk estimation and
+   // intent binding. A second fetch could fail or drift between these checks.
    ENUM_ORDER_TYPE requested_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
-   double requested_entry=(signal.direction>0 ? risk_tick.ask : risk_tick.bid);
+   double requested_entry=(signal.direction>0 ? tick.ask : tick.bid);
    double requested_loss=0.0;
    if(!OrderCalcProfit(requested_order_type,_Symbol,InpEntryVolumeLots,
                        requested_entry,stop_loss,requested_loss) ||
@@ -746,7 +741,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    STR1_TradeIntent intent;
    intent.strategy_id=strategy_id;
-   intent.strategy_version="0.1.0";
+   intent.strategy_version="0.1.1";
    intent.intent_id=StringFormat("%s_%s_%I64d_%I64u",
                                  strategy_id,_Symbol,tick.time_msc,++g_intent_sequence);
    intent.symbol=_Symbol;
@@ -762,7 +757,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    intent.max_spread_points=InpMaxSpreadPoints;
    intent.max_quote_age_seconds=InpMaxQuoteAgeSeconds;
    intent.created_at=now;
-   intent.expires_at=now+10;
+   intent.expires_at=now+InpOrderIntentLifetimeSeconds;
 
    STR1_RiskDecision decision;
    string reason="";
@@ -816,7 +811,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
                             const SStrategySignal &signal,const int max_hold_minutes,
-                            const int max_spread_points,
+                            const int max_spread_points,const int max_quote_age_seconds,
                             datetime &last_reservation_check,string &last_manager_error)
   {
    ulong ticket=0,position_identifier=0;
@@ -902,7 +897,8 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    string close_reason="";
    if(g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
                                        ticket,(ulong)InpMaxDeviationPoints,
-                                       max_spread_points,g_governor,report,close_reason))
+                                       max_spread_points,max_quote_age_seconds,
+                                       g_governor,report,close_reason))
       PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
                   strategy_id,reservation.intent_id,ticket,
                   (time_exit ? "MAX_HOLD" : "OPPOSITE_SIGNAL"));
@@ -914,10 +910,10 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
 void ManageAllStrategyPositions(void)
   {
    ManageStrategyPosition("STR1",InpSTR01MagicNumber,g_str01_signal,
-                          InpSTR01MaxHoldMinutes,InpMaxSpreadPoints,
+                          InpSTR01MaxHoldMinutes,InpMaxSpreadPoints,InpMaxQuoteAgeSeconds,
                           g_last_str01_reservation_check,g_str01_last_manager_error);
    ManageStrategyPosition("STR2",InpSTR02MagicNumber,g_str02_signal,
-                          InpSTR02MaxHoldMinutes,InpMaxSpreadPoints,
+                          InpSTR02MaxHoldMinutes,InpMaxSpreadPoints,InpMaxQuoteAgeSeconds,
                           g_last_str02_reservation_check,g_str02_last_manager_error);
   }
 
@@ -1073,7 +1069,7 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.0 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
+   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.1 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
@@ -1081,11 +1077,12 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
                InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
+               InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,InpSTR01ATRPeriod,
                (InpBrokerCostsReviewed ? "YES" : "NO"),
                InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
