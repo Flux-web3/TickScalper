@@ -4,7 +4,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EXPERT = ROOT / "MQL5" / "Experts" / "DualStrategyDemoEA.mq5"
 STR2 = ROOT / "MQL5" / "Include" / "STR1" / "Strategy" / "STR1_SessionMomentum.mqh"
-LICENSE = ROOT.parent.parent / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh"
+LICENSE = ROOT.parent.parent / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh"
 
 
 class DualStrategySourcePolicyTests(unittest.TestCase):
