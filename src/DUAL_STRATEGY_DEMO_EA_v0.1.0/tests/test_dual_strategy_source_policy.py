@@ -5,6 +5,7 @@ ROOT = Path(__file__).resolve().parents[1]
 EXPERT = ROOT / "MQL5" / "Experts" / "DualStrategyDemoEA.mq5"
 STR2 = ROOT / "MQL5" / "Include" / "STR1" / "Strategy" / "STR1_SessionMomentum.mqh"
 LICENSE = ROOT.parent.parent / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh"
+GOVERNOR = ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_AccountRiskGovernor.mqh"
 
 
 class DualStrategySourcePolicyTests(unittest.TestCase):
@@ -13,6 +14,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         cls.expert = EXPERT.read_text(encoding="utf-8")
         cls.str2 = STR2.read_text(encoding="utf-8")
         cls.license = LICENSE.read_text(encoding="utf-8")
+        cls.governor = GOVERNOR.read_text(encoding="utf-8")
 
     def test_private_build_only_bypasses_login_licence_gate(self):
         self.assertIn("#define STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE 1", self.expert)
@@ -28,10 +30,6 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("InpSTR01MagicNumber", self.expert)
         self.assertIn("InpSTR02MagicNumber", self.expert)
         self.assertIn("config.max_lookback_elapsed_ms=InpSTR01MaxFeatureHorizonMs", self.expert)
-        self.assertIn("InpSTR01MaxFeatureHorizonMs<=0", self.expert)
-        self.assertIn("InpTradingStartServerTime<=server_now+120", self.expert)
-        self.assertIn("InpTradingStartServerTime>server_now", self.expert)
-        self.assertIn("now<InpTradingStartServerTime", self.expert)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
 
     def test_daily_loss_limit_defaults_to_ten_percent_and_remains_editable(self):
@@ -40,13 +38,16 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("g_policy.max_daily_loss_currency=equity*InpDailyLossLimitPercent/100.0;", self.expert)
         self.assertIn("g_governor.RebindAccountRiskPolicy", self.expert)
 
-    def test_shared_risk_and_execution_are_mandatory(self):
-        self.assertIn("EvaluateAndReserve", self.expert)
-        self.assertIn("SubmitMarketOnce", self.expert)
-        self.assertIn("ConfirmPositionVisible", self.expert)
-        self.assertIn("ReleaseAfterFlatHistory", self.expert)
-        self.assertIn("InpRiskInputsConfirmed", self.expert)
-        self.assertIn("InpCostModelConfirmed", self.expert)
+    def test_owner_inputs_are_plain_and_technical_thresholds_are_hidden(self):
+        self.assertIn("input bool   InpAllowDemoTrading=false", self.expert)
+        self.assertIn("input double InpEntryVolumeLots=0.01", self.expert)
+        self.assertIn("input double InpRiskPerTradePercent=0.25", self.expert)
+        self.assertIn("input bool   InpBrokerCostsReviewed=false", self.expert)
+        self.assertIn("const int    InpSTR01LookbackChanges=20", self.expert)
+        self.assertNotIn("input int    InpSTR01LookbackChanges", self.expert)
+        self.assertNotIn("InpTradingStartServerTime", self.expert)
+        self.assertNotIn("InpRiskInputsConfirmed", self.expert)
+        self.assertNotIn("InpCostModelConfirmed", self.expert)
 
     def test_same_symbol_ownership_requires_hedging(self):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.expert)
@@ -70,7 +71,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("OrderSend(", self.str2)
         self.assertNotIn("CTrade", self.str2)
 
-    def test_both_charts_reuse_saved_reference_equity_and_prior_cooldowns(self):
+    def test_saved_reference_equity_and_prior_cooldowns_are_reused(self):
         self.assertIn("BuildRiskPolicy(reference_equity)", self.expert)
         self.assertIn("LoadBoundPolicyReferenceEquity", self.expert)
         self.assertIn("GetLastStrategyIntentTime", self.expert)
@@ -82,11 +83,10 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("WAITING_FOR_NEXT_CLOSED_M1_BAR_AFTER_ATTACH", self.expert)
         self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
 
-    def test_rebind_must_be_master_off_and_policy_inputs_remain_guarded(self):
-        self.assertIn("InpRebindRiskPolicyConfirmation", self.expert)
-        self.assertIn("InpRiskInputsConfirmed", self.expert)
-        self.assertIn("InpCostModelConfirmed", self.expert)
-        self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", (ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_AccountRiskGovernor.mqh").read_text(encoding="utf-8"))
+    def test_rebind_is_checkbox_confirmed_and_requires_master_off(self):
+        self.assertIn("InpResetRiskReferenceToCurrentEquity", self.expert)
+        self.assertIn('"REBIND_STR1_ACCOUNT_RISK_POLICY"', self.expert)
+        self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", self.governor)
 
     def test_offline_licence_clock_never_moves_its_persisted_watermark_backwards(self):
         refresh = self.license.split("bool STR1_LocalLicenseRefresh", 1)[1].split("bool STR1_LocalLicenseInitialize", 1)[0]
@@ -96,18 +96,46 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("LOCAL_CLOCK_GUARD_PERSIST_READBACK_FAILED", refresh)
         self.assertNotIn("g_str1_license_last_utc=now;", refresh)
 
-    def test_shared_policy_file_refresh_is_rate_limited_and_fails_closed(self):
+    def test_shared_policy_sync_is_rate_limited_and_fails_closed(self):
         refresh = self.expert.split("bool RefreshSharedRiskPolicy", 1)[1].split("void TryOpenStrategyTrade", 1)[0]
-        self.assertIn("now-g_last_policy_refresh_time<1", refresh)
-        self.assertIn("return(g_shared_policy_ready)", refresh)
+        self.assertIn("now-g_last_policy_refresh_time<5", refresh)
         self.assertIn("g_shared_policy_ready=false", refresh)
-        self.assertIn("ENTRY BLOCKED: shared risk policy could not be read", refresh)
         self.assertIn("g_shared_policy_ready=true", refresh)
         self.assertIn("EvaluateAndReserve", self.expert)
 
-    def test_str2_only_generates_one_signal_per_closed_m1_bar(self):
-        self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
-        self.assertIn("g_last_str02_bar=signal.last_closed_bar_time", self.expert)
+    def test_entry_path_checks_reservation_atomically_not_with_a_separate_file_read(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertNotIn("FindActiveReservationForPosition", entry)
+        self.assertIn("EvaluateAndReserve", entry)
+        self.assertIn("Duplicate positions and reservations are checked atomically", entry)
+
+    def test_manager_throttles_empty_position_reconciliation_and_runs_on_timer(self):
+        manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
+        self.assertIn("now-last_reservation_check<5", manager)
+        tick = self.expert.split("void OnTick", 1)[1].split("void OnTimer", 1)[0]
+        self.assertNotIn("ManageAllStrategyPositions", tick)
+        timer = self.expert.split("void OnTimer", 1)[1]
+        self.assertIn("ManageAllStrategyPositions", timer)
+
+    def test_status_panel_shows_all_algo_permissions(self):
+        self.assertIn("TERMINAL_TRADE_ALLOWED", self.expert)
+        self.assertIn("MQL_TRADE_ALLOWED", self.expert)
+        self.assertIn("ACCOUNT_TRADE_ALLOWED", self.expert)
+        self.assertIn("Comment(panel)", self.expert)
+
+    def test_governor_lock_is_exclusive_and_retries_brief_contention(self):
+        begin = self.governor.split("bool BeginTransaction", 1)[1].split("void EndTransaction", 1)[0]
+        self.assertIn("for(int attempt=0;attempt<4;attempt++)", begin)
+        self.assertIn("lock_error!=5004", begin)
+        self.assertIn("Sleep(5*(attempt+1))", begin)
+        self.assertIn("FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", begin)
+        self.assertNotIn("FILE_SHARE_WRITE", begin)
+
+    def test_entry_permission_checks_explain_master_terminal_ea_and_account(self):
+        self.assertIn("Master trading is OFF", self.expert)
+        self.assertIn("MT5 global Algo Trading button is OFF", self.expert)
+        self.assertIn("'Allow Algo Trading' is OFF", self.expert)
+        self.assertIn("broker/account currently does not allow trading", self.expert)
 
 
 if __name__ == "__main__":

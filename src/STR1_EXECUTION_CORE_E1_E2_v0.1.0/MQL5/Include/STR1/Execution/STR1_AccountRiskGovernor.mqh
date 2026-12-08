@@ -95,13 +95,25 @@ private:
       lock_handle=INVALID_HANDLE;
       ledger_handle=INVALID_HANDLE;
 
-      ResetLastError();
-      // No FILE_SHARE flags: this is an exclusive OS-backed lock in FILE_COMMON.
-      // It serializes MQL programs and MT5 terminals on this host that use this ledger.
-      lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      // The lock remains exclusive. The two chart instances can reach this
+      // account-wide FILE_COMMON lock at nearly the same time. MQL5 returns
+      // 5004 when another program currently owns an exclusive file handle.
+      // Retry only that error, with a strict 30 ms maximum delay.
+      int lock_error=0;
+      for(int attempt=0;attempt<4;attempt++)
+        {
+         ResetLastError();
+         lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(lock_handle!=INVALID_HANDLE)
+            break;
+         lock_error=GetLastError();
+         if(lock_error!=5004 || attempt==3)
+            break;
+         Sleep(5*(attempt+1));
+        }
       if(lock_handle==INVALID_HANDLE)
         {
-         reason="ACCOUNT_RISK_LOCK_BUSY_OR_UNAVAILABLE error="+(string)GetLastError();
+         reason="ACCOUNT_RISK_LOCK_BUSY_OR_UNAVAILABLE error="+(string)lock_error+" attempts=4";
          return false;
         }
 
@@ -109,7 +121,8 @@ private:
       ledger_handle=FileOpen(m_ledger_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(ledger_handle==INVALID_HANDLE)
         {
-         reason="ACCOUNT_RISK_LEDGER_OPEN_FAILED error="+(string)GetLastError();
+         int ledger_error=GetLastError();
+         reason="ACCOUNT_RISK_LEDGER_OPEN_FAILED error="+(string)ledger_error;
          FileClose(lock_handle);
          lock_handle=INVALID_HANDLE;
          return false;
