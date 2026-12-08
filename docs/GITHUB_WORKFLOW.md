@@ -28,14 +28,14 @@ Tickmill controls account eligibility, verification and account availability for
 
 ## 2. PR #19 owner DEMO trade evidence
 
-Follow the [owner trading test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md). Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`, dual EA SHA-256 `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. Do not use artifact 16089670739 or any earlier EX5.
+Follow the [owner trading test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md). Use [CI run 48067833151](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151) and [artifact 16169618902](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151/artifacts/16169618902), source commit `14cb7a0af704df19eac4194a98a8207e2d73951e`, dual EA SHA-256 `197F476A1A0183DA472FAE75B3CD233C56146767DD4BCA49749691FC309C0CDA`. Do not use artifact 16089670739 or any earlier EX5.
 
 For each chart/run, save:
 
 1. Complete MT5 **Experts** log covering attachment, entries, position management and removal.
 2. Saved EA Inputs file (.set) from both chart instances.
 3. Screenshot of each chart and its Inputs, with the exact Market Watch symbol visible. Hide account details.
-4. test-notes.txt recording terminal build, exact symbol including suffix, DEMO/hedging mode, Run ID, date/time, source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`, EX5 SHA-256 `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`, the selected daily-loss percentage and whether both EA/terminal Algo Trading permissions were enabled.
+4. test-notes.txt recording terminal build, exact symbol including suffix, DEMO/hedging mode, Run ID, date/time, source commit `14cb7a0af704df19eac4194a98a8207e2d73951e`, EX5 SHA-256 `197F476A1A0183DA472FAE75B3CD233C56146767DD4BCA49749691FC309C0CDA`, the selected daily-loss percentage and whether both EA/terminal Algo Trading permissions were enabled.
 5. For every order, order/deal/position IDs, side, requested and filled volume, request and fill prices/timestamps, broker-side SL/TP, exit reason and final position state.
 6. Commission, swap, fees, spread and slippage evidence. Record rejected/blocked order decisions and their reasons.
 7. Daily-loss ledger evidence and any HALT/UNKNOWN/manual-reconciliation events.
