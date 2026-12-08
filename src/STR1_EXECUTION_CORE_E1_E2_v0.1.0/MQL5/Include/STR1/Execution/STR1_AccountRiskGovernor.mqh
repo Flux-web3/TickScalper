@@ -1976,7 +1976,7 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      double available_margin=equity*policy.max_margin_use_percent_equity/100.0-margin_used;
+      double available_margin=policy.reference_equity*policy.max_margin_use_percent_equity/100.0-margin_used;
       double available_risk=MathMin(policy.max_trade_risk_currency,intent.max_risk_account_currency);
       available_risk=MathMin(available_risk,
                              policy.max_total_open_risk_currency-current_risk);
@@ -2126,7 +2126,7 @@ public:
       decision.calculated_stop_risk=approved_risk;
       decision.reserved_risk=approved_risk;
       decision.required_margin=approved_margin;
-      decision.margin_use_percent_after=100.0*(margin_used+approved_margin)/equity;
+      decision.margin_use_percent_after=100.0*(margin_used+approved_margin)/policy.reference_equity;
       EndTransaction(lock_handle,ledger_handle);
       return true;
      }
@@ -2435,7 +2435,7 @@ public:
         }
 
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      double margin_limit=equity*policy.max_margin_use_percent_equity/100.0;
+      double margin_limit=policy.reference_equity*policy.max_margin_use_percent_equity/100.0;
       double daily_net=0.0;
       if(!MathIsValidNumber(equity) || equity<=0.0 ||
          !MathIsValidNumber(margin_used) || margin_used<0.0 ||
