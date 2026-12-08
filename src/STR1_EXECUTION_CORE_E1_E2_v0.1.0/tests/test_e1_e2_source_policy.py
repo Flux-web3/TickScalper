@@ -109,9 +109,12 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "max_daily_loss_currency", "max_open_positions", "swap_reserve_per_lot"):
             self.assertIn(field, validate)
         self.assertIn("MASTER_TRADING_DISABLED", GOVERNOR)
-        self.assertIn("max_margin_use_percent_equity>4.0", validate)
-        self.assertIn("max_order_volume_lots>0.01", validate)
-        self.assertIn("max_open_positions>4", validate)
+        self.assertIn("policy.max_margin_use_percent_equity<=0.0", validate)
+        self.assertIn("policy.max_order_volume_lots<=0.0", validate)
+        self.assertIn("policy.max_open_positions<1", validate)
+        self.assertNotIn("max_margin_use_percent_equity>4.0", validate)
+        self.assertNotIn("max_order_volume_lots>0.01", validate)
+        self.assertNotIn("max_open_positions>4", validate)
 
     def test_account_identity_is_exact_and_includes_mode(self):
         match = GOVERNOR.split("bool AccountMatchesPolicy", 1)[1].split("bool IsValidIntent", 1)[0]
@@ -174,10 +177,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertGreaterEqual(block.count("KillSwitchExists()"), 2)
         self.assertIn("exclusive account lock", block)
 
-    def test_volume_sizing_uses_broker_step_and_rounds_down(self):
-        block = GOVERNOR.split("double candidate=MathMin(MathMin(intent.requested_volume", 1)[1].split("STR1_Reservation row", 1)[0]
-        self.assertIn("MathFloor(candidate/volume_step", block)
-        self.assertIn("volume_min+step*volume_step", block)
+    def test_volume_sizing_uses_exact_requested_lot_and_broker_relative_step(self):
+        block = GOVERNOR.split("double volume_min=SymbolInfoDouble", 1)[1].split("STR1_Reservation row", 1)[0]
+        self.assertIn("SYMBOL_VOLUME_MIN", block)
+        self.assertIn("SYMBOL_VOLUME_MAX", block)
+        self.assertIn("SYMBOL_VOLUME_STEP", block)
+        self.assertIn("double volume_steps=(intent.requested_volume-volume_min)/volume_step", block)
+        self.assertIn("MathRound(volume_steps)", block)
+        self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", block)
+        self.assertIn("double approved_volume=NormalizeDouble(intent.requested_volume,8)", block)
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", block)
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_MARGIN_BUDGET", block)
+        self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", block)
+        self.assertNotIn("for(int step=steps;step>=0;step--)", block)
         stop_calc = GOVERNOR.split("bool CalculateStopRisk", 1)[1].split("bool CalculateExistingStopRisk", 1)[0]
         self.assertIn("OrderCalcProfit", stop_calc)
         self.assertIn("OrderCalcMargin", block)
