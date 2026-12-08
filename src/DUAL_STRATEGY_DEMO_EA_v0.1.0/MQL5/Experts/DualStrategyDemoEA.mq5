@@ -5,6 +5,7 @@
 #property strict
 #property version   "1.000"
 #property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Temporary owner-test build; not community or LIVE approved."
+// Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
 
 // This compile-time bypass is intentionally defined only in this private
 // DEMO owner-test EA. It does not alter E0, the old observer, or other builds.
