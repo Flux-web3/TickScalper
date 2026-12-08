@@ -133,6 +133,23 @@ bool TradingPermissionsReady(string &reason)
    return(reason=="");
   }
 
+int CountTickScalperPositions(void)
+  {
+   int count=0;
+   for(int i=0;i<PositionsTotal();i++)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0)
+         continue;
+      string symbol=PositionGetString(POSITION_SYMBOL);
+      ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+      if((StringFind(symbol,"EURUSD")==0 || StringFind(symbol,"XAUUSD")==0) &&
+         (magic==InpSTR01MagicNumber || magic==InpSTR02MagicNumber))
+         count++;
+     }
+   return(count);
+  }
+
 void UpdateStatusPanel(void)
   {
    string panel="TICKSCALPER — TICKMILL DEMO ONLY\n";
@@ -149,6 +166,7 @@ void UpdateStatusPanel(void)
    panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%\n";
    panel+="Risk reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency;
    panel+=" | Daily cash stop: "+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+"\n";
+   panel+="EA-owned positions: "+(string)CountTickScalperPositions()+" / "+(string)InpMaxOpenPositions+"\n";
    panel+="Broker costs reviewed: "+(InpBrokerCostsReviewed ? "YES" : "NO");
    panel+=" | Reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+" per 1.00 lot\n";
    panel+="STR-01 signal: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason)+"\n";
@@ -548,11 +566,51 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
      }
 
-   double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-   double risk_budget=equity*InpRiskPerTradePercent/100.0;
+   // Both charts use the same saved reference for their cash-risk budget.
+   double risk_budget=g_policy.reference_equity*InpRiskPerTradePercent/100.0;
    if(!MathIsValidNumber(risk_budget) || risk_budget<=0.0)
      {
-      PrintFormat("%s ENTRY BLOCKED: risk budget is invalid.",strategy_id);
+      SetTradingStatus(strategy_id+" entry blocked: the saved per-trade risk budget is invalid.");
+      return;
+     }
+
+   // Explain a minimum-lot trade that cannot fit inside the selected risk limit.
+   double broker_min_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   if(!MathIsValidNumber(broker_min_lots) || broker_min_lots<=0.0)
+     {
+      SetTradingStatus(strategy_id+" entry blocked: the broker minimum lot size could not be read.");
+      return;
+     }
+   if(broker_min_lots>InpEntryVolumeLots+0.00000001)
+     {
+      SetTradingStatus(strategy_id+" entry blocked: broker minimum is "+DoubleToString(broker_min_lots,2)+
+                       " lots, above your "+DoubleToString(InpEntryVolumeLots,2)+
+                       "-lot setting and the 0.01-lot hard cap.");
+      return;
+     }
+   MqlTick risk_tick;
+   ZeroMemory(risk_tick);
+   if(!SymbolInfoTick(_Symbol,risk_tick) || risk_tick.bid<=0.0 || risk_tick.ask<=risk_tick.bid)
+     {
+      SetTradingStatus(strategy_id+" entry blocked: a current quote is required to estimate minimum-lot risk.");
+      return;
+     }
+   ENUM_ORDER_TYPE minimum_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
+   double minimum_entry=(signal.direction>0 ? risk_tick.ask : risk_tick.bid);
+   double minimum_loss=0.0;
+   if(!OrderCalcProfit(minimum_order_type,_Symbol,broker_min_lots,minimum_entry,stop_loss,minimum_loss) ||
+      !MathIsValidNumber(minimum_loss) || minimum_loss>=0.0)
+     {
+      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate the broker minimum-lot loss at the proposed stop.");
+      return;
+     }
+   double minimum_total_risk=MathAbs(minimum_loss)+InpTradingCostReservePerLot*broker_min_lots;
+   if(minimum_total_risk>risk_budget+0.01)
+     {
+      SetTradingStatus(strategy_id+" entry blocked: broker minimum "+DoubleToString(broker_min_lots,2)+
+                       " lots risks about "+DoubleToString(minimum_total_risk,2)+" "+g_currency+
+                       ", above your per-trade allowance of "+DoubleToString(risk_budget,2)+" "+g_currency+
+                       ". The EA will not increase your risk or lot size to force this trade.");
       return;
      }
 
@@ -649,6 +707,14 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
                                                                      reservation,reason);
    if(!has_reservation && reason!="")
      {
+      if(!has_position)
+        {
+         if(last_manager_error!=reason)
+            PrintFormat("%s RESERVATION RECONCILIATION DEFERRED (no owned position): %s",
+                        strategy_id,reason);
+         last_manager_error=reason;
+         return;
+        }
       if(last_manager_error!=reason)
          PrintFormat("%s POSITION MANAGEMENT PAUSED: shared reservation ledger unavailable: %s",
                      strategy_id,reason);
@@ -657,6 +723,9 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       return;
      }
 
+   if(last_manager_error!="" && !has_position &&
+      StringFind(g_last_trading_status,strategy_id+" position safety check paused")==0)
+      SetTradingStatus("");
    last_manager_error="";
    if(!has_position)
      {

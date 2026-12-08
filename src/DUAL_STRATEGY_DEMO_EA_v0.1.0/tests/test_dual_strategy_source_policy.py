@@ -109,13 +109,22 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("EvaluateAndReserve", entry)
         self.assertIn("Duplicate positions and reservations are checked atomically", entry)
 
-    def test_manager_throttles_empty_position_reconciliation_and_runs_on_timer(self):
+    def test_manager_throttles_empty_position_reconciliation_and_labels_it_accurately(self):
         manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
         self.assertIn("now-last_reservation_check<5", manager)
+        self.assertIn("RESERVATION RECONCILIATION DEFERRED (no owned position)", manager)
         tick = self.expert.split("void OnTick", 1)[1].split("void OnTimer", 1)[0]
         self.assertNotIn("ManageAllStrategyPositions", tick)
         timer = self.expert.split("void OnTimer", 1)[1]
         self.assertIn("ManageAllStrategyPositions", timer)
+
+    def test_minimum_lot_preflight_explains_risk_rejection_without_increasing_size(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertIn("SYMBOL_VOLUME_MIN", entry)
+        self.assertIn("OrderCalcProfit(minimum_order_type", entry)
+        self.assertIn("minimum_total_risk>risk_budget", entry)
+        self.assertIn("will not increase your risk or lot size", entry)
+        self.assertIn("g_policy.reference_equity*InpRiskPerTradePercent/100.0", entry)
 
     def test_status_panel_shows_all_algo_permissions(self):
         self.assertIn("TERMINAL_TRADE_ALLOWED", self.expert)
