@@ -35,7 +35,7 @@ Use only artifact 16089670739. Earlier EX5 files are superseded. Later commits o
 - Maximum requested volume is 0.01 lots per entry; account margin-use cap is 4%; maximum position count is four.
 - Strategy thresholds, session hours and ATR exits are provisional.
 
-The E2 daily-loss calculation was corrected before this build: cash deposits/credits do not offset trading losses; corrections/cancelled trades fail closed; only negative floating PnL is added, so open gains cannot offset realised losses. Older open losses are included conservatively. The daily-loss threshold is fixed from equity at first policy binding and does not automatically recalculate at each broker day.
+The E2 daily-loss calculation was corrected before this build: cash deposits/credits do not offset trading losses; corrections/cancelled trades fail closed; only negative floating PnL is added, so open gains cannot offset realised losses. Older open losses are included conservatively. The shipped default daily-loss limit is 2.00% of equity at first policy binding. Its cash threshold then stays fixed and does not automatically recalculate at each broker day. Commission, swap, slippage and other-fee reserves default to zero; enter real or conservative estimates before confirming the cost model.
 
 ## What remains unapproved
 
