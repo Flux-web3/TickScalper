@@ -73,7 +73,7 @@ The tick-buffer capacity must be at least 32 and at least one greater than STR-0
 
 The apply/reset/clear checkboxes are one-time actions. After an action, turn its checkbox OFF and reinitialise the chart before enabling trading.
 
-**Daily-loss behaviour:** the cash threshold is based on the saved equity reference and stays the same across restarts. The P&L measurement window resets at the start of each Tickmill server day. Reaching the daily limit blocks new entries for the rest of that broker day; it does not permanently latch the emergency kill switch and it does not automatically close existing positions.
+**Daily-loss behaviour:** the cash threshold is based on the saved equity reference and stays the same across restarts. The P&L measurement window resets at the start of each Tickmill server day. The governor checks it at admission and again immediately before OrderSend. Reaching the daily limit blocks new entries for the rest of that broker day; it does not permanently latch the emergency kill switch or automatically close existing positions. If the threshold is crossed only after an order has been accepted, the already-protected position is reconciled and managed normally; the next entry is blocked. A pre-send validation failure releases its unused reservation only after the governor verifies that no matching position/order exists.
 
 ## 3. Lot size and risk: important difference
 
@@ -105,7 +105,7 @@ This update preserves your existing saved equity reference. Use **Reset Risk Ref
 
 ### Recover from a persistent emergency halt
 
-A persistent HALT is different from the daily-loss stop. It is raised for serious execution or reconciliation problems, such as an uncertain fill or a post-fill safety mismatch. It is not safe to clear just because a new day has started.
+A persistent HALT is different from the daily-loss stop. It is raised for serious execution or reconciliation problems, such as an uncertain fill or a post-fill identity, protection, risk or margin mismatch. A daily threshold reached after an accepted order is not itself an execution-integrity failure. It is not safe to clear a genuine persistent HALT just because a new day has started.
 
 1. Stop new entries. Keep the EA attached while any position or uncertain order/close remains.
 2. Resolve the cause shown in the Experts log. Confirm the account has **no open positions, no pending orders and no active EA reservations**.
