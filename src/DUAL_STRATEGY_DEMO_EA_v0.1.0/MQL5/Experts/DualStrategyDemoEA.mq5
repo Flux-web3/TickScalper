@@ -691,7 +691,6 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    if(reservation.state!=STR1_RESERVATION_VISIBLE)
       return; // SUBMITTED/UNKNOWN states require reconciliation, not a new action.
 
-   datetime now=TimeTradeServer();
    bool time_exit=(opened_at>0 && now>opened_at &&
                    now-opened_at>max_hold_minutes*60);
    bool reverse_exit=(signal.active &&
