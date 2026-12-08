@@ -96,6 +96,15 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("LOCAL_CLOCK_GUARD_PERSIST_READBACK_FAILED", refresh)
         self.assertNotIn("g_str1_license_last_utc=now;", refresh)
 
+    def test_shared_policy_file_refresh_is_rate_limited_and_fails_closed(self):
+        refresh = self.expert.split("bool RefreshSharedRiskPolicy", 1)[1].split("void TryOpenStrategyTrade", 1)[0]
+        self.assertIn("now-g_last_policy_refresh_time<1", refresh)
+        self.assertIn("return(g_shared_policy_ready)", refresh)
+        self.assertIn("g_shared_policy_ready=false", refresh)
+        self.assertIn("ENTRY BLOCKED: shared risk policy could not be read", refresh)
+        self.assertIn("g_shared_policy_ready=true", refresh)
+        self.assertIn("EvaluateAndReserve", self.expert)
+
     def test_str2_only_generates_one_signal_per_closed_m1_bar(self):
         self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
         self.assertIn("g_last_str02_bar=signal.last_closed_bar_time", self.expert)
