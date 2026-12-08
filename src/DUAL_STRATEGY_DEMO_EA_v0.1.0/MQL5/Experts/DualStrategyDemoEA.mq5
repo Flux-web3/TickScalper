@@ -404,7 +404,7 @@ void BuildRiskPolicy(const double reference_equity)
   {
    double equity=reference_equity;
    g_policy.reference_equity=reference_equity;
-   g_policy.policy_id="TS_DUAL_DEMO_V010";
+   g_policy.policy_id="TS_DUAL_DEMO_V011";
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
    g_policy.expected_account_currency=g_currency;
@@ -551,6 +551,12 @@ bool FindOwnedPosition(const string symbol,const ulong magic,
 
 bool RefreshSharedRiskPolicy(void)
   {
+   if(g_policy_update_required || InpApplyUpdatedRiskSettings ||
+      InpResetRiskReferenceToCurrentEquity)
+     {
+      g_shared_policy_ready=false;
+      return(false);
+     }
    datetime now=TimeTradeServer();
    if(now<=0)
      {
@@ -911,6 +917,10 @@ void ManageAllStrategyPositions(void)
 
 int OnInit(void)
   {
+   g_policy_update_required=false;
+   g_policy_update_message="";
+   g_status_throttle_key="";
+   g_status_throttle_last_ms=0;
    string input_error="";
    if(!ValidInputs(input_error))
      {
@@ -1015,7 +1025,7 @@ int OnInit(void)
         }
      }
 
-   g_shared_policy_ready=(!legacy_policy || risk_policy_rebound);
+   g_shared_policy_ready=(!legacy_policy && !g_policy_update_required) || risk_policy_rebound;
    if(!InpApplyUpdatedRiskSettings && !InpResetRiskReferenceToCurrentEquity &&
       policy_binding_exists && !legacy_policy)
      {
