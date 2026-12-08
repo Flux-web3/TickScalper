@@ -38,7 +38,7 @@ input double InpPerSymbolRiskPercent=0.75; // Maximum combined account stop-loss
 input double InpPerStrategyRiskPercent=0.75; // Maximum combined stop-loss risk for one strategy, as % of saved equity.
 
 input group "03 - Broker Execution Checks"
-input int    InpMaxDeviationPoints=5; // Maximum allowed entry/close request deviation, in broker points.
+input int    InpMaxDeviationPoints=5; // Request/Instant pre-fill limit and all-mode post-fill deviation guard, in broker points.
 input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
 input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
 input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
@@ -980,18 +980,22 @@ int OnInit(void)
    // of leaving the owner to wait for a candidate before seeing the blocker.
    long symbol_execution_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
    long symbol_filling_modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
-   bool price_bounded_execution=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
-                                symbol_execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
-   bool fok_available=(price_bounded_execution ||
+   bool request_or_instant=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                            symbol_execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
+   bool market_execution=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_MARKET);
+   bool fok_available=(request_or_instant ||
                        (symbol_filling_modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
-   bool entry_execution_compatible=(price_bounded_execution && fok_available);
-   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d price_bounded=%s FOK_available=%s entry_compatible=%s",
+   bool entry_execution_compatible=((request_or_instant || market_execution) && fok_available);
+   bool pre_fill_deviation_enforced=request_or_instant;
+   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d FOK_available=%s pre_fill_deviation_enforced=%s post_fill_deviation_guard=YES entry_compatible=%s",
                _Symbol,(int)symbol_execution_mode,(int)symbol_filling_modes,
-               (price_bounded_execution ? "YES" : "NO"),
                (fok_available ? "YES" : "NO"),
+               (pre_fill_deviation_enforced ? "YES" : "NO"),
                (entry_execution_compatible ? "YES" : "NO"));
-   if(!entry_execution_compatible)
-      Print("BROKER SYMBOL ENTRY BLOCK: this build requires price-bounded Request/Instant execution with FOK. Market/Exchange execution is not accepted because the configured entry-deviation limit cannot be guaranteed before fill.");
+   if(market_execution && entry_execution_compatible)
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution is enabled with FOK. The broker chooses the fill price; Max Entry Deviation is checked against the actual fill after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; broker-side SL/TP is required.");
+   else if(!entry_execution_compatible)
+      Print("BROKER SYMBOL ENTRY BLOCK: this build requires Request/Instant with FOK, or Market Execution with an explicit FOK symbol flag. Exchange, unknown and Market-without-FOK modes are not supported.");
 
    if(!g_tick_buffer.Init(InpTickBufferCapacity))
      {
