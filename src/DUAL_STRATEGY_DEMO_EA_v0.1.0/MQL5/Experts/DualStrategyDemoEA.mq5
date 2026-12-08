@@ -108,6 +108,7 @@ ulong  g_intent_sequence=0;
 datetime g_last_str01_entry=0;
 datetime g_last_str02_entry=0;
 datetime g_last_str02_bar=0;
+bool g_str02_bar_initialized=false;
 bool g_initialised=false;
 
 void ClearStrategySignal(SStrategySignal &signal,const string reason)
@@ -174,9 +175,11 @@ bool ValidInputs(void)
       InpSlippageReservePerLot<0.0 || InpOtherFeeReservePerLot<0.0)
       return(false);
 
+   datetime server_now=TimeTradeServer();
    if(InpEnableMasterTrading &&
-      (InpTradingStartServerTime<=0 ||
-       InpTradingStartServerTime<=TimeTradeServer()+120))
+      (InpTradingStartServerTime<=0 || server_now<=0 ||
+       (InpTradingStartServerTime>server_now &&
+        InpTradingStartServerTime<=server_now+120)))
       return(false);
 
    if(!InpEnableSTR01 && !InpEnableSTR02)
@@ -259,9 +262,10 @@ bool BuildProtectivePrices(const int direction,const double atr,
    return(stop_loss>tick.ask && take_profit>0.0 && take_profit<tick.bid);
   }
 
-void BuildRiskPolicy(void)
+void BuildRiskPolicy(const double reference_equity)
   {
-   double equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   double equity=reference_equity;
+   g_policy.reference_equity=reference_equity;
    double max_trade_pct=MathMax(InpSTR01RiskPercent,InpSTR02RiskPercent);
    g_policy.policy_id="TS_DUAL_DEMO_V010";
    g_policy.expected_company=g_company;
@@ -358,6 +362,16 @@ void EvaluateSTR02(void)
       return;
      }
 
+   if(!g_str02_bar_initialized)
+     {
+      // Never act on a closed bar that was already available when this EA
+      // instance attached or restarted. Wait for the next completed M1 bar.
+      g_last_str02_bar=signal.last_closed_bar_time;
+      g_str02_bar_initialized=true;
+      g_str02_decision=signal;
+      g_str02_signal.reason="WAITING_FOR_NEXT_CLOSED_M1_BAR_AFTER_ATTACH";
+      return;
+     }
    if(signal.last_closed_bar_time<=g_last_str02_bar)
      {
       g_str02_signal.reason="WAITING_FOR_NEW_CLOSED_M1_BAR";
@@ -660,7 +674,28 @@ int OnInit(void)
       return(INIT_FAILED);
      }
 
-   BuildRiskPolicy();
+   double reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   bool policy_binding_exists=false,legacy_policy=false;
+   if(!g_governor.LoadBoundPolicyReferenceEquity(reference_equity,
+                                                  policy_binding_exists,
+                                                  legacy_policy,reason))
+     {
+      PrintFormat("DUAL EA INIT FAILED: saved risk policy could not be read: %s",reason);
+      return(INIT_FAILED);
+     }
+   // An explicit rebind starts a new reference point using current equity.
+   // Otherwise, reuse the saved reference so a restart does not change the
+   // daily-loss cash limit after account equity has moved.
+   if(InpRebindRiskPolicyConfirmation!="")
+      reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   if(!MathIsValidNumber(reference_equity) || reference_equity<=0.0)
+     {
+      Print("DUAL EA INIT FAILED: reference equity is unavailable.");
+      return(INIT_FAILED);
+     }
+   BuildRiskPolicy(reference_equity);
+   if(legacy_policy && InpRebindRiskPolicyConfirmation=="")
+      Print("RISK POLICY UPDATE REQUIRED: the saved policy is an older format. Rebind once while flat before enabling new entries.");
    if(InpRebindRiskPolicyConfirmation!="")
      {
       if(!g_governor.RebindAccountRiskPolicy(g_policy,
@@ -669,6 +704,15 @@ int OnInit(void)
          PrintFormat("DUAL EA INIT FAILED: risk-policy rebind refused: %s",reason);
          return(INIT_FAILED);
         }
+     }
+
+   if(!g_governor.GetLastStrategyIntentTime(_Symbol,"STR1",InpSTR01MagicNumber,
+                                           g_last_str01_entry,reason) ||
+      !g_governor.GetLastStrategyIntentTime(_Symbol,"STR2",InpSTR02MagicNumber,
+                                           g_last_str02_entry,reason))
+     {
+      PrintFormat("DUAL EA INIT FAILED: prior strategy cooldown state could not be read: %s",reason);
+      return(INIT_FAILED);
      }
 
    ClearStrategySignal(g_str01_signal,"WAITING_FOR_TICKS");
@@ -688,6 +732,7 @@ int OnInit(void)
    Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
+   PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
    if(InpEnableMasterTrading && (!InpRiskInputsConfirmed || !InpCostModelConfirmed))
       Print("TRADING BLOCKED: confirm risk inputs and enter broker-specific commission/swap/slippage reserves before enabling entries.");
    return(INIT_SUCCEEDED);
