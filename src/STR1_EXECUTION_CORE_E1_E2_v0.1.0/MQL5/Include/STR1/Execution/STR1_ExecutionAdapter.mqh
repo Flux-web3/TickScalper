@@ -175,11 +175,13 @@ private:
          reason="SYMBOL_CONTRACT_METADATA_INVALID";
          return false;
         }
-      if(decision.approved_volume<volume_min-1e-9 ||
-         MathAbs(decision.approved_volume/volume_step-
-                 MathRound(decision.approved_volume/volume_step))>1e-6)
+      double approved_volume_steps=(decision.approved_volume-volume_min)/volume_step;
+      if(!MathIsValidNumber(decision.approved_volume) ||
+         decision.approved_volume<volume_min-1e-9 ||
+         decision.approved_volume>volume_max+1e-9 ||
+         MathAbs(approved_volume_steps-MathRound(approved_volume_steps))>1e-6)
         {
-         reason="APPROVED_VOLUME_NOT_ON_BROKER_VOLUME_STEP";
+         reason="APPROVED_VOLUME_OUTSIDE_BROKER_RANGE_OR_OFF_VOLUME_STEP";
          return false;
         }
 
