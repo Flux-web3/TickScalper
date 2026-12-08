@@ -58,7 +58,7 @@ A reservation is RELEASED only after the position is flat, no matching order rem
 
 ## 7. Daily loss and emergency circuit breaker
 
-Daily P&L uses the broker-server calendar day, closed-deal profit/commission/swap/fees and current floating losses. External cash deposits/credits are excluded; floating gains do not offset realised losses in this conservative daily check. Reaching the configured threshold denies new entries for the remainder of that broker day and is recalculated on the next broker day. It does not close positions or create a permanent emergency HALT.
+Daily P&L uses the broker-server calendar day, closed-deal profit/commission/swap/fees and current floating losses. External cash deposits/credits are excluded; floating gains do not offset realised losses in this conservative daily check. Reaching the configured threshold denies new entries for the remainder of that broker day. It is checked at reservation/admission and again immediately before OrderSend, then recalculated on the next broker day. If the threshold is crossed only after an order has been accepted, the protected position is reconciled and managed normally; later entries remain blocked. A failed pre-send validation releases the unused reservation only after confirming no matching position/order exists. A daily threshold does not close positions or create a permanent emergency HALT.
 
 A persistent emergency HALT is separate and is reserved for serious execution/reconciliation failures. It does not auto-liquidate positions. The one-time **Clear Persistent Emergency Halt** input can clear it only after the cause is resolved, the account is flat, no pending orders remain, all reservations are RELEASED, and master trading is OFF.
 
