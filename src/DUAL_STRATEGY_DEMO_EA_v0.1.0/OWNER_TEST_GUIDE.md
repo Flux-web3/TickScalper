@@ -4,7 +4,7 @@
 
 **Controlled algorithmic trading tests on Tickmill-Demo.** The previous no-trade startup check is not a separate acceptance stage. This EA can place real broker DEMO orders when the required permissions and inputs are enabled. It must never be used on a LIVE account.
 
-Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), built from source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`. Dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. Do not use artifact 16089670739 or any earlier EX5.
+Use [CI run 48067833151](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151) and [artifact 16169618902](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151/artifacts/16169618902), built from source commit `14cb7a0af704df19eac4194a98a8207e2d73951e`. Dual EA SHA-256: `197F476A1A0183DA472FAE75B3CD233C56146767DD4BCA49749691FC309C0CDA`. Do not use artifact 16089670739 or any earlier EX5.
 
 ## 1. Account and terminal
 
