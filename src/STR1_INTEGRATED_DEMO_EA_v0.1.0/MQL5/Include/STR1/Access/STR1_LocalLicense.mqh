@@ -287,12 +287,30 @@ bool STR1_LocalLicenseRefresh(string &reason)
       return(false);
      }
 
-   g_str1_license_last_utc=now;
-   if(now-g_str1_license_last_utc>=60 || g_str1_license_last_utc==0)
+   long previous_last_utc=g_str1_license_last_utc;
+   long watermark=(previous_last_utc>now ? previous_last_utc : now);
+   if(previous_last_utc<=0 || watermark-previous_last_utc>=60)
      {
-      GlobalVariableSet(STR1_LocalLicenseClockKey(g_str1_license_login),(double)now);
-      g_str1_license_last_utc=now;
+      string clock_key=STR1_LocalLicenseClockKey(g_str1_license_login);
+      ResetLastError();
+      if(GlobalVariableSet(clock_key,(double)watermark)==0)
+        {
+         reason="LOCAL_CLOCK_GUARD_PERSIST_FAILED error="+(string)GetLastError();
+         g_str1_license_active=false;
+         return(false);
+        }
+      GlobalVariablesFlush();
+      if(!GlobalVariableCheck(clock_key) ||
+         (long)GlobalVariableGet(clock_key)!=watermark)
+        {
+         reason="LOCAL_CLOCK_GUARD_PERSIST_READBACK_FAILED";
+         g_str1_license_active=false;
+         return(false);
+        }
      }
+   // Keep the highest observed UTC watermark, even during the allowed
+   // rollback tolerance. Never lower it when the local clock moves backwards.
+   g_str1_license_last_utc=watermark;
    g_str1_license_active=true;
    return(true);
   }
