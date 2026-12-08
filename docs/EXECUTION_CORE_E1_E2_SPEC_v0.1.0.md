@@ -53,7 +53,7 @@ The account-wide restrictions are deliberate fail-closed protections, not hidden
 
 Daily net P&L is calculated over the current **broker-server calendar day** from deal profit, commission, swap and fees, plus current floating losses across account positions. Deposits, credits and similar cash movements are excluded; floating gains do not offset realised losses in this conservative daily calculation.
 
-When the daily threshold is reached, the governor denies new entries for the remainder of that broker day. It recalculates after the next broker-day rollover. This daily stop does **not** set the persistent emergency kill switch and does not automatically close existing positions. The cash threshold itself remains tied to the saved equity reference until the owner deliberately changes or resets that policy.
+When the daily threshold is reached, the governor denies new entries for the remainder of that broker day. It checks the threshold at reservation/admission and again immediately before OrderSend, then recalculates after broker-day rollover. If the threshold is crossed only after an order has been accepted, post-fill integrity checks still reconcile its position, stop, volume, price and account-risk budgets; that existing protected position remains manageable and the daily stop blocks the next entry. A daily threshold is not converted into a persistent emergency HALT and does not automatically close existing positions. The cash threshold itself remains tied to the saved equity reference until the owner deliberately changes or resets that policy.
 
 A separate persistent HALT is reserved for serious execution/reconciliation anomalies, such as an uncertain fill or a post-fill identity, stop, risk or margin mismatch. It blocks all new account entries across MT5 processes sharing the same Common Files host. It does not automatically liquidate an open position.
 
@@ -72,9 +72,9 @@ Recovery is controlled by the one-time `Clear Persistent Emergency Halt` input. 
 2. E2 checks policy binding, exact account identity, the account's existing exposure, the daily stop, exact volume, proposed stop-loss risk, configured costs and margin.
 3. A durable reservation is committed under the exclusive account lock.
 4. E1 rechecks the quote, freshness, entry spread, deviation, broker volume/stop constraints, execution mode and FOK.
-5. `OrderCheck` must pass. E1 marks the reservation SUBMITTED and calls `OrderSend` once.
+5. The governor rechecks the daily stop immediately before submission. If it fails, the adapter releases the unused RESERVED row only if no matching position/order exists. `OrderCheck` must pass. E1 marks the reservation SUBMITTED and calls `OrderSend` once.
 6. API acceptance is not a confirmed fill. The adapter reconciles the live position and verifies symbol, Magic Number, side, volume, stable position identifier, attached SL/TP and actual fill-price deviation.
-7. A post-fill mismatch retains UNKNOWN and a persistent HALT for manual reconciliation. The server-side initial SL/TP is part of the entry request.
+7. A post-fill identity, volume, stop, entry-deviation, risk, margin or exposure mismatch retains UNKNOWN and a persistent HALT for manual reconciliation. A daily P&L threshold reached after order acceptance is not an integrity mismatch; the protected position is reconciled and the daily stop blocks later entries. The server-side initial SL/TP is part of the entry request.
 8. A close is a risk-reducing action. The entry spread ceiling is not applied to closes; a close still requires a fresh valid quote, trading permissions and FOK. Only the durably owned position may be closed.
 9. An uncertain/partial close remains CLOSING/UNKNOWN and is not blindly retried.
 10. A reservation is released only after the position is flat, no matching order remains, and position-ID history confirms opposite-direction exits and equal total entry/exit volume.
