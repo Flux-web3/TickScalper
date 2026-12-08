@@ -251,6 +251,40 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("DUAL EA INIT FAILED: invalid inputs or unsupported symbol.", self.expert)
         self.assertNotIn("if(!InpEnableSTR01 && !InpEnableSTR02)", self.expert)
 
+    def test_take_profit_stop_out_and_manual_closes_release_only_after_full_history_reconciliation(self):
+        history = self.governor.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
+        for reason in ("DEAL_REASON_SL", "DEAL_REASON_TP", "DEAL_REASON_SO",
+                       "DEAL_REASON_CLIENT", "DEAL_REASON_MOBILE", "DEAL_REASON_WEB"):
+            self.assertIn(reason, history)
+        self.assertIn("DEAL_REASON_EXPERT && deal_magic==magic", history)
+        self.assertIn("HistorySelectByPosition(position_id)", history)
+        self.assertIn("MathAbs(entry_volume-exit_volume)>step*0.5", history)
+        self.assertIn("DEAL_POSITION_ID", history)
+
+    def test_daily_loss_is_a_broker_day_gate_not_a_permanent_emergency_halt(self):
+        daily = self.governor.split("if(daily_net<=-policy.max_daily_loss_currency)", 1)[1].split("double current_risk", 1)[0]
+        self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY", daily)
+        self.assertNotIn("PersistAccountHalt", daily)
+        self.assertNotIn("WriteKillSwitch", daily)
+
+    def test_risk_reducing_closes_are_not_blocked_by_entry_spread_ceiling(self):
+        close = self.adapter.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertNotIn("max_spread_points", close)
+        self.assertNotIn("(tick.ask-tick.bid)/point>", close)
+        self.assertIn("max_quote_age_seconds", close)
+        self.assertIn("FokAllowed(symbol)", close)
+        self.assertIn("CloseOwnedPositionOnce", self.expert)
+        self.assertNotIn("max_spread_points,max_quote_age_seconds", self.expert)
+
+    def test_emergency_halt_has_a_guarded_owner_recovery_control(self):
+        self.assertIn("input bool   InpClearPersistentEmergencyHalt=false;", self.expert)
+        self.assertIn('ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason)', self.expert)
+        self.assertIn("Emergency halt cleared.", self.expert)
+        self.assertIn("no active reservations", self.governor.lower())
+        clear = self.governor.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
+        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
+        self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", clear)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
