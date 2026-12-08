@@ -24,7 +24,7 @@ The percentages, number of positions, execution thresholds and lot size are edit
 
 The EA submits the exact lot size selected. It does not silently reduce the request to fit risk. If the selected size does not fit the per-trade, combined-risk or margin limits, it declines the order and reports the reason. The broker's contract rules and available margin remain authoritative.
 
-STR-01 ATR Period is editable (default 14 completed M1 bars). The maximum quote age is applied to both entries and position closes. Order Intent Lifetime is editable. The same validated quote is reused for protective prices and initial cash-risk calculation so those checks cannot read two different quotes.
+STR-01 ATR Period is editable (default 14 completed M1 bars). The maximum quote age is applied to both entries and position closes. Order Intent Lifetime is editable. The same validated quote is reused for protective prices and initial cash-risk calculation so those checks cannot read two different quotes. The entry spread ceiling is not applied to exits; a close still requires a fresh quote and FOK.
 
 ## Shared risk-policy changes
 
@@ -43,11 +43,15 @@ Applying updated settings preserves the saved equity reference. The separate **R
 
 - Tickmill-Demo only; LIVE accounts and Strategy Tester are rejected.
 - A hedging account is required so both strategy Magic Numbers can own separate positions.
-- The on-chart status panel shows trading permissions, requested lots, cash risk limits, risk ceilings, margin ceiling, signals, EA-owned positions and the current entry-block reason.
+- The on-chart status panel shows trading permissions, requested lots, cash risk limits, risk ceilings, margin ceiling, signals, EA-owned positions and the current entry-block reason. The Experts log reports the symbol execution/filling mode at attach.
+- Entries require price-bounded Request/Instant execution with FOK. Market/Exchange entry execution remains deliberately unsupported because the configured entry-deviation limit cannot be guaranteed before fill.
 - Exact requested-lot risk and protective prices are calculated from the same validated quote before admission; the execution adapter rechecks quote freshness and price movement before sending.
-- Position closing uses the same editable maximum quote-age setting as the entry path.
+- Position closing uses the same editable maximum quote-age setting as the entry path, but is not blocked by the entry spread ceiling.
+- Flat-history reconciliation accepts fully matched SL, TP, stop-out, EA and manual terminal/mobile/web exits; position ID, direction and complete entry/exit volume must still match.
+- The daily-loss stop blocks new entries for the rest of the broker-server day and is recalculated after broker-day rollover. It does not create a permanent emergency HALT.
+- A one-time **Clear Persistent Emergency Halt** input supports recovery after the underlying issue is resolved, with master trading OFF, no open positions/orders and no active reservations.
 - Empty-position reservation reconciliation is rate-limited; live-position safety checks remain active.
-- The shared reservation ledger remains exclusive and fail-closed.
+- The shared reservation ledger remains exclusive and fail-closed. Any account pending order, or existing position with missing/unmeasurable stop risk, blocks new entries until the exposure is reconciled.
 - Broker-side SL/TP remains mandatory and is not removed by the EA.
 
 See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) for setup and input explanations. Use the [testing protocol](../../../docs/TESTING_PROTOCOL.md) for the owner DEMO sequence.
