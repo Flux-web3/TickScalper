@@ -4,7 +4,7 @@
 
 **Controlled algorithmic trading tests on Tickmill-Demo.** The previous no-trade startup check is not a separate acceptance stage. This EA can place real broker DEMO orders when the required permissions and inputs are enabled. It must never be used on a LIVE account.
 
-Use only the new PR #19 build compiled after the 10% daily-loss source change. Do not use artifact 16089670739; it contains the old 2% default.
+Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), built from source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`. Dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. Do not use artifact 16089670739 or any earlier EX5.
 
 ## 1. Account and terminal
 
@@ -34,7 +34,7 @@ On **both** chart instances, set:
 | InpTradingStartServerTime | 0 while master trading is OFF |
 | InpRebindRiskPolicyConfirmation | Blank except during the one-time rebind described below |
 
-The EA shows the selected percentage and account-currency threshold in the Experts log. The percentage is converted to a cash amount using equity when the shared account-risk policy is bound. That cash amount stays fixed and does not automatically reset at each broker-day change.
+The EA shows the selected percentage, saved reference equity and account-currency threshold in the Experts log. The reference equity and cash amount stay fixed across restarts and do not automatically reset at broker-day change. Both chart instances synchronise to the same saved account-wide reference.
 
 ### Rebind the saved policy to 10%
 
@@ -48,7 +48,7 @@ The current shared risk policy may still contain the old 2% threshold. Changing 
 6. On the second chart, leave the rebind field blank. Confirm it uses the same 10.00% limit and identical shared inputs.
 7. Clear the rebind field on the first chart as well. Do not leave the confirmation token in either saved chart configuration.
 
-The rebind is refused while positions, pending orders or active reservations exist. Any later change to the daily-loss percentage requires the same flat-account rebind process. Do not use rebind to reset a loss limit during an active test.
+The rebind is refused while positions, pending orders or active reservations exist, and requires master trading OFF. Any later change to the daily-loss percentage requires the same flat-account rebind process. Do not use rebind to reset a loss limit during an active test.
 
 ## 4. Configure actual DEMO trading
 
@@ -93,13 +93,15 @@ Run the strategies separately first, using both chart instances for each stage:
 2. **STR-02 only:** STR-01 OFF and STR-02 ON on both charts. Repeat the same checks.
 3. **Combined:** both strategies ON on both charts. Confirm separate Magic Number ownership and shared account-wide risk limits.
 
+After attaching or restarting a chart, STR-02 waits for the next newly completed M1 candle before creating a signal. Its previous cooldown time is restored from the shared ledger.
+
 Do not force a signal or manually place a substitute order. The EA should act only when its normal strategy conditions are met. Record periods with no qualifying signal as “no signal”; they are not evidence of successful or failed execution.
 
 ## 7. Other checks run alongside
 
 Do not hold up the actual DEMO execution stage for a separate no-trade startup test. Run CI/source regression, daily-loss ledger review, execution/recovery checks and strategy-data analysis alongside the order tests.
 
-Check that deposits/credits do not offset trading losses; commissions, swaps, fees and trading results are counted; open losses count while floating profits cannot offset realised losses; corrections/cancelled/unsupported history fail closed; and overnight/older positions are handled conservatively. Also check partial/uncertain execution, duplicate prevention, broker-side SL/TP, independent strategy ownership, restart recovery, position limits and final flat-history reconciliation.
+Check that deposits/credits do not offset trading losses; commissions, swaps, fees and trading results are counted; open losses count while floating profits cannot offset realised losses; corrections/cancelled/unsupported history fail closed; overnight/older positions are handled conservatively; and saved reference equity and strategy cooldowns survive an EA/terminal restart. Also check partial/uncertain execution, duplicate prevention, broker-side SL/TP, independent strategy ownership, restart recovery, position limits and final flat-history reconciliation.
 
 Do not deliberately lose 10% of the DEMO account just to test the stop. Use automated fixtures and ledger review for threshold edge cases; observe the real account halt if it is naturally reached. A critical risk, stop, ownership, ledger or reconciliation defect pauses new entries immediately.
 
