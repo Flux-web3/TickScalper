@@ -412,6 +412,36 @@ bool FindOwnedPosition(const string symbol,const ulong magic,
    return(false);
   }
 
+bool RefreshSharedRiskPolicy(void)
+  {
+   double reference_equity=g_policy.reference_equity;
+   bool binding_exists=false,legacy_policy=false;
+   string reason="";
+   if(!g_governor.LoadBoundPolicyReferenceEquity(reference_equity,
+                                                  binding_exists,
+                                                  legacy_policy,reason))
+     {
+      PrintFormat("ENTRY BLOCKED: shared risk policy could not be read: %s",reason);
+      return(false);
+     }
+   if(legacy_policy)
+     {
+      Print("ENTRY BLOCKED: legacy risk policy needs one explicit, flat-account rebind before trading.");
+      return(false);
+     }
+   if(binding_exists &&
+      MathAbs(reference_equity-g_policy.reference_equity)>0.0000001)
+     {
+      // Both chart instances must use the same account-currency limits.
+      // Refresh only the saved equity reference; any other changed risk or
+      // cost input still fails the governor's policy fingerprint check.
+      BuildRiskPolicy(reference_equity);
+      PrintFormat("SHARED RISK POLICY SYNCHRONISED: reference equity %.2f %s",
+                  g_policy.reference_equity,g_currency);
+     }
+   return(true);
+  }
+
 void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           const SStrategySignal &signal,
                           const double stop_multiple,const double target_multiple,
@@ -419,6 +449,8 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
   {
    if(!InpEnableMasterTrading || !InpRiskInputsConfirmed || !InpCostModelConfirmed ||
       !signal.active || (signal.direction!=1 && signal.direction!=-1))
+      return;
+   if(!RefreshSharedRiskPolicy())
       return;
 
    datetime now=TimeTradeServer();
