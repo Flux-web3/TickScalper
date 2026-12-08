@@ -443,7 +443,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
             self.assertIn(token, reader)
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON", reader)
         self.assertIn("FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", writer)
-        self.assertIn('FileWriteString(handle,line+"\r\n")', writer)
+        self.assertIn(r'FileWriteString(handle,line+"\r\n")', writer)
         self.assertIn("DoubleToString(policy.reference_equity,12)", writer)
         self.assertIn("ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,", writer)
         self.assertIn("saved_reference_equity-policy.reference_equity", writer)
