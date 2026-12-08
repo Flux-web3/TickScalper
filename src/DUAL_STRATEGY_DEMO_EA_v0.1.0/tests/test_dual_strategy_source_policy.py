@@ -280,10 +280,17 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("input bool   InpClearPersistentEmergencyHalt=false;", self.expert)
         self.assertIn('ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason)', self.expert)
         self.assertIn("Emergency halt cleared.", self.expert)
-        self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", self.governor)
         clear = self.governor.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
         self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
         self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", clear)
+
+    def test_broker_execution_mode_blocker_is_reported_at_attach_time(self):
+        self.assertIn("SYMBOL_TRADE_EXEMODE", self.expert)
+        self.assertIn("SYMBOL_FILLING_MODE", self.expert)
+        self.assertIn("BROKER SYMBOL PREFLIGHT", self.expert)
+        self.assertIn("BROKER SYMBOL ENTRY BLOCK", self.expert)
+        self.assertIn("PriceBoundedEntryExecution", self.adapter)
+        self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED", self.adapter)
 
 
 if __name__ == "__main__":
