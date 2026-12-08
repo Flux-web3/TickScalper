@@ -984,13 +984,13 @@ int OnInit(void)
       PrintFormat("DUAL EA INIT FAILED: saved risk policy could not be read: %s",reason);
       return(INIT_FAILED);
      }
-   // An explicit rebind starts a new reference point using current equity.
-   // Otherwise, reuse the saved reference so a restart does not change the
-   // daily-loss cash limit after account equity has moved.
-   if(InpResetRiskReferenceToCurrentEquity)
-      reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
+   // Keep the current saved equity reference when only the risk settings change.
+   // Reset it only when the separate one-time reference checkbox is selected.
    if(!InpResetRiskReferenceToCurrentEquity && !policy_binding_exists)
       reference_equity=AccountInfoDouble(ACCOUNT_BALANCE);
+   double previously_bound_reference_equity=reference_equity;
+   if(InpResetRiskReferenceToCurrentEquity)
+      reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
    if(!MathIsValidNumber(reference_equity) || reference_equity<=0.0)
      {
       Print("DUAL EA INIT FAILED: reference equity is unavailable.");
@@ -999,6 +999,12 @@ int OnInit(void)
    BuildRiskPolicy(reference_equity);
    if(legacy_policy && !InpResetRiskReferenceToCurrentEquity)
       Print("RISK POLICY UPDATE REQUIRED: the saved policy is an older format. Rebind once while flat before enabling new entries.");
+   if(legacy_policy && !InpApplyUpdatedRiskSettings &&
+      !InpResetRiskReferenceToCurrentEquity)
+     {
+      g_policy_update_required=true;
+      g_policy_update_message="The saved account risk policy is from an older format. With the account flat, master trading OFF and no orders or active reservations, turn ON Apply Updated Risk Settings on one chart.";
+     }
    bool risk_policy_rebound=false;
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity)
      {
@@ -1006,6 +1012,8 @@ int OnInit(void)
         {
          g_policy_update_required=true;
          g_policy_update_message="Risk settings were NOT applied. Turn OFF Allow DEMO Trading on both charts first.";
+         if(InpResetRiskReferenceToCurrentEquity)
+            BuildRiskPolicy(previously_bound_reference_equity);
         }
       else if(!g_governor.RebindAccountRiskPolicy(g_policy,
                                                    "REBIND_STR1_ACCOUNT_RISK_POLICY",reason))
@@ -1013,6 +1021,8 @@ int OnInit(void)
          g_policy_update_required=true;
          g_policy_update_message="Risk settings were NOT applied: "+reason+
                                  ". The account must be flat, with no pending orders or active EA reservations.";
+         if(InpResetRiskReferenceToCurrentEquity)
+            BuildRiskPolicy(previously_bound_reference_equity);
         }
       else
         {
