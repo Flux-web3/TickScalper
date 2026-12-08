@@ -40,7 +40,7 @@ input double InpSTR02RiskPercent=0.25;
 input double InpTotalOpenRiskPercent=1.00;
 input double InpPerSymbolRiskPercent=0.75;
 input double InpPerStrategyRiskPercent=0.75;
-input double InpDailyLossLimitPercent=2.00;
+input double InpDailyLossLimitPercent=10.00; // Editable: above 0% up to 10%; a bound policy needs an explicit flat-account rebind to change.
 input double InpMaxMarginUsePercent=4.00;
 input int    InpMaxOpenPositions=4; // Two strategies x two instruments.
 input int    InpMaxDeviationPoints=5;
@@ -685,6 +685,8 @@ int OnInit(void)
                (InpEnableMasterTrading ? "ON" : "OFF"),
                TimeToString(InpTradingStartServerTime,TIME_DATE|TIME_MINUTES));
    Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
+   PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
+               InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    if(InpEnableMasterTrading && (!InpRiskInputsConfirmed || !InpCostModelConfirmed))
       Print("TRADING BLOCKED: confirm risk inputs and enter broker-specific commission/swap/slippage reserves before enabling entries.");
    return(INIT_SUCCEEDED);
