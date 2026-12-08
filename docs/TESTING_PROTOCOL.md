@@ -1,88 +1,74 @@
 # TickScalper — current testing and release protocol
 
-**Status date:** 8 December 2026  
-**Current build:** PR #19 — private dual-strategy DEMO EA  
-**Broker/account:** Tickmill MT5 DEMO, hedging account only  
-**Symbols:** exact EURUSD and XAUUSD Market Watch names  
-**Allowed now:** installation and no-trade startup checks only
+**Status:** 8 December 2026  
+**Current test stage:** controlled owner DEMO algorithmic trading  
+**Account:** dedicated Tickmill-Demo hedging account only  
+**Symbols:** exact EURUSD and XAUUSD Market Watch names
 
-## 1. Verified build
+## 1. Build gate
 
-Use only [artifact 16089670739](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174/artifacts/16089670739) from [build run 47884875174](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174).
+The 10% daily-loss default is a source change. Do not reuse artifact 16089670739; it contains the older 2% default. Use only the new artifact produced by the successful native-build workflow for the updated PR #19 head. Confirm its manifest, source commit and EX5 hash before installing it.
 
-- Compiled MQL5 source commit: `bd8313b2b3d44dcd81728431854d5f4fa09236bc`
-- MetaEditor/MT5: 5.0.0.6380
-- Native build: 7/7 targets, 0 errors, 0 warnings
-- Package check: 58/58 files
-- EA SHA-256: `F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`
+A successful native compile and source-policy suite are necessary, but they do not prove broker execution, risk behaviour or profitability.
 
-A successful build confirms compilation and package checks only. It does not prove safe broker execution, risk behaviour or profitability.
+## 2. Daily-loss setting and saved policy
 
-## 2. Current owner check — attach without trading
+- InpDailyLossLimitPercent is an editable EA input. Its default is **10.00%**; valid values are greater than 0 and no more than 10.00%.
+- The EA converts that percentage into an account-currency limit using account equity when the shared risk policy is bound.
+- The saved cash threshold stays fixed. It does not automatically recalculate at each broker-day change.
+- Changing the percentage after a policy has been bound requires an explicit policy rebind while the account is flat, with no pending orders or active reservations.
+- Both chart instances must use the same daily-loss percentage and the same shared risk/cost limits. Different values cause a policy mismatch and block new entries.
+- Rebinding requires InpRebindRiskPolicyConfirmation="REBIND_STR1_ACCOUNT_RISK_POLICY". Use the token on one chart only, with master trading OFF and MT5 Algo Trading OFF. Wait for a successful READY log. Leave the token blank on the second chart. Do not manually edit or delete Common Files.
 
-Follow the [Dual Strategy DEMO EA owner test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
+The daily-loss calculation counts trading results and trading costs, excludes deposits/credits and other external cash movements, adds only negative floating PnL, and fails closed on corrected/cancelled or unsupported deal history. Older open losses are included conservatively.
 
-1. Use a dedicated Tickmill-Demo hedging account in one MT5 terminal. Start with no unrelated open positions or pending orders.
-2. Install `DualStrategyEA/DualStrategyDemoEA.ex5` in `MQL5/Experts/TickScalper/` and refresh Navigator.
-3. Attach one instance to the exact EURUSD chart and one to the exact XAUUSD chart.
-4. On both charts set `InpEnableMasterTrading=false`; leave the risk and cost confirmations false; leave `InpTradingStartServerTime=0`; and leave the rebind confirmation blank.
-5. Keep MT5 Algo Trading OFF and the EA's **Allow Algo Trading** option unchecked.
-6. Check **Toolbox → Experts** on both charts for `TICKSCALPER DUAL DEMO EA v0.1.0 READY` and `master_trading=OFF`.
-7. Confirm that no new order, deal or position was created.
+## 3. Trading setup — no separate no-trade acceptance stage
 
-Use a different `InpRunId` on each chart. Keep each strategy's Magic Number the same across charts and keep STR-01 and STR-02 Magic Numbers different. Keep shared risk and cost inputs identical on both charts.
+The previous no-trade startup check is skipped as a standalone test. Attach and initialise both EA instances as part of the controlled trading setup, then proceed to actual DEMO order testing.
 
-Stop on an initialization error, wrong broker/account/symbol, risk-ledger error or any unexpected order/position. Do not edit the shared risk files.
+1. Use a dedicated Tickmill-Demo hedging account in one MT5 terminal. Start flat: no unrelated positions or pending orders. Use the exact EURUSD and XAUUSD Market Watch symbols, including suffixes.
+2. Install the new PR #19 artifact in MQL5/Experts/TickScalper/. Attach one EA instance to EURUSD and one to XAUUSD in the same terminal/account.
+3. On both charts, set InpDailyLossLimitPercent=10.00 (or the chosen value up to 10%), and keep all shared risk/cost inputs identical. Use unique InpRunId values. Keep the two Magic Numbers distinct and consistent across charts.
+4. If the saved policy still has the old 2% limit, rebind it using section 2. Keep InpEnableMasterTrading=false while rebinding.
+5. Enter actual broker-specific commission, swap, slippage and other-fee reserves. The shipped defaults are zero; zero is not evidence that execution is free. Do not set InpCostModelConfirmed=true until the estimates are checked.
+6. Set InpRiskInputsConfirmed=true only after checking the risk inputs. Keep the existing 0.01-lot per-entry cap, 4% margin-use cap and four-position cap.
+7. Configure both charts for the same test stage and the same InpTradingStartServerTime, at least two minutes in the future using Tickmill server time. Set InpRebindRiskPolicyConfirmation blank.
+8. Set InpEnableMasterTrading=true on both charts. In each EA's properties, check **Allow Algo Trading**. Once both charts show the expected READY state and settings, turn ON MT5's global **Algo Trading** button. Both the terminal permission and the EA permission are required for orders.
 
-## 3. Daily-loss checks — required before enabling trade entry
+If the account is not Tickmill-Demo, is not hedging, the symbols do not match, or risk/cost confirmation is incomplete, stop. The EA must continue to reject LIVE accounts and Strategy Tester.
 
-The corrected E2 calculation is in the verified build:
+## 4. Actual order-test sequence
 
-- Deposits and credits are excluded from trading P&L.
-- Trading results and trading costs are counted.
-- Corrections, cancelled trades and unsupported history entries fail closed and require reconciliation.
-- Negative floating PnL is added; floating profits cannot offset realised losses.
-- Losses on older open positions are included conservatively.
-- The shipped default daily-loss limit is 2.00% of equity when the shared risk policy is first bound. The resulting cash threshold stays fixed and does not automatically recalculate at each broker-day change. Cost-reserve inputs default to zero; enter real or conservative account-specific estimates before confirming the cost model.
+Run the strategies separately first, then together. Use both chart instances with matching strategy switches:
 
-Before enabling trade entry, test at least: deposits/withdrawals, commissions and fees, positions held over midnight, offsetting open winners and losers, corrected/cancelled history entries, unsupported deal types and broker-day rollover. Verify that the ledger never understates loss or releases risk before positions and costs are reconciled.
+1. **STR-01 alone:** STR-01 ON, STR-02 OFF on both charts. Observe EURUSD and XAUUSD entries, broker-side SL/TP, position ownership, exits and final history.
+2. **STR-02 alone:** STR-01 OFF, STR-02 ON on both charts. Repeat the same checks.
+3. **Combined:** both strategies ON on both charts. Confirm independent Magic Number ownership and shared account-wide risk limits across both symbols.
 
-These tests and owner-terminal acceptance are still outstanding. Keep master trading OFF until they are reviewed and accepted.
+Let the EA trade only when its normal strategy signal occurs. Do not force entries, remove stops, manually duplicate an order, or retry an order with an uncertain result. A valid denial from the risk governor is a successful safety result. A period with no qualifying signal is not proof of a failed strategy; record it as no signal.
 
-## 4. Remaining DEMO runtime acceptance
+For every fill, reconcile request, order, deal and position IDs; requested and filled volume; Bid/Ask and fill prices; timestamps; SL/TP; commission, swap, fees and slippage; close reason; and final flat history.
 
-After the daily-loss gate passes, obtain separate owner approval for controlled DEMO order tests. Use both chart instances in the same terminal. Test:
+## 5. Run remaining checks alongside DEMO execution
 
-1. STR-01 alone on both symbols.
-2. STR-02 alone on both symbols.
-3. Both strategies together on both symbols.
-4. Same-symbol ownership: one strategy must never modify or close the other's position.
-5. Broker-side initial SL/TP, fills, close and final flat-history reconciliation.
-6. Restart/recovery, duplicate or uncertain order outcomes, account margin/position limits and HALT behaviour.
+These checks no longer form a separate pre-trading stage. Run the automated/source checks in CI and inspect the relevant evidence during the same controlled DEMO test period:
 
-Do not force all four possible positions to open. A valid denial by the shared risk governor is a successful safety result.
+- Daily-loss accounting: deposits/credits excluded; commission, swap, fees and trading PnL included; open losses counted without offset from floating gains; overnight positions; broker-day rollover; corrections/cancelled/unsupported history fail closed.
+- Execution: order-check outcomes, price deviation, partial/uncertain outcomes, duplicate prevention, fill identity and broker-side protective stops.
+- Position lifecycle: STR-01/STR-02 same-symbol ownership, close handling, restart recovery, reservation release and final flat-history reconciliation.
+- Account risk: per-trade, per-symbol, per-strategy, total exposure, margin and four-position limits.
+- Research: keep EURUSD and XAUUSD separate; collect exact-profile data, replay chronologically, validate session/threshold/ATR settings, include realistic costs and use untouched out-of-sample data.
 
-For an approved trade test only, review and confirm the real account costs and risk settings first. Then set both charts to the same strategy switches and shared risk/cost inputs. Set the same `InpTradingStartServerTime` on both charts to a Tickmill server time more than two minutes in the future. This time is only the earliest allowed entry time; it does not initialize or confirm the account risk policy. Enable master trading and MT5 Algo Trading only for the separately approved supervised test.
+Do not deliberately lose 10% of the DEMO account just to trigger the daily-loss stop. Validate threshold arithmetic and edge cases with automated fixtures and ledger review; observe the real account stop if it is naturally reached. The 10% limit is a hard stop, not a loss target.
 
-## 5. Strategy and market-data acceptance
-
-Keep EURUSD and XAUUSD separate. Do not copy contract assumptions or numeric parameters from one to the other.
-
-Before making a performance claim, collect and review exact-profile Tickmill data, replay it chronologically, calibrate each instrument separately, include executable Bid/Ask prices and realistic spread/commission/swap/fee/slippage costs, validate protective exits, and test on untouched out-of-sample periods. The earlier PR #15 30/30 result used EURUSD synthetic fixtures only; it is not a market replay or a PR #19 test.
+A critical risk, ownership, stop-loss, ledger or order-reconciliation defect found during parallel testing pauses new entries immediately. Do not continue trading through an UNKNOWN state, a persistent HALT or an unresolved position.
 
 ## 6. Evidence and stop rules
 
-For each startup check, save:
+For each chart/run, save the complete Experts log, .set file, chart and Inputs screenshots, exact symbol, MT5 build, Run ID, date/time, source commit, EX5 SHA-256, and broker/account mode. For actual trades also save the order/deal/position IDs, fills, volume, broker-side SL/TP, costs, slippage and final position state. Keep originals private and redact account numbers and personal details from shared copies. Never upload passwords or investor passwords.
 
-- Complete MT5 Experts log and the EA `.set` file.
-- Screenshot of each chart and its Inputs.
-- Exact Market Watch symbol, terminal build, Run ID, date/time, source commit and EX5 SHA-256.
-- Confirmation that no order, deal or position was created.
-
-For an approved trade test, also save order/deal/position IDs, fill prices, volume, broker-side SL/TP, commission, swaps, fees, slippage and final position state. Keep original evidence private and redact account numbers, personal details and device paths from shared copies. Never upload passwords or investor passwords.
-
-Stop on `UNKNOWN`, `MANUAL_INTERVENTION`, persistent HALT, a missing protective stop, an ownership mismatch or an unreconciled trade. Never retry an order with an uncertain result. The shared risk files are under MT5 Common Files → `Files/TickScalper/SharedRisk`; never edit or delete them manually.
+Stop on UNKNOWN, MANUAL_INTERVENTION, persistent HALT, missing protective stop, ownership mismatch, stale/unavailable quotes, or any trade that cannot be reconciled. Never retry an order with an uncertain result. Keep EA management running while EA-owned positions are open; do not remove the EA or disable Algo Trading while a position or close is unresolved.
 
 ## 7. Release boundary
 
-PR #19 is open, draft and unmerged. No LIVE execution, community distribution, 48-hour pilot or profitability claim is approved. The older PR #18 E3 observer and E0 harness have their own separate procedures and evidence; neither is this trading EA.
+PR #19 remains open, draft and unmerged. This test stage is private owner testing on Tickmill-Demo only. No LIVE execution, community distribution, 48-hour pilot or profitability claim is approved. PR #18 E3 is a separate read-only observer; E0 is a separate older harness. Do not mix their artifacts or evidence with PR #19.
