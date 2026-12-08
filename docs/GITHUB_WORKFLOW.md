@@ -1,72 +1,56 @@
-# TickScalper — account onboarding and evidence upload
+# TickScalper — DEMO setup and evidence upload
 
 ## Current status — 8 December 2026
 
-**Community testing is not approved.** PR #19 remains a private owner-test EA. Do not distribute, install or run it as a community tester.
+PR #19 is a private owner-test EA, open, draft and unmerged. Only controlled testing on a dedicated Tickmill-Demo hedging account is in scope. LIVE execution, community testing and the proposed 48-hour pilot are not approved.
 
-The project owner may perform controlled algorithmic trading tests on a dedicated Tickmill-Demo hedging account only. LIVE execution and community order testing are not approved.
+## 1. Prepare the DEMO account
 
-## 1. Tickmill account onboarding
+1. Use one dedicated Tickmill MT5 DEMO hedging account in one terminal.
+2. Confirm the exact server is **Tickmill-Demo** and the account margin mode is **Retail Hedging**.
+3. Open the exact EURUSD and XAUUSD Market Watch symbols, including any broker suffix.
+4. Do not use a LIVE account, Strategy Tester, separate MT5 host or unsupported symbol.
 
-For a new Tickmill registration, use the project's exact Introducing Broker (IB) link:
+## 2. Install only a build bound to the current source
 
-[Open the project Tickmill registration link](https://my.tickmill.com?utm_campaign=ib_link&utm_content=IB63002520&utm_medium=Open+Account&utm_source=link&lp=https%3a%2f%2fmy.tickmill.com%2fen%2fsign-up)
+Always use the latest successful [PR #19 native MetaEditor workflow](https://github.com/Flux-web3/TickScalper/actions/workflows/compile-mt5-native.yml) and its uploaded **TickScalper-MetaEditor-build** artifact.
 
-Keep the complete link unchanged. It may attribute the account to the project's IB partnership. No rebate, discount or other benefit is promised unless Tickmill confirms it.
+Before copying the EX5 into MT5, verify that:
+- the manifest source_commit equals the current PR #19 head commit;
+- the compile results show the dual-strategy EA built with **0 errors and 0 warnings**;
+- the artifact includes the matching DualStrategyDemoEA.ex5, owner guide and manifest;
+- the EX5 SHA-256 matches the manifest/package record.
 
-If you already have a Tickmill account, do not create a duplicate account to obtain referral attribution. Ask Tickmill whether your existing account can be associated with the IB.
+Do not use a previous build or the stale artifact/hash IDs from earlier instructions. Every source correction invalidates the prior EX5 for testing.
 
-To prepare a DEMO account, subject to Tickmill's rules and availability in your country:
+After attaching to EURUSD and XAUUSD, read each chart's Experts log. Confirm BROKER SYMBOL PREFLIGHT reports entry_compatible=YES on both symbols. This version accepts price-bounded Request/Instant execution with FOK. Market/Exchange entry execution is deliberately blocked; do not bypass this guard.
 
-1. Complete registration and any identity checks requested by Tickmill.
-2. Create a **MetaTrader 5 DEMO** account. Do not open or fund a LIVE account for this project.
-3. Download MT5 through Tickmill's official platform route or MetaTrader's official website.
-4. In MT5, choose **File → Login to Trade Account** and select the exact **Tickmill-Demo** server.
-5. Confirm that MT5 is connected and the account mode is DEMO.
+## 3. Capture evidence for each run
 
-Tickmill controls account eligibility, verification and account availability for each country and contracting entity.
+For each chart and test run, save:
 
-## 2. PR #19 owner DEMO trade evidence
+1. Complete MT5 Experts log from attach through position management, exit, reconciliation and removal.
+2. The exact EA Inputs .set file and screenshots of Inputs/chart; keep account details hidden.
+3. Notes with terminal build, exact symbol, DEMO/hedging mode, date/time, Run ID, current source commit and EX5 SHA-256.
+4. Every order/deal/position ID, side, requested and filled volume, reference and fill prices, attached SL/TP, exit reason and final state.
+5. Commission, swap, fees, spread, quote age and signed slippage.
+6. Blocked/rejected intents and reasons, plus ledger state, daily-stop and HALT/UNKNOWN events.
+7. Evidence that reservations were released only after flat position-ID history and full entry/exit volume reconciliation.
 
-Follow the [owner trading test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md). Use [CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824) and [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994), source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`, dual EA SHA-256 `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. Do not use artifact 16089670739 or any earlier EX5.
-
-For each chart/run, save:
-
-1. Complete MT5 **Experts** log covering attachment, entries, position management and removal.
-2. Saved EA Inputs file (.set) from both chart instances.
-3. Screenshot of each chart and its Inputs, with the exact Market Watch symbol visible. Hide account details.
-4. test-notes.txt recording terminal build, exact symbol including suffix, DEMO/hedging mode, Run ID, date/time, source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`, EX5 SHA-256 `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`, the selected daily-loss percentage and whether both EA/terminal Algo Trading permissions were enabled.
-5. For every order, order/deal/position IDs, side, requested and filled volume, request and fill prices/timestamps, broker-side SL/TP, exit reason and final position state.
-6. Commission, swap, fees, spread and slippage evidence. Record rejected/blocked order decisions and their reasons.
-7. Daily-loss ledger evidence and any HALT/UNKNOWN/manual-reconciliation events.
-
-Use a different Run ID for EURUSD and XAUUSD and a new Run ID for each new test run. Store each chart run separately:
+Use a unique Run ID per chart and a new Run ID for each test. Keep separate folders:
 
 evidence/project-owner/runtime-dual-strategy-pr19/OWNER-001/<SYMBOL>/<RUN-ID>/
 
-Do not put both charts or multiple runs in the same folder. An upload is not a PASS; the project owner must review and reconcile the evidence against the source commit, EX5 hash and Inputs.
+A successful upload is not a PASS. Runtime evidence must match the source commit, EX5 hash and configured Inputs. A successful CI build is not broker execution proof.
 
-## 3. Upload using GitHub
+## 4. Redact before sharing
 
-1. Open the private [TickScalper repository](https://github.com/Flux-web3/TickScalper).
-2. Navigate to the correct run folder.
-3. Choose **Add file → Upload files**.
-4. Upload only the files required for that test.
-5. Check that no password, investor password, full account number, personal document, IP address or private device path is included.
-6. Commit the evidence with the test stage, exact symbol and Run ID in the message.
+Keep original machine logs private. Upload only redacted copies. Remove full account numbers, passwords, investor passwords, personal documents, IP addresses and private device paths. Never alter or combine the original machine-generated evidence file; record that a separate redacted copy was created.
 
-Keep original full logs private if they contain account identifiers. Upload only a redacted copy and note that redaction was applied. Never edit, rename or combine original machine-generated evidence files.
+Use the private [TickScalper repository](https://github.com/Flux-web3/TickScalper), navigate to the matching evidence folder, choose **Add file → Upload files**, and commit the evidence with the test stage, symbol and Run ID.
 
-## 4. Project-owner evidence folders
+## 5. Keep builds separate
 
-- Compile logs: evidence/project-owner/compilation/
-- Native test results: evidence/project-owner/native-tests/
-- PR #19 DEMO trade evidence: evidence/project-owner/runtime-dual-strategy-pr19/
+PR #18 is a read-only observer and E0 is a previous one-shot execution harness. Their builds, CSVs, evidence, runbooks and acceptance results are not evidence for PR #19.
 
-Keep CI/source-policy results, terminal order evidence and strategy research evidence distinguishable. A successful upload or compile is not proof of a successful broker order, safe trading or profitability.
-
-## 5. Separate historical builds
-
-PR #18 E3 is a read-only observer. E0 is an older one-shot mechanical order harness. Their CSVs, runbooks, artifacts and acceptance results belong only to those builds. Do not use them as PR #19 trade evidence.
-
-**Release decision:** PR #19 is private owner-test only. Community distribution, community order testing, LIVE execution and the proposed 48-hour pilot are **NOT APPROVED**.
+**Release decision:** private owner DEMO testing only. LIVE execution, community distribution, a 48-hour public pilot and profitability claims remain **NOT APPROVED**.
