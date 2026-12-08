@@ -43,7 +43,7 @@ The corrected E2 calculation is in the verified build:
 - Corrections, cancelled trades and unsupported history entries fail closed and require reconciliation.
 - Negative floating PnL is added; floating profits cannot offset realised losses.
 - Losses on older open positions are included conservatively.
-- The daily-loss cash threshold is fixed from equity when the shared risk policy is first bound. It does not automatically recalculate at each broker-day change.
+- The shipped default daily-loss limit is 2.00% of equity when the shared risk policy is first bound. The resulting cash threshold stays fixed and does not automatically recalculate at each broker-day change. Cost-reserve inputs default to zero; enter real or conservative account-specific estimates before confirming the cost model.
 
 Before enabling trade entry, test at least: deposits/withdrawals, commissions and fees, positions held over midnight, offsetting open winners and losers, corrected/cancelled history entries, unsupported deal types and broker-day rollover. Verify that the ledger never understates loss or releases risk before positions and costs are reconciled.
 
