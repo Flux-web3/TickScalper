@@ -7,7 +7,7 @@
 
 ## 1. Build gate
 
-Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), built from source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`. Dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed and Windows CryptoAPI signature interop passed. Artifact ZIP SHA-256: `0f2f171bf2d8f52d1a9ecc7cc37a781fc4bb3947584e8a21a7356c6d43fb4a66`. Do not use artifact 16089670739 or any earlier EX5.
+Use [CI run 48067833151](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151) and [artifact 16169618902](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151/artifacts/16169618902), built from source commit `14cb7a0af704df19eac4194a98a8207e2d73951e`. Dual EA SHA-256: `197F476A1A0183DA472FAE75B3CD233C56146767DD4BCA49749691FC309C0CDA`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed and Windows CryptoAPI signature interop passed. Artifact ZIP SHA-256: `cc95aa0cc1cc0706269303590d791826028cd07636556a4c01bb8b6f5a714fa9`. Do not use artifact 16089670739 or any earlier EX5.
 
 A successful native compile and source-policy suite are necessary, but they do not prove broker execution, risk behaviour or profitability.
 
