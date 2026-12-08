@@ -15,7 +15,7 @@ The default daily-loss input is **10.00%** and is editable in the EA Inputs (gre
 
 ## Build
 
-Use [CI run 48067833151](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151) and [artifact 16169618902](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151/artifacts/16169618902), source commit `14cb7a0af704df19eac4194a98a8207e2d73951e`. Dual EA SHA-256: `197F476A1A0183DA472FAE75B3CD233C56146767DD4BCA49749691FC309C0CDA`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed. Artifact 16089670739 and all earlier EX5 builds are superseded.
+Use [CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824) and [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994), source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`. Dual EA SHA-256: `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed. Artifact 16089670739 and all earlier EX5 builds are superseded.
 
 A successful compile and source-policy suite do not prove broker execution or strategy profitability.
 
