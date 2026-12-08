@@ -299,6 +299,13 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("available_margin=equity*policy.max_margin_use_percent_equity", self.governor)
         self.assertNotIn("margin_limit=equity*policy.max_margin_use_percent_equity", self.governor)
 
+    def test_position_limit_panel_is_explicitly_account_wide_and_source_version_matches_package(self):
+        self.assertIn("InpMaxOpenPositions=4;      // Maximum total account positions", self.expert)
+        self.assertIn("PositionsTotal()", self.expert)
+        self.assertIn("Position cap (incl. active reservations)", self.expert)
+        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.1", self.expert)
+        self.assertIn("now-opened_at>(long)max_hold_minutes*60", self.expert)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
