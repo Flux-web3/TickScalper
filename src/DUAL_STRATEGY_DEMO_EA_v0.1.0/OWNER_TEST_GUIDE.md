@@ -58,7 +58,7 @@ These percentages are ceilings for combined risk. A new trade must fit under the
 
 ### Strategy settings
 
-The **STR-01 Settings** and **STR-02 Settings** groups expose their signal thresholds, lookback windows, cooldowns, stop/target distances and maximum holding times. Their descriptions are beside each setting in MT5. Change them only when you understand what they control; keep records of any changes.
+The **STR-01 Settings** and **STR-02 Settings** groups expose their signal thresholds, lookback windows, STR-01 ATR period, cooldowns, stop/target distances and maximum holding times. Their descriptions are beside each setting in MT5. Change them only when you understand what they control; keep records of any changes.
 
 The tick-buffer capacity must be at least 32 and at least one greater than STR-01 Lookback Changes. The session start and end values use Tickmill server time.
 
