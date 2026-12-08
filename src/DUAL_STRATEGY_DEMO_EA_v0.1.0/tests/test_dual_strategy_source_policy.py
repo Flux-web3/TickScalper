@@ -280,7 +280,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("input bool   InpClearPersistentEmergencyHalt=false;", self.expert)
         self.assertIn('ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason)', self.expert)
         self.assertIn("Emergency halt cleared.", self.expert)
-        self.assertIn("no active reservations", self.governor.lower())
+        self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", self.governor)
         clear = self.governor.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
         self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
         self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", clear)
