@@ -6,6 +6,7 @@ EXPERT = ROOT / "MQL5" / "Experts" / "DualStrategyDemoEA.mq5"
 STR2 = ROOT / "MQL5" / "Include" / "STR1" / "Strategy" / "STR1_SessionMomentum.mqh"
 LICENSE = ROOT.parent.parent / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh"
 GOVERNOR = ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_AccountRiskGovernor.mqh"
+ADAPTER = ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_ExecutionAdapter.mqh"
 
 
 class DualStrategySourcePolicyTests(unittest.TestCase):
@@ -15,6 +16,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         cls.str2 = STR2.read_text(encoding="utf-8")
         cls.license = LICENSE.read_text(encoding="utf-8")
         cls.governor = GOVERNOR.read_text(encoding="utf-8")
+        cls.adapter = ADAPTER.read_text(encoding="utf-8")
 
     def test_private_build_only_bypasses_login_licence_gate(self):
         self.assertIn("#define STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE 1", self.expert)
@@ -105,6 +107,11 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("SYMBOL_VOLUME_STEP", entry)
         self.assertIn("requested lot size does not match the broker", entry)
         self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", self.governor)
+
+    def test_execution_adapter_validates_volume_from_broker_minimum_and_step(self):
+        self.assertIn("approved_volume_steps=(decision.approved_volume-volume_min)/volume_step", self.adapter)
+        self.assertIn("decision.approved_volume>volume_max", self.adapter)
+        self.assertIn("APPROVED_VOLUME_OUTSIDE_BROKER_RANGE_OR_OFF_VOLUME_STEP", self.adapter)
 
     def test_unaffordable_requested_size_is_rejected_with_cash_risk_explanation(self):
         entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
