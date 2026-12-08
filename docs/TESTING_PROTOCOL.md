@@ -32,11 +32,11 @@ The main Inputs tab is grouped into Basic Trading, Total Account Risk Limits, Br
 | Risk per Trade | 0.25% | Editable cash-risk allowance for one trade. |
 | Daily Loss Limit | 10.00% | Editable daily account loss stop; no EA-specific 10% ceiling. |
 | Maximum Margin Use | 4.00% | Editable; broker available margin still applies. |
-| Maximum Open Positions | 4 | Editable count of combined EA-owned positions. |
-| Maximum Total Open Risk | 1.00% | Editable combined stop-loss risk across open EA trades. |
-| Maximum Risk per Symbol | 0.75% | Editable combined risk for one symbol. |
+| Maximum Open Positions | 4 | Editable account-wide count; includes manual/other-EA positions and active reservations. |
+| Maximum Total Open Risk | 1.00% | Editable combined stop-loss risk across all account positions and active reservations. |
+| Maximum Risk per Symbol | 0.75% | Editable combined account risk for one symbol, including external positions. |
 | Maximum Risk per Strategy | 0.75% | Editable combined risk for one strategy. |
-| Maximum Spread / Entry Deviation / Quote Age | 50 points / 5 points / 3 seconds | All editable. |
+| Maximum Spread / Entry Deviation / Quote Age | 50 points / 5 points / 3 seconds | All editable. Spread gates entries; configured deviation is used on entry and close requests. |
 | Strategy thresholds | grouped in Inputs | Signal thresholds, lookbacks, the STR-01 ATR period, cooldowns, stop/target distances and holding times are editable. |
 
 No user-selected lot is automatically lowered. The EA checks the exact requested volume against the broker's min/max/step, estimates loss at the proposed stop and checks per-trade risk, combined risk and margin. An unsupported or unaffordable size is declined with a reason.
@@ -45,7 +45,7 @@ At the previous saved reference equity of $100, the default 0.25% per-trade allo
 
 ## 4. Applying shared risk settings
 
-The account risk policy binds the lot size, trade-risk percentage, daily-loss percentage, margin percentage, position count, total/symbol/strategy open-risk limits, cost reserve and entry-deviation setting.
+The account risk policy binds the lot size, trade-risk percentage, daily-loss percentage, margin percentage, position count, total/symbol/strategy open-risk limits, cost reserve and entry-deviation setting. The margin ceiling uses the saved equity reference. Open-position count, total risk and per-symbol risk are account-wide; external positions count and contribute. Strategy-specific risk is attributed from the EA reservation ledger.
 
 To change any of these shared values:
 
