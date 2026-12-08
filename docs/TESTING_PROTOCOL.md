@@ -63,9 +63,9 @@ Do not update shared risk settings while positions are open. Never delete or edi
 
 ### Daily-loss and emergency-halt distinction
 
-The daily-loss threshold is calculated against the saved equity reference. Its P&L window uses the broker-server calendar day; reaching the threshold blocks new entries for the remainder of that day and is re-evaluated after the next broker-day rollover. It does not create a permanent emergency HALT and does not close open positions.
+The daily-loss threshold is calculated against the saved equity reference. Its P&L window uses the broker-server calendar day. The threshold is checked both when a trade is admitted and again immediately before OrderSend. Reaching it blocks new entries for the remainder of the day and is re-evaluated after broker-day rollover. If it is crossed only after an accepted order, that already-protected position is reconciled and managed normally; the daily stop does not convert that event into a persistent emergency HALT or close the position.
 
-A persistent emergency HALT is separate. It is used for serious execution/reconciliation failures. Clear it only after the cause is resolved, the account is flat, no pending orders remain and every EA reservation is RELEASED. With global Algo Trading and both EA master switches OFF, use **Clear Persistent Emergency Halt** on one chart only. Confirm success, turn the checkbox OFF and reinitialise both charts. Never delete .kill/.halt files manually.
+A persistent emergency HALT is separate. It is used for serious execution/reconciliation failures, not a daily threshold crossed after an order has already been accepted. A failed pre-send validation must release an unused RESERVED row only after the adapter verifies that no matching live position/order exists; otherwise it retains the reservation for manual reconciliation. Clear it only after the cause is resolved, the account is flat, no pending orders remain and every EA reservation is RELEASED. With global Algo Trading and both EA master switches OFF, use **Clear Persistent Emergency Halt** on one chart only. Confirm success, turn the checkbox OFF and reinitialise both charts. Never delete .kill/.halt files manually.
 
 ## 5. Algorithmic trading permissions
 
