@@ -61,6 +61,12 @@ This preserves the saved equity reference. **Reset Risk Reference to Current Equ
 
 Do not update shared risk settings while positions are open. Never delete or edit files under MT5 Common Files manually.
 
+### Daily-loss and emergency-halt distinction
+
+The daily-loss threshold is calculated against the saved equity reference. Its P&L window uses the broker-server calendar day; reaching the threshold blocks new entries for the remainder of that day and is re-evaluated after the next broker-day rollover. It does not create a permanent emergency HALT and does not close open positions.
+
+A persistent emergency HALT is separate. It is used for serious execution/reconciliation failures. Clear it only after the cause is resolved, the account is flat, no pending orders remain and every EA reservation is RELEASED. With global Algo Trading and both EA master switches OFF, use **Clear Persistent Emergency Halt** on one chart only. Confirm success, turn the checkbox OFF and reinitialise both charts. Never delete .kill/.halt files manually.
+
 ## 5. Algorithmic trading permissions
 
 All of the following must pass before an order can be submitted:
@@ -71,9 +77,9 @@ All of the following must pass before an order can be submitted:
 4. Broker Costs Reviewed ON after the actual cost reserve is checked and entered.
 5. Tickmill-Demo account, hedging mode, valid quote, spread, stop, risk, margin and shared policy checks pass.
 
-There is no manual start-time input. The EA becomes eligible when permissions and safety checks pass.
+There is no manual start-time input. The EA becomes eligible when permissions and safety checks pass. The entry spread ceiling does not block exits: a risk-reducing close still requires a fresh quote, permissions and FOK, but is not rejected merely because the entry spread threshold has been exceeded.
 
-The chart status panel shows the account/server, symbol, strategies, all three trading permissions, requested lots, per-trade cash allowance, daily cash threshold, open-risk limits, margin ceiling, cost review, signals, owned positions and current block reason.
+The chart status panel shows the account/server, symbol, strategies, all three trading permissions, requested lots, per-trade cash allowance, daily cash threshold, open-risk limits, margin ceiling, cost review, signals, owned positions and current block reason. On attach, check **BROKER SYMBOL PREFLIGHT** in the Experts log. Entry requires price-bounded Request/Instant execution and FOK; Market/Exchange entry execution is intentionally blocked because a pre-fill entry-deviation limit cannot be guaranteed.
 
 ## 6. Controlled DEMO test sequence
 
@@ -100,6 +106,6 @@ Do not deliberately lose the configured daily limit to test it. Use automated fi
 
 Save both chart Experts logs, both .set files, Inputs/chart screenshots, exact symbols, MT5 build, timestamps, source commit and EX5 SHA-256. Redact account numbers before sharing logs.
 
-Stop new entries on UNKNOWN, MANUAL_INTERVENTION, persistent HALT, missing protective stop, stale quote, ownership mismatch or unreconciled trade. Never retry an order with an uncertain result. Keep the EA attached while its positions or unresolved trade operations remain open.
+Stop new entries on UNKNOWN, MANUAL_INTERVENTION, persistent HALT, missing protective stop, stale quote, ownership mismatch or unreconciled trade. Any pending account order or unprotected/unmeasurable existing position blocks new entries; this account-wide restriction remains intentional until that exposure can be measured safely. Never retry an order with an uncertain result. Keep the EA attached while its positions or unresolved trade operations remain open.
 
 **Release boundary:** broker-terminal fills and lifecycle checks remain outstanding until verified on the owner's Tickmill-Demo terminal. No LIVE execution, community distribution or profitability claim is approved.
