@@ -1,38 +1,87 @@
 # TickScalper
 
-MetaTrader 5 / MQL5 project researching and validating tick-based trading strategies for EURUSD and XAUUSD.
+MT5 trading-strategy research and DEMO execution project for EURUSD and XAUUSD.
 
-## Current test stage
+## Current stage
 
-The current private owner-test EA is **PR #19 — Dual Strategy DEMO EA**. It runs STR-01 and STR-02 independently through shared E1/E2 risk and execution code.
+PR #19 is the private dual-strategy owner-test EA. It supports independent STR-01 and STR-02 trading through the shared account-risk and execution system.
 
-- [PR #19](https://github.com/Flux-web3/TickScalper/pull/19) is open, draft and unmerged.
-- The active test stage is controlled algorithmic trading on a dedicated Tickmill-Demo hedging account.
-- The previous no-trade startup check is skipped as a separate acceptance gate.
-- Use the [owner trading test guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md) and [testing protocol](docs/TESTING_PROTOCOL.md).
+- [PR #19](https://github.com/Flux-web3/TickScalper/pull/19) remains open, draft and unmerged.
+- Test only on a dedicated **Tickmill-Demo hedging account**.
+- The separate no-trade startup acceptance stage is skipped. The current stage is controlled DEMO order testing.
+- Follow the [plain-language owner guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md) and [testing protocol](docs/TESTING_PROTOCOL.md).
 
-## Daily-loss limit
+## Latest verified build
 
-InpDailyLossLimitPercent is an editable EA input, defaulting to **10.00%** (greater than 0 and up to 10.00%). The percentage is converted to a fixed account-currency threshold using equity when the shared risk policy is bound. Changing a saved value requires an explicit policy rebind while flat, with no open positions, pending orders or active reservations. Both chart instances must have identical shared risk/cost inputs.
+- [Native build run 48093205537](https://github.com/Flux-web3/TickScalper/actions/runs/48093205537)
+- [Build artifact 16181154668](https://github.com/Flux-web3/TickScalper/actions/runs/48093205537/artifacts/16181154668)
+- Source commit: `a2bbb16b11441bc39e137899951f8f5066cc9b06`
+- MetaEditor/MT5: 5.0.0.6380
+- Native compilation: **7/7 targets, 0 errors, 0 warnings**
+- Automated tests: **161 passed** (E1/E2 82, STR-01 candidate 10, integrated DEMO 46, dual-strategy 18, licence issuer 5)
+- Windows CryptoAPI signature interop passed.
+- All **58/58** packaged files matched their SHA-256 hashes and byte counts.
+- Dual EA file: `DualStrategyEA/DualStrategyDemoEA.ex5`
+- Dual EA SHA-256: `3B8EA26D4713F9BB02C8BC7F0BBC93E3A59975ED421530EAD58AFB0D42B30EA7`
+- Packaged MT5 ZIP SHA-256: `7BBBCE8876885DE922084E8E4842660403F125C2830FD19F0F10B1B8EDF30781`
 
-## Build and safety
+This build supersedes earlier PR #19 EX5 artifacts. A successful compile and automated tests do **not** prove broker fills, runtime account behaviour or profitability.
 
-The 10% default and subsequent restart-safety fixes are included in the latest native build. Do not use earlier EX5 artifacts, especially artifact 16089670739 (2% default). Use [CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824) and [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994). Source commit: `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`; dual EA SHA-256: `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. - [Latest CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824), [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994), source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`.
-- MetaEditor/MT5 5.0.0.6380; 7/7 native targets compiled with 0 errors / 0 warnings. Automated suites: E1/E2 82, STR-01 candidate 10, integrated DEMO 46, dual-strategy 12, offline licence issuer 5 — **155 passed**. Windows CryptoAPI signature interop passed.
-- Dual EA SHA-256: `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. ZIP artifact SHA-256: `757d7e5425342a94586da38d0efe3040090050f3cedd8494289c7899dbb40c48`.
-- The saved account-risk policy now retains its original reference equity across restarts; both chart instances synchronise to that saved value. Strategy cooldown timestamps are recovered from the durable ledger, and STR-02 waits for a new closed M1 bar after attach/restart. Shared-policy synchronisation checks the common files at most once per server second; the governor still validates the exact policy before each new reservation. Offline licence clock rollback protection now persists and verifies a monotonic watermark.
+## Owner-facing Inputs
+
+The normal Inputs tab is now limited to the controls an owner needs:
+
+| Input | Meaning | Default / limit |
+|---|---|---|
+| `InpAllowDemoTrading` | Main DEMO trading switch | OFF until both charts are configured |
+| `InpEnableSTR01` | Enable STR-01 | ON |
+| `InpEnableSTR02` | Enable STR-02 | ON |
+| `InpEntryVolumeLots` | Requested size for one entry | 0.01 lots; hard cap 0.01 |
+| `InpRiskPerTradePercent` | Maximum planned loss for one trade | 0.25% of saved reference |
+| `InpDailyLossLimitPercent` | Account daily-loss stop | 10.00%; editable above 0 and up to 10% |
+| `InpMaxMarginUsePercent` | Maximum margin used by this EA | 4%; hard cap |
+| `InpMaxOpenPositions` | Maximum EA-owned positions | 4; hard cap |
+| `InpBrokerCostsReviewed` | Confirm that broker costs were checked | OFF |
+| `InpTradingCostReservePerLot` | Combined extra cost estimate per 1.00 lot, in account currency | 0.00; use zero only when confirmed |
+| `InpResetRiskReferenceToCurrentEquity` | One-time reset of saved risk reference | OFF |
+
+Technical strategy thresholds, IDs and execution internals are hidden from the normal Inputs tab. They are not intended for casual adjustment.
+
+The daily-loss percentage is converted into a fixed account-currency amount when the account risk policy is bound. The saved reference equity and cash amount persist across restarts and are shared by both charts. Changing a bound risk setting requires the explicit reset procedure in the owner guide, while flat and with master trading OFF.
+
+## Trading permissions and diagnostics
+
+Orders require all of the following:
+
+1. `InpAllowDemoTrading=true` on both chart instances.
+2. The EA's **Allow Algo Trading** option checked on both charts.
+3. MT5's global **Algo Trading** button ON.
+4. Broker costs entered and `InpBrokerCostsReviewed=true`.
+5. Tickmill-Demo, hedging, valid quote, spread, risk, margin and protective-stop checks all pass.
+
+There is no longer a manual server start-time input. Trading may begin when the permissions and safety checks pass.
+
+The on-chart status panel shows account/server, symbol, strategy status, all three trading permissions, risk reference, cash daily-loss limit, cost review, signals and EA-owned position count. It also explains common entry blocks, including when the broker minimum lot would exceed the configured cash-risk allowance.
+
+## Preserved safety limits
 
 - Tickmill-Demo only; LIVE accounts rejected.
-- Hedging account only; Strategy Tester rejected.
-- Max 0.01 lots per entry, 4% max margin use and four open positions.
-- Broker-side SL/TP, account-wide shared risk and independent strategy ownership remain required.
+- Hedging account required; Strategy Tester rejected.
+- Maximum 0.01 lots per entry.
+- Maximum 4% margin use.
+- Maximum four EA-owned open positions.
+- Maximum 10% daily loss.
+- Independent STR-01 and STR-02 Magic Number ownership.
+- Broker-side stop-loss and take-profit required.
 
-## Test sequence
+The shared reservation ledger remains exclusive and fail-closed. Empty-position reconciliation and policy synchronisation no longer run on every market tick. The risk governor still performs the account-wide reservation checks before a new order.
+
+## DEMO sequence
 
 1. STR-01 alone on both symbols.
 2. STR-02 alone on both symbols.
 3. Both strategies together.
 
-Run daily-loss accounting, execution, position ownership, protective-stop, recovery and strategy-data checks alongside the actual DEMO order tests. Pause new entries immediately on any critical risk or reconciliation defect. Do not deliberately lose 10% to test the daily-loss stop.
+Run broker-order, position ownership, protection, exit, restart, ledger and daily-loss checks alongside this sequence. Do not force a signal or deliberately lose 10% to test the daily stop.
 
-No LIVE execution, community distribution, 48-hour pilot or profitability claim is approved. Keep PR #18 observer and E0 harness artifacts separate from PR #19.
+No LIVE trading, community distribution, 48-hour pilot or profitability claim is approved.
