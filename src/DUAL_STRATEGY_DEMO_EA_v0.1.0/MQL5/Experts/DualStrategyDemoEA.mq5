@@ -972,6 +972,25 @@ int OnInit(void)
       Print("DUAL EA INIT FAILED: broker trade tick size is unavailable.");
       return(INIT_FAILED);
      }
+
+   // Report the exact per-symbol execution contract before any signal exists.
+   // This makes a broker-mode incompatibility visible at attach time instead
+   // of leaving the owner to wait for a candidate before seeing the blocker.
+   long symbol_execution_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
+   long symbol_filling_modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
+   bool price_bounded_execution=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                                symbol_execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
+   bool fok_available=(price_bounded_execution ||
+                       (symbol_filling_modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
+   bool entry_execution_compatible=(price_bounded_execution && fok_available);
+   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d price_bounded=%s FOK_available=%s entry_compatible=%s",
+               _Symbol,(int)symbol_execution_mode,(int)symbol_filling_modes,
+               (price_bounded_execution ? "YES" : "NO"),
+               (fok_available ? "YES" : "NO"),
+               (entry_execution_compatible ? "YES" : "NO"));
+   if(!entry_execution_compatible)
+      Print("BROKER SYMBOL ENTRY BLOCK: this build requires price-bounded Request/Instant execution with FOK. Market/Exchange execution is not accepted because the configured entry-deviation limit cannot be guaranteed before fill.");
+
    if(!g_tick_buffer.Init(InpTickBufferCapacity))
      {
       PrintFormat("DUAL EA INIT FAILED: could not allocate the requested tick buffer (%d points).",
