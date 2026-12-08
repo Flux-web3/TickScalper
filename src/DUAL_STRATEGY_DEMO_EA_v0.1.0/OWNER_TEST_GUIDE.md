@@ -63,7 +63,7 @@ Set these values on **both** chart instances:
 
 Keep each strategy's Magic Number the same across both charts, and keep the two strategies' Magic Numbers different. These numbers let MT5 and the EA identify which strategy owns each trade.
 
-Leave other inputs at their defaults for this startup check. Keep shared risk, spread, quote-age and cost inputs identical on both charts. Do not confirm the cost model while commission, swap, slippage or other fees are unknown. Strategy thresholds, session hours and ATR-based exits remain provisional.
+Leave other inputs at their defaults for this startup check. Keep shared risk, spread, quote-age and cost inputs identical on both charts. The shipped commission, swap, slippage and other-fee reserves start at zero; zero does not mean execution is free. Enter accurate or conservative account-specific cost estimates before confirming the cost model. Strategy thresholds, session hours and ATR-based exits remain provisional.
 
 Keep the main MT5 **Algo Trading** button OFF and **Allow Algo Trading** unchecked. Do not set a future start time while master trading is OFF.
 
@@ -89,7 +89,7 @@ The daily-loss calculation was corrected in the source and included in the verif
 - Losing open positions are counted. Open profits cannot offset realised losses.
 - Losses on positions opened before the current broker day are also included, so the limit may be reached earlier.
 
-**Daily-loss scenario testing and owner-terminal acceptance are still outstanding.** The daily-loss cash threshold is set from account equity when the shared risk policy is first bound. It does not automatically recalculate at each new broker day. Keep master trading OFF until the daily-loss scenarios and the other owner-terminal risk/execution checks have passed and have been accepted.
+**Daily-loss scenario testing and owner-terminal acceptance are still outstanding.** The shipped default daily-loss limit is 2.00% of equity when the shared risk policy is first bound. The resulting cash threshold stays fixed and does not automatically recalculate at each new broker day. Keep master trading OFF until the daily-loss scenarios and the other owner-terminal risk/execution checks have passed and have been accepted.
 
 The shared risk files are stored in MT5's **Common Files** area under `Files/TickScalper/SharedRisk`. This is not the chart terminal's `MQL5/Files` folder. These files are for diagnosis only. Never edit or delete the ledger, policy, lock, kill-switch or halt files manually.
 
