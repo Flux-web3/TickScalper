@@ -32,22 +32,85 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("config.max_lookback_elapsed_ms=InpSTR01MaxFeatureHorizonMs", self.expert)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
 
-    def test_daily_loss_limit_defaults_to_ten_percent_and_remains_editable(self):
+    def test_daily_loss_and_trade_risk_have_editable_defaults_without_code_ceiling(self):
         self.assertIn("input double InpDailyLossLimitPercent=10.00;", self.expert)
-        self.assertIn("InpDailyLossLimitPercent>10.0", self.expert)
+        self.assertIn("input double InpRiskPerTradePercent=0.25;", self.expert)
+        self.assertNotIn("InpDailyLossLimitPercent>10.0", self.expert)
+        self.assertNotIn("InpRiskPerTradePercent>1.0", self.expert)
         self.assertIn("g_policy.max_daily_loss_currency=equity*InpDailyLossLimitPercent/100.0;", self.expert)
-        self.assertIn("g_governor.RebindAccountRiskPolicy", self.expert)
 
-    def test_owner_inputs_are_plain_and_technical_thresholds_are_hidden(self):
-        self.assertIn("input bool   InpAllowDemoTrading=false", self.expert)
-        self.assertIn("input double InpEntryVolumeLots=0.01", self.expert)
-        self.assertIn("input double InpRiskPerTradePercent=0.25", self.expert)
-        self.assertIn("input bool   InpBrokerCostsReviewed=false", self.expert)
-        self.assertIn("const int    InpSTR01LookbackChanges=20", self.expert)
-        self.assertNotIn("input int    InpSTR01LookbackChanges", self.expert)
-        self.assertNotIn("InpTradingStartServerTime", self.expert)
-        self.assertNotIn("InpRiskInputsConfirmed", self.expert)
-        self.assertNotIn("InpCostModelConfirmed", self.expert)
+    def test_requested_lot_size_is_editable_with_001_only_as_default(self):
+        self.assertIn("input double InpEntryVolumeLots=0.01;", self.expert)
+        self.assertIn("g_policy.max_order_volume_lots=InpEntryVolumeLots;", self.expert)
+        self.assertNotIn("InpEntryVolumeLots>0.01", self.expert)
+        self.assertNotIn("0.01 hard cap", self.expert)
+        self.assertNotIn("will NEVER exceed 0.01", self.expert)
+        self.assertNotIn("policy.max_order_volume_lots>0.01", self.governor)
+
+    def test_all_account_risk_caps_are_owner_inputs_not_compile_time_constants(self):
+        for declaration in (
+            "input double InpTotalOpenRiskPercent=1.00;",
+            "input double InpPerSymbolRiskPercent=0.75;",
+            "input double InpPerStrategyRiskPercent=0.75;",
+            "input double InpMaxMarginUsePercent=4.00;",
+            "input int    InpMaxOpenPositions=4;",
+        ):
+            self.assertIn(declaration, self.expert)
+        self.assertNotIn("policy.max_margin_use_percent_equity>4.0", self.governor)
+        self.assertNotIn("policy.max_open_positions>4", self.governor)
+        self.assertNotIn("InpMaxMarginUsePercent>4.0", self.expert)
+        self.assertNotIn("InpMaxOpenPositions>4", self.expert)
+
+    def test_execution_and_strategy_thresholds_are_editable(self):
+        names = (
+            "InpMaxDeviationPoints", "InpMaxSpreadPoints", "InpMaxQuoteAgeSeconds",
+            "InpTickBufferCapacity", "InpSTR01LookbackChanges",
+            "InpSTR01MinDisplacementTicks", "InpSTR01MinDirectionalPersistence",
+            "InpSTR01MaxSpreadTicks", "InpSTR01MaxIntertickGapMs",
+            "InpSTR01MaxFeatureHorizonMs", "InpSTR01CooldownSeconds",
+            "InpSTR01StopATRMultiple", "InpSTR01TargetATRMultiple",
+            "InpSTR01MaxHoldMinutes", "InpSTR02LookbackM1Bars",
+            "InpSTR02MinImpulseATR", "InpSTR02MinDirectionalEfficiency",
+            "InpSTR02UseSessionFilter", "InpSTR02SessionStartHour",
+            "InpSTR02SessionEndHour", "InpSTR02CooldownSeconds",
+            "InpSTR02StopATRMultiple", "InpSTR02TargetATRMultiple",
+            "InpSTR02MaxHoldMinutes",
+        )
+        for name in names:
+            self.assertIn("input ", self.expert[self.expert.index(name)-30:self.expert.index(name)+len(name)+2])
+
+    def test_no_old_hidden_ceiling_remains_in_active_order_governor(self):
+        for forbidden in (
+            "max_order_volume_lots>0.01",
+            "max_margin_use_percent_equity>4.0",
+            "max_open_positions>4",
+            "max_quote_age_seconds>30",
+            "steps>50000",
+        ):
+            self.assertNotIn(forbidden, self.governor)
+
+    def test_requested_volume_is_not_silently_resized(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        governor_entry = self.governor.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
+        self.assertIn("OrderCalcProfit(requested_order_type,_Symbol,InpEntryVolumeLots", entry)
+        self.assertIn("intent.requested_volume=InpEntryVolumeLots;", entry)
+        self.assertIn("double approved_volume=NormalizeDouble(intent.requested_volume,8);", governor_entry)
+        self.assertNotIn("for(int step=steps;step>=0;step--)", governor_entry)
+        self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", governor_entry)
+
+    def test_exact_requested_lots_are_checked_against_live_broker_contract(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertIn("SYMBOL_VOLUME_MIN", entry)
+        self.assertIn("SYMBOL_VOLUME_MAX", entry)
+        self.assertIn("SYMBOL_VOLUME_STEP", entry)
+        self.assertIn("requested lot size does not match the broker", entry)
+        self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", self.governor)
+
+    def test_unaffordable_requested_size_is_rejected_with_cash_risk_explanation(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertIn("requested_total_risk>risk_budget", entry)
+        self.assertIn("The EA will not silently resize this order", entry)
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", self.governor)
 
     def test_same_symbol_ownership_requires_hedging(self):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.expert)
@@ -68,6 +131,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("STR2_IsSessionOpen", self.str2)
         self.assertIn("impulse<min_impulse_atr", self.str2)
         self.assertIn("efficiency<min_directional_efficiency", self.str2)
+        self.assertNotIn("lookback_bars>120", self.str2)
+        self.assertNotIn("max_quote_age_seconds>10", self.str2)
         self.assertNotIn("OrderSend(", self.str2)
         self.assertNotIn("CTrade", self.str2)
 
@@ -76,17 +141,24 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("LoadBoundPolicyReferenceEquity", self.expert)
         self.assertIn("GetLastStrategyIntentTime", self.expert)
         self.assertIn("RefreshSharedRiskPolicy", self.expert)
-        self.assertIn("MathAbs(reference_equity-g_policy.reference_equity)", self.expert)
+
+    def test_policy_settings_can_be_applied_without_resetting_saved_equity(self):
+        self.assertIn("input bool   InpApplyUpdatedRiskSettings=false;", self.expert)
+        self.assertIn("CheckAccountRiskPolicyBinding", self.expert)
+        self.assertIn("InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity", self.expert)
+        self.assertIn("Risk settings applied.", self.expert)
+        self.assertIn("policy_id=\"TS_DUAL_DEMO_V011\"", self.expert)
 
     def test_str2_waits_for_a_new_closed_bar_after_attach_or_restart(self):
         self.assertIn("g_str02_bar_initialized", self.expert)
         self.assertIn("WAITING_FOR_NEXT_CLOSED_M1_BAR_AFTER_ATTACH", self.expert)
         self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
 
-    def test_rebind_is_checkbox_confirmed_and_requires_master_off(self):
+    def test_rebind_requires_master_off_and_account_flat(self):
         self.assertIn("InpResetRiskReferenceToCurrentEquity", self.expert)
         self.assertIn('"REBIND_STR1_ACCOUNT_RISK_POLICY"', self.expert)
         self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", self.governor)
+        self.assertIn("POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS", self.governor)
 
     def test_offline_licence_clock_never_moves_its_persisted_watermark_backwards(self):
         refresh = self.license.split("bool STR1_LocalLicenseRefresh", 1)[1].split("bool STR1_LocalLicenseInitialize", 1)[0]
@@ -118,13 +190,11 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         timer = self.expert.split("void OnTimer", 1)[1]
         self.assertIn("ManageAllStrategyPositions", timer)
 
-    def test_minimum_lot_preflight_explains_risk_rejection_without_increasing_size(self):
-        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
-        self.assertIn("SYMBOL_VOLUME_MIN", entry)
-        self.assertIn("OrderCalcProfit(minimum_order_type", entry)
-        self.assertIn("minimum_total_risk>risk_budget", entry)
-        self.assertIn("will not increase your risk or lot size", entry)
-        self.assertIn("g_policy.reference_equity*InpRiskPerTradePercent/100.0", entry)
+    def test_quote_age_input_is_used_through_entire_risk_and_execution_path(self):
+        self.assertIn("intent.max_quote_age_seconds>0", self.governor)
+        self.assertIn("exposure_age>max_quote_age_seconds", self.governor)
+        self.assertIn("tick.time>intent.max_quote_age_seconds", self.governor)
+        self.assertIn("intent.max_quote_age_seconds=InpMaxQuoteAgeSeconds;", self.expert)
 
     def test_status_panel_shows_all_algo_permissions(self):
         self.assertIn("TERMINAL_TRADE_ALLOWED", self.expert)
@@ -145,6 +215,12 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("MT5 global Algo Trading button is OFF", self.expert)
         self.assertIn("'Allow Algo Trading' is OFF", self.expert)
         self.assertIn("broker/account currently does not allow trading", self.expert)
+
+    def test_initialisation_errors_are_specific_and_both_strategies_may_be_off(self):
+        self.assertIn("ValidInputs(string &reason)", self.expert)
+        self.assertIn('PrintFormat("DUAL EA INIT FAILED: %s",input_error)', self.expert)
+        self.assertNotIn("DUAL EA INIT FAILED: invalid inputs or unsupported symbol.", self.expert)
+        self.assertNotIn("if(!InpEnableSTR01 && !InpEnableSTR02)", self.expert)
 
 
 if __name__ == "__main__":
