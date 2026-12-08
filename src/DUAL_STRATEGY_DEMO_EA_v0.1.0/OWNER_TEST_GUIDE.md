@@ -33,8 +33,8 @@ The settings are grouped by purpose. The normal and advanced controls below are 
 | **Entry Volume (lots)** | Exact lot size requested for each order | 0.01 |
 | **Risk per Trade (%)** | Maximum planned loss allowed for one trade, as a percentage of saved equity | 0.25% |
 | **Daily Loss Limit (%)** | Stops new trades after the configured daily loss | 10.00% |
-| **Maximum Margin Use (%)** | Maximum account margin this EA may consume, relative to saved equity | 4.00% |
-| **Maximum Open Positions** | Combined number of positions owned by this EA across both symbols | 4 |
+| **Maximum Margin Use (%)** | Account-wide used/reserved margin ceiling, as a percentage of saved equity | 4.00% |
+| **Maximum Open Positions** | Maximum total open account positions plus active EA reservations; manual and other-EA positions count too | 4 |
 | **Broker Costs Reviewed** | Confirms you checked commission, swap and other charges | OFF |
 | **Trading Cost Reserve per Lot** | Combined extra commission, swap, fees and slippage estimate for 1.00 lot, in account currency | 0.00 |
 
@@ -42,17 +42,17 @@ The settings are grouped by purpose. The normal and advanced controls below are 
 
 | Setting | What it controls | Default |
 |---|---|---:|
-| **Maximum Total Open Risk (%)** | Combined stop-loss risk across all open EA trades | 1.00% |
-| **Maximum Risk per Symbol (%)** | Combined stop-loss risk on one symbol | 0.75% |
+| **Maximum Total Open Risk (%)** | Combined stop-loss risk across all account positions and active reservations | 1.00% |
+| **Maximum Risk per Symbol (%)** | Combined risk on one symbol, including manual/other-EA positions | 0.75% |
 | **Maximum Risk per Strategy (%)** | Combined stop-loss risk for one strategy | 0.75% |
 
-These percentages are ceilings for combined risk. A new trade must fit under the per-trade limit and the remaining total, symbol and strategy budgets.
+These percentages are ceilings for combined risk. Total and per-symbol exposure include all account positions plus active reservations; per-strategy exposure includes reservations attributed to that strategy. A new trade must fit under the per-trade limit and every remaining applicable budget.
 
 ### Broker execution checks
 
 | Setting | What it means | Default |
 |---|---|---:|
-| **Maximum Entry Deviation (points)** | Maximum entry-price difference accepted by the EA | 5 |
+| **Maximum Entry Deviation (points)** | Maximum price deviation used for entry and close requests | 5 |
 | **Maximum Spread (points)** | No entry when the broker spread is above this value | 50 |
 | **Maximum Quote Age (seconds)** | Rejects price data older than this value for entries and position closes | 3 |
 | **Order Intent Lifetime (seconds)** | Maximum age of a prepared entry request before it expires | 10 |
