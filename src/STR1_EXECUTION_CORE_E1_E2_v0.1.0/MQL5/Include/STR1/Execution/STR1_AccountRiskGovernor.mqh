@@ -53,7 +53,8 @@ private:
          policy.expected_server+"|"+policy.expected_account_currency+"|"+
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
-         DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+         DoubleToString(policy.reference_equity,12)+"|"+
+         DoubleToString(policy.max_trade_risk_currency,12)+"|"
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
@@ -525,7 +526,8 @@ private:
          policy.expected_company=="" || policy.expected_server=="" ||
          policy.expected_account_currency=="" || policy.expected_account_login<=0 ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
-         policy.max_trade_risk_currency<=0.0 ||
+         policy.reference_equity<=0.0 ||
+          policy.max_trade_risk_currency<=0.0 ||
          policy.max_order_volume_lots<=0.0 || policy.max_order_volume_lots>0.01 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
@@ -539,7 +541,8 @@ private:
          policy.slippage_reserve_per_lot<0.0 ||
          policy.other_fee_reserve_per_lot<0.0 ||
          policy.max_entry_deviation_points<0 ||
-         !MathIsValidNumber(policy.max_trade_risk_currency) ||
+         !MathIsValidNumber(policy.reference_equity) ||
+          !MathIsValidNumber(policy.max_trade_risk_currency) ||
          !MathIsValidNumber(policy.max_order_volume_lots) ||
          !MathIsValidNumber(policy.max_total_open_risk_currency) ||
          !MathIsValidNumber(policy.max_symbol_open_risk_currency) ||
@@ -1116,10 +1119,13 @@ private:
       return false;
      }
 
-   bool ReadAccountPolicyBinding(string &fingerprint,string &policy_id,string &reason)
+   bool ReadAccountPolicyBinding(string &fingerprint,string &policy_id,
+                                 double &reference_equity,bool &legacy,string &reason)
      {
       fingerprint="";
       policy_id="";
+      reference_equity=0.0;
+      legacy=false;
       reason="";
       ResetLastError();
       int handle=FileOpen(m_policy_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
@@ -1141,22 +1147,47 @@ private:
       string fields[];
       ushort separator=(ushort)StringGetCharacter("|",0);
       int count=StringSplit(line,separator,fields);
-      if(count!=3 || fields[0]!="STR1POLICY1" ||
+
+      // STR1POLICY1 stored only a fingerprint. Rebind it once while flat.
+      if(count==3 && fields[0]=="STR1POLICY1" &&
+         STR1_IsSafeToken(fields[1],1,24) &&
+         STR1_IsSafeToken(fields[2],3,32))
+        {
+         fingerprint=fields[1];
+         policy_id=fields[2];
+         legacy=true;
+         return true;
+        }
+
+      if(count!=4 || fields[0]!="STR1POLICY2" ||
          !STR1_IsSafeToken(fields[1],1,24) ||
          !STR1_IsSafeToken(fields[2],3,32))
         {
          reason="ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID";
          return false;
         }
+      double saved_equity=StringToDouble(fields[3]);
+      if(!MathIsValidNumber(saved_equity) || saved_equity<=0.0)
+        {
+         reason="ACCOUNT_POLICY_BINDING_REFERENCE_EQUITY_INVALID";
+         return false;
+        }
       fingerprint=fields[1];
       policy_id=fields[2];
+      reference_equity=saved_equity;
       return true;
      }
 
    bool WriteAccountPolicyBinding(const STR1_RiskPolicy &policy,string &reason)
      {
       reason="";
-      string line="STR1POLICY1|"+PolicyFingerprint(policy)+"|"+policy.policy_id;
+      if(!MathIsValidNumber(policy.reference_equity) || policy.reference_equity<=0.0)
+        {
+         reason="ACCOUNT_POLICY_REFERENCE_EQUITY_INVALID";
+         return false;
+        }
+      string line="STR1POLICY2|"+PolicyFingerprint(policy)+"|"+policy.policy_id+"|"+
+                  DoubleToString(policy.reference_equity,12);
       ResetLastError();
       int handle=FileOpen(m_policy_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(handle==INVALID_HANDLE)
@@ -1165,7 +1196,7 @@ private:
          return false;
         }
       ResetLastError();
-      uint written=FileWriteString(handle,line+"\r\n");
+      uint written=FileWriteString(handle,line+"\\r\\n");
       if(written==0)
         {
          reason="ACCOUNT_POLICY_BINDING_WRITE_FAILED error="+(string)GetLastError();
@@ -1176,9 +1207,14 @@ private:
       FileClose(handle);
 
       string saved_fingerprint="",saved_policy_id="",read_reason="";
-      if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,read_reason) ||
+      double saved_reference_equity=0.0;
+      bool legacy=false;
+      if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,
+                                   saved_reference_equity,legacy,read_reason) ||
+         legacy ||
          saved_fingerprint!=PolicyFingerprint(policy) ||
-         saved_policy_id!=policy.policy_id)
+         saved_policy_id!=policy.policy_id ||
+         MathAbs(saved_reference_equity-policy.reference_equity)>0.0000001)
         {
          reason="ACCOUNT_POLICY_BINDING_READBACK_FAILED "+read_reason;
          return false;
@@ -1194,10 +1230,19 @@ private:
       if(FileIsExist(m_policy_path,FILE_COMMON))
         {
          string saved_fingerprint="",saved_policy_id="";
-         if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,reason))
+         double saved_reference_equity=0.0;
+         bool legacy=false;
+         if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,
+                                      saved_reference_equity,legacy,reason))
             return false;
+         if(legacy)
+           {
+            reason="LEGACY_ACCOUNT_RISK_POLICY_REQUIRES_EXPLICIT_REBIND";
+            return false;
+           }
          if(saved_fingerprint!=PolicyFingerprint(policy) ||
-            saved_policy_id!=policy.policy_id)
+            saved_policy_id!=policy.policy_id ||
+            MathAbs(saved_reference_equity-policy.reference_equity)>0.0000001)
            {
             reason="ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND";
             return false;
@@ -1429,6 +1474,71 @@ public:
       return true;
      }
 
+   bool LoadBoundPolicyReferenceEquity(double &reference_equity,
+                                        bool &binding_exists,bool &legacy,string &reason)
+     {
+      reason="";
+      binding_exists=false;
+      legacy=false;
+      if(!m_initialized)
+        {
+         reason="GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      if(!FileIsExist(m_policy_path,FILE_COMMON))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return true;
+        }
+      string fingerprint="",policy_id="";
+      double saved_equity=0.0;
+      if(!ReadAccountPolicyBinding(fingerprint,policy_id,saved_equity,legacy,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      binding_exists=true;
+      if(!legacy)
+         reference_equity=saved_equity;
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
+   bool GetLastStrategyIntentTime(const string symbol,const string strategy_id,
+                                  const ulong magic,datetime &last_intent_time,
+                                  string &reason)
+     {
+      reason="";
+      last_intent_time=0;
+      if(!m_initialized || symbol=="" || strategy_id=="" || magic==0)
+        {
+         reason="GOVERNOR_NOT_READY_OR_STRATEGY_KEY_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].symbol!=symbol || rows[i].strategy_id!=strategy_id ||
+            rows[i].magic_number!=magic)
+            continue;
+         if(rows[i].created_at>last_intent_time)
+            last_intent_time=rows[i].created_at;
+        }
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
    bool RebindAccountRiskPolicy(const STR1_RiskPolicy &policy,
                                 const string operator_confirmation,string &reason)
      {
@@ -1436,6 +1546,11 @@ public:
       if(operator_confirmation!="REBIND_STR1_ACCOUNT_RISK_POLICY")
         {
          reason="EXPLICIT_OPERATOR_CONFIRMATION_REQUIRED";
+         return false;
+        }
+      if(policy.master_enabled)
+        {
+         reason="POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF";
          return false;
         }
       if(!m_initialized || MQLInfoInteger(MQL_TESTER) ||
