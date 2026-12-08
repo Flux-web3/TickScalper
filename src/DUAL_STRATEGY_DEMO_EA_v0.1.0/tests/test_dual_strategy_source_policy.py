@@ -292,6 +292,13 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("PriceBoundedEntryExecution", self.adapter)
         self.assertIn("UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED", self.adapter)
 
+    def test_margin_ceiling_uses_saved_equity_reference_pre_and_post_fill(self):
+        self.assertIn("available_margin=policy.reference_equity*policy.max_margin_use_percent_equity/100.0-margin_used", self.governor)
+        self.assertIn("decision.margin_use_percent_after=100.0*(margin_used+approved_margin)/policy.reference_equity", self.governor)
+        self.assertIn("margin_limit=policy.reference_equity*policy.max_margin_use_percent_equity/100.0", self.governor)
+        self.assertNotIn("available_margin=equity*policy.max_margin_use_percent_equity", self.governor)
+        self.assertNotIn("margin_limit=equity*policy.max_margin_use_percent_equity", self.governor)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
