@@ -37,7 +37,7 @@ The main Inputs tab is grouped into Basic Trading, Total Account Risk Limits, Br
 | Maximum Risk per Symbol | 0.75% | Editable combined risk for one symbol. |
 | Maximum Risk per Strategy | 0.75% | Editable combined risk for one strategy. |
 | Maximum Spread / Entry Deviation / Quote Age | 50 points / 5 points / 3 seconds | All editable. |
-| Strategy thresholds | grouped in Inputs | Signal thresholds, lookbacks, cooldowns, stop/target distances and holding times are editable. |
+| Strategy thresholds | grouped in Inputs | Signal thresholds, lookbacks, the STR-01 ATR period, cooldowns, stop/target distances and holding times are editable. |
 
 No user-selected lot is automatically lowered. The EA checks the exact requested volume against the broker's min/max/step, estimates loss at the proposed stop and checks per-trade risk, combined risk and margin. An unsupported or unaffordable size is declined with a reason.
 
