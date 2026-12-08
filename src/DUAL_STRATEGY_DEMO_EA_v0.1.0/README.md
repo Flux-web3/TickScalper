@@ -11,11 +11,11 @@ Each strategy has its own Magic Number, cooldown and trade ownership. Both use t
 
 The current stage is controlled algorithmic execution testing on a dedicated Tickmill-Demo hedging account. The former no-trade startup check is not a separate acceptance gate. See the [owner trading test guide](OWNER_TEST_GUIDE.md).
 
-The default daily-loss input is **10.00%** and is editable in the EA Inputs (greater than 0 and up to 10.00%). The percentage becomes a fixed account-currency threshold when the shared risk policy is bound. Changing a saved value requires an explicit rebind while the account is flat and has no pending orders or active reservations.
+The default daily-loss input is **10.00%** and is editable in the EA Inputs (greater than 0 and up to 10.00%). The percentage becomes a fixed account-currency threshold when the shared risk policy is bound. The original reference equity and cash threshold persist across restarts and are shared by both charts. Changing a saved value requires an explicit rebind while the account is flat and has no pending orders or active reservations.
 
 ## Build
 
-Use only the latest successful native-build artifact compiled from the updated PR #19 head. Artifact 16089670739 contains the old 2% default and is superseded. Check the current workflow run, manifest, source commit and EX5 SHA-256 before installation.
+Use [CI run 48033453053](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053) and [artifact 16156245794](https://github.com/Flux-web3/TickScalper/actions/runs/48033453053/artifacts/16156245794), source commit `17b506f3e93f31f8e20a02fbac12dbb877a3fb30`. Dual EA SHA-256: `C6D06578F322B6D9F72BEB7E6D2CD4426F4BE326BE7B5A6DE7B46C8532C1E4F9`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed. Artifact 16089670739 and all earlier EX5 builds are superseded.
 
 A successful compile and source-policy suite do not prove broker execution or strategy profitability.
 
@@ -37,6 +37,6 @@ Cost reserves start at zero and must be populated with realistic account-specifi
 
 ## Tests in progress
 
-Test STR-01 alone, STR-02 alone, then both together on EURUSD and XAUUSD. Run daily-loss accounting, order execution, broker-side SL/TP, ownership, restart/recovery, risk-limit and strategy-data checks alongside those DEMO trade tests. Any critical safety or reconciliation failure pauses new entries.
+Test STR-01 alone, STR-02 alone, then both together on EURUSD and XAUUSD. After attach/restart, STR-02 waits for a newly completed M1 bar; previous strategy cooldowns are restored from the durable ledger. Run daily-loss accounting, order execution, broker-side SL/TP, ownership, restart/recovery, risk-limit and strategy-data checks alongside those DEMO trade tests. Any critical safety or reconciliation failure pauses new entries.
 
 No LIVE use, community distribution or profitability claim is approved.
