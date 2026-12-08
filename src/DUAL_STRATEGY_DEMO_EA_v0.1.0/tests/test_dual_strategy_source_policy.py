@@ -4,6 +4,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 EXPERT = ROOT / "MQL5" / "Experts" / "DualStrategyDemoEA.mq5"
 STR2 = ROOT / "MQL5" / "Include" / "STR1" / "Strategy" / "STR1_SessionMomentum.mqh"
+LICENSE = ROOT.parent.parent / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh"
 
 
 class DualStrategySourcePolicyTests(unittest.TestCase):
@@ -11,6 +12,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
     def setUpClass(cls):
         cls.expert = EXPERT.read_text(encoding="utf-8")
         cls.str2 = STR2.read_text(encoding="utf-8")
+        cls.license = LICENSE.read_text(encoding="utf-8")
 
     def test_private_build_only_bypasses_login_licence_gate(self):
         self.assertIn("#define STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE 1", self.expert)
@@ -27,7 +29,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("InpSTR02MagicNumber", self.expert)
         self.assertIn("config.max_lookback_elapsed_ms=InpSTR01MaxFeatureHorizonMs", self.expert)
         self.assertIn("InpSTR01MaxFeatureHorizonMs<=0", self.expert)
-        self.assertIn("InpTradingStartServerTime<=TimeTradeServer()+120", self.expert)
+        self.assertIn("InpTradingStartServerTime<=server_now+120", self.expert)
+        self.assertIn("InpTradingStartServerTime>server_now", self.expert)
         self.assertIn("now<InpTradingStartServerTime", self.expert)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
 
@@ -66,6 +69,32 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("efficiency<min_directional_efficiency", self.str2)
         self.assertNotIn("OrderSend(", self.str2)
         self.assertNotIn("CTrade", self.str2)
+
+    def test_both_charts_reuse_saved_reference_equity_and_prior_cooldowns(self):
+        self.assertIn("BuildRiskPolicy(reference_equity)", self.expert)
+        self.assertIn("LoadBoundPolicyReferenceEquity", self.expert)
+        self.assertIn("GetLastStrategyIntentTime", self.expert)
+        self.assertIn("RefreshSharedRiskPolicy", self.expert)
+        self.assertIn("MathAbs(reference_equity-g_policy.reference_equity)", self.expert)
+
+    def test_str2_waits_for_a_new_closed_bar_after_attach_or_restart(self):
+        self.assertIn("g_str02_bar_initialized", self.expert)
+        self.assertIn("WAITING_FOR_NEXT_CLOSED_M1_BAR_AFTER_ATTACH", self.expert)
+        self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
+
+    def test_rebind_must_be_master_off_and_policy_inputs_remain_guarded(self):
+        self.assertIn("InpRebindRiskPolicyConfirmation", self.expert)
+        self.assertIn("InpRiskInputsConfirmed", self.expert)
+        self.assertIn("InpCostModelConfirmed", self.expert)
+        self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", (ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_AccountRiskGovernor.mqh").read_text(encoding="utf-8"))
+
+    def test_offline_licence_clock_never_moves_its_persisted_watermark_backwards(self):
+        refresh = self.license.split("bool STR1_LocalLicenseRefresh", 1)[1].split("bool STR1_LocalLicenseInitialize", 1)[0]
+        self.assertIn("previous_last_utc=g_str1_license_last_utc", refresh)
+        self.assertIn("watermark=(previous_last_utc>now ? previous_last_utc : now)", refresh)
+        self.assertIn("GlobalVariablesFlush()", refresh)
+        self.assertIn("LOCAL_CLOCK_GUARD_PERSIST_READBACK_FAILED", refresh)
+        self.assertNotIn("g_str1_license_last_utc=now;", refresh)
 
     def test_str2_only_generates_one_signal_per_closed_m1_bar(self):
         self.assertIn("signal.last_closed_bar_time<=g_last_str02_bar", self.expert)
