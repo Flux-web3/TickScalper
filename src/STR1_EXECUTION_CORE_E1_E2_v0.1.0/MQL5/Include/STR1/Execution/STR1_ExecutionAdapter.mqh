@@ -517,7 +517,7 @@ public:
    bool CloseOwnedPositionOnce(const string intent_id,const STR1_RiskPolicy &policy,
                                const string symbol,const ulong magic,
                                const ulong position_ticket,const ulong deviation_points,
-                               const int max_spread_points,
+                               const int max_spread_points,const int max_quote_age_seconds,
                                CSTR1AccountRiskGovernor &governor,
                                STR1_ExecutionReport &report,string &reason)
      {
@@ -532,7 +532,7 @@ public:
          return false;
         }
       if(deviation_points>(ulong)policy.max_entry_deviation_points ||
-         max_spread_points<=0 ||
+         max_spread_points<=0 || max_quote_age_seconds<1 ||
          MQLInfoInteger(MQL_TESTER) ||
          AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
          !TerminalInfoInteger(TERMINAL_CONNECTED) ||
@@ -569,7 +569,7 @@ public:
          !MathIsValidNumber(point) || point<=0.0 ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
          (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>3 ||
+         (long)TimeTradeServer()-(long)tick.time>max_quote_age_seconds ||
          !MathIsValidNumber((tick.ask-tick.bid)/point) ||
          (tick.ask-tick.bid)/point>(double)max_spread_points ||
          !FokAllowed(symbol))
