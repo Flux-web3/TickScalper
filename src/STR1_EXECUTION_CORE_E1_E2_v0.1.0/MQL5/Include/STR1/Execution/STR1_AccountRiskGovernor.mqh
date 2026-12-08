@@ -1196,7 +1196,7 @@ private:
          return false;
         }
       ResetLastError();
-      uint written=FileWriteString(handle,line+"\\r\\n");
+      uint written=FileWriteString(handle,line+"\r\n");
       if(written==0)
         {
          reason="ACCOUNT_POLICY_BINDING_WRITE_FAILED error="+(string)GetLastError();
