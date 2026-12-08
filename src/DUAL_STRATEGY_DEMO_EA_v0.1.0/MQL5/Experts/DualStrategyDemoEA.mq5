@@ -27,18 +27,18 @@ input bool   InpEnableSTR02=true;       // Allow Strategy 2 (M1 session momentum
 input double InpEntryVolumeLots=0.01;   // Requested lot size for EACH trade. 0.01 is only the default; change it as needed.
 input double InpRiskPerTradePercent=0.25; // Maximum planned loss for one trade, as % of saved account equity.
 input double InpDailyLossLimitPercent=10.00; // Stop new trades after this daily loss, as % of saved account equity.
-input double InpMaxMarginUsePercent=4.00; // Maximum margin this EA may use, as % of saved account equity.
-input int    InpMaxOpenPositions=4;      // Maximum combined open positions owned by this EA across both symbols.
+input double InpMaxMarginUsePercent=4.00; // Account-wide used/reserved margin ceiling, as % of saved account equity.
+input int    InpMaxOpenPositions=4;      // Maximum total account positions plus active EA reservations; includes manual/other-EA positions.
 input bool   InpBrokerCostsReviewed=false; // Turn ON only after checking your actual broker costs.
 input double InpTradingCostReservePerLot=0.0; // Combined extra commission, swap, fees and slippage per 1.00 lot, in account currency.
 
 input group "02 - Total Account Risk Limits"
-input double InpTotalOpenRiskPercent=1.00; // Maximum combined stop-loss risk of all open EA trades, as % of saved equity.
-input double InpPerSymbolRiskPercent=0.75; // Maximum combined stop-loss risk on one symbol, as % of saved equity.
+input double InpTotalOpenRiskPercent=1.00; // Maximum combined stop-loss risk across the account's open positions and active reservations, as % of saved equity.
+input double InpPerSymbolRiskPercent=0.75; // Maximum combined account stop-loss risk on one symbol, including external positions, as % of saved equity.
 input double InpPerStrategyRiskPercent=0.75; // Maximum combined stop-loss risk for one strategy, as % of saved equity.
 
 input group "03 - Broker Execution Checks"
-input int    InpMaxDeviationPoints=5; // Maximum entry price deviation allowed by this EA, in broker points.
+input int    InpMaxDeviationPoints=5; // Maximum allowed entry/close request deviation, in broker points.
 input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
 input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
 input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
