@@ -7,7 +7,7 @@
 
 ## 1. Build gate
 
-Use [CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824) and [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994), built from source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`. Dual EA SHA-256: `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 155 automated tests passed and Windows CryptoAPI signature interop passed. Artifact ZIP SHA-256: `757d7e5425342a94586da38d0efe3040090050f3cedd8494289c7899dbb40c48`. Do not use artifact 16089670739 or any earlier EX5.
+Use [CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824) and [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994), built from source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`. Dual EA SHA-256: `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. MetaEditor/MT5 5.0.0.6380: 7/7 targets, zero errors/warnings; 156 automated tests passed and Windows CryptoAPI signature interop passed. Artifact ZIP SHA-256: `757d7e5425342a94586da38d0efe3040090050f3cedd8494289c7899dbb40c48`. Do not use artifact 16089670739 or any earlier EX5.
 
 A successful native compile and source-policy suite are necessary, but they do not prove broker execution, risk behaviour or profitability.
 
@@ -15,7 +15,7 @@ A successful native compile and source-policy suite are necessary, but they do n
 
 - InpDailyLossLimitPercent is an editable EA input. Its default is **10.00%**; valid values are greater than 0 and no more than 10.00%.
 - The EA converts that percentage into an account-currency limit using account equity when the shared risk policy is bound.
-- The saved reference equity and cash threshold persist across EA restarts. The threshold does not automatically recalculate at each broker-day change. Both chart instances synchronise to the same account-wide saved value.
+- The saved reference equity and cash threshold persist across EA restarts. The threshold does not automatically recalculate at each broker-day change. Both chart instances synchronise to the same account-wide saved value. This common-file synchronisation is rate-limited to once per server second; the governor still checks the exact policy at each new reservation.
 - Changing the percentage after a policy has been bound requires an explicit policy rebind while the account is flat, with no pending orders or active reservations.
 - Both chart instances must use the same daily-loss percentage and the same shared risk/cost limits. Different values cause a policy mismatch and block new entries.
 - Rebinding requires InpRebindRiskPolicyConfirmation="REBIND_STR1_ACCOUNT_RISK_POLICY". Use the token on one chart only, with master trading OFF and MT5 Algo Trading OFF. Wait for a successful READY log. Leave the token blank on the second chart and clear the token on the first after success. The old policy format also needs one explicit flat-account rebind. Do not manually edit or delete Common Files.
