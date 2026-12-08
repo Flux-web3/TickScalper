@@ -89,6 +89,7 @@ struct STR1_RiskPolicy
    long                expected_account_login;
    ENUM_ACCOUNT_TRADE_MODE expected_account_mode;
    bool                master_enabled;
+   double              reference_equity; // Equity snapshot used to bind fixed account-currency limits.
    double              max_trade_risk_currency;
    double              max_order_volume_lots;
    double              max_total_open_risk_currency;
