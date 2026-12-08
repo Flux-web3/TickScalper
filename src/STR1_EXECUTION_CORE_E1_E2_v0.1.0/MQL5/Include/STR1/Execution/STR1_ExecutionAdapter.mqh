@@ -338,8 +338,18 @@ public:
 
       if(!governor.ValidateReservedIntent(intent,policy,decision,reason))
         {
-         report.state=STR1_EXEC_MANUAL_INTERVENTION;
-         report.reconciliation_note="DURABLE_RESERVATION_VALIDATION_FAILED_NO_ORDER_SENT "+reason;
+         // ValidateReservedIntent runs before OrderCheck/OrderSend. A failed
+         // pre-send gate must not leave a RESERVED row permanently consuming
+         // strategy, position, risk or margin capacity. ReleasePreSend verifies
+         // that no matching live position/order exists before releasing it.
+         string release_reason="";
+         bool released=governor.ReleasePreSend(intent.intent_id,release_reason);
+         report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note=(released?
+                                     "PRE_SUBMISSION_VALIDATION_FAILED_NO_ORDER_SENT_RESERVATION_RELEASED":
+                                     "PRE_SUBMISSION_VALIDATION_FAILED_RESERVATION_RETAINED "+release_reason);
+         if(!released)
+            reason+="; reservation release requires reconciliation: "+release_reason;
          return false;
         }
 
