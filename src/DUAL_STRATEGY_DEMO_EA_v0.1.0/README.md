@@ -18,7 +18,7 @@ The Inputs tab exposes the owner controls and advanced strategy settings in grou
 - Maximum EA-owned open positions (default 4).
 - Combined total, per-symbol and per-strategy open-risk limits.
 - Cost reserve, spread, price deviation and quote-age limits.
-- STR-01 and STR-02 lookback, signal thresholds, cooldown, stop/target distances and maximum holding time.
+- STR-01 and STR-02 lookback, the STR-01 ATR period, signal thresholds, cooldown, stop/target distances and maximum holding time.
 
 The percentages, number of positions, execution thresholds and lot size are editable. The EA validates positive/finite values and the broker's actual volume minimum, maximum and step. There is no fixed 0.01 lot ceiling in the owner EA or shared governor.
 
