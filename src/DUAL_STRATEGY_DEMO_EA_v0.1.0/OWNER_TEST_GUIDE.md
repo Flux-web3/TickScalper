@@ -1,66 +1,119 @@
 # Dual Strategy DEMO EA — owner test guide
 
-## Verified build
+## Current status — 8 December 2026
 
-- Source commit: `ad68f191bd6c2ccf3b9d78a0713318946d140f5f`.
-- Verified native build: [CI run 47884875174](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174), artifact 16089670739.
-- Source commit `bd8313b2b3d44dcd81728431854d5f4fa09236bc`; MetaEditor/terminal 5.0.0.6380; 7/7 targets at 0 errors / 0 warnings; 58/58 manifest entries verified.
-- Dual EA SHA-256: `F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`.
+> **Owner use only.** This EA can place trades if trading is enabled. For now, do only the installation and startup check. Keep the EA master switch OFF, MT5 Algo Trading OFF, and the EA's **Allow Algo Trading** option unchecked. Do not run trade-entry tests yet.
 
-The older EX5 files from runs 47878669600 and 47883556510 are superseded. Use only the artifact from run 47884875174.
+## 1. Verified build
 
-## Mandatory risk hold
+Use only [build artifact 16089670739](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174/artifacts/16089670739) from [successful build run 47884875174](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174).
 
-A further E2 audit found a daily-loss accounting defect. It has been corrected in source: external cash movements are excluded; corrections/cancelled trades fail closed pending reconciliation; only negative floating PnL is added, so floating gains cannot offset realised losses. This deliberately counts floating losses from older positions and may trigger an earlier halt. The daily-loss currency threshold remains fixed from equity at first policy binding and does not automatically recalculate each broker day.
+- MQL5 source commit: `bd8313b2b3d44dcd81728431854d5f4fa09236bc`
+- MetaEditor/MT5: 5.0.0.6380
+- Native build: 7/7 targets, 0 errors, 0 warnings
+- Package verification: 58/58 files
+- EA SHA-256: `F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`
+- ZIP SHA-256: `80b13d6e9f30044f27cd6a0c537ee013d7ae16d46bd976fbd8e5d076886bc9fe`
 
-**Do not enable `InpEnableMasterTrading` or submit trades until the corrected source passes native compilation and adversarial/terminal tests.** Installation/startup checks may be performed on a dedicated DEMO account with master trading OFF.
+The source commit above is the code used for the verified build. Later commits on this branch changed documentation only. Older EX5 files, including artifacts 16085754268 and 16088811563, are superseded. Do not use them.
 
-## Before attaching
+A successful build proves that the files compiled and the package was checked. It does not prove that orders, stops, risk limits or broker behaviour have passed an MT5 terminal test.
 
-Use a dedicated Tickmill-Demo hedging account. Close unrelated positions and pending orders. The EA rejects LIVE, non-Tickmill servers, netting accounts and Strategy Tester.
+## 2. Account and terminal requirements
 
-## Install
+Use:
 
-1. Download artifact 16088811563 from the successful build run linked above.
-2. Extract `DualStrategyEA/DualStrategyDemoEA.ex5`.
+- A dedicated **Tickmill-Demo** account.
+- A **hedging** account.
+- One MT5 terminal logged into that account.
+- The exact EURUSD and XAUUSD symbols shown in Market Watch, including any suffix.
+- A flat account with no unrelated open positions or pending orders.
+
+The EA rejects LIVE accounts, non-Tickmill servers, netting accounts and Strategy Tester. Both chart instances must run in the same MT5 terminal and account.
+
+This private owner-test build bypasses the login allowlist and local licence check only for this build. It does not bypass the broker, DEMO, hedging, risk, quote or protective-stop checks. Do not distribute it to community testers.
+
+## 3. Install the EA
+
+1. Download and extract artifact 16089670739.
+2. Find `DualStrategyEA/DualStrategyDemoEA.ex5` inside the ZIP.
 3. In MT5, choose **File → Open Data Folder**.
-4. Copy the EX5 to **MQL5 → Experts → TickScalper**.
-5. Refresh Expert Advisors in Navigator.
-6. Attach one EA instance to the exact EURUSD Market Watch chart and a second to the exact XAUUSD chart.
-7. Keep `InpEnableMasterTrading=false`. Do not proceed to trade-entry phases until the daily-loss blocker is resolved.
+4. Open `MQL5 → Experts` and create a folder named `TickScalper` if it does not exist.
+5. Copy `DualStrategyDemoEA.ex5` into `MQL5/Experts/TickScalper/`.
+6. In MT5 Navigator, right-click **Expert Advisors** and choose **Refresh**.
+7. Attach one instance to the exact EURUSD Market Watch chart and another to the exact XAUUSD chart.
 
-## Configure both instances
+## 4. Startup settings — no trading
 
-- Use different `InpRunId` values for the two chart instances.
-- Keep the same strategy switches on both charts during each phase.
-- Keep STR-01 and STR-02 Magic Numbers different; retain defaults initially.
-- Keep `InpRequestedVolumeLots=0.01` for any future first trade test.
-- Keep shared risk limits, spread/quote limits and cost reserves identical on both charts.
-- Enter accurate or conservative commission, swap, slippage and other-fee reserves in account currency per lot. Do not confirm unknown costs.
-- Review provisional thresholds, ATR exits, cooldowns and broker-server session hours. Record changes.
-- Set risk/cost confirmations only after review.
-- Set exactly the same `InpTradingStartServerTime` on both charts, at least two minutes in the future according to Tickmill server time.
-- Turn MT5 Algo Trading ON only for supervised DEMO startup checks; master trading must remain OFF.
+Set these values on **both** chart instances:
 
-Do not change shared risk settings, restart one chart or rebind the account policy after trading starts. Rebind only when all strategy positions, pending orders and reservations are flat/reconciled and the documented confirmation string is supplied.
+| Input | Startup setting |
+|---|---|
+| `InpEnableMasterTrading` | `false` |
+| `InpEnableSTR01` | `true` (default) |
+| `InpEnableSTR02` | `true` (default) |
+| `InpRunId` | A different, unique ID on each chart; maximum 40 characters |
+| `InpSTR01MagicNumber` | Keep default `8600101` on both charts |
+| `InpSTR02MagicNumber` | Keep default `8600201` on both charts |
+| `InpRequestedVolumeLots` | Keep default `0.01`; this is not permission to trade |
+| `InpRiskInputsConfirmed` | `false` |
+| `InpCostModelConfirmed` | `false` |
+| `InpTradingStartServerTime` | `0` while master trading is OFF |
+| `InpRebindRiskPolicyConfirmation` | Leave blank |
 
-## Future trade-test sequence — blocked pending daily-loss fix
+Keep each strategy's Magic Number the same across both charts, and keep the two strategies' Magic Numbers different. These numbers let MT5 and the EA identify which strategy owns each trade.
 
-After the daily-loss calculation is corrected, rebuilt and accepted:
+Leave other inputs at their defaults for this startup check. Keep shared risk, spread, quote-age and cost inputs identical on both charts. Do not confirm the cost model while commission, swap, slippage or other fees are unknown. Strategy thresholds, session hours and ATR-based exits remain provisional.
 
-1. STR-01 only: STR-01 ON, STR-02 OFF on both charts.
-2. STR-02 only: STR-01 OFF, STR-02 ON on both charts.
-3. Both strategies ON.
-4. Verify account-wide position, risk, per-symbol, per-strategy, daily-loss and margin limits. Do not force all four positions to open; a valid risk denial is a successful safeguard.
+Keep the main MT5 **Algo Trading** button OFF and **Allow Algo Trading** unchecked. Do not set a future start time while master trading is OFF.
 
-Use both chart instances together in every phase, with the same strategy switches and a fresh common future start time. Confirm each strategy can open, protect and close only its own positions on both symbols.
+## 5. Confirm that the EA starts
 
-## Evidence and stop conditions
+For each chart, open **Toolbox → Experts**. Look for a message beginning:
 
-Save full Experts logs, both chart/input screenshots, terminal build, exact symbols, account type, Run IDs, strategy switches, Magic Numbers, synchronized start time, order/deal/position IDs, fills, volume, server-side SL/TP, costs and final position state. Mask account login and personal information before sharing.
+`TICKSCALPER DUAL DEMO EA v0.1.0 READY`
 
-The shared risk ledger is diagnostic only. Never edit/delete its ledger, policy, lock, kill or halt files manually.
+It should identify the correct symbol and show `master_trading=OFF`.
 
-Stop and report immediately on UNKNOWN, MANUAL_INTERVENTION, persistent HALT, missing SL, ownership mismatch or an unreconciled trade. Never retry an order with an uncertain outcome. Do not remove an EA while its execution/close state is unresolved.
+Stop if initialization fails or the log reports the wrong broker, server, account type, symbol, or a risk-ledger problem. Do not bypass checks or edit the shared risk files. Confirm that no new order, deal or position was created.
 
-Private DEMO only. No LIVE use, community distribution or profitability claim is approved.
+## 6. Risk controls and outstanding tests
+
+The build includes a maximum requested volume of 0.01 lots per entry, a 4% account-equity margin-use cap and a four-position cap. These are safeguards, not proof that trading is safe.
+
+The daily-loss calculation was corrected in the source and included in the verified build:
+
+- Deposits, credits and similar cash movements cannot cancel trading losses.
+- Trading results and trading costs are included.
+- Corrections, cancelled trades and unsupported history entries cause the calculation to stop and require reconciliation.
+- Losing open positions are counted. Open profits cannot offset realised losses.
+- Losses on positions opened before the current broker day are also included, so the limit may be reached earlier.
+
+**Daily-loss scenario testing and owner-terminal acceptance are still outstanding.** The daily-loss cash threshold is set from account equity when the shared risk policy is first bound. It does not automatically recalculate at each new broker day. Keep master trading OFF until the daily-loss scenarios and the other owner-terminal risk/execution checks have passed and have been accepted.
+
+The shared risk files are stored in MT5's **Common Files** area under `Files/TickScalper/SharedRisk`. This is not the chart terminal's `MQL5/Files` folder. These files are for diagnosis only. Never edit or delete the ledger, policy, lock, kill-switch or halt files manually.
+
+## 7. Future trade tests — blocked until separately approved
+
+Do not enable trading just because both charts start correctly. After daily-loss scenario testing and owner-terminal risk/execution checks are accepted, a separate owner approval is required before any order test.
+
+The planned sequence is:
+
+1. STR-01 only: STR-01 ON and STR-02 OFF on both charts.
+2. STR-02 only: STR-01 OFF and STR-02 ON on both charts.
+3. Both strategies ON on both charts.
+4. Confirm each strategy opens, protects and closes only its own trades and that the shared account limits work across both symbols.
+
+For an approved trade test, both charts must use the same strategy switches and shared risk/cost settings. Set the exact same `InpTradingStartServerTime` on both charts to a Tickmill server time more than two minutes in the future. This is the earliest time new entries may begin; it does not initialize or prove the shared risk policy. Only after the risk and cost inputs are reviewed and approved may the risk/cost confirmations, master switch and MT5 Algo Trading permission be enabled.
+
+## 8. Evidence and stop conditions
+
+For the current no-trade check, save the complete Experts log, each chart's inputs, the exact Market Watch symbol, MT5 build, Run ID, date/time, and confirmation that no order, deal or position was created.
+
+The Experts log may contain the MT5 account login. Keep the original private and redact account numbers and personal details from any shared copy. Never share passwords or investor passwords.
+
+For a later approved order test, also record order/deal/position IDs, fills, volume, broker-side stop-loss/take-profit, commission, swap, fees, slippage and final position state.
+
+Stop and report the run if you see `UNKNOWN`, `MANUAL_INTERVENTION`, a persistent risk HALT, a missing protective stop, an ownership mismatch or a trade you cannot reconcile. Never retry an order with an uncertain result or remove the EA while a trade/close result is unresolved.
+
+**Private DEMO only. LIVE use, community distribution and profitability claims are not approved.**
