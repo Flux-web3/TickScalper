@@ -64,14 +64,15 @@ private:
              (modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
      }
 
-   bool PriceBoundedEntryExecution(const string symbol)
+   bool SupportedEntryExecutionMode(const string symbol,bool &price_bounded)
      {
       long execution=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
-      // E1 v0.1 requires broker-side price confirmation/requote semantics.
-      // Market/Exchange execution can choose a fill price without honoring
-      // the requested price as an enforceable ceiling.
-      return(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
-             execution==SYMBOL_TRADE_EXECUTION_INSTANT);
+      price_bounded=(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                     execution==SYMBOL_TRADE_EXECUTION_INSTANT);
+      // Market execution is supported only with FOK. Its fill price is chosen
+      // by the broker, so the deviation input is a post-fill guard there, not
+      // a guaranteed pre-fill cap. Exchange execution remains unsupported.
+      return(price_bounded || execution==SYMBOL_TRADE_EXECUTION_MARKET);
      }
 
    bool TradePermissions(string &reason)
@@ -150,9 +151,10 @@ private:
       MqlTick tick;
       double entry=0.0;
       if(!CurrentQuote(intent,policy,tick,entry,reason)) return false;
-      if(!PriceBoundedEntryExecution(intent.symbol))
+      bool price_bounded_execution=false;
+      if(!SupportedEntryExecutionMode(intent.symbol,price_bounded_execution))
         {
-         reason="UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1";
+         reason="EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED";
          return false;
         }
       if(!FokAllowed(intent.symbol))
@@ -263,10 +265,14 @@ private:
       request.symbol=intent.symbol;
       request.volume=decision.approved_volume;
       request.type=order_type;
-      request.price=entry;
+      // Request/Instant require a broker-confirmable price and deviation.
+      // Market Execution does not require a price; leave it zero and enforce
+      // the configured deviation against the actual fill after confirmation.
+      request.price=(price_bounded_execution ? entry : 0.0);
       request.sl=stop;
       request.tp=intent.take_profit_price;
-      request.deviation=(ulong)policy.max_entry_deviation_points;
+      request.deviation=(price_bounded_execution ?
+                         (ulong)policy.max_entry_deviation_points : 0);
       request.type_filling=ORDER_FILLING_FOK;
       request.type_time=ORDER_TIME_GTC;
       request.comment="S1_"+StringSubstr(intent.intent_id,0,24);
