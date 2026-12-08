@@ -2,7 +2,7 @@
 
 ## Important
 
-This EA is for a dedicated **Tickmill-Demo hedging account only**. Never attach it to a LIVE account. This stage is controlled DEMO order testing, not Strategy Tester or a no-trade test.
+This EA owner-test revision **0.1.1** is for a dedicated **Tickmill-Demo hedging account only**. Never attach it to a LIVE account. This stage is controlled DEMO order testing, not Strategy Tester or a no-trade test.
 
 The previous build is superseded. Install only the new **DualStrategyDemoEA.ex5** after the matching CI build succeeds. Do not run the old and new EA builds together.
 
@@ -54,13 +54,14 @@ These percentages are ceilings for combined risk. A new trade must fit under the
 |---|---|---:|
 | **Maximum Entry Deviation (points)** | Maximum entry-price difference accepted by the EA | 5 |
 | **Maximum Spread (points)** | No entry when the broker spread is above this value | 50 |
-| **Maximum Quote Age (seconds)** | Rejects price data older than this value | 3 |
+| **Maximum Quote Age (seconds)** | Rejects price data older than this value for entries and position closes | 3 |
+| **Order Intent Lifetime (seconds)** | Maximum age of a prepared entry request before it expires | 10 |
 
 ### Strategy settings
 
-The **STR-01 Settings** and **STR-02 Settings** groups expose their signal thresholds, lookback windows, STR-01 ATR period, cooldowns, stop/target distances and maximum holding times. Their descriptions are beside each setting in MT5. Change them only when you understand what they control; keep records of any changes.
+The **STR-01 Settings** and **STR-02 Settings** groups expose their signal thresholds, lookback windows, cooldowns, stop/target distances and maximum holding times. STR-01 ATR Period (default 14 completed M1 bars) is editable as well. MT5 still needs enough price history and memory to calculate the selected period.
 
-The tick-buffer capacity must be at least 32 and at least one greater than STR-01 Lookback Changes. The session start and end values use Tickmill server time.
+The tick-buffer capacity must be at least 32 and at least one greater than STR-01 Lookback Changes. The session start and end values use Tickmill server time. Directional persistence and directional efficiency are ratios, so those two values must stay between 0 and 1.
 
 ### One-time risk policy maintenance
 
@@ -77,10 +78,10 @@ The apply/reset checkboxes are one-time actions. After a successful update, turn
 
 - **0.01** is the default requested lot size. You can enter **0.05**, **0.10** or another size permitted by Tickmill for that symbol.
 - The EA checks the broker's actual minimum lot, maximum lot and volume step. It rejects a size that the broker does not support.
-- The EA calculates the estimated loss at the proposed stop using the exact lot size you selected.
+- The EA uses the same validated live quote for protective prices and the initial requested-lot risk estimate, then rechecks quote freshness and price movement immediately before submission.
 - If that exact size exceeds your per-trade, combined-risk or margin limit, the EA rejects the order and explains why. It will **not** silently reduce your lot size, increase your risk or force a trade.
 
-Your saved risk reference in the previous log was **$100**. At the default 0.25% per-trade setting, the cash allowance is **$0.25**. The previous log estimated the 0.01-lot stop risk at roughly $3–$4 on XAUUSD and around $0.40 on EURUSD. A 0.05-lot request would be larger still. Therefore, changing the lot input to 0.05 alone will not make a trade pass: the chosen risk limit, stop distance, open-risk budgets and margin must also accommodate it.
+Your saved risk reference in the previous log was **$100**. At the default 0.25% per-trade setting, the cash allowance is **$0.25**. The previous log estimated the 0.01-lot stop risk at roughly $3–$4 on XAUUSD and around $0.40 on EURUSD. Those were estimates from that earlier run's stop distances; the new build calculates price and risk from one consistent validated quote. A 0.05-lot request would be larger still. Therefore, changing the lot input to 0.05 alone will not make a trade pass: the chosen risk limit, stop distance, open-risk budgets and margin must also accommodate it.
 
 The EA does not decide what risk you should take. It enforces the values you enter and the broker's actual contract rules.
 
