@@ -66,7 +66,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
     def test_execution_and_strategy_thresholds_are_editable(self):
         names = (
             "InpMaxDeviationPoints", "InpMaxSpreadPoints", "InpMaxQuoteAgeSeconds",
-            "InpTickBufferCapacity", "InpSTR01LookbackChanges",
+            "InpTickBufferCapacity", "InpSTR01LookbackChanges", "InpSTR01ATRPeriod",
             "InpSTR01MinDisplacementTicks", "InpSTR01MinDirectionalPersistence",
             "InpSTR01MaxSpreadTicks", "InpSTR01MaxIntertickGapMs",
             "InpSTR01MaxFeatureHorizonMs", "InpSTR01CooldownSeconds",
@@ -118,6 +118,12 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("requested_total_risk>risk_budget", entry)
         self.assertIn("The EA will not silently resize this order", entry)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", self.governor)
+
+    def test_str01_atr_period_is_editable_and_not_artificially_capped(self):
+        self.assertIn("input int    InpSTR01ATRPeriod=14;", self.expert)
+        self.assertIn("CalculateATR(_Symbol,InpSTR01ATRPeriod,atr)", self.expert)
+        self.assertIn("if(period<2)", self.expert)
+        self.assertNotIn("period>100", self.expert)
 
     def test_same_symbol_ownership_requires_hedging(self):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.expert)
