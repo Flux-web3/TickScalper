@@ -4,7 +4,7 @@
 
 **Controlled algorithmic trading tests on Tickmill-Demo.** The previous no-trade startup check is not a separate acceptance stage. This EA can place real broker DEMO orders when the required permissions and inputs are enabled. It must never be used on a LIVE account.
 
-Use [CI run 48067833151](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151) and [artifact 16169618902](https://github.com/Flux-web3/TickScalper/actions/runs/48067833151/artifacts/16169618902), built from source commit `14cb7a0af704df19eac4194a98a8207e2d73951e`. Dual EA SHA-256: `197F476A1A0183DA472FAE75B3CD233C56146767DD4BCA49749691FC309C0CDA`. Do not use artifact 16089670739 or any earlier EX5.
+Use [CI run 48069014824](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824) and [artifact 16171830994](https://github.com/Flux-web3/TickScalper/actions/runs/48069014824/artifacts/16171830994), built from source commit `982ad369b8d4c73e19dfa7ffb1736d3c754610ea`. Dual EA SHA-256: `6A2503017EFF2ACBCE7249C7960C1ED68C1B4D79D1F5D21F2E058174B95695B1`. Do not use artifact 16089670739 or any earlier EX5.
 
 ## 1. Account and terminal
 
@@ -34,7 +34,7 @@ On **both** chart instances, set:
 | InpTradingStartServerTime | 0 while master trading is OFF |
 | InpRebindRiskPolicyConfirmation | Blank except during the one-time rebind described below |
 
-The EA shows the selected percentage, saved reference equity and account-currency threshold in the Experts log. The reference equity and cash amount stay fixed across restarts and do not automatically reset at broker-day change. Both chart instances synchronise to the same saved account-wide reference.
+The EA shows the selected percentage, saved reference equity and account-currency threshold in the Experts log. The reference equity and cash amount stay fixed across restarts and do not automatically reset at broker-day change. Both chart instances synchronise to the same saved account-wide reference. Shared risk-policy file synchronisation is checked at most once per server second; the execution governor still validates the exact policy at each new reservation.
 
 ### Rebind the saved policy to 10%
 
