@@ -104,7 +104,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
-        for field in ("max_trade_risk_currency", "max_order_volume_lots", "max_total_open_risk_currency",
+        for field in ("reference_equity", "max_trade_risk_currency", "max_order_volume_lots", "max_total_open_risk_currency",
                       "max_symbol_open_risk_currency", "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions", "swap_reserve_per_lot"):
             self.assertIn(field, validate)
@@ -308,7 +308,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_policy_fingerprint_covers_all_risk_critical_fields(self):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
         for field in ("expected_company", "expected_server", "expected_account_currency",
-                      "expected_account_login", "expected_account_mode",
+                      "expected_account_login", "expected_account_mode", "reference_equity",
                       "max_trade_risk_currency", "max_total_open_risk_currency",
                       "max_symbol_open_risk_currency", "max_strategy_open_risk_currency",
                       "max_margin_use_percent_equity", "max_daily_loss_currency",
@@ -438,12 +438,29 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_account_policy_binding_file_is_verified_on_write_and_read(self):
         reader = GOVERNOR.split("bool ReadAccountPolicyBinding", 1)[1].split("bool WriteAccountPolicyBinding", 1)[0]
         writer = GOVERNOR.split("bool WriteAccountPolicyBinding", 1)[1].split("bool ValidateAccountPolicyBinding", 1)[0]
-        for token in ("STR1POLICY1", "StringSplit", "ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID"):
+        for token in ("STR1POLICY1", "STR1POLICY2", "legacy=true",
+                      "ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID"):
             self.assertIn(token, reader)
         self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON", reader)
         self.assertIn("FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", writer)
-        self.assertIn("FileFlush(handle)", writer)
-        self.assertIn("ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,read_reason)", writer)
+        self.assertIn('FileWriteString(handle,line+"\r\n")', writer)
+        self.assertIn("DoubleToString(policy.reference_equity,12)", writer)
+        self.assertIn("ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,", writer)
+        self.assertIn("saved_reference_equity-policy.reference_equity", writer)
+
+    def test_saved_policy_reuses_reference_equity_after_restart(self):
+        loader = GOVERNOR.split("bool LoadBoundPolicyReferenceEquity", 1)[1].split("bool GetLastStrategyIntentTime", 1)[0]
+        validator = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
+        self.assertIn("reference_equity=saved_equity", loader)
+        self.assertIn("STR1POLICY2", GOVERNOR)
+        self.assertIn("LEGACY_ACCOUNT_RISK_POLICY_REQUIRES_EXPLICIT_REBIND", validator)
+        self.assertIn("MathAbs(saved_reference_equity-policy.reference_equity)", validator)
+
+    def test_strategy_cooldown_is_recovered_from_durable_ledger(self):
+        lookup = GOVERNOR.split("bool GetLastStrategyIntentTime", 1)[1].split("bool RebindAccountRiskPolicy", 1)[0]
+        self.assertIn("rows[i].created_at>last_intent_time", lookup)
+        self.assertIn("rows[i].strategy_id!=strategy_id", lookup)
+        self.assertIn("rows[i].magic_number!=magic", lookup)
 
     def test_account_policy_binding_first_write_requires_clean_account(self):
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
@@ -456,6 +473,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         rebind = GOVERNOR.split("bool RebindAccountRiskPolicy", 1)[1].split("bool EnableMasterKillSwitch", 1)[0]
         self.assertIn("REBIND_STR1_ACCOUNT_RISK_POLICY", rebind)
         self.assertIn("POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS", rebind)
+        self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", rebind)
         self.assertIn("HasActiveReservations(rows)", rebind)
 
     def test_unreadable_position_or_order_enumeration_never_looks_flat(self):
