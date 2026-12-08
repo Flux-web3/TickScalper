@@ -1,10 +1,10 @@
 # TickScalper — account onboarding and evidence upload
 
-## Current community status — 8 December 2026
+## Current status — 8 December 2026
 
-**Community testing is not approved.** PR #19 is a private owner-test EA, not a community release. Do not distribute, install, compile, attach or run it as a community tester.
+**Community testing is not approved.** PR #19 remains a private owner-test EA. Do not distribute, install or run it as a community tester.
 
-The project owner may currently perform only the no-trade startup check on a dedicated Tickmill-Demo hedging account. Master trading and MT5 Algo Trading must remain OFF. A separate release notice is required before any community test.
+The project owner may perform controlled algorithmic trading tests on a dedicated Tickmill-Demo hedging account only. LIVE execution and community order testing are not approved.
 
 ## 1. Tickmill account onboarding
 
@@ -16,7 +16,7 @@ Keep the complete link unchanged. It may attribute the account to the project's 
 
 If you already have a Tickmill account, do not create a duplicate account to obtain referral attribution. Ask Tickmill whether your existing account can be associated with the IB.
 
-You may prepare a DEMO account for a possible future test, subject to Tickmill's rules and availability in your country:
+To prepare a DEMO account, subject to Tickmill's rules and availability in your country:
 
 1. Complete registration and any identity checks requested by Tickmill.
 2. Create a **MetaTrader 5 DEMO** account. Do not open or fund a LIVE account for this project.
@@ -26,63 +26,47 @@ You may prepare a DEMO account for a possible future test, subject to Tickmill's
 
 Tickmill controls account eligibility, verification and account availability for each country and contracting entity.
 
-## 2. Current PR #19 owner startup evidence
+## 2. PR #19 owner DEMO trade evidence
 
-Use this section only for the private dual-strategy EA's current no-trade startup check. The install steps and settings are in [the owner test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
-
-Use the exact verified [build artifact 16089670739](https://github.com/Flux-web3/TickScalper/actions/runs/47884875174/artifacts/16089670739), source commit `bd8313b2b3d44dcd81728431854d5f4fa09236bc`, and EA SHA-256:
-
-`F029B6628FB508A1C7F9D306C37C11C05D90A9E4ED4C4B293D8AD8514E1C01B3`
+Follow the [owner trading test guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md). Use only the latest successful native-build artifact compiled after the 10% daily-loss source change. Do not use artifact 16089670739, which contains the old 2% default.
 
 For each chart/run, save:
 
-1. Complete MT5 **Experts** log covering attachment and removal.
-2. Saved EA Inputs file (`.set`).
-3. Screenshot showing the exact Market Watch symbol, EA status and Inputs. Hide account details.
-4. `test-notes.txt` recording the terminal build, exact symbol including suffix, DEMO/hedging mode, Run ID, date/time, source commit, EX5 SHA-256 and whether the EA displayed its READY message.
-5. A note confirming master trading was OFF, MT5 Algo Trading was OFF, **Allow Algo Trading** was unchecked, and no order, deal or position was created.
+1. Complete MT5 **Experts** log covering attachment, entries, position management and removal.
+2. Saved EA Inputs file (.set) from both chart instances.
+3. Screenshot of each chart and its Inputs, with the exact Market Watch symbol visible. Hide account details.
+4. test-notes.txt recording terminal build, exact symbol including suffix, DEMO/hedging mode, Run ID, date/time, source commit, EX5 SHA-256, the selected daily-loss percentage and whether both EA/terminal Algo Trading permissions were enabled.
+5. For every order, order/deal/position IDs, side, requested and filled volume, request and fill prices/timestamps, broker-side SL/TP, exit reason and final position state.
+6. Commission, swap, fees, spread and slippage evidence. Record rejected/blocked order decisions and their reasons.
+7. Daily-loss ledger evidence and any HALT/UNKNOWN/manual-reconciliation events.
 
-Use a different Run ID for EURUSD and XAUUSD. Store each chart run separately:
+Use a different Run ID for EURUSD and XAUUSD and a new Run ID for each new test run. Store each chart run separately:
 
-`evidence/project-owner/runtime-dual-strategy-pr19/OWNER-001/<SYMBOL>/<RUN-ID>/`
+evidence/project-owner/runtime-dual-strategy-pr19/OWNER-001/<SYMBOL>/<RUN-ID>/
 
-This is the recommended destination structure for the PR #19 owner evidence. Do not put both charts or multiple runs in the same folder.
+Do not put both charts or multiple runs in the same folder. An upload is not a PASS; the project owner must review and reconcile the evidence against the source commit, EX5 hash and Inputs.
 
-**Do not upload E0 harness CSVs or PR #18 observer CSVs as PR #19 evidence.** They are outputs from different programs and cannot prove the dual-strategy EA's behaviour.
-
-## 3. Evidence for a later approved trade test
-
-No trade-entry test is approved yet. If a later test is separately authorised, add to the matching run folder:
-
-- Order, deal and position identifiers.
-- Requested and filled volume, fill prices and timestamps.
-- Initial broker-side stop-loss/take-profit and final position state.
-- Commission, swap, fees and slippage.
-- Full Experts log and the exact Inputs file used.
-
-Use a new Run ID for each new chart run. An upload is not a PASS; the project owner must review and reconcile the evidence before accepting it.
-
-## 4. Upload using GitHub
+## 3. Upload using GitHub
 
 1. Open the private [TickScalper repository](https://github.com/Flux-web3/TickScalper).
 2. Navigate to the correct run folder.
 3. Choose **Add file → Upload files**.
 4. Upload only the files required for that test.
 5. Check that no password, investor password, full account number, personal document, IP address or private device path is included.
-6. Commit the evidence with the Tester ID, exact symbol and Run ID in the message.
+6. Commit the evidence with the test stage, exact symbol and Run ID in the message.
 
-Keep the original full logs private if they contain account identifiers. Upload only a redacted copy, and note that redaction was applied. Never edit, rename or combine original machine-generated evidence files.
+Keep original full logs private if they contain account identifiers. Upload only a redacted copy and note that redaction was applied. Never edit, rename or combine original machine-generated evidence files.
 
-## 5. Project-owner evidence folders
+## 4. Project-owner evidence folders
 
-- Compile logs: `evidence/project-owner/compilation/`
-- Native test results: `evidence/project-owner/native-tests/`
-- PR #19 no-trade startup evidence: `evidence/project-owner/runtime-dual-strategy-pr19/`
+- Compile logs: evidence/project-owner/compilation/
+- Native test results: evidence/project-owner/native-tests/
+- PR #19 DEMO trade evidence: evidence/project-owner/runtime-dual-strategy-pr19/
 
-A successful upload is not a technical PASS. The project owner must check that the build, source, EX5 hash, Inputs and terminal evidence belong to the same run.
+Keep CI/source-policy results, terminal order evidence and strategy research evidence distinguishable. A successful upload or compile is not proof of a successful broker order, safe trading or profitability.
 
-## 6. Separate historical builds
+## 5. Separate historical builds
 
-PR #18 E3 is a read-only observer. E0 is an older one-shot mechanical order harness. Their CSVs, runbooks, artifacts and acceptance results belong only to those builds. Use their specific evidence instructions only when the owner explicitly requests a test of that separate program.
+PR #18 E3 is a read-only observer. E0 is an older one-shot mechanical order harness. Their CSVs, runbooks, artifacts and acceptance results belong only to those builds. Do not use them as PR #19 trade evidence.
 
-**Current release decision:** PR #19 remains private owner-test only. Community distribution, community order testing, LIVE execution and the proposed 48-hour pilot are **NOT APPROVED**.
+**Release decision:** PR #19 is private owner-test only. Community distribution, community order testing, LIVE execution and the proposed 48-hour pilot are **NOT APPROVED**.
