@@ -333,6 +333,16 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("HasMatchingPositionOrOrder(row.symbol,row.magic_number)", release)
         self.assertIn("CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS", release)
 
+    def test_fill_visibility_timeout_is_owner_configurable_not_a_fixed_one_second_cap(self):
+        self.assertIn("input int    InpPositionConfirmationTimeoutSeconds=3;", self.expert)
+        self.assertIn("InpPositionConfirmationTimeoutSeconds<1", self.expert)
+        manager = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertIn("confirmation_timeout_ms=(ulong)InpPositionConfirmationTimeoutSeconds*1000", manager)
+        self.assertIn("GetTickCount64()-confirmation_started_ms>=confirmation_timeout_ms", manager)
+        self.assertIn("Sleep(100)", manager)
+        self.assertNotIn("attempt<10", manager)
+        self.assertIn("position confirmation timeout=%d sec", self.expert)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
