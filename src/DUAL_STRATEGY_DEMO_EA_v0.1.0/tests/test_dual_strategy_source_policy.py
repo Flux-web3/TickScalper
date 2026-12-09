@@ -372,7 +372,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
             "ORDER_STATE",
         ):
             self.assertIn(required, recovery)
-        self.assertIn("UNCONFIRMED_RECOVERY_HISTORY_UNAVAILABLE", recovery)
+        self.assertIn("UNCONFIRMED_RECOVERY_BROKER_HISTORY_UNAVAILABLE", recovery)
         self.assertIn("LIVE_ORDER_FOUND_RESERVATION_MUST_REMAIN_ACTIVE", recovery)
         self.assertIn("HISTORICAL_ORDER_STATE_OR_REMAINING_VOLUME_DOES_NOT_PROVE_NO_FILL", recovery)
         parser = self.governor.split('else if(action=="NO_FILL_RELEASE")', 1)[1].split('else', 1)[0]
