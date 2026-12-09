@@ -45,6 +45,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("DoubleToString(row.approved_volume,8)", GOVERNOR)
         self.assertIn("row.intent_fingerprint=IntentFingerprint(intent)", GOVERNOR)
 
+    def test_ledger_timestamps_use_epoch_on_write_and_replay_legacy_display_rows(self):
+        parser = GOVERNOR.split("bool ParseLedgerTimestamp", 1)[1].split("bool ApplyLedgerLine", 1)[0]
+        writer = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool AppendHaltEvent", 1)[0]
+        self.assertIn("StringToInteger(encoded)", parser)
+        self.assertIn("StringToTime(encoded)", parser)
+        self.assertIn("TimeToString(legacy,TIME_DATE|TIME_SECONDS)", parser)
+        self.assertIn("TimeToString(legacy,TIME_DATE|TIME_MINUTES)", parser)
+        self.assertIn('StringFormat("%I64d",(long)event_time)', writer)
+        self.assertIn('action=="RESERVE" ? row.created_at : TimeTradeServer()', writer)
+        self.assertNotIn('(string)TimeTradeServer()', writer)
+        self.assertIn("LEDGER_RESERVATION_TIMESTAMP_INVALID", GOVERNOR)
+        self.assertIn("LEDGER_EVENT_TIMESTAMP_INVALID", GOVERNOR)
+
     def test_versioned_contracts_exist(self):
         self.assertIn('STR1_EXEC_CONTRACT_VERSION "1.0.0"', CONTRACTS)
         self.assertIn('STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.1"', CONTRACTS)
@@ -498,6 +511,16 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS", rebind)
         self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", rebind)
         self.assertIn("HasActiveReservations(rows)", rebind)
+
+    def test_owner_recovery_can_release_abandoned_pre_send_reserved_rows_only_without_broker_evidence(self):
+        recovery = GOVERNOR.split("bool ReconcileUnconfirmedSubmission", 1)[1].split("bool LoadBoundPolicyReferenceEquity", 1)[0]
+        self.assertIn("abandoned_pre_send=(row.state==STR1_RESERVATION_RESERVED)", recovery)
+        self.assertIn("uncertain_submission", recovery)
+        self.assertIn("PRE_SEND_RESERVED_HAS_LIVE_POSITION_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
+        self.assertIn("PRE_SEND_RESERVED_HAS_BROKER_DEAL_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
+        self.assertIn("PRE_SEND_RESERVED_HAS_HISTORICAL_ORDER_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
+        self.assertIn('string release_action=(abandoned_pre_send ? "RELEASE" : "NO_FILL_RELEASE")', recovery)
+        self.assertIn("ABANDONED_PRE_SEND_RESERVED_INTENT_RELEASED_NO_BROKER_POSITION_ORDER_OR_HISTORY_EVIDENCE", recovery)
 
     def test_unreadable_position_or_order_enumeration_never_looks_flat(self):
         helper = GOVERNOR.split("bool HasMatchingPositionOrOrder", 1)[1].split("bool VerifyFlatHistory", 1)[0]
