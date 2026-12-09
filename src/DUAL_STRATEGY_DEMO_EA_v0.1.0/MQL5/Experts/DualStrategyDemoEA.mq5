@@ -257,7 +257,7 @@ void UpdateStatusPanel(void)
    panel+=" | Max margin: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
    panel+=" | Position cap: "+(string)InpMaxOpenPositions+"\n";
    panel+="This chart spread cap: "+DoubleToString(InpMaxSpreadTicks,1)+" ticks";
-   panel+=" | Quote age: "+(string)InpMaxEntryQuoteAgeMs+" ms";
+   panel+=" | OnTick processing limit: "+(string)InpMaxEntryQuoteAgeMs+" ms";
    panel+=" | Entry deviation: "+(string)InpMaxEntryDeviationPoints+" points\n";
    panel+="Initial SL: "+DoubleToString(InpInitialStopTicks,1)+" ticks";
    panel+=" | Trail: activate "+DoubleToString(InpTrailingActivationTicks,1);
@@ -502,7 +502,7 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
          return(false);
         }
       ResetLastError();
-      copied=CopyTicksRange(_Symbol,g_tick_copy,COPY_TICKS_INFO,from_msc,to_msc);
+      copied=CopyTicksRange(_Symbol,g_tick_copy,COPY_TICKS_ALL,from_msc,to_msc);
       api_error=GetLastError();
       if((copied<0 && api_error==ERR_HISTORY_SMALL_BUFFER) || copied>=capacity)
         {
@@ -511,7 +511,10 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
             reason="TICK_RANGE_EXCEEDS_HARD_BATCH_CAPACITY";
             return(false);
            }
-         capacity=MathMin(capacity*2,InpMaxTickCopyCapacity);
+         if(capacity>InpMaxTickCopyCapacity/2)
+         capacity=InpMaxTickCopyCapacity;
+      else
+         capacity*=2;
          continue;
         }
       if(copied<0)
@@ -1244,9 +1247,9 @@ void UpdateTrailingStopsForChart(void)
    // These calls intentionally do not require a VISIBLE ledger state. An
    // identified UNKNOWN fill is still eligible for risk-reducing stop tightening.
    TryUpdateTrailingStop("STR1",InpSTR01MagicNumber,g_last_str01_trail_attempt_ms,
-                         g_str01_last_manager_error);
+                         g_str01_trailing_error);
    TryUpdateTrailingStop("STR2",InpSTR02MagicNumber,g_last_str02_trail_attempt_ms,
-                         g_str02_last_manager_error);
+                         g_str02_trailing_error);
   }
 
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
