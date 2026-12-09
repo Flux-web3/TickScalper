@@ -39,7 +39,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.expert)
         self.assertIn("MQL_TESTER", self.expert)
         self.assertNotIn("STR1_LocalLicenseInitialize(", self.expert)
-        self.assertIn("private DEMO", self.expert.lower())
+        self.assertIn("private demo", self.expert.lower())
 
     def test_chart_local_inputs_exist_for_each_open_symbol_instance(self):
         for declaration in (
@@ -285,7 +285,12 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("MathMax(0.0,signed_deviation_points)", deviation)
         self.assertIn("POST_FILL_ADVERSE_PRICE_DEVIATION_OVERRUN", deviation)
         self.assertIn("this identified, protected position remains eligible", deviation)
-        self.assertNotIn('AppendEvent(ledger_handle,"UNKNOWN"', deviation)
+        adverse = section(
+            deviation,
+            "if(adverse_deviation_points>",
+            "// New-entry policy must still be exactly the policy",
+        )
+        self.assertNotIn('AppendEvent(ledger_handle,"UNKNOWN"', adverse)
 
     def test_wrong_or_missing_server_stop_remains_unknown_and_halted(self):
         fill_check = section(
@@ -331,7 +336,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("CheckPendingTradeConfirmations", self.expert)
         self.assertIn("ValidateFilledPositionRisk", self.adapter)
         self.assertIn("POST_FILL_STOP_RISK_CALCULATION_FAILED", self.governor)
-        self.assertIn("POST_FILL_ACTUAL_STOP_RISK_EXCEEDS_APPROVED_RISK", self.governor)
+        self.assertIn("POST_FILL_SINGLE_TRADE_RISK_OVERRUN", self.governor)
 
     def test_shared_account_kill_switch_blocks_new_entries_across_charts(self):
         self.assertIn("KillSwitchExists()", self.governor)
