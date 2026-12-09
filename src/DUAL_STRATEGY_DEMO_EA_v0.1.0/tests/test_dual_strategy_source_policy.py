@@ -202,8 +202,11 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
 
     def test_tick_signals_are_explicitly_bound_to_their_source_tick(self):
         self.assertIn("long     source_tick_time_msc;", self.expert)
+        self.assertIn("ulong    source_quote_sequence;", self.expert)
         self.assertIn("g_str01_signal.source_tick_time_msc=g_latest_tick.time_msc;", self.expert)
         self.assertIn("g_str02_signal.source_tick_time_msc=g_latest_tick.time_msc;", self.expert)
+        self.assertIn("source_quote_sequence=g_quote_sequence;", self.expert)
+        self.assertIn("signal.source_quote_sequence!=g_quote_sequence", self.expert)
         self.assertIn("signal_age_msc>InpMaxEntryQuoteAgeMs", self.expert)
         self.assertIn("TICK_BATCH_QUOTE_COUNT_CHANGED_DURING_PROCESSING", self.expert)
 
