@@ -58,9 +58,9 @@ A reservation releases only after the position is flat, no matching order remain
 
 ## 7. Orphaned submission recovery
 
-If the terminal restarts or the EA is removed after SUBMITTED but before a position ID is recorded, the active reservation remains. The one-time **Reconcile Unconfirmed Submissions** owner input runs after a grace period (60 seconds default) and requires master/global Algo Trading OFF plus explicit broker-history review.
+If the terminal restarts or the EA is removed after SUBMITTED but before a position ID is recorded, the active reservation remains. When detected by the manager, it raises the persistent shared account HALT, blocking both strategies across both charts. The one-time **Reconcile Unconfirmed Submissions** owner input runs after a grace period (60 seconds default) and requires master/global Algo Trading OFF plus explicit broker-history review.
 
-The governor checks live positions/orders and broker deal/order history. It binds an identified position ID and keeps the reservation active if exposure/deal evidence exists. It releases only after flat-history verification, or where no live position/order/deal exists after the grace and the owner confirms review, or a rejected/cancelled/expired order has unchanged remaining volume. Ambiguous/partial/unavailable history stays reserved. This is not a force-clear and does not clear the persistent HALT.
+The governor checks live positions/orders and broker deal/order history. It binds an identified position ID and keeps the reservation active if exposure/deal evidence exists. It releases only after flat-history verification, or where no live position/order/deal exists after the grace and the owner confirms review, or a rejected/cancelled/expired order has unchanged remaining volume. Ambiguous/partial/unavailable history stays reserved. This is not a force-clear and does not clear the persistent HALT. Once all orphan reservations are reconciled/released and the account is flat, the owner must clear HALT separately.
 
 ## 8. Daily stop and emergency HALT
 
