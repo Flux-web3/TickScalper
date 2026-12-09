@@ -1281,6 +1281,7 @@ void EvaluateLatestFeatures(void)
    else
      {
       SSTR1Config config;
+      ZeroMemory(config);
       config.min_displacement_ticks=InpMinDisplacementTicks;
       config.min_directional_persistence=InpMinDirectionalPersistence;
       config.max_spread_ticks=InpMaxSpreadTicks;

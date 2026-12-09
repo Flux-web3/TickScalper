@@ -7,6 +7,8 @@ STR2 = ROOT / "MQL5" / "Include" / "STR1" / "Strategy" / "STR1_SessionMomentum.m
 LICENSE = ROOT.parent.parent / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "STR1" / "Access" / "STR1_LocalLicense.mqh"
 GOVERNOR = ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_AccountRiskGovernor.mqh"
 ADAPTER = ROOT.parent.parent / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution" / "STR1_ExecutionAdapter.mqh"
+FEATURE = ROOT.parent.parent / "src" / "STR1_v0.4.0" / "MQL5" / "Include" / "TickScalper" / "Features" / "FeatureEngine.mqh"
+MOMENTUM = ROOT.parent.parent / "src" / "STR1_v0.4.0" / "MQL5" / "Include" / "TickScalper" / "Strategies" / "TickMomentum.mqh"
 
 
 class DualStrategySourcePolicyTests(unittest.TestCase):
@@ -17,6 +19,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         cls.license = LICENSE.read_text(encoding="utf-8")
         cls.governor = GOVERNOR.read_text(encoding="utf-8")
         cls.adapter = ADAPTER.read_text(encoding="utf-8")
+        cls.feature = FEATURE.read_text(encoding="utf-8")
+        cls.momentum = MOMENTUM.read_text(encoding="utf-8")
 
     def test_private_build_only_bypasses_login_licence_gate(self):
         self.assertIn("#define STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE 1", self.expert)
@@ -41,12 +45,15 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("InpRiskPerTradePercent>1.0", self.expert)
         self.assertIn("g_policy.max_daily_loss_currency=equity*InpDailyLossLimitPercent/100.0;", self.expert)
 
-    def test_requested_lot_size_is_editable_with_001_only_as_default(self):
-        self.assertIn("input double InpEntryVolumeLots=0.01;", self.expert)
-        self.assertIn("g_policy.max_order_volume_lots=InpEntryVolumeLots;", self.expert)
-        self.assertNotIn("InpEntryVolumeLots>0.01", self.expert)
-        self.assertNotIn("0.01 hard cap", self.expert)
-        self.assertNotIn("will NEVER exceed 0.01", self.expert)
+    def test_str01_volume_is_computed_from_cash_risk_and_str2_lot_remains_editable(self):
+        self.assertIn("input double InpSTR02EntryVolumeLots=0.01;", self.expert)
+        self.assertIn("const double InpSTR01MaxOrderVolumeLots=100.0;", self.expert)
+        self.assertIn("g_policy.max_order_volume_lots=InpSTR01MaxOrderVolumeLots;", self.expert)
+        self.assertIn("CalculateSTR01RiskBasedVolume", self.expert)
+        self.assertIn("risk_budget/total_risk_per_lot", self.expert)
+        self.assertIn("MathFloor((allowed_volume-volume_min)/volume_step", self.expert)
+        self.assertIn("planned_risk>risk_budget+0.01", self.expert)
+        self.assertNotIn("InpSTR01MaxOrderVolumeLots>100.0", self.expert)
         self.assertNotIn("policy.max_order_volume_lots>0.01", self.governor)
 
     def test_ordinary_owner_controls_are_limited_to_basic_trading_and_cost_review(self):
@@ -54,7 +61,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
             "input bool   InpAllowDemoTrading=false;",
             "input bool   InpEnableSTR01=true;",
             "input bool   InpEnableSTR02=true;",
-            "input double InpEntryVolumeLots=0.01;",
+            "input double InpSTR02EntryVolumeLots=0.01;",
             "input double InpRiskPerTradePercent=0.25;",
             "input double InpDailyLossLimitPercent=10.00;",
             "input bool   InpBrokerCostsReviewed=false;",
@@ -86,11 +93,14 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
 
     def test_strategy_parameters_are_internal_presets(self):
         names = (
-            "InpTickBufferCapacity", "InpSTR01LookbackChanges", "InpSTR01ATRPeriod",
+            "InpTickBufferCapacity", "InpSTR01LookbackChanges",
             "InpSTR01MinDisplacementTicks", "InpSTR01MinDirectionalPersistence",
             "InpSTR01MaxSpreadTicks", "InpSTR01MaxIntertickGapMs",
             "InpSTR01MaxFeatureHorizonMs", "InpSTR01CooldownSeconds",
-            "InpSTR01StopATRMultiple", "InpSTR01TargetATRMultiple", "InpSTR01MaxHoldMinutes",
+            "InpSTR01MinVelocityTicksPerSecond", "InpSTR01StopRmsMultiplier",
+            "InpSTR01StopSpreadMultiplier", "InpSTR01MinStopTicks",
+            "InpSTR01EntryProjectionFraction", "InpSTR01EntryCostCoverageMultiple",
+            "InpSTR01ProfitTargetR", "InpSTR01MaxOrderVolumeLots", "InpSTR01MaxHoldMinutes",
             "InpSTR02LookbackM1Bars", "InpSTR02MinImpulseATR",
             "InpSTR02MinDirectionalEfficiency", "InpSTR02UseSessionFilter",
             "InpSTR02SessionStartHour", "InpSTR02SessionEndHour",
@@ -113,14 +123,15 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, self.governor)
 
-    def test_requested_volume_is_not_silently_resized(self):
+    def test_str01_risk_sizing_is_explicit_before_the_governor_and_not_silently_changed_afterward(self):
         entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
         governor_entry = self.governor.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
-        self.assertIn("OrderCalcProfit(requested_order_type,_Symbol,InpEntryVolumeLots", entry)
-        self.assertIn("intent.requested_volume=InpEntryVolumeLots;", entry)
+        self.assertIn("CalculateSTR01RiskBasedVolume", entry)
+        self.assertIn("intent.requested_volume=requested_volume;", entry)
         self.assertIn("double approved_volume=NormalizeDouble(intent.requested_volume,8);", governor_entry)
         self.assertNotIn("for(int step=steps;step>=0;step--)", governor_entry)
         self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", governor_entry)
+        self.assertIn("STR-02 does not silently resize its requested lot", entry)
 
     def test_exact_requested_lots_are_checked_against_live_broker_contract(self):
         entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
@@ -135,16 +146,21 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("decision.approved_volume>volume_max", self.adapter)
         self.assertIn("APPROVED_VOLUME_OUTSIDE_BROKER_RANGE_OR_OFF_VOLUME_STEP", self.adapter)
 
-    def test_unaffordable_requested_size_is_rejected_with_cash_risk_explanation(self):
+    def test_str01_minimum_lot_and_cash_budget_fail_closed_while_str2_exact_lot_is_checked(self):
         entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
-        self.assertIn("requested_total_risk>risk_budget", entry)
-        self.assertIn("The EA will not silently resize this order", entry)
+        self.assertIn("RISK_BUDGET_BELOW_BROKER_MINIMUM_LOT", self.expert)
+        self.assertIn("planned_risk>risk_budget+0.01", self.expert)
+        self.assertIn("STR-02 does not silently resize its requested lot", entry)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", self.governor)
 
     def test_one_validated_quote_drives_protection_and_requested_lot_risk(self):
         entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        self.assertIn("BuildSTR01TickStop(tick,signal.direction,g_str01_features", entry)
+        self.assertIn("STR01CostEdgePass(tick,signal", entry)
+        self.assertIn("CalculateSTR01RiskBasedVolume", entry)
         self.assertIn("BuildProtectivePrices(tick,signal.direction", entry)
         self.assertIn("double requested_entry=(signal.direction>0 ? tick.ask : tick.bid);", entry)
+        self.assertIn("take_profit=0.0;", entry)
         self.assertNotIn("SymbolInfoTick(_Symbol,risk_tick)", entry)
         builder = self.expert.split("bool BuildProtectivePrices", 1)[1].split("void BuildRiskPolicy", 1)[0]
         self.assertNotIn("SymbolInfoTick(_Symbol,tick)", builder)
@@ -153,21 +169,36 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("const int    InpOrderIntentLifetimeSeconds=10;", self.expert)
         self.assertIn("intent.expires_at=now+InpOrderIntentLifetimeSeconds;", self.expert)
 
-    def test_str01_atr_period_is_editable_and_not_artificially_capped(self):
-        self.assertIn("const int    InpSTR01ATRPeriod=14;", self.expert)
-        self.assertIn("CalculateATR(_Symbol,InpSTR01ATRPeriod,atr)", self.expert)
-        self.assertIn("if(period<2)", self.expert)
-        self.assertNotIn("period>100", self.expert)
+    def test_str01_signal_uses_tick_features_not_m1_atr(self):
+        evaluate = self.expert.split("void EvaluateSTR01", 1)[1].split("void EvaluateSTR02", 1)[0]
+        self.assertIn("g_feature_engine.Calculate(g_tick_buffer,InpSTR01LookbackChanges", evaluate)
+        self.assertIn("InpSTR01MinVelocityTicksPerSecond", evaluate)
+        self.assertIn("g_str01_features.rms_mid_move_ticks", evaluate)
+        self.assertNotIn("CalculateATR", evaluate)
+        self.assertNotIn("InpSTR01ATRPeriod", self.expert)
+        self.assertIn("lookback_elapsed_ms", self.feature)
+        self.assertIn("config.max_lookback_elapsed_ms", self.momentum)
+        self.assertIn("FEATURE_HORIZON_GATE", self.momentum)
+        self.assertIn("InpSTR01MaxFeatureHorizonMs", self.expert)
 
     def test_same_symbol_ownership_requires_hedging(self):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.expert)
         self.assertIn("POSITION_MAGIC", self.expert)
 
-    def test_both_strategies_have_broker_side_protection_and_independent_exits(self):
-        self.assertIn("intent.stop_loss_price=stop_loss", self.expert)
-        self.assertIn("intent.take_profit_price=take_profit", self.expert)
+    def test_str01_uses_server_stop_and_dynamic_tick_exit_without_fixed_tp(self):
+        entry = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
+        manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
+        filled = self.governor.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        self.assertIn("intent.stop_loss_price=stop_loss", entry)
+        self.assertIn("take_profit=0.0;", entry)
+        self.assertIn("intent.take_profit_price=take_profit;", entry)
+        self.assertIn("DYNAMIC_TICK_PROFIT_EXIT", manager)
+        self.assertIn("OPPOSITE_TICK_MOMENTUM", manager)
+        self.assertIn("InpSTR01ProfitTargetR", manager)
+        self.assertIn("take_profit_matches", filled)
+        self.assertIn("POSITION_TP", filled)
+        self.assertIn("intent.take_profit_price==0.0", filled)
         self.assertIn("InpSTR01MaxHoldMinutes", self.expert)
-        self.assertIn("InpSTR02MaxHoldMinutes", self.expert)
 
     def test_str2_is_session_conditioned_and_uses_closed_m1_bars(self):
         self.assertIn("CopyRates(symbol,PERIOD_M1,1,needed,bars)", self.str2)
@@ -194,7 +225,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("CheckAccountRiskPolicyBinding", self.expert)
         self.assertIn("InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity", self.expert)
         self.assertIn("Risk settings applied.", self.expert)
-        self.assertIn("policy_id=\"TS_DUAL_DEMO_V011\"", self.expert)
+        self.assertIn("policy_id=\"TS_DUAL_DEMO_V020\"", self.expert)
 
     def test_str2_waits_for_a_new_closed_bar_after_attach_or_restart(self):
         self.assertIn("g_str02_bar_initialized", self.expert)
@@ -233,7 +264,8 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("now-last_reservation_check<5", manager)
         self.assertIn("RESERVATION RECONCILIATION DEFERRED (no owned position)", manager)
         tick = self.expert.split("void OnTick", 1)[1].split("void OnTimer", 1)[0]
-        self.assertNotIn("ManageAllStrategyPositions", tick)
+        self.assertIn("ManageAllStrategyPositions()", tick)
+        self.assertLess(tick.index("ManageAllStrategyPositions()"),tick.index('TryOpenStrategyTrade("STR1"'))
         timer = self.expert.split("void OnTimer", 1)[1]
         self.assertIn("ManageAllStrategyPositions", timer)
 
@@ -352,7 +384,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("const int    InpMaxOpenPositions=8;", self.expert)
         self.assertIn("PositionsTotal()", self.expert)
         self.assertIn("Position cap (incl. active reservations)", self.expert)
-        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.4", self.expert)
+        self.assertIn("TickScalper Dual Strategy DEMO EA v0.2.0", self.expert)
         self.assertIn("now-opened_at>(long)max_hold_minutes*60", self.expert)
 
     def test_pre_submission_rechecks_daily_loss_and_does_not_create_persistent_halt(self):

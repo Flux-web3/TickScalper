@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Dual Strategy DEMO EA v0.1.4                         |
+//| TickScalper Dual Strategy DEMO EA v0.2.0                         |
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.004"
-#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.4; private DEMO testing only."
+#property version   "1.005"
+#property description "Independent tick-scalping STR-01 and M1 STR-02 Tickmill DEMO trader. Owner-test revision 0.2.0; private DEMO testing only."
 // Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
 
 // This compile-time bypass is intentionally defined only in this private
@@ -24,7 +24,7 @@ input group "01 - Basic Trading (Tickmill DEMO only)"
 input bool   InpAllowDemoTrading=false; // Main ON/OFF switch for new trades. Keep OFF while configuring.
 input bool   InpEnableSTR01=true;       // Enable the tick-momentum strategy.
 input bool   InpEnableSTR02=true;       // Enable the M1 session-momentum strategy.
-input double InpEntryVolumeLots=0.01;   // Exact lot size requested for EACH trade. Broker and risk checks decide whether it is accepted.
+input double InpSTR02EntryVolumeLots=0.01; // Exact requested STR-02 lot; broker and risk checks decide acceptance.
 input double InpRiskPerTradePercent=0.25; // Maximum planned loss per trade, as a percentage of saved equity.
 input double InpDailyLossLimitPercent=10.00; // Stop new entries at this broker-day loss percentage.
 
@@ -51,19 +51,24 @@ const int    InpOrderIntentLifetimeSeconds=10;
 const int    InpPositionConfirmationTimeoutSeconds=5;
 const int    InpManagementTimerIntervalMilliseconds=500;
 
-// STR-01 presets: tick momentum, M1 ATR protection and short holding horizon.
+// STR-01 presets: fast tick momentum, tick-volatility protection and short holding horizon.
 const int    InpTickBufferCapacity=2048;
-const int    InpSTR01LookbackChanges=20;
-const int    InpSTR01ATRPeriod=14;
-const double InpSTR01MinDisplacementTicks=10.0;
-const double InpSTR01MinDirectionalPersistence=0.65;
+const int    InpSTR01LookbackChanges=12;
+const double InpSTR01MinDisplacementTicks=6.0;
+const double InpSTR01MinDirectionalPersistence=0.70;
 const double InpSTR01MaxSpreadTicks=25.0;
-const long   InpSTR01MaxIntertickGapMs=15000;
-const long   InpSTR01MaxFeatureHorizonMs=15000;
-const int    InpSTR01CooldownSeconds=10;
-const double InpSTR01StopATRMultiple=1.50;
-const double InpSTR01TargetATRMultiple=2.00;
-const int    InpSTR01MaxHoldMinutes=10;
+const long   InpSTR01MaxIntertickGapMs=750;
+const long   InpSTR01MaxFeatureHorizonMs=3000;
+const int    InpSTR01CooldownSeconds=3;
+const double InpSTR01MinVelocityTicksPerSecond=2.0;
+const double InpSTR01StopRmsMultiplier=2.50;
+const double InpSTR01StopSpreadMultiplier=1.50;
+const double InpSTR01MinStopTicks=3.0;
+const double InpSTR01EntryProjectionFraction=0.75;
+const double InpSTR01EntryCostCoverageMultiple=1.50;
+const double InpSTR01ProfitTargetR=0.50;
+const double InpSTR01MaxOrderVolumeLots=100.0;
+const int    InpSTR01MaxHoldMinutes=1;
 
 // STR-02 presets: completed M1-bar momentum with Tickmill server-time session filter.
 const int    InpSTR02LookbackM1Bars=12;
@@ -221,7 +226,8 @@ void UpdateStatusPanel(void)
    panel+="MT5 Algo Trading: "+(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "ON" : "OFF");
    panel+=" | This chart allows algo: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
    panel+=" | Account allows: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
-   panel+="Requested size: "+DoubleToString(InpEntryVolumeLots,2)+" lots (broker limits apply)";
+   panel+="Sizing: STR-01 risk-based (max "+DoubleToString(InpSTR01MaxOrderVolumeLots,2)+" lots)";
+   panel+=" | STR-02: "+DoubleToString(InpSTR02EntryVolumeLots,2)+" lots";
    panel+=" | Risk/trade: "+DoubleToString(InpRiskPerTradePercent,2)+"%";
    panel+=" ("+DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")";
    panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%";
@@ -273,9 +279,10 @@ bool ValidInputs(string &reason)
       reason="The EA's internal strategy identity is invalid. Restore the official EA build.";
       return(false);
      }
-   if(!MathIsValidNumber(InpEntryVolumeLots) || InpEntryVolumeLots<=0.0)
+   if(!MathIsValidNumber(InpSTR02EntryVolumeLots) || InpSTR02EntryVolumeLots<=0.0 ||
+      InpSTR02EntryVolumeLots>InpSTR01MaxOrderVolumeLots)
      {
-      reason="Entry Volume must be greater than zero. Its maximum is determined by Tickmill's symbol rules.";
+      reason="STR-02 Entry Volume must be positive and must not exceed the internal per-order safety cap.";
       return(false);
      }
    if(!MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0)
@@ -325,26 +332,28 @@ bool ValidInputs(string &reason)
       reason="Tick Buffer Capacity must be at least 32 and at least one greater than STR-01 Lookback Changes.";
       return(false);
      }
-   if(InpSTR01ATRPeriod<2)
-     {
-      reason="STR-01 ATR Period must be at least two completed M1 bars.";
-      return(false);
-     }
-   if(InpSTR01CooldownSeconds<0 || InpSTR02CooldownSeconds<0 ||
+      if(InpSTR01CooldownSeconds<0 || InpSTR02CooldownSeconds<0 ||
       InpSTR01MaxHoldMinutes<1 || InpSTR02MaxHoldMinutes<1 ||
       InpSTR01MaxIntertickGapMs<=0 || InpSTR01MaxFeatureHorizonMs<=0)
      {
       reason="Cooldowns cannot be negative; maximum holding times and STR-01 time windows must be positive.";
       return(false);
      }
-   if(!MathIsValidNumber(InpSTR01StopATRMultiple) || InpSTR01StopATRMultiple<=0.0 ||
-      !MathIsValidNumber(InpSTR01TargetATRMultiple) || InpSTR01TargetATRMultiple<=0.0 ||
+   if(!MathIsValidNumber(InpSTR01MinVelocityTicksPerSecond) || InpSTR01MinVelocityTicksPerSecond<=0.0 ||
+      !MathIsValidNumber(InpSTR01StopRmsMultiplier) || InpSTR01StopRmsMultiplier<=0.0 ||
+      !MathIsValidNumber(InpSTR01StopSpreadMultiplier) || InpSTR01StopSpreadMultiplier<=0.0 ||
+      !MathIsValidNumber(InpSTR01MinStopTicks) || InpSTR01MinStopTicks<=0.0 ||
+      !MathIsValidNumber(InpSTR01EntryProjectionFraction) || InpSTR01EntryProjectionFraction<=0.0 ||
+      InpSTR01EntryProjectionFraction>1.0 ||
+      !MathIsValidNumber(InpSTR01EntryCostCoverageMultiple) || InpSTR01EntryCostCoverageMultiple<1.0 ||
+      !MathIsValidNumber(InpSTR01ProfitTargetR) || InpSTR01ProfitTargetR<=0.0 ||
       !MathIsValidNumber(InpSTR01MinDisplacementTicks) || InpSTR01MinDisplacementTicks<=0.0 ||
       !MathIsValidNumber(InpSTR01MinDirectionalPersistence) ||
-      InpSTR01MinDirectionalPersistence<0.0 || InpSTR01MinDirectionalPersistence>1.0 ||
-      !MathIsValidNumber(InpSTR01MaxSpreadTicks) || InpSTR01MaxSpreadTicks<=0.0)
+      InpSTR01MinDirectionalPersistence<=0.0 || InpSTR01MinDirectionalPersistence>1.0 ||
+      !MathIsValidNumber(InpSTR01MaxSpreadTicks) || InpSTR01MaxSpreadTicks<=0.0 ||
+      !MathIsValidNumber(InpSTR01MaxOrderVolumeLots) || InpSTR01MaxOrderVolumeLots<=0.0)
      {
-      reason="One or more STR-01 settings are invalid. Distances and spread must be positive; directional persistence must be from 0 to 1.";
+      reason="One or more STR-01 tick-scalping parameters are invalid.";
       return(false);
      }
    if(InpSTR02LookbackM1Bars<4 ||
@@ -372,32 +381,6 @@ bool ValidInputs(string &reason)
    // Both strategies may be switched OFF without causing the EA to fail initialisation.
    return(true);
   }
-bool CalculateATR(const string symbol,const int period,double &atr)
-  {
-   atr=0.0;
-   if(period<2)
-      return(false);
-   MqlRates bars[];
-   ArraySetAsSeries(bars,true);
-   int needed=period+1;
-   int copied=CopyRates(symbol,PERIOD_M1,1,needed,bars);
-   if(copied<needed)
-      return(false);
-
-   double sum=0.0;
-   for(int i=0;i<period;i++)
-     {
-      double range=bars[i].high-bars[i].low;
-      range=MathMax(range,MathAbs(bars[i].high-bars[i+1].close));
-      range=MathMax(range,MathAbs(bars[i].low-bars[i+1].close));
-      if(!MathIsValidNumber(range) || range<=0.0)
-         return(false);
-      sum+=range;
-     }
-   atr=sum/(double)period;
-   return(MathIsValidNumber(atr) && atr>0.0);
-  }
-
 double RoundDownToTick(const double price,const double tick_size,const int digits)
   {
    if(price<=0.0 || tick_size<=0.0)
@@ -445,11 +428,165 @@ bool BuildProtectivePrices(const MqlTick &tick,const int direction,const double 
    return(stop_loss>tick.ask && take_profit>0.0 && take_profit<tick.bid);
   }
 
+bool BuildSTR01TickStop(const MqlTick &tick,const int direction,
+                         const SFeatureSnapshot &features,
+                         double &stop_loss,double &stop_distance_ticks)
+  {
+   stop_loss=0.0;
+   stop_distance_ticks=0.0;
+   if((direction!=1 && direction!=-1) || !features.valid ||
+      !MathIsValidNumber(features.rms_mid_move_ticks) ||
+      !MathIsValidNumber(features.spread_ticks) ||
+      features.rms_mid_move_ticks<=0.0 || features.spread_ticks<0.0)
+      return(false);
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   int digits=(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
+   long stops_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   if(point<=0.0 || tick_size<=0.0)
+      return(false);
+
+   double broker_minimum_ticks=((double)stops_level+2.0)*point/tick_size;
+   stop_distance_ticks=MathMax(InpSTR01MinStopTicks,
+                       MathMax(features.rms_mid_move_ticks*InpSTR01StopRmsMultiplier,
+                               features.spread_ticks*InpSTR01StopSpreadMultiplier));
+   stop_distance_ticks=MathMax(stop_distance_ticks,broker_minimum_ticks);
+   double stop_distance=stop_distance_ticks*tick_size;
+   if(direction>0)
+      stop_loss=RoundDownToTick(tick.bid-stop_distance,tick_size,digits);
+   else
+      stop_loss=RoundUpToTick(tick.ask+stop_distance,tick_size,digits);
+   return(stop_loss>0.0 &&
+          (direction>0 ? stop_loss<tick.bid : stop_loss>tick.ask));
+  }
+
+double STR01CostReservePerLot(void)
+  {
+   return(g_policy.commission_reserve_per_lot+
+          g_policy.swap_reserve_per_lot+
+          g_policy.slippage_reserve_per_lot+
+          g_policy.other_fee_reserve_per_lot);
+  }
+
+bool STR01CostEdgePass(const MqlTick &tick,const SStrategySignal &signal,
+                       string &reason,double &projected_net_per_lot)
+  {
+   reason="";
+   projected_net_per_lot=0.0;
+   double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   if(!MathIsValidNumber(tick_size) || tick_size<=0.0 ||
+      !MathIsValidNumber(g_str01_features.displacement_ticks) ||
+      !MathIsValidNumber(g_str01_features.spread_ticks))
+     {
+      reason="TICK_EDGE_INPUT_INVALID";
+      return(false);
+     }
+   double continuation_ticks=MathAbs(g_str01_features.displacement_ticks)*
+                              InpSTR01EntryProjectionFraction-
+                              g_str01_features.spread_ticks;
+   if(continuation_ticks<=0.0)
+     {
+      reason="EXPECTED_TICK_MOVE_DOES_NOT_CLEAR_SPREAD";
+      return(false);
+     }
+   ENUM_ORDER_TYPE order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
+   double entry=(signal.direction>0 ? tick.ask : tick.bid);
+   double projected_price=entry+(double)signal.direction*continuation_ticks*tick_size;
+   double projected_profit=0.0;
+   if(!OrderCalcProfit(order_type,_Symbol,1.0,entry,projected_price,projected_profit) ||
+      !MathIsValidNumber(projected_profit) || projected_profit<=0.0)
+     {
+      reason="PROJECTED_TICK_MOVE_PROFIT_CALCULATION_FAILED";
+      return(false);
+     }
+   double required_cost_cover=STR01CostReservePerLot()*InpSTR01EntryCostCoverageMultiple;
+   if(projected_profit+0.0000001<required_cost_cover)
+     {
+      reason=StringFormat("PROJECTED_TICK_EDGE_BELOW_COST_COVER projected=%.2f required=%.2f",
+                          projected_profit,required_cost_cover);
+      return(false);
+     }
+   projected_net_per_lot=projected_profit-STR01CostReservePerLot();
+   return(true);
+  }
+
+bool CalculateSTR01RiskBasedVolume(const ENUM_ORDER_TYPE order_type,
+                                   const double entry,const double stop_loss,
+                                   const double risk_budget,double &volume,
+                                   double &planned_risk,string &reason)
+  {
+   reason="";
+   volume=0.0;
+   planned_risk=0.0;
+   double volume_min=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+   double broker_max=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   double volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+   if(!MathIsValidNumber(volume_min) || !MathIsValidNumber(broker_max) ||
+      !MathIsValidNumber(volume_step) || volume_min<=0.0 ||
+      broker_max<volume_min || volume_step<=0.0 ||
+      !MathIsValidNumber(risk_budget) || risk_budget<=0.0)
+     {
+      reason="BROKER_VOLUME_OR_CASH_RISK_METADATA_INVALID";
+      return(false);
+     }
+
+   double minimum_volume_loss=0.0;
+   if(!OrderCalcProfit(order_type,_Symbol,volume_min,entry,stop_loss,minimum_volume_loss) ||
+      !MathIsValidNumber(minimum_volume_loss) || minimum_volume_loss>=0.0)
+     {
+      reason="BROKER_MINIMUM_LOT_STOP_RISK_CALCULATION_FAILED";
+      return(false);
+     }
+   double total_risk_per_lot=(MathAbs(minimum_volume_loss)+
+                              STR01CostReservePerLot()*volume_min)/volume_min;
+   if(!MathIsValidNumber(total_risk_per_lot) || total_risk_per_lot<=0.0)
+     {
+      reason="RISK_PER_LOT_INVALID";
+      return(false);
+     }
+
+   double risk_limited_volume=risk_budget/total_risk_per_lot;
+   double volume_cap=MathMin(broker_max,
+                     MathMin(InpSTR01MaxOrderVolumeLots,g_policy.max_order_volume_lots));
+   double allowed_volume=MathMin(volume_cap,risk_limited_volume);
+   if(allowed_volume<volume_min-0.00000001)
+     {
+      reason=StringFormat("RISK_BUDGET_BELOW_BROKER_MINIMUM_LOT min=%.4f required_risk=%.2f budget=%.2f",
+                          volume_min,volume_min*total_risk_per_lot,risk_budget);
+      return(false);
+     }
+
+   double steps=MathFloor((allowed_volume-volume_min)/volume_step+0.000000001);
+   if(!MathIsValidNumber(steps) || steps<0.0)
+     {
+      reason="RISK_BASED_VOLUME_STEP_CALCULATION_FAILED";
+      return(false);
+     }
+   volume=NormalizeDouble(volume_min+steps*volume_step,8);
+   double final_loss=0.0;
+   if(volume<volume_min-0.00000001 ||
+      !OrderCalcProfit(order_type,_Symbol,volume,entry,stop_loss,final_loss) ||
+      !MathIsValidNumber(final_loss) || final_loss>=0.0)
+     {
+      reason="RISK_BASED_VOLUME_FINAL_RISK_CALCULATION_FAILED";
+      volume=0.0;
+      return(false);
+     }
+   planned_risk=MathAbs(final_loss)+STR01CostReservePerLot()*volume;
+   if(!MathIsValidNumber(planned_risk) || planned_risk>risk_budget+0.01)
+     {
+      reason="RISK_BASED_VOLUME_EXCEEDS_CASH_RISK_BUDGET";
+      volume=0.0;
+      return(false);
+     }
+   return(true);
+  }
+
 void BuildRiskPolicy(const double reference_equity)
   {
    double equity=reference_equity;
    g_policy.reference_equity=reference_equity;
-   g_policy.policy_id="TS_DUAL_DEMO_V011";
+   g_policy.policy_id="TS_DUAL_DEMO_V020";
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
    g_policy.expected_account_currency=g_currency;
@@ -457,7 +594,7 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.expected_account_mode=ACCOUNT_TRADE_MODE_DEMO;
    g_policy.master_enabled=InpAllowDemoTrading;
    g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;
-   g_policy.max_order_volume_lots=InpEntryVolumeLots;
+   g_policy.max_order_volume_lots=InpSTR01MaxOrderVolumeLots;
    g_policy.max_total_open_risk_currency=equity*InpTotalOpenRiskPercent/100.0;
    g_policy.max_symbol_open_risk_currency=equity*InpPerSymbolRiskPercent/100.0;
    g_policy.max_strategy_open_risk_currency=equity*InpPerStrategyRiskPercent/100.0;
@@ -511,15 +648,14 @@ void EvaluateSTR01(void)
       return;
      }
 
-   double atr=0.0;
-   if(!CalculateATR(_Symbol,InpSTR01ATRPeriod,atr))
+   if(MathAbs(g_str01_features.velocity_ticks_per_second)<InpSTR01MinVelocityTicksPerSecond)
      {
-      g_str01_signal.reason="M1_ATR_NOT_READY";
+      g_str01_signal.reason="TICK_VELOCITY_GATE";
       return;
      }
    g_str01_signal.active=true;
    g_str01_signal.direction=(g_str01_core_decision.direction==STR1_BUY ? 1 : -1);
-   g_str01_signal.atr=atr;
+   g_str01_signal.atr=g_str01_features.rms_mid_move_ticks;
    g_str01_signal.signal_time=TimeTradeServer();
    g_str01_signal.reason="STR01_TICK_MOMENTUM_CANDIDATE";
   }
@@ -710,7 +846,6 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
 
    // Duplicate positions and reservations are checked atomically inside EvaluateAndReserve.
-
    MqlTick tick;
    ZeroMemory(tick);
    if(!SymbolInfoTick(_Symbol,tick))
@@ -748,85 +883,131 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
      }
 
-double stop_loss=0.0,take_profit=0.0;
-   if(!BuildProtectivePrices(tick,signal.direction,signal.atr,stop_multiple,target_multiple,
-                             stop_loss,take_profit))
-     {
-      PrintFormat("%s ENTRY BLOCKED: protective SL/TP could not be calculated.",strategy_id);
-      return;
-     }
-
-   // Both charts use the same saved reference for their cash-risk budget.
+   double stop_loss=0.0,take_profit=0.0,requested_volume=0.0;
    double risk_budget=g_policy.reference_equity*InpRiskPerTradePercent/100.0;
    if(!MathIsValidNumber(risk_budget) || risk_budget<=0.0)
      {
       SetTradingStatus(strategy_id+" entry blocked: the saved per-trade risk budget is invalid.");
       return;
      }
-
-   // Validate the exact lot size selected in Inputs against this symbol's live contract.
-   double broker_min_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
-   double broker_max_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
-   double broker_volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   if(!MathIsValidNumber(broker_min_lots) || !MathIsValidNumber(broker_max_lots) ||
-      !MathIsValidNumber(broker_volume_step) || broker_min_lots<=0.0 ||
-      broker_max_lots<broker_min_lots || broker_volume_step<=0.0)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: Tickmill volume rules could not be read for this symbol.");
-      return;
-     }
-   if(InpEntryVolumeLots<broker_min_lots-0.00000001 ||
-      InpEntryVolumeLots>broker_max_lots+0.00000001)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: requested "+DoubleToString(InpEntryVolumeLots,2)+
-                       " lots is outside this symbol's broker range ("+
-                       DoubleToString(broker_min_lots,2)+" to "+DoubleToString(broker_max_lots,2)+").");
-      return;
-     }
-   double volume_steps=(InpEntryVolumeLots-broker_min_lots)/broker_volume_step;
-   double rounded_volume=broker_min_lots+MathRound(volume_steps)*broker_volume_step;
-   if(MathAbs(rounded_volume-InpEntryVolumeLots)>broker_volume_step*0.0001)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: requested lot size does not match the broker's "+
-                       DoubleToString(broker_volume_step,4)+"-lot volume step.");
-      return;
-     }
-   // Reuse the same validated quote for protective prices, risk estimation and
-   // intent binding. A second fetch could fail or drift between these checks.
-   ENUM_ORDER_TYPE requested_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
+   ENUM_ORDER_TYPE order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
    double requested_entry=(signal.direction>0 ? tick.ask : tick.bid);
-   double requested_loss=0.0;
-   if(!OrderCalcProfit(requested_order_type,_Symbol,InpEntryVolumeLots,
-                       requested_entry,stop_loss,requested_loss) ||
-      !MathIsValidNumber(requested_loss) || requested_loss>=0.0)
+   double planned_risk=0.0;
+
+   if(strategy_id=="STR1")
      {
-      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate the risk for your requested lot size and proposed stop.");
-      return;
+      double stop_distance_ticks=0.0;
+      if(!BuildSTR01TickStop(tick,signal.direction,g_str01_features,
+                             stop_loss,stop_distance_ticks))
+        {
+         SetTradingStatusThrottled("STR1_TICK_STOP_INVALID",
+                                   "STR-01 entry blocked: a broker-valid tick-volatility stop could not be calculated.",
+                                   10000);
+         return;
+        }
+
+      // No fixed Take Profit: the strategy harvests net tick profit and exits
+      // on tick-momentum exhaustion/reversal or its short maximum hold.
+      take_profit=0.0;
+      string edge_reason="";
+      double projected_net_per_lot=0.0;
+      if(!STR01CostEdgePass(tick,signal,edge_reason,projected_net_per_lot))
+        {
+         SetTradingStatusThrottled("STR1_COST_EDGE_"+edge_reason,
+                                   "STR-01 entry blocked by its spread/commission-adjusted tick-edge filter: "+edge_reason,
+                                   10000);
+         return;
+        }
+
+      string sizing_reason="";
+      if(!CalculateSTR01RiskBasedVolume(order_type,requested_entry,stop_loss,
+                                        risk_budget,requested_volume,planned_risk,
+                                        sizing_reason))
+        {
+         SetTradingStatusThrottled("STR1_RISK_SIZING_"+sizing_reason,
+                                   "STR-01 entry blocked: risk-based lot sizing could not produce a broker-valid volume inside the cash-risk budget. "+sizing_reason,
+                                   10000);
+         return;
+        }
+
+      PrintFormat("STR-01 TICK SCALP CANDIDATE: side=%s displacement=%.2f ticks velocity=%.2f ticks/sec persistence=%.2f RMS=%.2f ticks spread=%.2f ticks stop=%.2f ticks volume=%.4f lots planned_risk=%.2f %s projected_net_per_lot=%.2f %s TP=NONE",
+                  (signal.direction>0 ? "BUY" : "SELL"),
+                  g_str01_features.displacement_ticks,
+                  g_str01_features.velocity_ticks_per_second,
+                  g_str01_features.directional_persistence,
+                  g_str01_features.rms_mid_move_ticks,
+                  g_str01_features.spread_ticks,stop_distance_ticks,
+                  requested_volume,planned_risk,g_currency,
+                  projected_net_per_lot,g_currency);
      }
-   double requested_total_risk=MathAbs(requested_loss)+
-                               InpTradingCostReservePerLot*InpEntryVolumeLots;
-   if(requested_total_risk>risk_budget+0.01)
+   else
      {
-      SetTradingStatusThrottled("REQUESTED_LOT_RISK_"+strategy_id,
-                                strategy_id+" entry blocked: your requested "+
-                                DoubleToString(InpEntryVolumeLots,2)+" lots would risk about "+
-                                DoubleToString(requested_total_risk,2)+" "+g_currency+
-                                ", above your per-trade allowance of "+
-                                DoubleToString(risk_budget,2)+" "+g_currency+
-                                ". Reduce the lot size or change your risk setting. The EA will not silently resize this order.",
-                                30000);
-      return;
+      // STR-02 intentionally retains its closed-M1-bar, ATR-protected model.
+      if(!BuildProtectivePrices(tick,signal.direction,signal.atr,
+                                stop_multiple,target_multiple,
+                                stop_loss,take_profit))
+        {
+         PrintFormat("%s ENTRY BLOCKED: protective SL/TP could not be calculated.",strategy_id);
+         return;
+        }
+
+      requested_volume=InpSTR02EntryVolumeLots;
+      double broker_min_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
+      double broker_max_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+      double broker_volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
+      if(!MathIsValidNumber(broker_min_lots) || !MathIsValidNumber(broker_max_lots) ||
+         !MathIsValidNumber(broker_volume_step) || broker_min_lots<=0.0 ||
+         broker_max_lots<broker_min_lots || broker_volume_step<=0.0)
+        {
+         SetTradingStatus(strategy_id+" entry blocked: Tickmill volume rules could not be read for this symbol.");
+         return;
+        }
+      if(requested_volume<broker_min_lots-0.00000001 ||
+         requested_volume>broker_max_lots+0.00000001)
+        {
+         SetTradingStatus(strategy_id+" entry blocked: requested "+DoubleToString(requested_volume,2)+
+                          " lots is outside this symbol's broker range ("+
+                          DoubleToString(broker_min_lots,2)+" to "+DoubleToString(broker_max_lots,2)+").");
+         return;
+        }
+      double volume_steps=(requested_volume-broker_min_lots)/broker_volume_step;
+      double rounded_volume=broker_min_lots+MathRound(volume_steps)*broker_volume_step;
+      if(MathAbs(rounded_volume-requested_volume)>broker_volume_step*0.0001)
+        {
+         SetTradingStatus(strategy_id+" entry blocked: requested lot size does not match the broker's "+
+                          DoubleToString(broker_volume_step,4)+"-lot volume step.");
+         return;
+        }
+      double requested_loss=0.0;
+      if(!OrderCalcProfit(order_type,_Symbol,requested_volume,
+                          requested_entry,stop_loss,requested_loss) ||
+         !MathIsValidNumber(requested_loss) || requested_loss>=0.0)
+        {
+         SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate the risk for STR-02's requested lot size and proposed stop.");
+         return;
+        }
+      planned_risk=MathAbs(requested_loss)+STR01CostReservePerLot()*requested_volume;
+      if(planned_risk>risk_budget+0.01)
+        {
+         SetTradingStatusThrottled("STR2_REQUESTED_LOT_RISK",
+                                   strategy_id+" entry blocked: requested "+DoubleToString(requested_volume,2)+
+                                   " lots would risk about "+DoubleToString(planned_risk,2)+" "+g_currency+
+                                   ", above the per-trade allowance of "+DoubleToString(risk_budget,2)+" "+g_currency+
+                                   ". STR-02 does not silently resize its requested lot.",
+                                   30000);
+         return;
+        }
      }
 
    STR1_TradeIntent intent;
    intent.strategy_id=strategy_id;
-   intent.strategy_version="0.1.4";
+   intent.strategy_version="0.2.0";
    intent.intent_id=StringFormat("%s_%s_%I64d_%I64u",
                                  strategy_id,_Symbol,tick.time_msc,++g_intent_sequence);
    intent.symbol=_Symbol;
    intent.side=(signal.direction>0 ? STR1_SIDE_BUY : STR1_SIDE_SELL);
    intent.magic_number=magic;
-   intent.requested_volume=InpEntryVolumeLots;
+   intent.requested_volume=requested_volume;
    intent.reference_bid=tick.bid;
    intent.reference_ask=tick.ask;
    intent.source_quote_time_msc=tick.time_msc;
@@ -866,8 +1047,10 @@ double stop_loss=0.0,take_profit=0.0;
    pending.intent=intent;
    pending.policy=g_policy;
    pending.decision=decision;
-   PrintFormat("%s ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec",
-               strategy_id,intent.intent_id,InpPositionConfirmationTimeoutSeconds);
+   PrintFormat("%s ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec volume=%.4f lots stop=%.*f TP=%s",
+               strategy_id,intent.intent_id,InpPositionConfirmationTimeoutSeconds,
+               requested_volume,_Digits,stop_loss,
+               (take_profit>0.0 ? DoubleToString(take_profit,_Digits) : "NONE"));
   }
 
 void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
@@ -938,13 +1121,77 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       return;
    if(!has_position && last_reservation_check>0 &&
       now>=last_reservation_check && now-last_reservation_check<5)
-      return; // Empty-symbol reconciliation runs every five seconds, not every market tick.
-   last_reservation_check=now;
+      return; // Empty-symbol reconciliation runs every five seconds.
 
    STR1_Reservation reservation;
    string reason="";
-   bool has_reservation=g_governor.FindActiveReservationForPosition(_Symbol,magic,
-                                                                     reservation,reason);
+   bool has_reservation=false;
+
+   // Keep the hot position-management path on incoming ticks, but avoid a disk
+   // ledger replay on every quote. The durable reservation is refreshed on the
+   // timer (and whenever the owned position identity changes).
+   static ulong cached_ticket_str1=0,cached_ticket_str2=0;
+   static STR1_Reservation cached_reservation_str1,cached_reservation_str2;
+   static bool cached_valid_str1=false,cached_valid_str2=false;
+
+   bool cache_hit=false;
+   if(strategy_id=="STR1")
+      cache_hit=(cached_valid_str1 && cached_ticket_str1==ticket &&
+                 cached_reservation_str1.position_identifier==position_identifier);
+   else
+      cache_hit=(cached_valid_str2 && cached_ticket_str2==ticket &&
+                 cached_reservation_str2.position_identifier==position_identifier);
+
+   if(has_position && cache_hit)
+     {
+      if(strategy_id=="STR1")
+         reservation=cached_reservation_str1;
+      else
+         reservation=cached_reservation_str2;
+      has_reservation=true;
+     }
+   else
+     {
+      bool force_refresh=(!has_position || last_reservation_check==0 ||
+                          now<last_reservation_check || now-last_reservation_check>=1);
+      if(!force_refresh)
+         return;
+
+      last_reservation_check=now;
+      has_reservation=g_governor.FindActiveReservationForPosition(_Symbol,magic,
+                                                                   reservation,reason);
+      if(has_position && has_reservation &&
+         reservation.position_identifier==position_identifier &&
+         reservation.state==STR1_RESERVATION_VISIBLE)
+        {
+         if(strategy_id=="STR1")
+           {
+            cached_reservation_str1=reservation;
+            cached_ticket_str1=ticket;
+            cached_valid_str1=true;
+           }
+         else
+           {
+            cached_reservation_str2=reservation;
+            cached_ticket_str2=ticket;
+            cached_valid_str2=true;
+           }
+        }
+      else if(!has_position)
+        {
+         if(strategy_id=="STR1")
+           {
+            cached_valid_str1=false;
+            cached_ticket_str1=0;
+           }
+         else
+           {
+            cached_valid_str2=false;
+            cached_ticket_str2=0;
+           }
+        }
+     }
+
    if(!has_reservation && reason!="")
      {
       if(!has_position)
@@ -959,7 +1206,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          PrintFormat("%s POSITION MANAGEMENT PAUSED: shared reservation ledger unavailable: %s",
                      strategy_id,reason);
       last_manager_error=reason;
-      SetTradingStatus(strategy_id+" position safety check paused; broker-side SL/TP remain untouched. "+reason);
+      SetTradingStatus(strategy_id+" position safety check paused; broker-side SL remains untouched. "+reason);
       return;
      }
 
@@ -973,9 +1220,6 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          (reservation.state==STR1_RESERVATION_SUBMITTED ||
           reservation.state==STR1_RESERVATION_UNKNOWN))
         {
-         // A request awaiting its configured asynchronous confirmation is not
-         // an orphan. Only a durable reservation with no in-memory pending
-         // confirmation (e.g. after terminal restart) raises the account HALT.
          if(pending.active && pending.intent.intent_id==reservation.intent_id)
             return;
          string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. The account is halted; review broker history and reconcile before any new trading.";
@@ -1018,33 +1262,63 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    if(!has_reservation || reservation.position_identifier==0 ||
       reservation.position_identifier!=position_identifier)
      {
-      PrintFormat("%s OWNED POSITION HAS NO MATCHING DURABLE RESERVATION symbol=%s magic=%I64u. Keep server SL/TP; investigate manually.",
+      PrintFormat("%s OWNED POSITION HAS NO MATCHING DURABLE RESERVATION symbol=%s magic=%I64u. Keep server SL; investigate manually.",
                   strategy_id,_Symbol,magic);
       return;
      }
 
    if(reservation.state==STR1_RESERVATION_CLOSING)
-      return; // Never send a second close while the first outcome is unresolved.
+      return;
    if(reservation.state!=STR1_RESERVATION_VISIBLE)
-      return; // SUBMITTED/UNKNOWN states require reconciliation, not a new action.
+      return;
 
    bool time_exit=(opened_at>0 && now>opened_at &&
                    now-opened_at>(long)max_hold_minutes*60);
    bool reverse_exit=(signal.active &&
                       ((side==POSITION_TYPE_BUY && signal.direction<0) ||
                        (side==POSITION_TYPE_SELL && signal.direction>0)));
-   if(!time_exit && !reverse_exit)
+   bool tick_profit_exit=false;
+   double estimated_net_profit=0.0,profit_exit_threshold=0.0;
+
+   if(strategy_id=="STR1" && PositionSelectByTicket(ticket))
+     {
+      double live_volume=PositionGetDouble(POSITION_VOLUME);
+      double gross_mark_pnl=PositionGetDouble(POSITION_PROFIT)+
+                            PositionGetDouble(POSITION_SWAP);
+      double estimated_round_trip_cost=STR01CostReservePerLot()*live_volume;
+      if(live_volume>0.0 && MathIsValidNumber(gross_mark_pnl) &&
+         MathIsValidNumber(estimated_round_trip_cost))
+        {
+         estimated_net_profit=gross_mark_pnl-estimated_round_trip_cost;
+         // Capture a modest fraction of the original stop-risk only after
+         // estimated trading costs are covered. This is a dynamic exit,
+         // not a broker-side fixed TP.
+         profit_exit_threshold=MathMax(estimated_round_trip_cost*0.25,
+                                       reservation.risk_currency*InpSTR01ProfitTargetR);
+         tick_profit_exit=(estimated_net_profit>=profit_exit_threshold);
+        }
+     }
+
+   if(!time_exit && !reverse_exit && !tick_profit_exit)
       return;
 
+   string exit_reason=(time_exit ? "MAX_HOLD" :
+                       (reverse_exit ? "OPPOSITE_TICK_MOMENTUM" : "DYNAMIC_TICK_PROFIT_EXIT"));
    STR1_ExecutionReport report;
    string close_reason="";
    if(g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
                                        ticket,(ulong)InpMaxDeviationPoints,
                                        max_quote_age_seconds,
                                        g_governor,report,close_reason))
-      PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
-                  strategy_id,reservation.intent_id,ticket,
-                  (time_exit ? "MAX_HOLD" : "OPPOSITE_SIGNAL"));
+     {
+      if(strategy_id=="STR1")
+         cached_valid_str1=false;
+      else
+         cached_valid_str2=false;
+      PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s estimated_net=%.2f %s threshold=%.2f",
+                  strategy_id,reservation.intent_id,ticket,exit_reason,
+                  estimated_net_profit,g_currency,profit_exit_threshold);
+     }
    else
       PrintFormat("%s EXIT NOT CONFIRMED intent=%s state=%d reason=%s",
                   strategy_id,reservation.intent_id,(int)report.state,close_reason);
@@ -1260,7 +1534,7 @@ int OnInit(void)
          risk_policy_rebound=true;
          g_policy_update_message="Risk settings applied. Turn OFF both one-time checkboxes and reinitialise both charts before trading.";
          PrintFormat("RISK POLICY APPLIED: saved equity reference=%.2f %s; requested lot=%.2f; risk/trade=%.2f%%; daily loss=%.2f%%; margin=%.2f%%; max positions=%d",
-                     g_policy.reference_equity,g_currency,InpEntryVolumeLots,
+                     g_policy.reference_equity,g_currency,InpSTR02EntryVolumeLots,
                      InpRiskPerTradePercent,InpDailyLossLimitPercent,
                      InpMaxMarginUsePercent,InpMaxOpenPositions);
         }
@@ -1299,22 +1573,22 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.4 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
+   PrintFormat("TICKSCALPER DUAL DEMO EA v0.2.0 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
-   Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
+   Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/requested-TP semantics remain verified.");
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("BASIC/PRESET SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
-               InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
+   PrintFormat("BASIC/PRESET SETTINGS: STR-01 sizing=RISK_BASED(max %.2f lots); STR-02 requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 tick lookback=%d changes; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+               InpSTR01MaxOrderVolumeLots,InpSTR02EntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
                InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
                InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,
                InpPositionConfirmationTimeoutSeconds,InpManagementTimerIntervalMilliseconds,
-               InpSTR01ATRPeriod,(InpBrokerCostsReviewed ? "YES" : "NO"),
+               InpSTR01LookbackChanges,(InpBrokerCostsReviewed ? "YES" : "NO"),
                InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
   }
@@ -1330,7 +1604,7 @@ void OnDeinit(const int reason)
                   g_str01_pending_confirmation.intent.intent_id,
                   (g_str02_pending_confirmation.active ? "YES" : "NO"),
                   g_str02_pending_confirmation.intent.intent_id);
-   PrintFormat("TICKSCALPER DUAL DEMO EA STOPPED symbol=%s reason=%d. Existing positions retain broker-side SL/TP; reconcile them before removing the test EA permanently.",
+   PrintFormat("TICKSCALPER DUAL DEMO EA STOPPED symbol=%s reason=%d. Existing positions retain broker-side protection; reconcile them before removing the test EA permanently.",
                _Symbol,reason);
   }
 
@@ -1339,8 +1613,6 @@ void OnTick(void)
    if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
       return;
 
-   // Confirmation polling must run even when this chart cannot obtain a
-   // fresh feature quote on the current tick.
    CheckPendingTradeConfirmations();
 
    MqlTick tick;
@@ -1351,17 +1623,19 @@ void OnTick(void)
       g_quote_sequence++;
 
    EvaluateSTR01();
+   // Existing STR-01 positions are managed before another entry can be sent.
+   // This keeps profit harvesting, reversals and time exits on incoming ticks.
+   ManageAllStrategyPositions();
+
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
-                        InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
+                        InpSTR01StopRmsMultiplier,0.0,
                         InpSTR01CooldownSeconds,g_last_str01_entry,
                         g_str01_pending_confirmation);
-   // STR-02 is recalculated on the timer after a completed M1 bar.
-   // The next incoming market tick supplies the fresh quote for entry.
+   // STR-02 remains based on its most recent completed M1 bar.
    TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
                         InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
                         InpSTR02CooldownSeconds,g_last_str02_entry,
                         g_str02_pending_confirmation);
-
   }
 
 void OnTimer(void)

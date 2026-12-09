@@ -2555,15 +2555,21 @@ public:
       double live_take_profit=PositionGetDouble(POSITION_TP);
       double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+      bool take_profit_matches=false;
+      if(MathIsValidNumber(intent.take_profit_price) && intent.take_profit_price==0.0)
+         take_profit_matches=(MathAbs(live_take_profit)<=0.00000001);
+      else if(MathIsValidNumber(intent.take_profit_price) && intent.take_profit_price>0.0)
+         take_profit_matches=(live_take_profit>0.0 &&
+                              MathAbs(live_take_profit-intent.take_profit_price)<=tick_size*0.51);
       if(!MathIsValidNumber(live_volume) || !MathIsValidNumber(live_entry) ||
          !MathIsValidNumber(live_stop) || !MathIsValidNumber(live_take_profit) ||
          !MathIsValidNumber(tick_size) || !MathIsValidNumber(volume_step) ||
          live_volume<=0.0 || live_entry<=0.0 || live_stop<=0.0 ||
-         live_take_profit<=0.0 || tick_size<=0.0 || volume_step<=0.0 ||
-         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<=0.0 ||
+         live_take_profit<0.0 || tick_size<=0.0 || volume_step<=0.0 ||
+         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
          MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
          MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
-         MathAbs(live_take_profit-intent.take_profit_price)>tick_size*0.51)
+         !take_profit_matches)
         {
          reason="POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT";
          string halt_error="";

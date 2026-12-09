@@ -16,6 +16,7 @@ struct SSTR1Config
    double min_directional_persistence;
    double max_spread_ticks;
    long   max_intertick_gap_ms;
+   long   max_lookback_elapsed_ms;
   };
 
 struct SSTR1Decision
@@ -60,6 +61,12 @@ public:
          decision.reason="INTERTICK_GAP_GATE";
          return;
         }
+      if(config.max_lookback_elapsed_ms>0 &&
+         features.lookback_elapsed_ms>config.max_lookback_elapsed_ms)
+        {
+         decision.reason="FEATURE_HORIZON_GATE";
+         return;
+        }
       if(features.spread_ticks>config.max_spread_ticks)
         {
          decision.reason="SPREAD_GATE";
@@ -78,7 +85,7 @@ public:
 
       decision.quality_candidate=true;
       decision.raw_score=MathAbs(features.displacement_ticks)*features.directional_persistence;
-      decision.reason="QUALITY_CANDIDATE_EDGE_NOT_MODELLED";
+      decision.reason="QUALITY_CANDIDATE_EDGE_PENDING_COST_FILTER";
      }
   };
 
