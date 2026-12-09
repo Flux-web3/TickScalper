@@ -2,7 +2,7 @@
 
 ## Important
 
-Owner-test revision **0.1.2** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. PR #19 remains private, draft, open and unmerged.
+Owner-test revision **0.1.2** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. This corrected revision is delivered through draft PR #20; PR #19 remains open, draft and unmerged. PR #20 is also draft, open and unmerged.
 
 The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running beside the newer `DualStrategyDemoEA`, including on an extra XAUUSD H1 chart. Remove every old instance before installing the matching new build. Do not run old and new versions together.
 
@@ -14,7 +14,7 @@ The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running
 4. Refresh Navigator → Expert Advisors.
 5. Attach one EA to the exact EURUSD symbol and one to the exact XAUUSD symbol. Both use the same terminal/account.
 
-Use only the latest CI artifact whose manifest `source_commit` equals the current PR #19 head. Verify 0 compile errors, 0 warnings and the EX5 SHA-256 in the manifest. Every source correction invalidates the previous EX5.
+Use only the latest CI artifact produced by PR #20. Confirm the manifest `source_commit` equals the current PR #20 head SHA, and verify all 7 compile targets show 0 errors and 0 warnings. Confirm the EX5 SHA-256 against the manifest. Do not use the earlier PR #19 artifact or any build from a different source commit; every source correction invalidates the previous EX5.
 
 ## 2. Inputs
 
