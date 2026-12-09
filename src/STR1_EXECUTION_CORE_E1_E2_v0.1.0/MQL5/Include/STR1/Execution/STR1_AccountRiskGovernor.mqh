@@ -1901,6 +1901,11 @@ public:
          error="KILL_SWITCH_REASON_REQUIRED";
          return false;
         }
+      if(KillSwitchExists())
+        {
+         error="PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE";
+         return true;
+        }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,error))
         {
