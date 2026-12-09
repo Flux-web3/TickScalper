@@ -659,10 +659,17 @@ bool ProcessFreshTickBatch(const int expected_bidask_ticks,string &reason)
    // Submit against the freshest current quote, not an intermediate event
    // from the replay. Signal age is checked separately in the entry routine.
    g_latest_tick=g_live_snapshot;
-   if(have_str01_candidate)
+   if(have_str01_candidate &&
+      latest_str01_candidate.source_quote_sequence==g_quote_sequence)
       g_str01_signal=latest_str01_candidate;
-   if(have_str02_candidate)
+   else
+      ClearStrategySignal(g_str01_signal,"STR01_SIGNAL_NOT_ACTIVE_ON_LATEST_QUOTE");
+
+   if(have_str02_candidate &&
+      latest_str02_candidate.source_quote_sequence==g_quote_sequence)
       g_str02_signal=latest_str02_candidate;
+   else
+      ClearStrategySignal(g_str02_signal,"STR02_SIGNAL_NOT_ACTIVE_ON_LATEST_QUOTE");
 
    return(true);
   }
