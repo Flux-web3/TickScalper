@@ -392,6 +392,13 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("reservation.position_identifier==0", manager)
         self.assertIn("UNCONFIRMED SUBMISSION REQUIRES RECONCILIATION", manager)
 
+    def test_management_timer_is_editable_and_no_longer_fixed_to_one_second(self):
+        self.assertIn("input int    InpManagementTimerIntervalMilliseconds=500;", self.expert)
+        self.assertIn("InpManagementTimerIntervalMilliseconds<100", self.expert)
+        self.assertIn("EventSetMillisecondTimer(InpManagementTimerIntervalMilliseconds)", self.expert)
+        self.assertNotIn("EventSetTimer(1)", self.expert)
+        self.assertIn("management timer=%d ms", self.expert)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
