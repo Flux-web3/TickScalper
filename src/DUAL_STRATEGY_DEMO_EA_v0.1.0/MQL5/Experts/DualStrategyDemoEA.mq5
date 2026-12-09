@@ -163,6 +163,8 @@ datetime g_last_str01_reservation_check=0;
 datetime g_last_str02_reservation_check=0;
 string g_str01_last_manager_error="";
 string g_str02_last_manager_error="";
+string g_str01_trailing_error="";
+string g_str02_trailing_error="";
 string g_last_trading_status="";
 string g_policy_update_message="";
 bool   g_policy_update_required=false;
@@ -1646,23 +1648,26 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.4 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
+   PrintFormat("TICKSCALPER TICK-SCALPING DEMO EA v0.1.5 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s start=ON_LIVE_TICK_AFTER_WARMUP_AND_SAFETY_CHECKS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
    Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
-   PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
-               InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
+   PrintFormat("ACCOUNT DAILY LOSS STOP: %.2f%%; account-currency threshold: %.2f %s. This control is shared by every chart instance.",
+               InpAccountDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("BASIC/PRESET SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+   PrintFormat("CHART-LOCAL SETTINGS: lot=%.2f; risk/trade=%.2f%% (%.2f %s); spread=%.1f ticks; quote age=%d ms; deviation=%d points; initial SL=%.1f ticks; trail activate/distance/step=%.1f/%.1f/%.1f ticks; max hold=%d sec; costs reviewed=%s",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
-               InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
-               InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
-               InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
-               InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,
-               InpPositionConfirmationTimeoutSeconds,InpManagementTimerIntervalMilliseconds,
-               InpSTR01ATRPeriod,(InpBrokerCostsReviewed ? "YES" : "NO"),
-               InpTradingCostReservePerLot,g_currency);
+               InpMaxSpreadTicks,InpMaxEntryQuoteAgeMs,InpMaxEntryDeviationPoints,
+               InpInitialStopTicks,InpTrailingActivationTicks,InpTrailingDistanceTicks,
+               InpTrailingStepTicks,InpMaxHoldSeconds,(InpBrokerCostsReviewed ? "YES" : "NO"));
+   PrintFormat("TICK STRATEGIES: STR1 lookback=%d displacement=%.1f persistence=%.2f velocity=%.1f ticks/sec; STR2 lookback=%d impulse=%.1f pullback=%.1f..%.1f resume=%.1f ticks",
+               InpSTR01LookbackChanges,InpSTR01MinDisplacementTicks,InpSTR01MinDirectionalPersistence,
+               InpSTR01MinVelocityTicksPerSecond,InpSTR02LookbackChanges,InpSTR02MinImpulseTicks,
+               InpSTR02MinPullbackTicks,InpSTR02MaxPullbackTicks,InpSTR02ResumeTicks);
+   PrintFormat("SHARED ACCOUNT SAFETY: daily stop=%.2f%%; max total risk=%.2f%%; margin ceiling=%.2f%%; open position cap=%d; shared cost reserve=%.2f %s/lot",
+               InpAccountDailyLossLimitPercent,InpTotalOpenRiskPercent,InpMaxMarginUsePercent,
+               InpMaxOpenPositions,InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
   }
 
@@ -1686,66 +1691,73 @@ void OnTick(void)
    if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
       return;
 
-   // Confirmation polling must run even when this chart cannot obtain a
-   // fresh feature quote on the current tick.
-   CheckPendingTradeConfirmations();
+   // Record the start of this callback. OnTick is a notification and can be
+   // coalesced; the full quote sequence is recovered from CopyTicksRange below.
+   g_last_tick_callback_us=GetMicrosecondCount();
 
-   MqlTick tick;
-   ZeroMemory(tick);
-   if(!SymbolInfoTick(_Symbol,tick))
+   // Risk reduction is deliberately prioritised ahead of any signal work.
+   UpdateTrailingStopsForChart();
+
+   int accepted_ticks=0;
+   string collect_reason="";
+   if(!CollectFreshTickBatch(accepted_ticks,collect_reason))
+     {
+      if(collect_reason!="")
+         SetTradingStatusThrottled("TICK_FEED_INCOMPLETE_"+_Symbol,
+                                   "Tick history is not clean for "+_Symbol+" ("+collect_reason+"). New entries are paused until the feed is reconciled.",
+                                   2000);
       return;
-   if(g_tick_buffer.Add(tick))
-      g_quote_sequence++;
+     }
+   if(accepted_ticks<=0)
+      return;
 
    EvaluateSTR01();
-   TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
-                        InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
-                        InpSTR01CooldownSeconds,g_last_str01_entry,
-                        g_str01_pending_confirmation);
-   // STR-02 is recalculated on the timer after a completed M1 bar.
-   // The next incoming market tick supplies the fresh quote for entry.
-   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
-                        InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
-                        InpSTR02CooldownSeconds,g_last_str02_entry,
-                        g_str02_pending_confirmation);
+   EvaluateSTR02();
 
+   TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
+                        InpSTR01CooldownMilliseconds,g_last_str01_entry_local_ms,
+                        g_str01_pending_confirmation);
+   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
+                        InpSTR02CooldownMilliseconds,g_last_str02_entry_local_ms,
+                        g_str02_pending_confirmation);
   }
 
 void OnTimer(void)
   {
-   if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
+   if(!g_initialised)
       return;
 
    CheckPendingTradeConfirmations();
-   EvaluateSTR02();
-   // STR-02, shared-policy refresh and owned-position management use the
-   // editable millisecond timer; pending fill checks also run on incoming ticks.
-   EvaluateSTR01();
-   if(InpAllowDemoTrading)
-      RefreshSharedRiskPolicy();
-   ManageAllStrategyPositions();
+   // Trailing remains active for identified UNKNOWN fills because it only
+   // tightens an existing server-side SL and does not submit new exposure.
+   UpdateTrailingStopsForChart();
 
-   // Entry submissions are deliberately excluded from OnTimer. Cached
-   // SymbolInfoTick data can age between market ticks; only OnTick enters.
+   if(TerminalInfoInteger(TERMINAL_CONNECTED))
+     {
+      RefreshSharedRiskPolicy();
+      ManageAllStrategyPositions();
+     }
+
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
       g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
-                       "One-time submission/HALT maintenance is active. Turn OFF its checkbox and reinitialise both charts before trading.");
+                       "One-time account maintenance is active. Disable the maintenance action before trading.");
    else if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
-                       "Risk settings must be applied while master trading is OFF and the account is flat.");
+                       "Account-wide policy maintenance is required with trading OFF and the account flat.");
    else if(!InpAllowDemoTrading)
-      SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
+      SetTradingStatus("New entries are OFF on this chart instance. Existing positions continue to be managed.");
    else
      {
       string permission_reason="";
       if(!TradingPermissionsReady(permission_reason))
          SetTradingStatus(permission_reason);
       else if(!InpBrokerCostsReviewed)
-         SetTradingStatus("Broker costs are not confirmed. Enter the reserve and mark Broker Costs Reviewed.");
+         SetTradingStatus("Broker costs for this symbol have not been reviewed on this chart.");
       else if(!g_shared_policy_ready)
-         SetTradingStatus("Shared account risk policy is not ready. Check the Experts log.");
+         SetTradingStatus("Shared account safety policy is not ready. Check the Experts log.");
      }
    UpdateStatusPanel();
   }
+
 //+------------------------------------------------------------------+
