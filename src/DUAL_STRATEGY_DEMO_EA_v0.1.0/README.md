@@ -26,7 +26,7 @@ The exact lot requested is accepted or denied; it is never silently rounded down
 
 ## Orphaned submission recovery
 
-A SUBMITTED/UNKNOWN reservation can survive a terminal restart before MT5 exposes a position ID. **Reconcile Unconfirmed Submissions** is a one-time owner action for this case. After its configurable grace period (60 seconds default), it checks live positions/orders and broker history. It binds any found position/deal ID and keeps the reservation active until fully reconciled. It releases only when no live exposure and no deal/fill evidence exists, or a historical rejected/cancelled/expired order has unchanged remaining volume, and the owner confirms history was reviewed. It never force-clears a live order or position. A persistent HALT must be cleared separately after all reservations are RELEASED and the account is flat.
+A SUBMITTED/UNKNOWN reservation can survive a terminal restart before MT5 exposes a position ID. Detection automatically latches a shared account HALT, blocking both strategies on both charts. **Reconcile Unconfirmed Submissions** is a one-time owner action for this case. After its configurable grace period (60 seconds default), it checks live positions/orders and broker history. It binds any found position/deal ID and keeps the reservation active until fully reconciled. It releases only when no live exposure and no deal/fill evidence exists, or a historical rejected/cancelled/expired order has unchanged remaining volume, and the owner confirms history was reviewed. It never force-clears a live order or position. A persistent HALT must be cleared separately after all reservations are RELEASED and the account is flat.
 
 ## Account risk and ledger
 
