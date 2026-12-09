@@ -152,6 +152,10 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_tick_buffer.Add(g_tick_copy[i])", replay)
         self.assertIn("EvaluateSTR01();", replay)
         self.assertIn("EvaluateSTR02();", replay)
+        self.assertIn("latest_str01_candidate.source_quote_sequence==g_quote_sequence", replay)
+        self.assertIn("latest_str02_candidate.source_quote_sequence==g_quote_sequence", replay)
+        self.assertIn("STR01_SIGNAL_NOT_ACTIVE_ON_LATEST_QUOTE", replay)
+        self.assertIn("STR02_SIGNAL_NOT_ACTIVE_ON_LATEST_QUOTE", replay)
         self.assertIn("TICK_PROCESSING_FAULT_LATCHED_REINITIALISE_REQUIRED", self.expert)
         self.assertIn("g_tick_feed_fault_latched=true;", replay)
 
