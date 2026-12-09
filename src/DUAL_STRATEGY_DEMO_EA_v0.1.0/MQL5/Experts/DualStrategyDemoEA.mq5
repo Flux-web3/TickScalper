@@ -287,7 +287,6 @@ void ClearStrategySignal(SStrategySignal &signal,const string reason)
   {
    signal.active=false;
    signal.direction=0;
-   signal.atr=0.0;
    signal.signal_time=0;
    signal.source_tick_time_msc=0;
    signal.source_quote_sequence=0;
