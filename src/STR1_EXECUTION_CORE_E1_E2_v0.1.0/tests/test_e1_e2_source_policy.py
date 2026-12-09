@@ -717,5 +717,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                         submit.index("OrderCheck(request,check)"))
 
 
+    def test_ledger_has_no_fixed_intent_count_cap_and_fails_closed_on_memory_error(self):
+        self.assertNotIn("STR1_RISK_MAX_LEDGER_ROWS", GOVERNOR)
+        self.assertNotIn("ArraySize(rows)>=", GOVERNOR)
+        parser = GOVERNOR.split("bool ApplyLedgerLine", 1)[1].split("bool ReadLedger", 1)[0]
+        self.assertIn("ArrayResize(rows,n+1)", parser)
+        self.assertIn("LEDGER_MEMORY_ALLOCATION_FAILED", parser)
+        self.assertIn("LEDGER_DUPLICATE_INTENT", parser)
+
+
 if __name__ == "__main__":
     unittest.main()
