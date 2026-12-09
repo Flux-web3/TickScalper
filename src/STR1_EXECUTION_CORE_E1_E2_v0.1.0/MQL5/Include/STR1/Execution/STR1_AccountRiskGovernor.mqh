@@ -350,6 +350,21 @@ private:
            }
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
+      else if(action=="NO_FILL_RELEASE")
+        {
+         // This transition is reserved for the explicit owner recovery path.
+         // That path verifies there is no live position/order and no broker
+         // fill evidence after a minimum wait. A position identifier must
+         // never be discarded through this transition.
+         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
+             prior_state!=STR1_RESERVATION_UNKNOWN) ||
+            rows[index].position_identifier!=0 || event_position_id!=0)
+           {
+            reason="LEDGER_INVALID_NO_FILL_RELEASE_TRANSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_RELEASED;
+        }
       else
         {
          reason="LEDGER_UNKNOWN_EVENT_TYPE";
@@ -1493,6 +1508,251 @@ public:
         }
       CopyReservation(reservation,rows[found]);
       EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
+   // Recover a durable SUBMITTED/UNKNOWN reservation that never received
+   // a position identifier (for example, terminal restart during post-fill
+   // confirmation). This is deliberately owner-triggered and history-gated.
+   bool ReconcileUnconfirmedSubmission(const string symbol,const ulong magic,
+                                       const string operator_confirmation,
+                                       const int grace_seconds,string &reason)
+     {
+      reason="";
+      if(operator_confirmation!="CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED")
+        {
+         reason="EXPLICIT_OPERATOR_HISTORY_CONFIRMATION_REQUIRED";
+         return false;
+        }
+      if(!m_initialized || MQLInfoInteger(MQL_TESTER) ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
+         symbol=="" || magic==0 || grace_seconds<30)
+        {
+         reason="UNCONFIRMED_SUBMISSION_RECOVERY_INPUT_OR_DEMO_STATE_INVALID";
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0)
+        {
+         reason="BROKER_SERVER_TIME_UNAVAILABLE_FOR_SUBMISSION_RECOVERY";
+         return false;
+        }
+
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      int index=-1;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].state==STR1_RESERVATION_RELEASED ||
+            rows[i].symbol!=symbol || rows[i].magic_number!=magic)
+            continue;
+         if(index>=0)
+           {
+            reason="MULTIPLE_ACTIVE_RESERVATIONS_FOR_UNCONFIRMED_SUBMISSION";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         index=i;
+        }
+      if(index<0)
+        {
+         reason="NO_ACTIVE_RESERVATION_FOR_SYMBOL_MAGIC";
+         EndTransaction(lock_handle,ledger_handle);
+         return true;
+        }
+
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      if((row.state!=STR1_RESERVATION_SUBMITTED &&
+          row.state!=STR1_RESERVATION_UNKNOWN) ||
+         row.position_identifier!=0)
+        {
+         reason="RESERVATION_IS_NOT_AN_UNCONFIRMED_SUBMISSION_WITHOUT_POSITION_ID";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(now<row.created_at || now-row.created_at<grace_seconds)
+        {
+         reason="UNCONFIRMED_SUBMISSION_GRACE_PERIOD_NOT_ELAPSED";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // First check live positions. If one exists, bind its stable position ID
+      // to the reservation and leave it active for manual or normal exit
+      // reconciliation. Never free risk while the broker may hold exposure.
+      ulong live_position_id=0;
+      int live_position_matches=0;
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         ulong ticket=PositionGetTicket(p);
+         if(ticket==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_POSITION_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==magic)
+           {
+            live_position_matches++;
+            live_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+           }
+        }
+      if(live_position_matches>1 || (live_position_matches==1 && live_position_id==0))
+        {
+         reason="UNCONFIRMED_RECOVERY_MULTIPLE_OR_UNIDENTIFIABLE_LIVE_POSITIONS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(live_position_matches==1)
+        {
+         if(!AppendEvent(ledger_handle,"UNKNOWN",row,live_position_id,reason))
+           {
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         EndTransaction(lock_handle,ledger_handle);
+         reason="LIVE_POSITION_FOUND_AND_POSITION_ID_BOUND_RESERVATION_REMAINS_ACTIVE";
+         return true;
+        }
+
+      // A working order remains exposure even before a position is visible.
+      for(int o=0;o<OrdersTotal();o++)
+        {
+         ulong ticket=OrderGetTicket(o);
+         if(ticket==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_ORDER_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(OrderGetString(ORDER_SYMBOL)==symbol &&
+            (ulong)OrderGetInteger(ORDER_MAGIC)==magic)
+           {
+            reason="LIVE_ORDER_FOUND_RESERVATION_MUST_REMAIN_ACTIVE";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
+
+      if(!HistorySelect(row.created_at-2,now))
+        {
+         reason="UNCONFIRMED_RECOVERY_BROKER_HISTORY_UNAVAILABLE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // Match deal history by symbol, Magic Number and time after the intent.
+      // Any fill evidence must be reconciled to a stable position identifier;
+      // the method does not infer that an absent position means no fill.
+      ulong history_position_id=0;
+      int matching_deals=0;
+      for(int d=0;d<HistoryDealsTotal();d++)
+        {
+         ulong deal=HistoryDealGetTicket(d);
+         if(deal==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_HISTORY_DEAL_READ_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+            (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
+            (long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)<(long)row.created_at*1000-2000)
+            continue;
+         matching_deals++;
+         ulong deal_position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+         if(deal_position_id==0 ||
+            (history_position_id>0 && history_position_id!=deal_position_id))
+           {
+            reason="UNCONFIRMED_RECOVERY_DEAL_POSITION_ID_MISSING_OR_AMBIGUOUS";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         history_position_id=deal_position_id;
+        }
+
+      if(matching_deals>0)
+        {
+         if(!AppendEvent(ledger_handle,"UNKNOWN",row,history_position_id,reason))
+           {
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         string history_reason="";
+         if(VerifyFlatHistory(history_position_id,symbol,magic,history_reason))
+           {
+            if(!AppendEvent(ledger_handle,"RELEASE",row,history_position_id,reason))
+              {
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+            EndTransaction(lock_handle,ledger_handle);
+            reason="MATCHED_BROKER_POSITION_HISTORY_FULLY_RECONCILED_AND_RESERVATION_RELEASED";
+            return true;
+           }
+         EndTransaction(lock_handle,ledger_handle);
+         reason="BROKER_DEAL_FOUND_POSITION_ID_BOUND_BUT_HISTORY_NOT_FULLY_FLAT: "+history_reason;
+         return false;
+        }
+
+      // No deals were found. A matching historical order may be released only
+      // when its broker state proves it was rejected, cancelled or expired.
+      int matching_history_orders=0;
+      bool definitive_no_fill_order=false;
+      for(int h=0;h<HistoryOrdersTotal();h++)
+        {
+         ulong order=HistoryOrderGetTicket(h);
+         if(order==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_HISTORY_ORDER_READ_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(HistoryOrderGetString(order,ORDER_SYMBOL)!=symbol ||
+            (ulong)HistoryOrderGetInteger(order,ORDER_MAGIC)!=magic ||
+            (datetime)HistoryOrderGetInteger(order,ORDER_TIME_SETUP)<row.created_at-2)
+            continue;
+         matching_history_orders++;
+         ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order,ORDER_STATE);
+         definitive_no_fill_order=(order_state==ORDER_STATE_REJECTED ||
+                                   order_state==ORDER_STATE_CANCELED ||
+                                   order_state==ORDER_STATE_EXPIRED);
+         if(!definitive_no_fill_order)
+           {
+            reason="HISTORICAL_ORDER_STATE_DOES_NOT_PROVE_NO_FILL";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
+      if(matching_history_orders>1)
+        {
+         reason="MULTIPLE_HISTORICAL_ORDERS_MATCH_UNCONFIRMED_RESERVATION";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // A clean, successfully selected history window with no deal/order, or
+      // one definitively rejected/cancelled/expired order and no deals, allows
+      // this explicit owner action to release the no-fill reservation.
+      if(!AppendEvent(ledger_handle,"NO_FILL_RELEASE",row,0,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      EndTransaction(lock_handle,ledger_handle);
+      reason=(matching_history_orders==1 ?
+              "DEFINITIVE_NO_FILL_ORDER_HISTORY_CONFIRMED_RESERVATION_RELEASED" :
+              "NO_POSITION_ORDER_OR_DEAL_FOUND_AFTER_GRACE_AND_OPERATOR_HISTORY_CONFIRMATION_RESERVATION_RELEASED");
       return true;
      }
 
