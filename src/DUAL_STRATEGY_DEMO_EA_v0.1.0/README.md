@@ -1,4 +1,4 @@
-# TickScalper Dual Strategy DEMO EA v0.1.1
+# TickScalper Dual Strategy DEMO EA v0.1.2
 
 Private MT5 owner-test EA with two independently switchable strategies:
 
@@ -16,12 +16,12 @@ The exact lot requested is accepted or denied; it is never silently rounded down
 ## Execution behaviour
 
 - Request/Instant entries require FOK and enforce configured deviation before submission.
-- Market entries are accepted only when the symbol advertises FOK support. The broker chooses the fill price; the actual fill deviation is checked after execution.
+- Market entries prefer FOK and fall back to IOC only when the symbol advertises IOC. A partial IOC fill becomes UNKNOWN plus shared HALT and requires operator reconciliation.
 - Post-fill confirmation is non-blocking. Each strategy keeps a separate pending record, checked on incoming ticks and the management timer. Timeout defaults to 3 seconds and is editable.
 - The position/strategy management timer defaults to 500 ms and is editable (minimum 100 ms). Lower intervals improve responsiveness but use more CPU.
 - Both broker-side SL and TP are verified against the approved request. If either does not match, the reservation becomes UNKNOWN and a persistent HALT is raised. Do not assume protection; inspect the actual position and manually close it if a protective level is missing or wrong.
 - A fill outside actual deviation/risk allowance also becomes UNKNOWN/HALT. The EA does not blindly retry or automatically liquidate uncertain fills.
-- Risk-reducing closes are not blocked by the entry spread ceiling; fresh quote, permissions and FOK remain required.
+- Risk-reducing closes are not blocked by the entry spread ceiling; fresh quote, permissions and broker-supported FOK-preferred/IOC-fallback filling remain required. Partial IOC closes are never automatically retried.
 - Daily loss is a broker-server-day entry gate. It does not close positions or create a persistent HALT.
 
 ## Orphaned submission recovery

@@ -275,7 +275,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("max_spread_points", close)
         self.assertNotIn("(tick.ask-tick.bid)/point>", close)
         self.assertIn("max_quote_age_seconds", close)
-        self.assertIn("FokAllowed(symbol)", close)
+        self.assertIn("SelectSupportedFillMode(symbol,close_fill_mode", close)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
         self.assertNotIn("max_spread_points,max_quote_age_seconds", self.expert)
 
@@ -287,16 +287,22 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
         self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", clear)
 
-    def test_broker_execution_mode_preflight_supports_tickmill_market_mode_safely(self):
+    def test_broker_execution_mode_preflight_supports_tickmill_market_ioc_safely(self):
         self.assertIn("SYMBOL_TRADE_EXEMODE", self.expert)
         self.assertIn("SYMBOL_FILLING_MODE", self.expert)
         self.assertIn("BROKER SYMBOL PREFLIGHT", self.expert)
         self.assertIn("BROKER SYMBOL ENTRY BLOCK", self.expert)
-        self.assertIn("Market Execution is enabled with FOK", self.expert)
+        self.assertIn("IOC_available=%s", self.expert)
+        self.assertIn("selected_fill=%s", self.expert)
+        self.assertIn("Market Execution uses broker-supported IOC", self.expert)
         self.assertIn("post_fill_deviation_guard=YES", self.expert)
-        self.assertIn("SupportedEntryExecutionMode", self.adapter)
+        self.assertIn("GetSupportedFillMode", self.expert)
+        self.assertIn("SelectSupportedFillMode", self.adapter)
         self.assertIn("EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED", self.adapter)
-        self.assertIn("FokAllowed(intent.symbol)", self.adapter)
+        self.assertIn("MARKET_EXECUTION_HAS_NO_SUPPORTED_FOK_OR_IOC_FILL_MODE", self.adapter)
+        self.assertIn("SYMBOL_FILLING_IOC", self.adapter)
+        self.assertIn("IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION", self.adapter)
+        self.assertIn("IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION", self.adapter)
 
     def test_margin_ceiling_uses_saved_equity_reference_pre_and_post_fill(self):
         self.assertIn("available_margin=policy.reference_equity*policy.max_margin_use_percent_equity/100.0-margin_used", self.governor)
@@ -309,7 +315,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("InpMaxOpenPositions=4;      // Maximum total account positions", self.expert)
         self.assertIn("PositionsTotal()", self.expert)
         self.assertIn("Position cap (incl. active reservations)", self.expert)
-        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.1", self.expert)
+        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.2", self.expert)
         self.assertIn("now-opened_at>(long)max_hold_minutes*60", self.expert)
 
     def test_pre_submission_rechecks_daily_loss_and_does_not_create_persistent_halt(self):
@@ -386,7 +392,11 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("InpUnconfirmedSubmissionGraceSeconds<30", self.expert)
         self.assertIn("maintenance_actions>1", self.expert)
         self.assertIn("g_governor.ReconcileUnconfirmedSubmission(", self.expert)
-        self.assertIn("InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)", self.expert)
+        self.assertIn("ea_master_enabled=InpAllowDemoTrading", self.expert)
+        self.assertIn("terminal_algo_enabled=(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)", self.expert)
+        self.assertIn("chart_algo_permission=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED)", self.expert)
+        self.assertIn("EA Inputs > Allow DEMO Trading", self.expert)
+        self.assertIn("MT5 main-toolbar Algo Trading", self.expert)
         self.assertIn("UNCONFIRMED SUBMISSION RECONCILIATION", self.expert)
         manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
         self.assertIn("reservation.position_identifier==0", manager)

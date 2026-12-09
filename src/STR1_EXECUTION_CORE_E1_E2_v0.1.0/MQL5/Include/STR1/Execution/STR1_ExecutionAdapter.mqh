@@ -55,24 +55,40 @@ private:
       return true;
      }
 
-   bool FokAllowed(const string symbol)
+   bool SelectSupportedFillMode(const string symbol,
+                                ENUM_ORDER_TYPE_FILLING &fill_mode,
+                                bool &price_bounded,string &reason)
      {
+      reason="";
       long execution=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
       long modes=SymbolInfoInteger(symbol,SYMBOL_FILLING_MODE);
-      return(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
-             execution==SYMBOL_TRADE_EXECUTION_INSTANT ||
-             (modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
-     }
-
-   bool SupportedEntryExecutionMode(const string symbol,bool &price_bounded)
-     {
-      long execution=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
       price_bounded=(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
                      execution==SYMBOL_TRADE_EXECUTION_INSTANT);
-      // Market execution is supported only with FOK. Its fill price is chosen
-      // by the broker, so the deviation input is a post-fill guard there, not
-      // a guaranteed pre-fill cap. Exchange execution remains unsupported.
-      return(price_bounded || execution==SYMBOL_TRADE_EXECUTION_MARKET);
+      // Request/Instant allow FOK independently of symbol fill flags.
+      if(price_bounded)
+        {
+         fill_mode=ORDER_FILLING_FOK;
+         return true;
+        }
+      if(execution!=SYMBOL_TRADE_EXECUTION_MARKET)
+        {
+         reason="EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED";
+         return false;
+        }
+      // Market execution requires an advertised fill flag. Prefer FOK;
+      // use IOC only when the broker explicitly advertises IOC support.
+      if((modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK)
+        {
+         fill_mode=ORDER_FILLING_FOK;
+         return true;
+        }
+      if((modes & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC)
+        {
+         fill_mode=ORDER_FILLING_IOC;
+         return true;
+        }
+      reason="MARKET_EXECUTION_HAS_NO_SUPPORTED_FOK_OR_IOC_FILL_MODE";
+      return false;
      }
 
    bool TradePermissions(string &reason)
@@ -151,17 +167,11 @@ private:
       MqlTick tick;
       double entry=0.0;
       if(!CurrentQuote(intent,policy,tick,entry,reason)) return false;
+      ENUM_ORDER_TYPE_FILLING selected_fill_mode=ORDER_FILLING_FOK;
       bool price_bounded_execution=false;
-      if(!SupportedEntryExecutionMode(intent.symbol,price_bounded_execution))
-        {
-         reason="EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED";
+      if(!SelectSupportedFillMode(intent.symbol,selected_fill_mode,
+                                  price_bounded_execution,reason))
          return false;
-        }
-      if(!FokAllowed(intent.symbol))
-        {
-         reason="FOK_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE";
-         return false;
-        }
 
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
       double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
@@ -273,7 +283,7 @@ private:
       request.tp=intent.take_profit_price;
       request.deviation=(price_bounded_execution ?
                          (ulong)policy.max_entry_deviation_points : 0);
-      request.type_filling=ORDER_FILLING_FOK;
+      request.type_filling=selected_fill_mode;
       request.type_time=ORDER_TIME_GTC;
       request.comment="S1_"+StringSubstr(intent.intent_id,0,24);
       // Preserve the exact millisecond timestamp of the quote used to build
@@ -319,6 +329,13 @@ private:
 
 public:
    CSTR1ExecutionAdapter(void) {}
+
+   bool GetSupportedFillMode(const string symbol,
+                             ENUM_ORDER_TYPE_FILLING &fill_mode,
+                             bool &price_bounded,string &reason)
+     {
+      return SelectSupportedFillMode(symbol,fill_mode,price_bounded,reason);
+     }
 
    bool SubmitMarketOnce(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
                          const STR1_RiskDecision &decision,
@@ -423,8 +440,25 @@ public:
          return true;
         }
 
+      if(result.retcode==TRADE_RETCODE_DONE_PARTIAL)
+        {
+         // A partial IOC execution is not a successful full order. Preserve
+         // the reservation, halt both charts and require operator review.
+         string state_reason="",halt_reason="";
+         bool unknown_saved=governor.MarkUnknown(intent.intent_id,state_reason);
+         bool halt_saved=governor.EnableMasterKillSwitch(
+                            "MARKET_IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION",
+                            halt_reason);
+         report.state=STR1_EXEC_UNKNOWN;
+         report.reconciliation_note="IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION_NO_AUTOMATIC_RETRY";
+         reason=StringFormat("IOC entry partially filled: requested=%.8f filled=%.8f; reservation retained; UNKNOWN=%s (%s); shared HALT=%s (%s). Inspect actual position and server-side SL/TP; do not retry.",
+                             report.requested_volume,report.filled_volume,
+                             (unknown_saved?"true":"false"),state_reason,
+                             (halt_saved?"true":"false"),halt_reason);
+         return false;
+        }
+
       if(!api_ok || result.retcode==TRADE_RETCODE_PLACED ||
-         result.retcode==TRADE_RETCODE_DONE_PARTIAL ||
          (result.retcode!=TRADE_RETCODE_DONE &&
           !IsDefinitiveRejectionRetcode(result.retcode)))
         {
@@ -574,10 +608,9 @@ public:
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          return false;
         }
-      // Closing reduces exposure. Never apply the entry spread ceiling to
-      // an exit: a spread expansion must not itself prevent risk reduction.
-      // A fresh, valid quote and broker-supported FOK remain mandatory to
-      // avoid stale-price requests and ambiguous partial close outcomes.
+      // Closing reduces exposure. Never apply the entry spread ceiling.
+      // Market prefers FOK and falls back to broker-advertised IOC.
+      // Partial IOC closes become UNKNOWN/HALTED and are never auto-retried.
       // A server-side SL remains mandatory for entry and post-fill acceptance.
 
       MqlTick tick;
@@ -587,10 +620,16 @@ public:
          !MathIsValidNumber(point) || point<=0.0 ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
          (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>max_quote_age_seconds ||
-         !FokAllowed(symbol))
+         (long)TimeTradeServer()-(long)tick.time>max_quote_age_seconds)
         {
-         reason="CLOSE_QUOTE_INVALID_OR_FOK_UNAVAILABLE";
+         reason="CLOSE_QUOTE_INVALID_OR_STALE";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+      ulong close_position_identifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+      if(close_position_identifier==0)
+        {
+         reason="CLOSE_POSITION_IDENTIFIER_UNAVAILABLE";
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          return false;
         }
@@ -603,15 +642,21 @@ public:
       request.symbol=symbol;
       request.volume=PositionGetDouble(POSITION_VOLUME);
       request.type=(pos_type==POSITION_TYPE_BUY?ORDER_TYPE_SELL:ORDER_TYPE_BUY);
-      long execution_mode=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
-      bool price_bounded_close=(execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
-                                execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
+      ENUM_ORDER_TYPE_FILLING close_fill_mode=ORDER_FILLING_FOK;
+      bool price_bounded_close=false;
+      if(!SelectSupportedFillMode(symbol,close_fill_mode,
+                                  price_bounded_close,reason))
+        {
+         reason="CLOSE_FILL_MODE_UNAVAILABLE_"+reason;
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
       // Market Execution ignores price/deviation for TRADE_ACTION_DEAL.
       // Request/Instant require the current opposite-side quote and deviation.
       request.price=(price_bounded_close ?
                      (pos_type==POSITION_TYPE_BUY?tick.bid:tick.ask) : 0.0);
       request.deviation=(price_bounded_close ? deviation_points : 0);
-      request.type_filling=ORDER_FILLING_FOK;
+      request.type_filling=close_fill_mode;
       request.type_time=ORDER_TIME_GTC;
       request.comment="STR1_CLOSE";
 
@@ -660,8 +705,26 @@ public:
          report.reconciliation_note="CLOSE_DONE_RECONCILE_POSITION_AND_HISTORY";
          return true;
         }
+      if(result.retcode==TRADE_RETCODE_DONE_PARTIAL)
+        {
+         // Keep the partial close locked as UNKNOWN and halt both charts.
+         // The remaining volume must be measured before any operator action.
+         string state_reason="",halt_reason="";
+         bool unknown_saved=governor.MarkUnknown(intent_id,state_reason,
+                                                 close_position_identifier);
+         bool halt_saved=governor.EnableMasterKillSwitch(
+                            "MARKET_IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION",
+                            halt_reason);
+         report.state=STR1_EXEC_UNKNOWN;
+         report.reconciliation_note="IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION_NO_AUTOMATIC_RETRY";
+         reason=StringFormat("IOC close partially filled: requested=%.8f filled=%.8f; reservation retained; UNKNOWN=%s (%s); shared HALT=%s (%s). Inspect remaining position/history; do not retry automatically.",
+                             request.volume,report.filled_volume,
+                             (unknown_saved?"true":"false"),state_reason,
+                             (halt_saved?"true":"false"),halt_reason);
+         return false;
+        }
+
       if(!sent || result.retcode==TRADE_RETCODE_PLACED ||
-         result.retcode==TRADE_RETCODE_DONE_PARTIAL ||
          (result.retcode!=TRADE_RETCODE_DONE &&
           !IsDefinitiveRejectionRetcode(result.retcode)))
         {

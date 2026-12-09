@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Dual Strategy DEMO EA v0.1.1                         |
+//| TickScalper Dual Strategy DEMO EA v0.1.2                         |
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.001"
-#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.1; not community or LIVE approved."
+#property version   "1.002"
+#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.2; not community or LIVE approved."
 // Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
 
 // This compile-time bypass is intentionally defined only in this private
@@ -1092,22 +1092,31 @@ int OnInit(void)
    // of leaving the owner to wait for a candidate before seeing the blocker.
    long symbol_execution_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
    long symbol_filling_modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
-   bool request_or_instant=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
-                            symbol_execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
    bool market_execution=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_MARKET);
-   bool fok_available=(request_or_instant ||
-                       (symbol_filling_modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
-   bool entry_execution_compatible=((request_or_instant || market_execution) && fok_available);
-   bool pre_fill_deviation_enforced=request_or_instant;
-   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d FOK_available=%s pre_fill_deviation_enforced=%s post_fill_deviation_guard=YES entry_compatible=%s",
+   bool fok_available=((symbol_filling_modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
+   bool ioc_available=((symbol_filling_modes & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC);
+   ENUM_ORDER_TYPE_FILLING selected_fill_mode=ORDER_FILLING_FOK;
+   bool pre_fill_deviation_enforced=false;
+   string preflight_reason="";
+   bool entry_execution_compatible=g_adapter.GetSupportedFillMode(
+      _Symbol,selected_fill_mode,pre_fill_deviation_enforced,preflight_reason);
+   string selected_fill_name=(entry_execution_compatible ?
+                             (selected_fill_mode==ORDER_FILLING_IOC ? "IOC" : "FOK") :
+                             "UNSUPPORTED");
+   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d FOK_available=%s IOC_available=%s selected_fill=%s pre_fill_deviation_enforced=%s post_fill_deviation_guard=YES entry_compatible=%s",
                _Symbol,(int)symbol_execution_mode,(int)symbol_filling_modes,
                (fok_available ? "YES" : "NO"),
+               (ioc_available ? "YES" : "NO"),
+               selected_fill_name,
                (pre_fill_deviation_enforced ? "YES" : "NO"),
                (entry_execution_compatible ? "YES" : "NO"));
-   if(market_execution && entry_execution_compatible)
-      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution is enabled with FOK. The broker chooses the fill price; Max Entry Deviation is checked against the actual fill after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; broker-side SL/TP is required.");
+   if(market_execution && entry_execution_compatible &&
+      selected_fill_mode==ORDER_FILLING_IOC)
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported IOC because FOK is unavailable. IOC may partially fill; a partial entry or close remains UNKNOWN, latches shared HALT and requires operator reconciliation. No automatic retry or silent resizing is performed. Broker-selected fill price is checked after execution; server-side SL/TP must be verified.");
+   else if(market_execution && entry_execution_compatible)
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported FOK. The broker chooses the fill price; Max Entry Deviation is checked against the actual fill after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; broker-side SL/TP is required.");
    else if(!entry_execution_compatible)
-      Print("BROKER SYMBOL ENTRY BLOCK: this build requires Request/Instant with FOK, or Market Execution with an explicit FOK symbol flag. Exchange, unknown and Market-without-FOK modes are not supported.");
+      PrintFormat("BROKER SYMBOL ENTRY BLOCK: %s",preflight_reason);
 
    if(!g_tick_buffer.Init(InpTickBufferCapacity))
      {
@@ -1148,8 +1157,15 @@ int OnInit(void)
 
    if(InpClearPersistentEmergencyHalt)
      {
-      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
-         g_maintenance_action_message="Emergency halt NOT cleared. Turn OFF Allow DEMO Trading and MT5 global Algo Trading first.";
+      bool ea_master_enabled=InpAllowDemoTrading;
+      bool terminal_algo_enabled=(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED);
+      bool chart_algo_permission=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED);
+      if(ea_master_enabled || terminal_algo_enabled)
+         g_maintenance_action_message=StringFormat(
+            "Emergency HALT NOT cleared. EA Inputs > Allow DEMO Trading=%s; MT5 main-toolbar Algo Trading=%s; this chart's EA trade permission=%s. Set the first two to OFF, then reinitialise this chart. The separate EA Properties > Allow Algo Trading checkbox is not the EA Inputs master switch.",
+            (ea_master_enabled ? "ON" : "OFF"),
+            (terminal_algo_enabled ? "ON" : "OFF"),
+            (chart_algo_permission ? "ON" : "OFF"));
       else if(!g_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason))
          g_maintenance_action_message="Emergency halt NOT cleared: "+reason+
                                       ". Resolve the cause, flatten all positions/orders and reconcile all EA reservations first.";

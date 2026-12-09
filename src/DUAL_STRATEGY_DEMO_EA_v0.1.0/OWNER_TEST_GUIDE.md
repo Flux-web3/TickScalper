@@ -2,7 +2,7 @@
 
 ## Important
 
-Owner-test revision **0.1.1** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. PR #19 remains private, draft, open and unmerged.
+Owner-test revision **0.1.2** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. PR #19 remains private, draft, open and unmerged.
 
 The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running beside the newer `DualStrategyDemoEA`, including on an extra XAUUSD H1 chart. Remove every old instance before installing the matching new build. Do not run old and new versions together.
 
@@ -63,8 +63,9 @@ Apply preserves saved equity. **Reset Risk Reference to Current Equity** is sepa
 Check **BROKER SYMBOL PREFLIGHT** in each chart's Experts log. Both must report `entry_compatible=YES`.
 
 - **Request/Instant + FOK:** configured deviation is checked before submission and again after fill.
-- **Market + explicit FOK symbol flag:** supported. The broker chooses the fill price, so deviation is not guaranteed before fill. The EA checks quote drift before sending and validates actual fill deviation after the position appears.
-- **Market without FOK, Exchange or unknown mode:** blocked.
+- **Market + explicit FOK symbol flag:** supported and preferred. Market fill deviation is checked after the fill, not guaranteed before it.
+- **Market + IOC only:** supported when `SYMBOL_FILLING_IOC` is advertised. IOC may partially execute. A partial entry or close becomes UNKNOWN, shared HALT is latched, and automatic retry/remainder execution is disabled. Inspect the actual position, broker history and server-side SL/TP before manual reconciliation.
+- **Market with neither FOK nor IOC, Exchange or unknown mode:** blocked. Both charts must report `entry_compatible=YES` and show the selected fill mode.
 
 After a successful request, confirmation runs without pausing the chart: STR-01 and STR-02 each have a separate pending state, checked on incoming ticks and the management timer. The confirmation timeout is editable (3 seconds default); the actual timeout action is processed on the next tick/timer event.
 
@@ -90,7 +91,16 @@ The success text **ACTION_COMPLETE** means the recovery scan ran; it does not al
 
 The daily P&L window uses the broker-server day and includes closed trading P&L/costs plus current floating losses across the account. Floating gains do not offset realised losses, so an older overnight loss can trigger the daily stop early. Reaching the threshold blocks new entries for the rest of that broker day; it does not close existing positions or create a persistent HALT.
 
-A persistent HALT is for serious execution/reconciliation defects, including an orphaned SUBMITTED/UNKNOWN reservation with no position ID. It blocks new entries for both strategies. Clear it only after the cause is resolved, the account is flat, no orders remain and every reservation is RELEASED. Turn global Algo Trading and both chart master switches OFF; use **Clear Persistent Emergency Halt** on one chart only, confirm success, turn it OFF and reinitialise both charts.
+A persistent HALT is for serious execution/reconciliation defects, including an orphaned SUBMITTED/UNKNOWN reservation or partial IOC execution. It blocks new entries for both strategies. Clear it only after the cause is resolved, the account is flat, no orders remain and every reservation is RELEASED.
+
+To clear it safely:
+1. Inspect both symbols' positions, active orders and history. Reconcile every unknown/partial submission and close lifecycle; never force-clear an unresolved position or reservation.
+2. Turn OFF **Allow DEMO Trading** in the EA **Inputs** on both charts.
+3. Turn OFF the separate **MT5 main-toolbar Algo Trading** button. The chart's EA Properties **Allow Algo Trading** checkbox is a third permission; changing only that checkbox will not satisfy the halt-clear guard.
+4. With the account flat, no pending orders and all reservations RELEASED, set **Clear Persistent Emergency Halt** ON on one chart only and reinitialise that chart.
+5. Read the exact `EMERGENCY HALT MAINTENANCE` result. If it reports active positions/orders/reservations, stop and resolve them; do not force-clear.
+6. Turn **Clear Persistent Emergency Halt** OFF and reinitialise both charts. Keep global Algo Trading OFF until both charts reload cleanly and the shared HALT is no longer reported.
+
 
 ## 7. Enable and test
 
@@ -98,7 +108,7 @@ New orders require Allow DEMO Trading ON on both charts, Allow Algo Trading chec
 
 Test in this order: STR-01 alone, STR-02 alone, then both together on EURUSD and XAUUSD. No signal is not a failed order. STR-02 waits for the next completed M1 candle after attach/restart. Do not force trades, duplicate orders or retry uncertain outcomes.
 
-Pending account orders and unprotected/unmeasurable external positions block new entries. This is intentional account-wide protection. A close is not blocked by the entry spread ceiling, but still needs a fresh quote, permissions and FOK.
+Pending account orders and unprotected/unmeasurable external positions block new entries. This is intentional account-wide protection. A close is not blocked by the entry spread ceiling, but still needs a fresh quote and permissions. It uses broker-supported FOK-preferred/IOC-fallback mode. Partial IOC closes lock the reservation, raise shared HALT and are never auto-retried.
 
 ## 8. Evidence and release boundary
 
