@@ -1130,44 +1130,65 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    // ledger replay on every quote. The durable reservation is refreshed on the
    // timer (and whenever the owned position identity changes).
    static ulong cached_ticket_str1=0,cached_ticket_str2=0;
-   static STR1_Reservation cached_str1,cached_str2;
-   static bool cached_str1_valid=false,cached_str2_valid=false;
-   ulong &cached_ticket=(strategy_id=="STR1" ? cached_ticket_str1 : cached_ticket_str2);
-   STR1_Reservation &cached_reservation=(strategy_id=="STR1" ? cached_str1 : cached_str2);
-   bool &cached_valid=(strategy_id=="STR1" ? cached_str1_valid : cached_str2_valid);
+   static STR1_Reservation cached_reservation_str1,cached_reservation_str2;
+   static bool cached_valid_str1=false,cached_valid_str2=false;
 
-   if(has_position && cached_valid &&
-      cached_ticket==ticket &&
-      cached_reservation.position_identifier==position_identifier)
+   bool cache_hit=false;
+   if(strategy_id=="STR1")
+      cache_hit=(cached_valid_str1 && cached_ticket_str1==ticket &&
+                 cached_reservation_str1.position_identifier==position_identifier);
+   else
+      cache_hit=(cached_valid_str2 && cached_ticket_str2==ticket &&
+                 cached_reservation_str2.position_identifier==position_identifier);
+
+   if(has_position && cache_hit)
      {
-      CopyReservation(reservation,cached_reservation);
+      if(strategy_id=="STR1")
+         reservation=cached_reservation_str1;
+      else
+         reservation=cached_reservation_str2;
       has_reservation=true;
      }
    else
      {
       bool force_refresh=(!has_position || last_reservation_check==0 ||
                           now<last_reservation_check || now-last_reservation_check>=1);
-      if(force_refresh)
+      if(!force_refresh)
+         return;
+
+      last_reservation_check=now;
+      has_reservation=g_governor.FindActiveReservationForPosition(_Symbol,magic,
+                                                                   reservation,reason);
+      if(has_position && has_reservation &&
+         reservation.position_identifier==position_identifier &&
+         reservation.state==STR1_RESERVATION_VISIBLE)
         {
-         last_reservation_check=now;
-         has_reservation=g_governor.FindActiveReservationForPosition(_Symbol,magic,
-                                                                      reservation,reason);
-         if(has_position && has_reservation &&
-            reservation.position_identifier==position_identifier &&
-            reservation.state==STR1_RESERVATION_VISIBLE)
+         if(strategy_id=="STR1")
            {
-            CopyReservation(cached_reservation,reservation);
-            cached_ticket=ticket;
-            cached_valid=true;
+            cached_reservation_str1=reservation;
+            cached_ticket_str1=ticket;
+            cached_valid_str1=true;
            }
-         else if(!has_position)
+         else
            {
-            cached_valid=false;
-            cached_ticket=0;
+            cached_reservation_str2=reservation;
+            cached_ticket_str2=ticket;
+            cached_valid_str2=true;
            }
         }
-      else
-         return;
+      else if(!has_position)
+        {
+         if(strategy_id=="STR1")
+           {
+            cached_valid_str1=false;
+            cached_ticket_str1=0;
+           }
+         else
+           {
+            cached_valid_str2=false;
+            cached_ticket_str2=0;
+           }
+        }
      }
 
    if(!has_reservation && reason!="")
@@ -1289,7 +1310,10 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
                                        max_quote_age_seconds,
                                        g_governor,report,close_reason))
      {
-      cached_valid=false;
+      if(strategy_id=="STR1")
+         cached_valid_str1=false;
+      else
+         cached_valid_str2=false;
       PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s estimated_net=%.2f %s threshold=%.2f",
                   strategy_id,reservation.intent_id,ticket,exit_reason,
                   estimated_net_profit,g_currency,profit_exit_threshold);
