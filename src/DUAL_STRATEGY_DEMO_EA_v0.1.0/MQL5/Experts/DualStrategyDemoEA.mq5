@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Tick-Driven Dual DEMO EA v0.1.5                      |
+//| TickScalper Tick-Driven Dual DEMO EA v0.1.6                      |
 //| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.005"
-#property description "Independent per-chart tick-scalping strategies for Tickmill DEMO; owner-test revision 0.1.5."
+#property version   "1.006"
+#property description "Per-chart tick scalping with editable stop and tick-reversal exits for Tickmill DEMO; owner-test revision 0.1.6."
 // Account-wide daily loss remains a fixed shared safeguard; strategy and execution controls are chart-local.
 
 // This compile-time bypass is intentionally defined only in this private
@@ -66,12 +66,21 @@ input int    InpSTR02SetupMaxAgeMilliseconds=3000;
 input int    InpSTR02CooldownMilliseconds=1000;
 
 input group "06 - Initial Stop, Trailing Stop and Time Exit (per chart)"
-input double InpInitialStopTicks=25.0; // Initial server-side SL; no fixed take-profit is sent.
+input double InpInitialStopTicks=0.0; // 0=AUTO (EURUSD 10, XAUUSD 100 trade ticks); >0 overrides this chart only.
 input double InpTrailingActivationTicks=12.0; // Begin trailing after this much unrealised price movement.
 input double InpTrailingDistanceTicks=8.0; // Keep the stop this many trade ticks behind Bid/Ask.
 input double InpTrailingStepTicks=2.0; // Only submit a modification when SL improves by at least this step.
 input int    InpTrailingMinModifyIntervalMs=100;
 input int    InpMaxHoldSeconds=60; // Failsafe time exit; trailing stop is the primary exit mechanism.
+input bool   InpEnableReversalExit=true; // Independently detect adverse tick reversals for identified positions.
+input int    InpReversalExitLookbackChanges=6; // Recent quote changes required to assess reversal.
+input double InpReversalExitMinAdverseDisplacementTicks=4.0; // Minimum displacement against the open position.
+input double InpReversalExitMinDirectionalPersistence=0.65; // Minimum directional consistency of the reversal.
+input double InpReversalExitMinAdverseVelocityTicksPerSecond=2.0; // Minimum adverse tick velocity.
+input double InpReversalExitMaxSpreadTicks=20.0; // Reject reversal readings during unusually wide spreads.
+input long   InpReversalExitMaxIntertickGapMs=500;
+input long   InpReversalExitMaxFeatureHorizonMs=2000;
+input int    InpReversalExitRetryIntervalMs=250; // Retry risk-validated close checks at a bounded interval.
 
 input group "07 - Account Maintenance (normally leave OFF)"
 input bool   InpApplyUpdatedRiskSettings=false; // Rebind only account-wide cost reserve / safety policy while flat.
@@ -129,6 +138,10 @@ CFeatureEngine           g_feature_engine;
 CTickMomentumStrategy    g_str01_engine;
 SFeatureSnapshot         g_str01_features;
 SFeatureSnapshot         g_str02_features;
+bool                     g_str01_reversal_exit_latched=false;
+bool                     g_str02_reversal_exit_latched=false;
+string                   g_str01_reversal_exit_reason="";
+string                   g_str02_reversal_exit_reason="";
 SSTR1Decision            g_str01_core_decision;
 SStrategySignal          g_str01_signal;
 SStrategySignal          g_str02_signal;
@@ -157,6 +170,7 @@ string g_company="";
 string g_server="";
 string g_currency="";
 double g_trade_tick_size=0.0;
+double g_initial_stop_ticks=0.0;
 ulong  g_quote_sequence=0;
 ulong  g_intent_sequence=0;
 datetime g_last_str01_entry=0;
@@ -164,8 +178,8 @@ datetime g_last_str02_entry=0;
 datetime g_last_policy_refresh_time=0;
 bool g_shared_policy_ready=false;
 bool g_initialised=false;
-datetime g_last_str01_reservation_check=0;
-datetime g_last_str02_reservation_check=0;
+ulong g_last_str01_reservation_check_ms=0;
+ulong g_last_str02_reservation_check_ms=0;
 string g_str01_last_manager_error="";
 string g_str02_last_manager_error="";
 string g_str01_trailing_error="";
@@ -264,10 +278,13 @@ void UpdateStatusPanel(void)
    panel+="This chart spread cap: "+DoubleToString(InpMaxSpreadTicks,1)+" ticks";
    panel+=" | OnTick processing limit: "+(string)InpMaxEntryQuoteAgeMs+" ms";
    panel+=" | Entry deviation: "+(string)InpMaxEntryDeviationPoints+" points\n";
-   panel+="Initial SL: "+DoubleToString(InpInitialStopTicks,1)+" ticks";
+   panel+="Initial SL: "+DoubleToString(g_initial_stop_ticks,1)+" trade ticks ("+(InpInitialStopTicks>0.0 ? "CHART OVERRIDE" : "SYMBOL AUTO")+")";
    panel+=" | Trail: activate "+DoubleToString(InpTrailingActivationTicks,1);
    panel+=" / distance "+DoubleToString(InpTrailingDistanceTicks,1);
    panel+=" / step "+DoubleToString(InpTrailingStepTicks,1)+" ticks";
+   panel+=" | Reversal exit: "+(InpEnableReversalExit ? "ON" : "OFF")+" (lookback "+(string)InpReversalExitLookbackChanges+", adverse "+DoubleToString(InpReversalExitMinAdverseDisplacementTicks,1)+" ticks)";
+   panel+=" | Exit state: STR1="+(g_str01_reversal_exit_latched ? "REVERSAL PENDING" : "normal");
+   panel+=" / STR2="+(g_str02_reversal_exit_latched ? "REVERSAL PENDING" : "normal");
    panel+=" | TP: NONE\n";
    panel+="Broker costs reviewed for this symbol: "+(InpBrokerCostsReviewed ? "YES" : "NO");
    panel+=" | Shared cost reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+"/lot\n";
@@ -296,6 +313,31 @@ void ClearStrategySignal(SStrategySignal &signal,const string reason)
 bool IsSupportedSymbol(const string symbol)
   {
    return(StringFind(symbol,"EURUSD")==0 || StringFind(symbol,"XAUUSD")==0);
+  }
+
+bool ResolveInitialStopTicks(string &reason)
+  {
+   reason="";
+   if(!MathIsValidNumber(InpInitialStopTicks) || InpInitialStopTicks<0.0)
+     {
+      reason="Initial Stop Ticks must be zero (automatic symbol default) or a positive chart-specific override.";
+      return(false);
+     }
+   if(InpInitialStopTicks>0.0)
+     {
+      g_initial_stop_ticks=InpInitialStopTicks;
+      return(true);
+     }
+   if(StringFind(_Symbol,"EURUSD")==0)
+      g_initial_stop_ticks=10.0;
+   else if(StringFind(_Symbol,"XAUUSD")==0)
+      g_initial_stop_ticks=100.0;
+   else
+     {
+      reason="No automatic initial-stop profile exists for this symbol; enter a positive chart-specific InpInitialStopTicks value.";
+      return(false);
+     }
+   return(true);
   }
 
 bool ValidInputs(string &reason)
@@ -343,7 +385,9 @@ bool ValidInputs(string &reason)
       InpSTR01LookbackChanges<2 ||
       InpTickBufferCapacity<InpSTR01LookbackChanges+1 ||
       InpSTR02LookbackChanges<2 ||
-      InpTickBufferCapacity<InpSTR02LookbackChanges+1)
+      InpTickBufferCapacity<InpSTR02LookbackChanges+1 ||
+      (InpEnableReversalExit && (InpReversalExitLookbackChanges<2 ||
+       InpTickBufferCapacity<InpReversalExitLookbackChanges+1)))
      {
       reason="Tick Buffer Capacity must be >=32 and at least one greater than both strategy lookbacks.";
       return(false);
@@ -375,7 +419,21 @@ bool ValidInputs(string &reason)
       reason="STR-02 pullback thresholds, setup age or cooldown are invalid.";
       return(false);
      }
-   if(!MathIsValidNumber(InpInitialStopTicks) || InpInitialStopTicks<=0.0 ||
+   if(InpEnableReversalExit &&
+      (InpReversalExitLookbackChanges<2 ||
+       !MathIsValidNumber(InpReversalExitMinAdverseDisplacementTicks) || InpReversalExitMinAdverseDisplacementTicks<=0.0 ||
+       !MathIsValidNumber(InpReversalExitMinDirectionalPersistence) ||
+       InpReversalExitMinDirectionalPersistence<=0.0 || InpReversalExitMinDirectionalPersistence>1.0 ||
+       !MathIsValidNumber(InpReversalExitMinAdverseVelocityTicksPerSecond) ||
+       InpReversalExitMinAdverseVelocityTicksPerSecond<=0.0 ||
+       !MathIsValidNumber(InpReversalExitMaxSpreadTicks) || InpReversalExitMaxSpreadTicks<=0.0 ||
+       InpReversalExitMaxIntertickGapMs<=0 || InpReversalExitMaxFeatureHorizonMs<=0 ||
+       InpReversalExitRetryIntervalMs<100))
+     {
+      reason="Tick-reversal exit thresholds, lookback, spread, timing or retry interval are invalid.";
+      return(false);
+     }
+   if(!MathIsValidNumber(InpInitialStopTicks) || InpInitialStopTicks<0.0 ||
       !MathIsValidNumber(InpTrailingActivationTicks) ||
       !MathIsValidNumber(InpTrailingDistanceTicks) ||
       !MathIsValidNumber(InpTrailingStepTicks) ||
@@ -935,6 +993,13 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           ulong &last_entry_local_ms,
                           SPendingTradeConfirmation &pending)
   {
+   if(g_str01_reversal_exit_latched || g_str02_reversal_exit_latched)
+     {
+      SetTradingStatusThrottled("REVERSAL_EXIT_PENDING_"+_Symbol,
+                                "New entries are paused while a confirmed tick-reversal exit awaits broker reconciliation.",
+                                1000);
+      return;
+     }
    if(pending.active)
      {
       SetTradingStatusThrottled("FILL_CONFIRMATION_PENDING_"+strategy_id,
@@ -1032,7 +1097,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    if(now<=0)
       return;
    double stop_loss=0.0,take_profit=0.0;
-   if(!BuildInitialStopPrice(tick,signal.direction,InpInitialStopTicks,
+   if(!BuildInitialStopPrice(tick,signal.direction,g_initial_stop_ticks,
                              stop_loss,take_profit))
      {
       PrintFormat("%s ENTRY BLOCKED: initial server-side stop could not be built from the current quote and broker stop level.",strategy_id);
@@ -1383,11 +1448,101 @@ void UpdateTrailingStopsForChart(void)
                          g_str02_trailing_error);
   }
 
+bool IsAdverseTickReversal(const int position_direction,const SFeatureSnapshot &features,
+                           string &reason)
+  {
+   reason="";
+   if(position_direction!=1 && position_direction!=-1)
+     {
+      reason="INVALID_POSITION_DIRECTION";
+      return(false);
+     }
+   if(!features.valid || features.latest_time_msc<=0 ||
+      features.latest_time_msc!=g_latest_tick.time_msc ||
+      features.lookback_elapsed_ms<=0 ||
+      features.lookback_elapsed_ms>InpReversalExitMaxFeatureHorizonMs)
+     {
+      reason="REVERSAL_FEATURES_INVALID_OR_STALE";
+      return(false);
+     }
+   if(features.spread_ticks>InpReversalExitMaxSpreadTicks ||
+      features.max_intertick_gap_ms>InpReversalExitMaxIntertickGapMs)
+     {
+      reason="REVERSAL_TICK_QUALITY_GATE";
+      return(false);
+     }
+   double adverse_displacement_ticks=-(double)position_direction*features.displacement_ticks;
+   double adverse_velocity_ticks_per_second=-(double)position_direction*features.velocity_ticks_per_second;
+   if(!MathIsValidNumber(adverse_displacement_ticks) ||
+      !MathIsValidNumber(adverse_velocity_ticks_per_second) ||
+      !MathIsValidNumber(features.directional_persistence))
+     {
+      reason="REVERSAL_FEATURE_VALUE_INVALID";
+      return(false);
+     }
+   if(adverse_displacement_ticks<InpReversalExitMinAdverseDisplacementTicks ||
+      adverse_velocity_ticks_per_second<InpReversalExitMinAdverseVelocityTicksPerSecond ||
+      features.directional_persistence<InpReversalExitMinDirectionalPersistence)
+     {
+      reason="REVERSAL_CONFIRMATION_THRESHOLDS_NOT_MET";
+      return(false);
+     }
+   reason=StringFormat("ADVERSE_TICK_DISPLACEMENT=%.2f; ADVERSE_VELOCITY=%.2f ticks/sec; PERSISTENCE=%.2f",
+                       adverse_displacement_ticks,adverse_velocity_ticks_per_second,
+                       features.directional_persistence);
+   return(true);
+  }
+
+void UpdateTickReversalExitSignals(void)
+  {
+   if(!InpEnableReversalExit)
+      return;
+   if(g_last_tick_callback_us==0 || GetMicrosecondCount()<g_last_tick_callback_us ||
+      (GetMicrosecondCount()-g_last_tick_callback_us)/1000>(ulong)InpMaxEntryQuoteAgeMs)
+      return;
+   SFeatureSnapshot reversal_features;
+   if(!g_feature_engine.Calculate(g_tick_buffer,InpReversalExitLookbackChanges,
+                                  g_trade_tick_size,reversal_features))
+      return;
+
+   ulong ticket=0,position_identifier=0;
+   ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
+   datetime opened_at=0;
+   bool has_str1=FindOwnedPosition(_Symbol,InpSTR01MagicNumber,ticket,position_identifier,side,opened_at);
+   if(has_str1 && !g_str01_reversal_exit_latched)
+     {
+      string reason="";
+      int direction=(side==POSITION_TYPE_BUY ? 1 : -1);
+      if(IsAdverseTickReversal(direction,reversal_features,reason))
+        {
+         g_str01_reversal_exit_latched=true;
+         g_str01_reversal_exit_reason=reason;
+         PrintFormat("STR1 TICK REVERSAL CONFIRMED ticket=%I64u side=%s details=%s; durable reservation validation is required before the close request.",
+                     ticket,(direction>0 ? "BUY" : "SELL"),reason);
+        }
+     }
+
+   ticket=0; position_identifier=0; opened_at=0;
+   bool has_str2=FindOwnedPosition(_Symbol,InpSTR02MagicNumber,ticket,position_identifier,side,opened_at);
+   if(has_str2 && !g_str02_reversal_exit_latched)
+     {
+      string reason="";
+      int direction=(side==POSITION_TYPE_BUY ? 1 : -1);
+      if(IsAdverseTickReversal(direction,reversal_features,reason))
+        {
+         g_str02_reversal_exit_latched=true;
+         g_str02_reversal_exit_reason=reason;
+         PrintFormat("STR2 TICK REVERSAL CONFIRMED ticket=%I64u side=%s details=%s; durable reservation validation is required before the close request.",
+                     ticket,(direction>0 ? "BUY" : "SELL"),reason);
+        }
+     }
+  }
+
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
                             const SStrategySignal &signal,const int max_hold_seconds,
                             const int max_quote_age_seconds,
-                            datetime &last_reservation_check,string &last_manager_error,
-                            SPendingTradeConfirmation &pending)
+                            ulong &last_reservation_check_ms,string &last_manager_error,
+                            SPendingTradeConfirmation &pending,const bool force_exit_check)
   {
    ulong ticket=0,position_identifier=0;
    ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
@@ -1396,13 +1551,15 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    datetime now=TimeTradeServer();
    if(now<=0)
       return;
-   if(last_reservation_check>0 && now>=last_reservation_check)
+   ulong monotonic_now=GetTickCount64();
+   if(last_reservation_check_ms>0 && monotonic_now>=last_reservation_check_ms)
      {
-      long minimum_interval_seconds=(has_position ? 1 : 5);
-      if(now-last_reservation_check<minimum_interval_seconds)
-         return; // Stop replaying the shared ledger every 100 ms; trailing runs separately.
+      ulong minimum_interval_ms=(force_exit_check ? (ulong)InpReversalExitRetryIntervalMs :
+                                 (has_position ? (ulong)1000 : (ulong)5000));
+      if(monotonic_now-last_reservation_check_ms<minimum_interval_ms)
+         return; // Fast bounded checks after reversal; normal ledger polling remains throttled.
      }
-   last_reservation_check=now;
+   last_reservation_check_ms=monotonic_now;
 
    STR1_Reservation reservation;
    string reason="";
@@ -1459,6 +1616,20 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          return;
         }
       last_manager_error="";
+      if(!has_reservation)
+        {
+         // Flat with no remaining reservation: the close lifecycle is reconciled.
+         if(strategy_id=="STR1")
+           {
+            g_str01_reversal_exit_latched=false;
+            g_str01_reversal_exit_reason="";
+           }
+         else
+           {
+            g_str02_reversal_exit_latched=false;
+            g_str02_reversal_exit_reason="";
+           }
+        }
       if(has_reservation && reservation.position_identifier>0 &&
          (reservation.state==STR1_RESERVATION_VISIBLE ||
           reservation.state==STR1_RESERVATION_CLOSING ||
@@ -1468,8 +1639,21 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          if(g_adapter.ReleaseAfterFlatHistory(reservation.intent_id,
                                               reservation.position_identifier,
                                               g_governor,release_reason))
+           {
             PrintFormat("%s FLAT HISTORY RECONCILED intent=%s",
                         strategy_id,reservation.intent_id);
+            // Keep new entries paused until the durable reservation is released.
+            if(strategy_id=="STR1")
+              {
+               g_str01_reversal_exit_latched=false;
+               g_str01_reversal_exit_reason="";
+              }
+            else
+              {
+               g_str02_reversal_exit_latched=false;
+               g_str02_reversal_exit_reason="";
+              }
+           }
          else if(release_reason!="")
             PrintFormat("%s FLAT HISTORY PENDING intent=%s reason=%s",
                         strategy_id,reservation.intent_id,release_reason);
@@ -1493,10 +1677,12 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
 
    bool time_exit=(opened_at>0 && now>opened_at &&
                    now-opened_at>(long)max_hold_seconds);
-   bool reverse_exit=(signal.active &&
-                      ((side==POSITION_TYPE_BUY && signal.direction<0) ||
-                       (side==POSITION_TYPE_SELL && signal.direction>0)));
-   if(!time_exit && !reverse_exit)
+   bool opposite_signal_exit=(signal.active &&
+                              ((side==POSITION_TYPE_BUY && signal.direction<0) ||
+                               (side==POSITION_TYPE_SELL && signal.direction>0)));
+   bool tick_reversal_exit=(strategy_id=="STR1" ? g_str01_reversal_exit_latched :
+                            g_str02_reversal_exit_latched);
+   if(!time_exit && !opposite_signal_exit && !tick_reversal_exit)
       return;
 
    STR1_ExecutionReport report;
@@ -1507,7 +1693,8 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
                                        g_governor,report,close_reason))
       PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
                   strategy_id,reservation.intent_id,ticket,
-                  (time_exit ? "MAX_HOLD" : "OPPOSITE_SIGNAL"));
+                  (time_exit ? "MAX_HOLD" :
+                   (tick_reversal_exit ? "TICK_REVERSAL_CONFIRMED" : "OPPOSITE_SIGNAL")));
    else
       PrintFormat("%s EXIT NOT CONFIRMED intent=%s state=%d reason=%s",
                   strategy_id,reservation.intent_id,(int)report.state,close_reason);
@@ -1518,12 +1705,12 @@ void ManageAllStrategyPositions(void)
    int max_quote_age_seconds=(int)MathMax(1.0,MathCeil((double)InpMaxEntryQuoteAgeMs/1000.0));
    ManageStrategyPosition("STR1",InpSTR01MagicNumber,g_str01_signal,
                           InpMaxHoldSeconds,max_quote_age_seconds,
-                          g_last_str01_reservation_check,g_str01_last_manager_error,
-                          g_str01_pending_confirmation);
+                          g_last_str01_reservation_check_ms,g_str01_last_manager_error,
+                          g_str01_pending_confirmation,g_str01_reversal_exit_latched);
    ManageStrategyPosition("STR2",InpSTR02MagicNumber,g_str02_signal,
                           InpMaxHoldSeconds,max_quote_age_seconds,
-                          g_last_str02_reservation_check,g_str02_last_manager_error,
-                          g_str02_pending_confirmation);
+                          g_last_str02_reservation_check_ms,g_str02_last_manager_error,
+                          g_str02_pending_confirmation,g_str02_reversal_exit_latched);
   }
 
 int OnInit(void)
@@ -1545,6 +1732,11 @@ int OnInit(void)
      {
       PrintFormat("DUAL EA INIT FAILED: chart symbol '%s' is not supported. Use the exact Tickmill Market Watch EURUSD or XAUUSD symbol.",
                   _Symbol);
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+   if(!ResolveInitialStopTicks(input_error))
+     {
+      PrintFormat("DUAL EA INIT FAILED: %s",input_error);
       return(INIT_PARAMETERS_INCORRECT);
      }
    if(MQLInfoInteger(MQL_TESTER))
@@ -1784,7 +1976,7 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER TICK-SCALPING DEMO EA v0.1.5 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s start=ON_LIVE_TICK_AFTER_WARMUP_AND_SAFETY_CHECKS",
+   PrintFormat("TICKSCALPER TICK-SCALPING DEMO EA v0.1.6 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s start=ON_LIVE_TICK_AFTER_WARMUP_AND_SAFETY_CHECKS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
@@ -1792,11 +1984,17 @@ int OnInit(void)
    PrintFormat("ACCOUNT DAILY LOSS STOP: %.2f%%; account-currency threshold: %.2f %s. This control is shared by every chart instance.",
                InpAccountDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("CHART-LOCAL SETTINGS: lot=%.2f; risk/trade=%.2f%% (%.2f %s); spread=%.1f ticks; quote age=%d ms; deviation=%d points; initial SL=%.1f ticks; trail activate/distance/step=%.1f/%.1f/%.1f ticks; max hold=%d sec; costs reviewed=%s",
+   PrintFormat("CHART-LOCAL SETTINGS: lot=%.2f; risk/trade=%.2f%% (%.2f %s); spread=%.1f trade ticks; quote age=%d ms; deviation=%d points; initial SL input=%.1f (0=AUTO), effective initial SL=%.1f trade ticks; trail activate/distance/step=%.1f/%.1f/%.1f trade ticks; max hold=%d sec; reversal exit=%s; costs reviewed=%s",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpMaxSpreadTicks,InpMaxEntryQuoteAgeMs,InpMaxEntryDeviationPoints,
-               InpInitialStopTicks,InpTrailingActivationTicks,InpTrailingDistanceTicks,
-               InpTrailingStepTicks,InpMaxHoldSeconds,(InpBrokerCostsReviewed ? "YES" : "NO"));
+               InpInitialStopTicks,g_initial_stop_ticks,InpTrailingActivationTicks,InpTrailingDistanceTicks,
+               InpTrailingStepTicks,InpMaxHoldSeconds,(InpEnableReversalExit ? "ON" : "OFF"),
+               (InpBrokerCostsReviewed ? "YES" : "NO"));
+   PrintFormat("TICK REVERSAL EXIT PROFILE: enabled=%s lookback=%d; adverse displacement=%.1f trade ticks; persistence=%.2f; adverse velocity=%.1f ticks/sec; max spread=%.1f ticks; retry=%d ms",
+               (InpEnableReversalExit ? "YES" : "NO"),InpReversalExitLookbackChanges,
+               InpReversalExitMinAdverseDisplacementTicks,InpReversalExitMinDirectionalPersistence,
+               InpReversalExitMinAdverseVelocityTicksPerSecond,InpReversalExitMaxSpreadTicks,
+               InpReversalExitRetryIntervalMs);
    PrintFormat("TICK STRATEGIES: STR1 lookback=%d displacement=%.1f persistence=%.2f velocity=%.1f ticks/sec; STR2 lookback=%d impulse=%.1f pullback=%.1f..%.1f resume=%.1f ticks",
                InpSTR01LookbackChanges,InpSTR01MinDisplacementTicks,InpSTR01MinDirectionalPersistence,
                InpSTR01MinVelocityTicksPerSecond,InpSTR02LookbackChanges,InpSTR02MinImpulseTicks,
@@ -1856,6 +2054,12 @@ void OnTick(void)
    if(accepted_ticks<=0)
       return;
 
+   // Evaluate reversal on the just-replayed quotes. A confirmed signal is latched
+   // and uses the same durable-reservation-validated one-shot close path.
+   UpdateTickReversalExitSignals();
+   if(g_str01_reversal_exit_latched || g_str02_reversal_exit_latched)
+      ManageAllStrategyPositions();
+
    // One submission opportunity per strategy per recovered batch. Signals
    // from intermediate quotes must still be fresh against the live snapshot.
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
@@ -1875,6 +2079,9 @@ void OnTimer(void)
    // Trailing remains active for identified UNKNOWN fills because it only
    // tightens an existing server-side SL and does not submit new exposure.
    UpdateTrailingStopsForChart();
+
+   if(TerminalInfoInteger(TERMINAL_CONNECTED))
+      UpdateTickReversalExitSignals();
 
    if(TerminalInfoInteger(TERMINAL_CONNECTED))
      {

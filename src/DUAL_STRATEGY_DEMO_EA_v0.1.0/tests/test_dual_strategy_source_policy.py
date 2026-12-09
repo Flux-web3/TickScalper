@@ -214,6 +214,54 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("signal_age_msc>InpMaxEntryQuoteAgeMs", self.expert)
         self.assertIn("TICK_BATCH_QUOTE_COUNT_CHANGED_DURING_PROCESSING", self.expert)
 
+    def test_symbol_default_initial_stop_ticks_are_editable_per_chart(self):
+        self.assertIn("input double InpInitialStopTicks=0.0;", self.expert)
+        resolver = section(self.expert, "bool ResolveInitialStopTicks", "bool ValidInputs")
+        self.assertIn("InpInitialStopTicks>0.0", resolver)
+        self.assertIn("g_initial_stop_ticks=InpInitialStopTicks;", resolver)
+        self.assertIn('StringFind(_Symbol,"EURUSD")==0', resolver)
+        self.assertIn("g_initial_stop_ticks=10.0;", resolver)
+        self.assertIn('StringFind(_Symbol,"XAUUSD")==0', resolver)
+        self.assertIn("g_initial_stop_ticks=100.0;", resolver)
+        self.assertIn("BuildInitialStopPrice(tick,signal.direction,g_initial_stop_ticks", self.expert)
+        self.assertIn("0=AUTO", self.expert)
+
+    def test_tick_reversal_exit_is_independent_and_uses_confirmed_adverse_microstructure(self):
+        for declaration in (
+            "input bool   InpEnableReversalExit=true;",
+            "input int    InpReversalExitLookbackChanges=6;",
+            "input double InpReversalExitMinAdverseDisplacementTicks=4.0;",
+            "input double InpReversalExitMinDirectionalPersistence=0.65;",
+            "input double InpReversalExitMinAdverseVelocityTicksPerSecond=2.0;",
+        ):
+            self.assertIn(declaration, self.expert)
+        detector = section(self.expert, "bool IsAdverseTickReversal", "void ManageStrategyPosition")
+        self.assertIn("adverse_displacement_ticks", detector)
+        self.assertIn("adverse_velocity_ticks_per_second", detector)
+        self.assertIn("directional_persistence", detector)
+        self.assertIn("features.latest_time_msc!=g_latest_tick.time_msc", detector)
+        self.assertIn("g_str01_reversal_exit_latched=true;", detector)
+        self.assertIn("g_str02_reversal_exit_latched=true;", detector)
+        self.assertIn("UpdateTickReversalExitSignals();", self.expert)
+
+    def test_reversal_exit_uses_durable_reservation_and_existing_one_shot_close_path(self):
+        manager = section(self.expert, "void ManageStrategyPosition", "void ManageAllStrategyPositions")
+        self.assertIn("reservation.state!=STR1_RESERVATION_VISIBLE", manager)
+        self.assertIn("tick_reversal_exit", manager)
+        self.assertIn("TICK_REVERSAL_CONFIRMED", manager)
+        self.assertIn("CloseOwnedPositionOnce", manager)
+        self.assertIn("force_exit_check", manager)
+        self.assertIn("InpReversalExitRetryIntervalMs", manager)
+
+    def test_reversal_exit_latches_until_flat_history_is_reconciled_and_blocks_entries(self):
+        entry = section(self.expert, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
+        self.assertIn("g_str01_reversal_exit_latched || g_str02_reversal_exit_latched", entry)
+        manager = section(self.expert, "void ManageStrategyPosition", "void ManageAllStrategyPositions")
+        self.assertIn("FLAT HISTORY RECONCILED", manager)
+        self.assertIn("g_str01_reversal_exit_latched=false;", manager)
+        self.assertIn("g_str02_reversal_exit_latched=false;", manager)
+        self.assertIn("ReleaseAfterFlatHistory", manager)
+
     def test_no_fixed_take_profit_is_submitted_but_server_initial_stop_is_required(self):
         self.assertIn("intent.stop_loss_price=stop_loss;", self.expert)
         self.assertIn("intent.take_profit_price=0.0;", self.expert)

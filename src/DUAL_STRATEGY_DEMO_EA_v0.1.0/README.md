@@ -1,4 +1,4 @@
-# TickScalper Tick-Driven Dual DEMO EA v0.1.5
+# TickScalper Tick-Driven Dual DEMO EA v0.1.6
 
 Private MT5 owner-test build for a Tickmill-Demo retail-hedging account. This revision replaces the prior M1/session-momentum entry logic with two tick-scalping strategies. It is not approved for LIVE use and has no demonstrated profitability.
 
@@ -13,7 +13,9 @@ This is **retail MT5 tick scalping**, not exchange-colocated institutional HFT. 
 
 ## Exits: no fixed take-profit
 
-The EA sends **no fixed TP**. Each accepted entry must have a broker-side initial SL. Once unrealised movement reaches the chart's trailing activation threshold, the EA requests a server-side SL improvement at the configured trailing distance and step.
+The EA sends **no fixed TP**. Each accepted entry must have a broker-side initial SL. The editable `Initial Stop Ticks` input is chart-local: `0` selects automatic starting defaults (EURUSD: **10 trade ticks**; XAUUSD: **100 trade ticks**), while any positive value overrides that chart's default. These are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips. Once unrealised movement reaches the chart's trailing activation threshold, the EA requests a server-side SL improvement at the configured trailing distance and step.
+
+A separate **tick-reversal exit** evaluates recent quote displacement, adverse velocity, directional persistence, spread and inter-tick quality. When the configured adverse move is confirmed, the EA latches the exit and attempts a close after validating the matching durable position reservation. New entries pause until the close is reconciled. It can exit before the initial SL, including at a loss; it can also produce false exits and must be calibrated on DEMO.
 
 Trailing updates are monotonic: a BUY stop can only move higher; a SELL stop can only move lower. The EA preserves any existing TP rather than adding one, checks broker stop/freeze distances, verifies the modified position values after a successful response and continues risk-reducing trailing for an identified UNKNOWN fill when trade permissions and a fresh quote are available.
 
@@ -26,7 +28,7 @@ Each chart instance owns its own:
 - Requested lot size and per-trade risk percentage.
 - Spread ceiling, quote-age guard and entry-deviation tolerance.
 - Tick lookbacks, impulse/pullback thresholds, velocity gates and cooldowns.
-- Initial stop, trailing activation/distance/step and maximum holding time.
+- Initial stop override, reversal-exit sensitivity, trailing activation/distance/step and maximum holding time.
 - Broker-cost review status.
 
 EURUSD and XAUUSD can therefore use different settings. Lot size, per-trade risk, execution settings and strategy thresholds are **not bound to the other chart's configuration**.

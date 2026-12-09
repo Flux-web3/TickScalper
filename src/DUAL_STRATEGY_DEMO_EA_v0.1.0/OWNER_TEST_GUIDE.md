@@ -1,10 +1,10 @@
-# TickScalper Tick-Driven DEMO EA v0.1.5 — Owner Guide
+# TickScalper Tick-Driven DEMO EA v0.1.6 — Owner Guide
 
 ## 0. Important safety boundary
 
 This is a private **Tickmill-Demo retail-hedging** test build. Do not attach it to a LIVE account or use Strategy Tester. It is a rapid tick-scalping EA, not institutional exchange-colocated HFT. Its signal thresholds are engineering starting values, not proven profitable settings.
 
-The EA sends no fixed take-profit. It sends an initial broker-side SL and then tightens that SL with a server-side trailing stop. If trailing activation is never reached, the initial SL remains. Trailing cannot guarantee a fill price during gaps or fast markets.
+The EA sends no fixed take-profit. It attaches an initial broker-side SL, can close early on a confirmed adverse tick reversal, and tightens the SL with server-side trailing. The initial SL remains the hard broker-side protection. Neither reversal exits nor trailing guarantee a profitable or particular exit price.
 
 **Do not install this revision until its pull request passes the native MetaEditor build and regression suite and the artifact manifest is verified against the exact source commit.** A changed source commit invalidates the previous EX5 artifact.
 
@@ -41,7 +41,7 @@ The settings are now per chart. You do **not** need to use the same lot size, pe
 | 03 — Tick Feed and Execution | Max Entry Quote Age; Max Entry Deviation; Max Spread; intent lifetime; confirmation timeout; management timer; tick buffer and cursor limits | Per-chart feed/entry quality and processing limits |
 | 04 — STR-01 | Lookback; minimum displacement; directional persistence; velocity; spread; inter-tick gap; feature horizon; cooldown | Per-chart tick-impulse behaviour |
 | 05 — STR-02 | Lookback; impulse; persistence; velocity; spread; inter-tick gap; feature horizon; pullback minimum/maximum; resume amount; setup age; cooldown | Per-chart pullback-continuation behaviour |
-| 06 — Stops and Exits | Initial SL; trailing activation; trailing distance; trailing step; modification interval; maximum hold | Per-chart stop and exit behaviour |
+| 06 — Stops and Exits | Initial SL override; reversal exit and thresholds; trailing activation/distance/step; modification interval; maximum hold | Per-chart stop and exit behaviour |
 | 07 — Account Maintenance | Apply Updated Risk Settings; Reset Equity Reference; Clear HALT; Reconcile Unconfirmed Submissions | Shared-account maintenance actions; normally OFF |
 
 A sensible starting workflow is to leave the defaults on both charts first, confirm each chart works, then change one chart's settings at a time. Once the safety and execution path is accepted, you can set a different profile for each symbol.
@@ -57,13 +57,15 @@ A sensible starting workflow is to leave the defaults on both charts first, conf
 | STR-02 pullback range | 2–8 ticks |
 | STR-02 continuation resume | 2 ticks |
 | Maximum signal age at submission | 500 ms |
-| Initial server SL | 25 trade ticks |
+| Initial server SL | EURUSD: 10 trade ticks; XAUUSD: 100 trade ticks (automatic profile) |
+| Initial SL override | Enter any positive value in Initial Stop Ticks; 0 keeps the symbol default |
+| Tick-reversal exit | ON; 6 quote changes; 4 adverse ticks; persistence 0.65; adverse velocity 2 ticks/sec |
 | Trailing activation | 12 trade ticks |
 | Trailing distance | 8 trade ticks |
 | Trailing improvement step | 2 trade ticks |
 | Maximum holding time | 60 seconds |
 
-These are editable defaults, not optimised or statistically validated values. The broker's stop/freeze levels may require a wider initial stop or trailing distance. The EA calculates the actual stop risk for the exact lot and blocks the entry if it exceeds the chart's per-trade allowance or shared account limits.
+All stop and reversal thresholds are editable per chart and are unoptimised starting values, not statistically validated settings. `Initial Stop Ticks=0` selects the EURUSD 10 / XAUUSD 100 trade-tick automatic profile; a positive number overrides it on that chart. Trade ticks use `SYMBOL_TRADE_TICK_SIZE`, not a pip conversion. Broker stop/freeze levels may require a wider stop. The EA calculates actual risk to the initial SL for the exact lot and blocks entries that exceed chart or shared account limits. Reversal detection requires adverse displacement, velocity and persistence to agree; it can close a losing position early or produce a false exit, so calibrate it on DEMO.
 
 ## 4. What remains shared across charts
 
@@ -106,9 +108,11 @@ Do not use Reset Equity Reference unless you deliberately intend to replace the 
 - Each chart needs its own Allow DEMO Trading switch ON, EA Properties → Allow Algo Trading permission ON, MT5 global Algo Trading ON and Broker Costs Reviewed ON.
 - The requested lot must be within the symbol's broker minimum, maximum and step. The EA does not silently round or shrink the requested lot.
 - The initial SL is attached with the entry request. The order is rejected or escalated if the resulting position does not show the expected volume and server-side SL. TP is sent as zero.
+- A confirmed adverse tick reversal can close the EA-owned position before its initial SL is reached. The default detector uses six quote changes and requires at least four adverse trade ticks, 0.65 directional persistence and 2 adverse ticks/second. The exit reason is logged as `TICK_REVERSAL_CONFIRMED`.
+- Reversal-triggered closes are latched until flat-history reconciliation releases the matching reservation. Before submission, the EA validates symbol, magic number, position ticket, position identifier and the durable `VISIBLE` reservation. The execution adapter persists `CLOSING` before sending and will not duplicate uncertain or partial closes; these require manual reconciliation. New entries remain paused while the latch is set.
 - Trailing activates only after the position has moved in profit by the configured activation distance. A BUY SL only moves upward; a SELL SL only moves downward. It never removes or widens an existing stop.
-- The trailing routine continues trying risk-reducing changes for an identified position when the new-entry switch is OFF or the account HALT is active, provided MT5 and broker trade-modification permissions are enabled and the quote is fresh.
-- A maximum-hold exit is a failsafe. It does not replace the initial server SL or trailing stop.
+- Trailing remains active for identified positions when new entries are OFF or the account HALT is active, provided trade-modification permissions and a fresh quote are available.
+- A maximum-hold exit remains a failsafe; the broker-side initial SL remains the hard protection.
 - On Market Execution, the broker chooses the fill price. A configured deviation is a post-fill quality guard, not a guaranteed pre-fill price cap. An adverse overrun latches the shared account HALT; if identity, server SL and actual stop risk all pass, the position remains visible and manageable while new entries are blocked.
 - A partial IOC fill, missing/wrong server SL, position identity/volume mismatch, unmeasurable risk, or uncertain submission remains UNKNOWN/HALTED and requires manual reconciliation. No automatic retry is allowed. The trailing routine may tighten a position it can identify, but do not assume ordinary time-exit management is active for an UNKNOWN reservation.
 
@@ -123,8 +127,9 @@ Test one symbol at a time with small, affordable requested volume:
 3. Repeat with STR-02 only.
 4. Verify a real position has the expected side, lot, initial server SL and TP=0.
 5. Verify that after the activation threshold is crossed, the broker-side SL moves in the protective direction and never moves backwards. Test BUY and SELL behaviour separately in DEMO.
-6. Verify stop-triggered closure or the maximum-hold failsafe and confirm **FLAT HISTORY RECONCILED**.
-7. Only then test both strategies together and then the second symbol with a different chart profile.
+6. In DEMO, verify a confirmed adverse tick reversal closes the owned position, logs `TICK_REVERSAL_CONFIRMED`, and reaches **FLAT HISTORY RECONCILED**. Repeat for BUY and SELL positions.
+7. Verify stop-triggered closure or the maximum-hold failsafe and confirm **FLAT HISTORY RECONCILED**.
+8. Only then test both strategies together and then the second symbol with its own stop override and reversal thresholds.
 
 Do not force trades, relax spread/quote gates, widen the initial stop or raise risk just to make the EA trade more often. No signal can mean that no qualifying tick pattern occurred; an entry denial should be investigated by its exact reason code.
 
