@@ -54,12 +54,16 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "input int    InpOrderIntentLifetimeSeconds=2;",
             "input int    InpPositionConfirmationTimeoutSeconds=3;",
             "input int    InpManagementTimerIntervalMilliseconds=100;",
-            "input double InpInitialStopTicks=25.0;",
+            "input double InpInitialStopTicks=0.0;",
             "input double InpTrailingActivationTicks=12.0;",
             "input double InpTrailingDistanceTicks=8.0;",
             "input double InpTrailingStepTicks=2.0;",
         ):
             self.assertIn(declaration, self.expert)
+        resolver = section(self.expert, "bool ResolveInitialStopTicks", "bool ValidInputs")
+        self.assertIn("g_initial_stop_ticks=10.0;", resolver)
+        self.assertIn("g_initial_stop_ticks=100.0;", resolver)
+        self.assertIn("g_initial_stop_ticks=InpInitialStopTicks;", resolver)
 
     def test_account_policy_fingerprint_excludes_chart_local_order_controls(self):
         fingerprint = section(
