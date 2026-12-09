@@ -1134,8 +1134,15 @@ int OnInit(void)
 
    if(InpReconcileUnconfirmedSubmissions)
      {
-      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
-         g_maintenance_action_message="Unconfirmed submission recovery NOT run. Turn OFF Allow DEMO Trading and MT5 global Algo Trading first.";
+      bool ea_master_enabled=InpAllowDemoTrading;
+      bool terminal_algo_enabled=(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED);
+      bool chart_algo_permission=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED);
+      if(ea_master_enabled || terminal_algo_enabled)
+         g_maintenance_action_message=StringFormat(
+            "Unconfirmed submission recovery NOT run. EA Inputs > Allow DEMO Trading=%s; MT5 main-toolbar Algo Trading=%s; this chart's EA trade permission=%s. Set the first two to OFF, then reinitialise this chart.",
+            (ea_master_enabled ? "ON" : "OFF"),
+            (terminal_algo_enabled ? "ON" : "OFF"),
+            (chart_algo_permission ? "ON" : "OFF"));
       else
         {
          string str01_reason="",str02_reason="";
