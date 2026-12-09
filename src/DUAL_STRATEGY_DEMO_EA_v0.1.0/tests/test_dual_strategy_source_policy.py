@@ -290,7 +290,11 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("POST_FILL_ADVERSE_PRICE_DEVIATION_OVERRUN", deviation)
         self.assertIn("this identified, protected position remains eligible", deviation)
         adverse = deviation.split("if(adverse_deviation_points>", 1)[1]
-        self.assertNotIn('AppendEvent(ledger_handle,"UNKNOWN"', adverse)
+        self.assertIn("if(!halt_written)", adverse)
+        halt_failure = adverse.split("// Keep the former diagnostic label", 1)[0]
+        managed_position_path = adverse.split("// Keep the former diagnostic label", 1)[1]
+        self.assertIn('AppendEvent(ledger_handle,"UNKNOWN"', halt_failure)
+        self.assertNotIn('AppendEvent(ledger_handle,"UNKNOWN"', managed_position_path)
 
     def test_wrong_or_missing_server_stop_remains_unknown_and_halted(self):
         fill_check = section(
