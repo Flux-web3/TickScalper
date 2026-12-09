@@ -414,6 +414,19 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
                       "POST_FILL_VOLUME_OR_SLTP_MISMATCH"):
             self.assertIn(token, filled)
 
+    def test_orphaned_submitted_reservation_triggers_shared_account_halt(self):
+        manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
+        self.assertIn("reservation.position_identifier==0", manager)
+        self.assertIn("UNCONFIRMED_SUBMISSION_REQUIRES_OPERATOR_REVIEW", manager)
+        self.assertIn("g_governor.EnableMasterKillSwitch(", manager)
+        self.assertIn("UNCONFIRMED SUBMISSION REQUIRES ACCOUNT HALT", manager)
+        self.assertIn("account is halted", manager.lower())
+
+    def test_persistent_halt_activation_is_idempotent_across_both_charts(self):
+        activate = self.governor.split("bool EnableMasterKillSwitch", 1)[1].split("bool ClearMasterKillSwitch", 1)[0]
+        self.assertIn("if(KillSwitchExists())", activate)
+        self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE", activate)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
