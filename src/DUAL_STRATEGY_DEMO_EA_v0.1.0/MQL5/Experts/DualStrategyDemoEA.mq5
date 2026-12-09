@@ -530,14 +530,15 @@ bool CalculateSTR01RiskBasedVolume(const ENUM_ORDER_TYPE order_type,
       return(false);
      }
 
-   double one_lot_loss=0.0;
-   if(!OrderCalcProfit(order_type,_Symbol,1.0,entry,stop_loss,one_lot_loss) ||
-      !MathIsValidNumber(one_lot_loss) || one_lot_loss>=0.0)
+   double minimum_volume_loss=0.0;
+   if(!OrderCalcProfit(order_type,_Symbol,volume_min,entry,stop_loss,minimum_volume_loss) ||
+      !MathIsValidNumber(minimum_volume_loss) || minimum_volume_loss>=0.0)
      {
-      reason="ONE_LOT_STOP_RISK_CALCULATION_FAILED";
+      reason="BROKER_MINIMUM_LOT_STOP_RISK_CALCULATION_FAILED";
       return(false);
      }
-   double total_risk_per_lot=MathAbs(one_lot_loss)+STR01CostReservePerLot();
+   double total_risk_per_lot=(MathAbs(minimum_volume_loss)+
+                              STR01CostReservePerLot()*volume_min)/volume_min;
    if(!MathIsValidNumber(total_risk_per_lot) || total_risk_per_lot<=0.0)
      {
       reason="RISK_PER_LOT_INVALID";
@@ -1576,7 +1577,7 @@ int OnInit(void)
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
-   Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
+   Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/requested-TP semantics remain verified.");
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
@@ -1603,7 +1604,7 @@ void OnDeinit(const int reason)
                   g_str01_pending_confirmation.intent.intent_id,
                   (g_str02_pending_confirmation.active ? "YES" : "NO"),
                   g_str02_pending_confirmation.intent.intent_id);
-   PrintFormat("TICKSCALPER DUAL DEMO EA STOPPED symbol=%s reason=%d. Existing positions retain broker-side SL/TP; reconcile them before removing the test EA permanently.",
+   PrintFormat("TICKSCALPER DUAL DEMO EA STOPPED symbol=%s reason=%d. Existing positions retain broker-side protection; reconcile them before removing the test EA permanently.",
                _Symbol,reason);
   }
 
