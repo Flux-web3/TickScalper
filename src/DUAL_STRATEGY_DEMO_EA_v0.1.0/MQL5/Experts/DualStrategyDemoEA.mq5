@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Dual Strategy DEMO EA v0.1.2                         |
+//| TickScalper Dual Strategy DEMO EA v0.1.3                         |
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.002"
-#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.2; not community or LIVE approved."
+#property version   "1.003"
+#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.3; private DEMO testing only."
 // Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
 
 // This compile-time bypass is intentionally defined only in this private
@@ -22,61 +22,61 @@
 
 input group "01 - Basic Trading (Tickmill DEMO only)"
 input bool   InpAllowDemoTrading=false; // Main ON/OFF switch for new trades. Keep OFF while configuring.
-input bool   InpEnableSTR01=true;       // Allow Strategy 1 (tick momentum) to trade.
-input bool   InpEnableSTR02=true;       // Allow Strategy 2 (M1 session momentum) to trade.
-input double InpEntryVolumeLots=0.01;   // Requested lot size for EACH trade. 0.01 is only the default; change it as needed.
-input double InpRiskPerTradePercent=0.25; // Maximum planned loss for one trade, as % of saved account equity.
-input double InpDailyLossLimitPercent=10.00; // Stop new trades after this daily loss, as % of saved account equity.
-input double InpMaxMarginUsePercent=4.00; // Account-wide used/reserved margin ceiling, as % of saved account equity.
-input int    InpMaxOpenPositions=4;      // Maximum total account positions plus active EA reservations; includes manual/other-EA positions.
-input bool   InpBrokerCostsReviewed=false; // Turn ON only after checking your actual broker costs.
-input double InpTradingCostReservePerLot=0.0; // Combined extra commission, swap, fees and slippage per 1.00 lot, in account currency.
+input bool   InpEnableSTR01=true;       // Enable the tick-momentum strategy.
+input bool   InpEnableSTR02=true;       // Enable the M1 session-momentum strategy.
+input double InpEntryVolumeLots=0.01;   // Exact lot size requested for EACH trade. Broker and risk checks decide whether it is accepted.
+input double InpRiskPerTradePercent=0.25; // Maximum planned loss per trade, as a percentage of saved equity.
+input double InpDailyLossLimitPercent=10.00; // Stop new entries at this broker-day loss percentage.
 
-input group "02 - Total Account Risk Limits"
-input double InpTotalOpenRiskPercent=1.00; // Maximum combined stop-loss risk across the account's open positions and active reservations, as % of saved equity.
-input double InpPerSymbolRiskPercent=0.75; // Maximum combined account stop-loss risk on one symbol, including external positions, as % of saved equity.
-input double InpPerStrategyRiskPercent=0.75; // Maximum combined stop-loss risk for one strategy, as % of saved equity.
+input group "02 - Broker Cost Review (required before trading)"
+input bool   InpBrokerCostsReviewed=false; // Turn ON only after confirming actual costs for this Tickmill account.
+input double InpTradingCostReservePerLot=0.0; // Extra commission, fees, swap and slippage reserve per 1.00 lot in account currency.
 
-input group "03 - Broker Execution Checks"
-input int    InpMaxDeviationPoints=5; // Request/Instant pre-fill limit and all-mode post-fill deviation guard, in broker points.
-input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
-input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
-input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
-input int    InpPositionConfirmationTimeoutSeconds=3; // How long to wait for a broker-confirmed position to appear after DONE before declaring UNKNOWN.
-input int    InpManagementTimerIntervalMilliseconds=500; // Position-management and STR-02 timer cadence; lower values react faster but use more CPU.
+input group "03 - One-time Maintenance (normally leave OFF)"
+input bool   InpApplyUpdatedRiskSettings=false; // Apply these basic settings and internal presets while flat with both trading switches OFF.
+input bool   InpResetRiskReferenceToCurrentEquity=false; // Separately reset the saved equity baseline; normally leave OFF.
+input bool   InpClearPersistentEmergencyHalt=false; // Use only after positions, orders and all reservations are reconciled.
+input bool   InpReconcileUnconfirmedSubmissions=false; // Reconcile an abandoned RESERVED intent or SUBMITTED/UNKNOWN order after reviewing broker history.
 
-input group "04 - STR-01 Settings (Advanced)"
-input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
-input int    InpSTR01LookbackChanges=20; // Number of recent tick-to-tick changes analysed.
-input int    InpSTR01ATRPeriod=14; // Number of completed M1 bars used to calculate STR-01 ATR.
-input double InpSTR01MinDisplacementTicks=10.0; // Minimum directional price movement, in trade ticks.
-input double InpSTR01MinDirectionalPersistence=0.65; // Minimum directional consistency, from 0.00 to 1.00.
-input double InpSTR01MaxSpreadTicks=25.0; // Maximum spread for STR-01, measured in trade ticks.
-input long   InpSTR01MaxIntertickGapMs=15000; // Reject an analysis window containing a larger gap between ticks.
-input long   InpSTR01MaxFeatureHorizonMs=15000; // Maximum time span covered by the STR-01 tick analysis.
-input int    InpSTR01CooldownSeconds=10; // Minimum wait after a STR-01 entry before another entry.
-input double InpSTR01StopATRMultiple=1.50; // Stop-loss distance, as a multiple of M1 ATR.
-input double InpSTR01TargetATRMultiple=2.00; // Take-profit distance, as a multiple of M1 ATR.
-input int    InpSTR01MaxHoldMinutes=10; // Close an STR-01 position after this holding time.
+// Internal account-risk and execution presets. Not owner-editable Inputs.
+const double InpMaxMarginUsePercent=30.00;
+const int    InpMaxOpenPositions=8;
+const double InpTotalOpenRiskPercent=20.00;
+const double InpPerSymbolRiskPercent=20.00;
+const double InpPerStrategyRiskPercent=20.00;
+const int    InpMaxDeviationPoints=5;
+const int    InpMaxSpreadPoints=50;
+const int    InpMaxQuoteAgeSeconds=3;
+const int    InpOrderIntentLifetimeSeconds=10;
+const int    InpPositionConfirmationTimeoutSeconds=5;
+const int    InpManagementTimerIntervalMilliseconds=500;
 
-input group "05 - STR-02 Settings (Advanced)"
-input int    InpSTR02LookbackM1Bars=12; // Number of completed M1 bars used to measure momentum.
-input double InpSTR02MinImpulseATR=0.55; // Minimum price impulse, measured in ATR multiples.
-input double InpSTR02MinDirectionalEfficiency=0.55; // Minimum directional efficiency, from 0.00 to 1.00.
-input bool   InpSTR02UseSessionFilter=true; // Restrict STR-02 to the session hours below.
-input int    InpSTR02SessionStartHour=7; // Session start hour in Tickmill server time (0-23).
-input int    InpSTR02SessionEndHour=20; // Session end hour in Tickmill server time (0-23).
-input int    InpSTR02CooldownSeconds=60; // Minimum wait after a STR-02 entry before another entry.
-input double InpSTR02StopATRMultiple=1.50; // Stop-loss distance, as a multiple of M1 ATR.
-input double InpSTR02TargetATRMultiple=2.00; // Take-profit distance, as a multiple of M1 ATR.
-input int    InpSTR02MaxHoldMinutes=120; // Close an STR-02 position after this holding time.
+// STR-01 presets: tick momentum, M1 ATR protection and short holding horizon.
+const int    InpTickBufferCapacity=2048;
+const int    InpSTR01LookbackChanges=20;
+const int    InpSTR01ATRPeriod=14;
+const double InpSTR01MinDisplacementTicks=10.0;
+const double InpSTR01MinDirectionalPersistence=0.65;
+const double InpSTR01MaxSpreadTicks=25.0;
+const long   InpSTR01MaxIntertickGapMs=15000;
+const long   InpSTR01MaxFeatureHorizonMs=15000;
+const int    InpSTR01CooldownSeconds=10;
+const double InpSTR01StopATRMultiple=1.50;
+const double InpSTR01TargetATRMultiple=2.00;
+const int    InpSTR01MaxHoldMinutes=10;
 
-input group "06 - One-time Risk Policy Maintenance"
-input bool   InpApplyUpdatedRiskSettings=false; // Apply changed risk/lot limits while master trading is OFF and account is flat. Keeps saved equity reference.
-input bool   InpResetRiskReferenceToCurrentEquity=false; // Optional: also reset the saved equity reference. Use only when flat and master trading is OFF.
-input bool   InpClearPersistentEmergencyHalt=false; // One-time recovery only: clear a prior safety halt after its cause is resolved and the account is fully flat.
-input bool   InpReconcileUnconfirmedSubmissions=false; // One-time owner recovery for SUBMITTED/UNKNOWN entries with no position ID. Review broker history first.
-input int    InpUnconfirmedSubmissionGraceSeconds=60; // Minimum age before an operator may confirm that no broker fill exists.
+// STR-02 presets: completed M1-bar momentum with Tickmill server-time session filter.
+const int    InpSTR02LookbackM1Bars=12;
+const double InpSTR02MinImpulseATR=0.55;
+const double InpSTR02MinDirectionalEfficiency=0.55;
+const bool   InpSTR02UseSessionFilter=true;
+const int    InpSTR02SessionStartHour=7;
+const int    InpSTR02SessionEndHour=20;
+const int    InpSTR02CooldownSeconds=60;
+const double InpSTR02StopATRMultiple=1.50;
+const double InpSTR02TargetATRMultiple=2.00;
+const int    InpSTR02MaxHoldMinutes=120;
+const int    InpUnconfirmedSubmissionGraceSeconds=60;
 
 // Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
 const string InpRunId="OWNER_DEMO_TEST_02";
@@ -227,9 +227,9 @@ void UpdateStatusPanel(void)
    panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%";
    panel+=" ("+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")\n";
    panel+="Risk reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency;
-   panel+=" | Total open risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
-   panel+=" | Per symbol: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
-   panel+=" | Per strategy: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
+   panel+=" | Preset total risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
+   panel+=" | Preset per-symbol risk: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
+   panel+=" | Preset per-strategy risk: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
    panel+="Margin ceiling: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
    panel+=" | Account positions visible: "+(string)PositionsTotal();
    panel+=" | EA-owned visible: "+(string)CountTickScalperPositions();
@@ -795,7 +795,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    STR1_TradeIntent intent;
    intent.strategy_id=strategy_id;
-   intent.strategy_version="0.1.1";
+   intent.strategy_version="0.1.3";
    intent.intent_id=StringFormat("%s_%s_%I64d_%I64u",
                                  strategy_id,_Symbol,tick.time_msc,++g_intent_sequence);
    intent.symbol=_Symbol;
@@ -1274,7 +1274,7 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.1 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
+   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.3 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
@@ -1282,7 +1282,7 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+   PrintFormat("BASIC/PRESET SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
