@@ -252,8 +252,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void UpdateTrailingStopsForChart",
             "void ManageStrategyPosition",
         )
-        self.assertIn("InpSTR1MagicNumber", manager)
-        self.assertIn("InpSTR2MagicNumber", manager)
+        self.assertIn("InpSTR01MagicNumber", manager)
+        self.assertIn("InpSTR02MagicNumber", manager)
 
     def test_trailing_quote_age_uses_second_resolution_safely(self):
         trailing = section(
@@ -289,11 +289,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("MathMax(0.0,signed_deviation_points)", deviation)
         self.assertIn("POST_FILL_ADVERSE_PRICE_DEVIATION_OVERRUN", deviation)
         self.assertIn("this identified, protected position remains eligible", deviation)
-        adverse = section(
-            deviation,
-            "if(adverse_deviation_points>",
-            "// New-entry policy must still be exactly the policy",
-        )
+        adverse = deviation.split("if(adverse_deviation_points>", 1)[1]
         self.assertNotIn('AppendEvent(ledger_handle,"UNKNOWN"', adverse)
 
     def test_wrong_or_missing_server_stop_remains_unknown_and_halted(self):
