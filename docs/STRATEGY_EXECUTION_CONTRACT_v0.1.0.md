@@ -31,11 +31,13 @@ The saved equity reference anchors percentage-based cash limits. Margin is check
 
 Request/Instant entries use FOK, enforce configured deviation before OrderSend and verify actual fill deviation after position visibility.
 
-Market entries are supported only when `SYMBOL_FILLING_FOK` is present. The broker chooses the fill price, so the entry request carries no price/deviation cap. The adapter checks quote age, spread and source-intent drift before submission, then validates actual fill deviation and risk after the position appears.
+Market entries use broker-supported FOK when available; otherwise they use IOC only when the symbol advertises `SYMBOL_FILLING_IOC`. FOK is preferred when both are available. The broker chooses the fill price, so a Market request carries no price/deviation cap. The adapter checks quote age, spread and source-intent drift before submission, then validates actual fill deviation and risk after the position appears.
 
-Market-without-FOK, Exchange and unknown modes are rejected. Each chart prints `BROKER SYMBOL PREFLIGHT`; both must report `entry_compatible=YES`.
+Market with neither FOK nor IOC, Exchange and unknown modes are rejected. Each chart prints `BROKER SYMBOL PREFLIGHT`; both must report `entry_compatible=YES` and show the selected fill mode.
 
-Market close requests also omit price/deviation, which MQL5 does not use for Market Execution. Request/Instant close requests carry the current opposite-side quote and deviation. All closes still require FOK.
+IOC can fill less than requested. A `TRADE_RETCODE_DONE_PARTIAL` entry is **not** accepted as a successful full order: the reservation becomes UNKNOWN, a persistent shared account HALT is latched, and no automatic remainder request or retry is made. The owner must inspect the actual remaining position, broker history and server-side SL/TP. A full `TRADE_RETCODE_DONE` continues through normal position identity, exact-volume, SL/TP, deviation and risk validation.
+
+Market close requests also omit price/deviation, which MQL5 does not use for Market Execution. Request/Instant close requests carry the current opposite-side quote and deviation. Market closes use the same FOK-preferred/IOC-fallback mode. A partial IOC close retains its reservation as UNKNOWN, latches shared HALT and requires operator reconciliation; it is never automatically retried.
 
 ## 5. Fill confirmation and post-fill protection
 
@@ -66,14 +68,19 @@ The governor checks live positions/orders and broker deal/order history. It bind
 
 Daily P&L uses the broker-server day, trading deal profit/costs and current floating losses across the account. Floating gains do not offset realised losses; overnight floating losses can trigger an early daily stop. The stop blocks new entries for the rest of that broker day, is rechecked immediately before OrderSend and recalculated after rollover. It does not close positions or create persistent HALT.
 
-Persistent HALT is reserved for serious execution/reconciliation errors. It does not auto-liquidate. The clear control requires the cause resolved, account flat, no orders, all reservations RELEASED and both global/chart master switches OFF.
+Persistent HALT is reserved for serious execution/reconciliation errors, including ambiguous IOC partial fills. It does not auto-liquidate. The clear control requires the cause resolved, account flat, no orders, all reservations RELEASED, EA Inputs master **Allow DEMO Trading** OFF and MT5 main-toolbar global **Algo Trading** OFF. The separate EA Properties **Allow Algo Trading** permission is a different switch and does not replace those two requirements.
 
 ## 9. Runtime and technical constraints
 
 - Position/strategy timer is editable: 500 ms default, 100 ms minimum. Lower values increase terminal CPU use; server-side SL/TP remains the protective fallback.
 - Ledger has no fixed intent-count cutoff; dynamic allocation/file errors fail closed. Full append-only history replay can grow in memory/processing cost; safe archival/compaction is not implemented.
 - Exclusive FILE_COMMON locking coordinates processes on one host only.
-- Pending-order risk sizing, correlation/FX-factor concentration, peak-to-trough drawdown, IOC/RETURN partial-fill handling and automated HALT liquidation are not implemented.
+- Pending-order risk sizing, correlation/FX-factor concentration, peak-to-trough drawdown, automated IOC partial-fill completion/remainder sizing, RETURN filling and automated HALT liquidation are not implemented. IOC partial results are handled fail-closed as UNKNOWN plus shared HALT and require operator reconciliation.
 - No broker-terminal fills, slippage, profitability or LIVE behavior is proven by CI.
 
 PR #19 remains open, draft and unmerged. Current scope is private owner testing on a dedicated Tickmill-Demo hedging account. LIVE execution, community distribution and profitability claims are not approved.
+
+
+## Entry quote freshness and event scheduling
+
+New order submissions are attempted only from the chart-symbol `OnTick` event. The millisecond timer remains responsible for STR-02 closed-M1-bar signal refresh, pending fill confirmation, shared policy refresh and open-position management; it must not submit entries using a cached quote. `TryOpenStrategyTrade` fetches the current symbol quote and preserves the configured maximum quote age. The log distinguishes quote retrieval failure, invalid bid/ask/timestamp, negative age/clock skew, and a quote older than the allowed age. The age guard is not relaxed to increase trade frequency.

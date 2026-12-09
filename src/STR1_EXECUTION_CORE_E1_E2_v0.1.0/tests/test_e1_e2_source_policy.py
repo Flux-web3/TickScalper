@@ -45,6 +45,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("DoubleToString(row.approved_volume,8)", GOVERNOR)
         self.assertIn("row.intent_fingerprint=IntentFingerprint(intent)", GOVERNOR)
 
+    def test_ledger_timestamps_use_epoch_on_write_and_replay_legacy_display_rows(self):
+        parser = GOVERNOR.split("bool ParseLedgerTimestamp", 1)[1].split("bool ApplyLedgerLine", 1)[0]
+        writer = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool AppendHaltEvent", 1)[0]
+        self.assertIn("StringToInteger(encoded)", parser)
+        self.assertIn("StringToTime(encoded)", parser)
+        self.assertIn("TimeToString(legacy,TIME_DATE|TIME_SECONDS)", parser)
+        self.assertIn("TimeToString(legacy,TIME_DATE|TIME_MINUTES)", parser)
+        self.assertIn('StringFormat("%I64d",(long)event_time)', writer)
+        self.assertIn('action=="RESERVE" ? row.created_at : TimeTradeServer()', writer)
+        self.assertNotIn('(string)TimeTradeServer()', writer)
+        self.assertIn("LEDGER_RESERVATION_TIMESTAMP_INVALID", GOVERNOR)
+        self.assertIn("LEDGER_EVENT_TIMESTAMP_INVALID", GOVERNOR)
+
     def test_versioned_contracts_exist(self):
         self.assertIn('STR1_EXEC_CONTRACT_VERSION "1.0.0"', CONTRACTS)
         self.assertIn('STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.1"', CONTRACTS)
@@ -226,11 +239,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertEqual(close.count("OrderSend("), 1)
         self.assertNotIn("OrderSendAsync", ADAPTER)
 
-    def test_entry_requires_initial_stop_and_fok(self):
+    def test_entry_requires_initial_stop_and_broker_supported_fok_or_ioc(self):
         build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
+        selector = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]
         self.assertIn("request.sl=stop", build)
-        self.assertIn("request.type_filling=ORDER_FILLING_FOK", build)
-        self.assertIn("FOK_NOT_SUPPORTED_FOR_SYMBOL_EXECUTION_MODE", build)
+        self.assertIn("request.type_filling=selected_fill_mode", build)
+        self.assertIn("ORDER_FILLING_FOK", selector)
+        self.assertIn("ORDER_FILLING_IOC", selector)
+        self.assertIn("MARKET_EXECUTION_HAS_NO_SUPPORTED_FOK_OR_IOC_FILL_MODE", selector)
 
     def test_uncertain_entry_and_close_never_auto_retry(self):
         self.assertIn("OUTCOME_UNKNOWN_RESERVATION_RETAINED_NO_AUTOMATIC_RETRY", ADAPTER)
@@ -255,18 +271,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN"):
             self.assertIn(token, filled)
 
-    def test_close_requires_owned_position_but_not_protective_stop_and_ordercheck(self):
+    def test_close_requires_owned_position_and_broker_supported_fill_mode(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
         for token in ("POSITION_MAGIC", "governor.ValidateVisiblePosition",
                       "OrderCheck(request,check)", "OrderSend(request,result)",
-                      "ORDER_FILLING_FOK"):
+                      "request.type_filling=close_fill_mode",
+                      "IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION",
+                      "governor.EnableMasterKillSwitch"):
             self.assertIn(token, close)
         self.assertNotIn("POSITION_SL", close)
         self.assertNotIn("POSITION_PROTECTION_MISSING_ESCALATE", close)
-        self.assertIn("SYMBOL_TRADE_EXEMODE", close)
         self.assertIn("price_bounded_close", close)
         self.assertIn("(price_bounded_close ? deviation_points : 0)", close)
-        self.assertIn("(price_bounded_close ?", close)
+        self.assertIn("SelectSupportedFillMode(symbol,close_fill_mode", close)
         validate = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
         self.assertNotIn("POSITION_SL", validate)
 
@@ -495,6 +512,16 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", rebind)
         self.assertIn("HasActiveReservations(rows)", rebind)
 
+    def test_owner_recovery_can_release_abandoned_pre_send_reserved_rows_only_without_broker_evidence(self):
+        recovery = GOVERNOR.split("bool ReconcileUnconfirmedSubmission", 1)[1].split("bool LoadBoundPolicyReferenceEquity", 1)[0]
+        self.assertIn("abandoned_pre_send=(row.state==STR1_RESERVATION_RESERVED)", recovery)
+        self.assertIn("uncertain_submission", recovery)
+        self.assertIn("PRE_SEND_RESERVED_HAS_LIVE_POSITION_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
+        self.assertIn("PRE_SEND_RESERVED_HAS_BROKER_DEAL_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
+        self.assertIn("PRE_SEND_RESERVED_HAS_HISTORICAL_ORDER_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
+        self.assertIn('string release_action=(abandoned_pre_send ? "RELEASE" : "NO_FILL_RELEASE")', recovery)
+        self.assertIn("ABANDONED_PRE_SEND_RESERVED_INTENT_RELEASED_NO_BROKER_POSITION_ORDER_OR_HISTORY_EVIDENCE", recovery)
+
     def test_unreadable_position_or_order_enumeration_never_looks_flat(self):
         helper = GOVERNOR.split("bool HasMatchingPositionOrOrder", 1)[1].split("bool VerifyFlatHistory", 1)[0]
         self.assertGreaterEqual(helper.count("if(ticket==0) return true"), 2)
@@ -522,34 +549,41 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("ValidatePolicy(policy", submitted)
         self.assertNotIn("ValidateAccountPolicyBinding", submitted)
 
-    def test_entries_support_request_instant_and_market_but_not_exchange_execution(self):
-        supported = ADAPTER.split("bool SupportedEntryExecutionMode", 1)[1].split("bool TradePermissions", 1)[0]
+    def test_entries_support_request_instant_market_ioc_and_not_exchange_execution(self):
+        supported = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]
         self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", supported)
         self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", supported)
         self.assertIn("SYMBOL_TRADE_EXECUTION_MARKET", supported)
         self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", supported)
         build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("SupportedEntryExecutionMode(intent.symbol,price_bounded_execution)", build)
-        self.assertIn("EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED", build)
-        self.assertIn("FokAllowed(intent.symbol)", build)
+        self.assertIn("SelectSupportedFillMode(intent.symbol,selected_fill_mode", build)
+        self.assertIn("MARKET_EXECUTION_HAS_NO_SUPPORTED_FOK_OR_IOC_FILL_MODE", supported)
 
-    def test_market_execution_requires_fok_and_defers_deviation_check_until_actual_fill(self):
-        supported = ADAPTER.split("bool SupportedEntryExecutionMode", 1)[1].split("bool TradePermissions", 1)[0]
-        self.assertIn("execution==SYMBOL_TRADE_EXECUTION_MARKET", supported)
-        fok = ADAPTER.split("bool FokAllowed", 1)[1].split("bool SupportedEntryExecutionMode", 1)[0]
-        self.assertIn("(modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK", fok)
-        request = ADAPTER.split("request.type=order_type", 1)[1].split("request.type_filling=ORDER_FILLING_FOK", 1)[0]
+    def test_market_execution_prefers_fok_then_ioc_and_handles_partial_results_safely(self):
+        supported = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]
+        self.assertIn("(modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK", supported)
+        self.assertIn("(modes & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC", supported)
+        self.assertLess(supported.index("SYMBOL_FILLING_FOK"), supported.index("SYMBOL_FILLING_IOC"))
+        request = ADAPTER.split("request.type=order_type", 1)[1].split("request.type_filling=selected_fill_mode", 1)[0]
         self.assertIn("request.price=(price_bounded_execution ? entry : 0.0)", request)
         self.assertIn("policy.max_entry_deviation_points : 0", request)
+        submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
+        self.assertIn("TRADE_RETCODE_DONE_PARTIAL", submit)
+        self.assertIn("IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION", submit)
+        self.assertIn("governor.EnableMasterKillSwitch", submit)
+        self.assertNotIn("for(", submit)
+        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION", close)
+        self.assertIn("governor.EnableMasterKillSwitch", close)
         self.assertIn("POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION", GOVERNOR)
         self.assertIn("POST_FILL_SINGLE_TRADE_RISK_OVERRUN", GOVERNOR)
 
     def test_price_bounded_execution_is_only_used_for_request_and_instant_modes(self):
-        supported = ADAPTER.split("bool SupportedEntryExecutionMode", 1)[1].split("bool TradePermissions", 1)[0]
+        supported = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]
         self.assertIn("price_bounded=(execution==SYMBOL_TRADE_EXECUTION_REQUEST", supported)
         self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", supported)
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        self.assertNotIn("SupportedEntryExecutionMode", close)
+        self.assertIn("SelectSupportedFillMode(symbol,close_fill_mode", close)
 
     def test_postfill_risk_validation_runs_before_position_becomes_visible(self):
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
@@ -705,7 +739,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
 
     def test_execution_report_uses_exact_request_quote_milliseconds(self):
-        quote = ADAPTER.split("bool CurrentQuote", 1)[1].split("bool FokAllowed", 1)[0]
+        quote = ADAPTER.split("bool CurrentQuote", 1)[1].split("bool SelectSupportedFillMode", 1)[0]
         builder = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
         self.assertIn("tick.time_msc<=0", quote)

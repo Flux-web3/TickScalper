@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Dual Strategy DEMO EA v0.1.1                         |
+//| TickScalper Dual Strategy DEMO EA v0.1.4                         |
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.001"
-#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.1; not community or LIVE approved."
+#property version   "1.004"
+#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.4; private DEMO testing only."
 // Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
 
 // This compile-time bypass is intentionally defined only in this private
@@ -22,61 +22,61 @@
 
 input group "01 - Basic Trading (Tickmill DEMO only)"
 input bool   InpAllowDemoTrading=false; // Main ON/OFF switch for new trades. Keep OFF while configuring.
-input bool   InpEnableSTR01=true;       // Allow Strategy 1 (tick momentum) to trade.
-input bool   InpEnableSTR02=true;       // Allow Strategy 2 (M1 session momentum) to trade.
-input double InpEntryVolumeLots=0.01;   // Requested lot size for EACH trade. 0.01 is only the default; change it as needed.
-input double InpRiskPerTradePercent=0.25; // Maximum planned loss for one trade, as % of saved account equity.
-input double InpDailyLossLimitPercent=10.00; // Stop new trades after this daily loss, as % of saved account equity.
-input double InpMaxMarginUsePercent=4.00; // Account-wide used/reserved margin ceiling, as % of saved account equity.
-input int    InpMaxOpenPositions=4;      // Maximum total account positions plus active EA reservations; includes manual/other-EA positions.
-input bool   InpBrokerCostsReviewed=false; // Turn ON only after checking your actual broker costs.
-input double InpTradingCostReservePerLot=0.0; // Combined extra commission, swap, fees and slippage per 1.00 lot, in account currency.
+input bool   InpEnableSTR01=true;       // Enable the tick-momentum strategy.
+input bool   InpEnableSTR02=true;       // Enable the M1 session-momentum strategy.
+input double InpEntryVolumeLots=0.01;   // Exact lot size requested for EACH trade. Broker and risk checks decide whether it is accepted.
+input double InpRiskPerTradePercent=0.25; // Maximum planned loss per trade, as a percentage of saved equity.
+input double InpDailyLossLimitPercent=10.00; // Stop new entries at this broker-day loss percentage.
 
-input group "02 - Total Account Risk Limits"
-input double InpTotalOpenRiskPercent=1.00; // Maximum combined stop-loss risk across the account's open positions and active reservations, as % of saved equity.
-input double InpPerSymbolRiskPercent=0.75; // Maximum combined account stop-loss risk on one symbol, including external positions, as % of saved equity.
-input double InpPerStrategyRiskPercent=0.75; // Maximum combined stop-loss risk for one strategy, as % of saved equity.
+input group "02 - Broker Cost Review (required before trading)"
+input bool   InpBrokerCostsReviewed=false; // Turn ON only after confirming actual costs for this Tickmill account.
+input double InpTradingCostReservePerLot=0.0; // Extra commission, fees, swap and slippage reserve per 1.00 lot in account currency.
 
-input group "03 - Broker Execution Checks"
-input int    InpMaxDeviationPoints=5; // Request/Instant pre-fill limit and all-mode post-fill deviation guard, in broker points.
-input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
-input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
-input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
-input int    InpPositionConfirmationTimeoutSeconds=3; // How long to wait for a broker-confirmed position to appear after DONE before declaring UNKNOWN.
-input int    InpManagementTimerIntervalMilliseconds=500; // Position-management and STR-02 timer cadence; lower values react faster but use more CPU.
+input group "03 - One-time Maintenance (normally leave OFF)"
+input bool   InpApplyUpdatedRiskSettings=false; // Apply these basic settings and internal presets while flat with both trading switches OFF.
+input bool   InpResetRiskReferenceToCurrentEquity=false; // Separately reset the saved equity baseline; normally leave OFF.
+input bool   InpClearPersistentEmergencyHalt=false; // Use only after positions, orders and all reservations are reconciled.
+input bool   InpReconcileUnconfirmedSubmissions=false; // Reconcile an abandoned RESERVED intent or SUBMITTED/UNKNOWN order after reviewing broker history.
 
-input group "04 - STR-01 Settings (Advanced)"
-input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
-input int    InpSTR01LookbackChanges=20; // Number of recent tick-to-tick changes analysed.
-input int    InpSTR01ATRPeriod=14; // Number of completed M1 bars used to calculate STR-01 ATR.
-input double InpSTR01MinDisplacementTicks=10.0; // Minimum directional price movement, in trade ticks.
-input double InpSTR01MinDirectionalPersistence=0.65; // Minimum directional consistency, from 0.00 to 1.00.
-input double InpSTR01MaxSpreadTicks=25.0; // Maximum spread for STR-01, measured in trade ticks.
-input long   InpSTR01MaxIntertickGapMs=15000; // Reject an analysis window containing a larger gap between ticks.
-input long   InpSTR01MaxFeatureHorizonMs=15000; // Maximum time span covered by the STR-01 tick analysis.
-input int    InpSTR01CooldownSeconds=10; // Minimum wait after a STR-01 entry before another entry.
-input double InpSTR01StopATRMultiple=1.50; // Stop-loss distance, as a multiple of M1 ATR.
-input double InpSTR01TargetATRMultiple=2.00; // Take-profit distance, as a multiple of M1 ATR.
-input int    InpSTR01MaxHoldMinutes=10; // Close an STR-01 position after this holding time.
+// Internal account-risk and execution presets. Not owner-editable Inputs.
+const double InpMaxMarginUsePercent=30.00;
+const int    InpMaxOpenPositions=8;
+const double InpTotalOpenRiskPercent=20.00;
+const double InpPerSymbolRiskPercent=20.00;
+const double InpPerStrategyRiskPercent=20.00;
+const int    InpMaxDeviationPoints=5;
+const int    InpMaxSpreadPoints=50;
+const int    InpMaxQuoteAgeSeconds=3;
+const int    InpOrderIntentLifetimeSeconds=10;
+const int    InpPositionConfirmationTimeoutSeconds=5;
+const int    InpManagementTimerIntervalMilliseconds=500;
 
-input group "05 - STR-02 Settings (Advanced)"
-input int    InpSTR02LookbackM1Bars=12; // Number of completed M1 bars used to measure momentum.
-input double InpSTR02MinImpulseATR=0.55; // Minimum price impulse, measured in ATR multiples.
-input double InpSTR02MinDirectionalEfficiency=0.55; // Minimum directional efficiency, from 0.00 to 1.00.
-input bool   InpSTR02UseSessionFilter=true; // Restrict STR-02 to the session hours below.
-input int    InpSTR02SessionStartHour=7; // Session start hour in Tickmill server time (0-23).
-input int    InpSTR02SessionEndHour=20; // Session end hour in Tickmill server time (0-23).
-input int    InpSTR02CooldownSeconds=60; // Minimum wait after a STR-02 entry before another entry.
-input double InpSTR02StopATRMultiple=1.50; // Stop-loss distance, as a multiple of M1 ATR.
-input double InpSTR02TargetATRMultiple=2.00; // Take-profit distance, as a multiple of M1 ATR.
-input int    InpSTR02MaxHoldMinutes=120; // Close an STR-02 position after this holding time.
+// STR-01 presets: tick momentum, M1 ATR protection and short holding horizon.
+const int    InpTickBufferCapacity=2048;
+const int    InpSTR01LookbackChanges=20;
+const int    InpSTR01ATRPeriod=14;
+const double InpSTR01MinDisplacementTicks=10.0;
+const double InpSTR01MinDirectionalPersistence=0.65;
+const double InpSTR01MaxSpreadTicks=25.0;
+const long   InpSTR01MaxIntertickGapMs=15000;
+const long   InpSTR01MaxFeatureHorizonMs=15000;
+const int    InpSTR01CooldownSeconds=10;
+const double InpSTR01StopATRMultiple=1.50;
+const double InpSTR01TargetATRMultiple=2.00;
+const int    InpSTR01MaxHoldMinutes=10;
 
-input group "06 - One-time Risk Policy Maintenance"
-input bool   InpApplyUpdatedRiskSettings=false; // Apply changed risk/lot limits while master trading is OFF and account is flat. Keeps saved equity reference.
-input bool   InpResetRiskReferenceToCurrentEquity=false; // Optional: also reset the saved equity reference. Use only when flat and master trading is OFF.
-input bool   InpClearPersistentEmergencyHalt=false; // One-time recovery only: clear a prior safety halt after its cause is resolved and the account is fully flat.
-input bool   InpReconcileUnconfirmedSubmissions=false; // One-time owner recovery for SUBMITTED/UNKNOWN entries with no position ID. Review broker history first.
-input int    InpUnconfirmedSubmissionGraceSeconds=60; // Minimum age before an operator may confirm that no broker fill exists.
+// STR-02 presets: completed M1-bar momentum with Tickmill server-time session filter.
+const int    InpSTR02LookbackM1Bars=12;
+const double InpSTR02MinImpulseATR=0.55;
+const double InpSTR02MinDirectionalEfficiency=0.55;
+const bool   InpSTR02UseSessionFilter=true;
+const int    InpSTR02SessionStartHour=7;
+const int    InpSTR02SessionEndHour=20;
+const int    InpSTR02CooldownSeconds=60;
+const double InpSTR02StopATRMultiple=1.50;
+const double InpSTR02TargetATRMultiple=2.00;
+const int    InpSTR02MaxHoldMinutes=120;
+const int    InpUnconfirmedSubmissionGraceSeconds=60;
 
 // Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
 const string InpRunId="OWNER_DEMO_TEST_02";
@@ -227,9 +227,9 @@ void UpdateStatusPanel(void)
    panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%";
    panel+=" ("+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")\n";
    panel+="Risk reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency;
-   panel+=" | Total open risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
-   panel+=" | Per symbol: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
-   panel+=" | Per strategy: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
+   panel+=" | Preset total risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
+   panel+=" | Preset per-symbol risk: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
+   panel+=" | Preset per-strategy risk: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
    panel+="Margin ceiling: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
    panel+=" | Account positions visible: "+(string)PositionsTotal();
    panel+=" | EA-owned visible: "+(string)CountTickScalperPositions();
@@ -713,17 +713,42 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    MqlTick tick;
    ZeroMemory(tick);
-   if(!SymbolInfoTick(_Symbol,tick) || tick.time<=0 || tick.time_msc<=0 ||
-      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
-      tick.bid<=0.0 || tick.ask<=tick.bid ||
-      (long)now-(long)tick.time<0 ||
-      (long)now-(long)tick.time>InpMaxQuoteAgeSeconds)
+   if(!SymbolInfoTick(_Symbol,tick))
      {
-      PrintFormat("%s ENTRY BLOCKED: quote is stale or unavailable.",strategy_id);
+      SetTradingStatusThrottled("ENTRY_QUOTE_UNAVAILABLE_"+strategy_id,
+                                strategy_id+" entry blocked: MT5 could not retrieve the latest "+_Symbol+" quote.",
+                                5000);
+      return;
+     }
+   long quote_age_seconds=(long)now-(long)tick.time;
+   if(tick.time<=0 || tick.time_msc<=0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<=tick.bid)
+     {
+      SetTradingStatusThrottled("ENTRY_QUOTE_INVALID_"+strategy_id,
+                                strategy_id+" entry blocked: MT5 returned an invalid "+_Symbol+" bid/ask or quote timestamp.",
+                                5000);
+      return;
+     }
+   if(quote_age_seconds<0)
+     {
+      SetTradingStatusThrottled("ENTRY_QUOTE_CLOCK_SKEW_"+strategy_id,
+                                StringFormat("%s entry blocked: quote timestamp is ahead of broker time (quote=%s, server=%s). Check terminal/server time synchronisation.",
+                                             strategy_id,TimeToString(tick.time,TIME_DATE|TIME_SECONDS),
+                                             TimeToString(now,TIME_DATE|TIME_SECONDS)),
+                                5000);
+      return;
+     }
+   if(quote_age_seconds>InpMaxQuoteAgeSeconds)
+     {
+      SetTradingStatusThrottled("ENTRY_QUOTE_STALE_"+strategy_id,
+                                StringFormat("%s entry blocked: latest %s quote is %I64d seconds old; allowed age is %d seconds. Waiting for a fresh broker tick.",
+                                             strategy_id,_Symbol,quote_age_seconds,InpMaxQuoteAgeSeconds),
+                                5000);
       return;
      }
 
-   double stop_loss=0.0,take_profit=0.0;
+double stop_loss=0.0,take_profit=0.0;
    if(!BuildProtectivePrices(tick,signal.direction,signal.atr,stop_multiple,target_multiple,
                              stop_loss,take_profit))
      {
@@ -795,7 +820,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    STR1_TradeIntent intent;
    intent.strategy_id=strategy_id;
-   intent.strategy_version="0.1.1";
+   intent.strategy_version="0.1.4";
    intent.intent_id=StringFormat("%s_%s_%I64d_%I64u",
                                  strategy_id,_Symbol,tick.time_msc,++g_intent_sequence);
    intent.symbol=_Symbol;
@@ -1092,22 +1117,31 @@ int OnInit(void)
    // of leaving the owner to wait for a candidate before seeing the blocker.
    long symbol_execution_mode=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_EXEMODE);
    long symbol_filling_modes=SymbolInfoInteger(_Symbol,SYMBOL_FILLING_MODE);
-   bool request_or_instant=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
-                            symbol_execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
    bool market_execution=(symbol_execution_mode==SYMBOL_TRADE_EXECUTION_MARKET);
-   bool fok_available=(request_or_instant ||
-                       (symbol_filling_modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
-   bool entry_execution_compatible=((request_or_instant || market_execution) && fok_available);
-   bool pre_fill_deviation_enforced=request_or_instant;
-   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d FOK_available=%s pre_fill_deviation_enforced=%s post_fill_deviation_guard=YES entry_compatible=%s",
+   bool fok_available=((symbol_filling_modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
+   bool ioc_available=((symbol_filling_modes & SYMBOL_FILLING_IOC)==SYMBOL_FILLING_IOC);
+   ENUM_ORDER_TYPE_FILLING selected_fill_mode=ORDER_FILLING_FOK;
+   bool pre_fill_deviation_enforced=false;
+   string preflight_reason="";
+   bool entry_execution_compatible=g_adapter.GetSupportedFillMode(
+      _Symbol,selected_fill_mode,pre_fill_deviation_enforced,preflight_reason);
+   string selected_fill_name=(entry_execution_compatible ?
+                             (selected_fill_mode==ORDER_FILLING_IOC ? "IOC" : "FOK") :
+                             "UNSUPPORTED");
+   PrintFormat("BROKER SYMBOL PREFLIGHT: symbol=%s execution_mode=%d filling_modes=%d FOK_available=%s IOC_available=%s selected_fill=%s pre_fill_deviation_enforced=%s post_fill_deviation_guard=YES entry_compatible=%s",
                _Symbol,(int)symbol_execution_mode,(int)symbol_filling_modes,
                (fok_available ? "YES" : "NO"),
+               (ioc_available ? "YES" : "NO"),
+               selected_fill_name,
                (pre_fill_deviation_enforced ? "YES" : "NO"),
                (entry_execution_compatible ? "YES" : "NO"));
-   if(market_execution && entry_execution_compatible)
-      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution is enabled with FOK. The broker chooses the fill price; Max Entry Deviation is checked against the actual fill after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; broker-side SL/TP is required.");
+   if(market_execution && entry_execution_compatible &&
+      selected_fill_mode==ORDER_FILLING_IOC)
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported IOC because FOK is unavailable. IOC may partially fill; a partial entry or close remains UNKNOWN, latches shared HALT and requires operator reconciliation. No automatic retry or silent resizing is performed. Broker-selected fill price is checked after execution; server-side SL/TP must be verified.");
+   else if(market_execution && entry_execution_compatible)
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported FOK. The broker chooses the fill price; Max Entry Deviation is checked against the actual fill after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; broker-side SL/TP is required.");
    else if(!entry_execution_compatible)
-      Print("BROKER SYMBOL ENTRY BLOCK: this build requires Request/Instant with FOK, or Market Execution with an explicit FOK symbol flag. Exchange, unknown and Market-without-FOK modes are not supported.");
+      PrintFormat("BROKER SYMBOL ENTRY BLOCK: %s",preflight_reason);
 
    if(!g_tick_buffer.Init(InpTickBufferCapacity))
      {
@@ -1125,8 +1159,15 @@ int OnInit(void)
 
    if(InpReconcileUnconfirmedSubmissions)
      {
-      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
-         g_maintenance_action_message="Unconfirmed submission recovery NOT run. Turn OFF Allow DEMO Trading and MT5 global Algo Trading first.";
+      bool ea_master_enabled=InpAllowDemoTrading;
+      bool terminal_algo_enabled=(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED);
+      bool chart_algo_permission=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED);
+      if(ea_master_enabled || terminal_algo_enabled)
+         g_maintenance_action_message=StringFormat(
+            "Unconfirmed submission recovery NOT run. EA Inputs > Allow DEMO Trading=%s; MT5 main-toolbar Algo Trading=%s; this chart's EA trade permission=%s. Set the first two to OFF, then reinitialise this chart.",
+            (ea_master_enabled ? "ON" : "OFF"),
+            (terminal_algo_enabled ? "ON" : "OFF"),
+            (chart_algo_permission ? "ON" : "OFF"));
       else
         {
          string str01_reason="",str02_reason="";
@@ -1148,8 +1189,15 @@ int OnInit(void)
 
    if(InpClearPersistentEmergencyHalt)
      {
-      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
-         g_maintenance_action_message="Emergency halt NOT cleared. Turn OFF Allow DEMO Trading and MT5 global Algo Trading first.";
+      bool ea_master_enabled=InpAllowDemoTrading;
+      bool terminal_algo_enabled=(bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED);
+      bool chart_algo_permission=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED);
+      if(ea_master_enabled || terminal_algo_enabled)
+         g_maintenance_action_message=StringFormat(
+            "Emergency HALT NOT cleared. EA Inputs > Allow DEMO Trading=%s; MT5 main-toolbar Algo Trading=%s; this chart's EA trade permission=%s. Set the first two to OFF, then reinitialise this chart. The separate EA Properties > Allow Algo Trading checkbox is not the EA Inputs master switch.",
+            (ea_master_enabled ? "ON" : "OFF"),
+            (terminal_algo_enabled ? "ON" : "OFF"),
+            (chart_algo_permission ? "ON" : "OFF"));
       else if(!g_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason))
          g_maintenance_action_message="Emergency halt NOT cleared: "+reason+
                                       ". Resolve the cause, flatten all positions/orders and reconcile all EA reservations first.";
@@ -1251,7 +1299,7 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.1 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
+   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.4 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
@@ -1259,7 +1307,7 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+   PrintFormat("BASIC/PRESET SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
@@ -1307,6 +1355,13 @@ void OnTick(void)
                         InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
                         InpSTR01CooldownSeconds,g_last_str01_entry,
                         g_str01_pending_confirmation);
+   // STR-02 is recalculated on the timer after a completed M1 bar.
+   // The next incoming market tick supplies the fresh quote for entry.
+   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
+                        InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
+                        InpSTR02CooldownSeconds,g_last_str02_entry,
+                        g_str02_pending_confirmation);
+
   }
 
 void OnTimer(void)
@@ -1323,14 +1378,8 @@ void OnTimer(void)
       RefreshSharedRiskPolicy();
    ManageAllStrategyPositions();
 
-   TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
-                        InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
-                        InpSTR01CooldownSeconds,g_last_str01_entry,
-                        g_str01_pending_confirmation);
-   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
-                        InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
-                        InpSTR02CooldownSeconds,g_last_str02_entry,
-                        g_str02_pending_confirmation);
+   // Entry submissions are deliberately excluded from OnTimer. Cached
+   // SymbolInfoTick data can age between market ticks; only OnTick enters.
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
       g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :

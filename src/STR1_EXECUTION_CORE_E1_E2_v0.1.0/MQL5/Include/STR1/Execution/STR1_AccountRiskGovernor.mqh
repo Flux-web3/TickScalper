@@ -178,34 +178,51 @@ private:
       return -1;
      }
 
+   bool ParseLedgerTimestamp(const string encoded,datetime &parsed)
+     {
+      parsed=0;
+      if(encoded=="") return false;
+      bool all_digits=true;
+      for(int i=0;i<StringLen(encoded);i++)
+        {
+         ushort c=StringGetCharacter(encoded,i);
+         if(c<'0' || c>'9') { all_digits=false; break; }
+        }
+      if(all_digits)
+        {
+         long epoch=StringToInteger(encoded);
+         if(epoch<=0 || encoded!=StringFormat("%I64d",epoch)) return false;
+         parsed=(datetime)epoch;
+         return true;
+        }
+      // Legacy v0.1.2 rows used the display-formatted MQL5 datetime.
+      datetime legacy=StringToTime(encoded);
+      if(legacy<=0) return false;
+      string with_seconds=TimeToString(legacy,TIME_DATE|TIME_SECONDS);
+      string with_minutes=TimeToString(legacy,TIME_DATE|TIME_MINUTES);
+      if(encoded!=with_seconds && encoded!=with_minutes) return false;
+      parsed=legacy;
+      return true;
+     }
+
    bool ApplyLedgerLine(const string line,STR1_Reservation &rows[],string &reason)
      {
       string fields[];
       ushort separator=(ushort)StringGetCharacter("|",0);
       int count=StringSplit(line,separator,fields);
       if(count!=14 || fields[0]!=STR1_RISK_LEDGER_SCHEMA)
-        {
-         reason="LEDGER_ROW_SCHEMA_OR_WIDTH_INVALID";
-         return false;
-        }
-
+        { reason="LEDGER_ROW_SCHEMA_OR_WIDTH_INVALID"; return false; }
       string action=fields[1];
       string intent_id=fields[2];
       if(!STR1_IsSafeToken(intent_id,6,48))
-        {
-         reason="LEDGER_INTENT_ID_INVALID";
-         return false;
-        }
-
+        { reason="LEDGER_INTENT_ID_INVALID"; return false; }
       int index=FindReservation(rows,intent_id);
       if(action=="RESERVE")
         {
-         // An intent ID is never reusable, even after RELEASE.
-         if(index>=0)
-           {
-            reason="LEDGER_DUPLICATE_INTENT";
-            return false;
-           }
+         if(index>=0) { reason="LEDGER_DUPLICATE_INTENT"; return false; }
+         datetime created_at=0;
+         if(!ParseLedgerTimestamp(fields[12],created_at))
+           { reason="LEDGER_RESERVATION_TIMESTAMP_INVALID"; return false; }
          STR1_Reservation row;
          row.intent_id=intent_id;
          row.strategy_id=fields[3];
@@ -218,46 +235,37 @@ private:
          row.risk_policy_id=fields[9];
          row.risk_policy_fingerprint=fields[10];
          row.intent_fingerprint=fields[11];
-         row.created_at=(datetime)StringToInteger(fields[12]);
+         row.created_at=created_at;
          row.updated_at=row.created_at;
          row.position_identifier=(ulong)StringToInteger(fields[13]);
-         if(row.magic_number==0 ||
-            fields[5]!=(string)row.magic_number ||
-            !MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0 ||
-            !MathIsValidNumber(row.margin_currency) || row.margin_currency<=0.0 ||
-            !MathIsValidNumber(row.approved_volume) || row.approved_volume<=0.0 ||
-            !STR1_IsSafeToken(row.strategy_id,3,32) ||
-            !STR1_IsSafeToken(row.symbol,3,32) ||
-            !STR1_IsSafeToken(row.risk_policy_id,3,32) ||
-            !STR1_IsSafeToken(row.risk_policy_fingerprint,1,24) ||
-            !STR1_IsSafeToken(row.intent_fingerprint,1,24) ||
-            row.created_at<=0 ||
-            fields[12]!=StringFormat("%I64d",(long)row.created_at) ||
-            fields[13]!="0")
-           {
-            reason="LEDGER_RESERVATION_FIELDS_INVALID";
-            return false;
-           }
+         if(row.magic_number==0 || fields[5]!=(string)row.magic_number)
+           { reason="LEDGER_RESERVATION_MAGIC_NUMBER_INVALID"; return false; }
+         if(!MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0)
+           { reason="LEDGER_RESERVATION_RISK_CURRENCY_INVALID"; return false; }
+         if(!MathIsValidNumber(row.margin_currency) || row.margin_currency<=0.0)
+           { reason="LEDGER_RESERVATION_MARGIN_CURRENCY_INVALID"; return false; }
+         if(!MathIsValidNumber(row.approved_volume) || row.approved_volume<=0.0)
+           { reason="LEDGER_RESERVATION_APPROVED_VOLUME_INVALID"; return false; }
+         if(!STR1_IsSafeToken(row.strategy_id,3,32))
+           { reason="LEDGER_RESERVATION_STRATEGY_ID_INVALID"; return false; }
+         if(!STR1_IsSafeToken(row.symbol,3,32))
+           { reason="LEDGER_RESERVATION_SYMBOL_INVALID"; return false; }
+         if(!STR1_IsSafeToken(row.risk_policy_id,3,32))
+           { reason="LEDGER_RESERVATION_POLICY_ID_INVALID"; return false; }
+         if(!STR1_IsSafeToken(row.risk_policy_fingerprint,1,24))
+           { reason="LEDGER_RESERVATION_POLICY_FINGERPRINT_INVALID"; return false; }
+         if(!STR1_IsSafeToken(row.intent_fingerprint,1,24))
+           { reason="LEDGER_RESERVATION_INTENT_FINGERPRINT_INVALID"; return false; }
+         if(fields[13]!="0")
+           { reason="LEDGER_RESERVED_EVENT_POSITION_ID_MUST_BE_ZERO"; return false; }
          int n=ArraySize(rows);
          if(ArrayResize(rows,n+1)!=n+1)
-           {
-            reason="LEDGER_MEMORY_ALLOCATION_FAILED";
-            return false;
-           }
+           { reason="LEDGER_MEMORY_ALLOCATION_FAILED"; return false; }
          CopyReservation(rows[n],row);
          return true;
         }
-
-      if(index<0)
-        {
-         reason="LEDGER_STATE_EVENT_WITHOUT_RESERVATION";
-         return false;
-        }
-
-      // All identity/risk fields are immutable across lifecycle events. Reject
-      // tampered or partially rewritten rows instead of silently trusting them.
-      if(fields[3]!=rows[index].strategy_id ||
-         fields[4]!=rows[index].symbol ||
+      if(index<0) { reason="LEDGER_STATE_EVENT_WITHOUT_RESERVATION"; return false; }
+      if(fields[3]!=rows[index].strategy_id || fields[4]!=rows[index].symbol ||
          fields[5]!=(string)rows[index].magic_number ||
          fields[6]!=DoubleToString(rows[index].risk_currency,8) ||
          fields[7]!=DoubleToString(rows[index].margin_currency,8) ||
@@ -265,115 +273,65 @@ private:
          fields[9]!=rows[index].risk_policy_id ||
          fields[10]!=rows[index].risk_policy_fingerprint ||
          fields[11]!=rows[index].intent_fingerprint)
-        {
-         reason="LEDGER_IMMUTABLE_RESERVATION_FIELDS_CHANGED";
-         return false;
-        }
-
-      datetime event_time=(datetime)StringToInteger(fields[12]);
+        { reason="LEDGER_IMMUTABLE_RESERVATION_FIELDS_CHANGED"; return false; }
+      datetime event_time=0;
+      if(!ParseLedgerTimestamp(fields[12],event_time))
+        { reason="LEDGER_EVENT_TIMESTAMP_INVALID"; return false; }
       ulong event_position_id=(ulong)StringToInteger(fields[13]);
-      if(event_time<=0 ||
-         fields[12]!=StringFormat("%I64d",(long)event_time) ||
-         event_time<rows[index].updated_at ||
-         fields[13]!=(string)event_position_id)
-        {
-         reason="LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC";
-         return false;
-        }
-      if(rows[index].position_identifier>0 &&
-         event_position_id!=rows[index].position_identifier)
-        {
-         reason="LEDGER_POSITION_IDENTIFIER_CHANGED";
-         return false;
-        }
-
+      if(event_time<rows[index].updated_at || fields[13]!=(string)event_position_id)
+        { reason="LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC"; return false; }
+      if(rows[index].position_identifier>0 && event_position_id!=rows[index].position_identifier)
+        { reason="LEDGER_POSITION_IDENTIFIER_CHANGED"; return false; }
       ENUM_STR1_RESERVATION_STATE prior_state=rows[index].state;
       if(action=="SUBMITTED")
         {
          if(prior_state!=STR1_RESERVATION_RESERVED || event_position_id!=0)
-           {
-            reason="LEDGER_INVALID_SUBMITTED_TRANSITION";
-            return false;
-           }
+           { reason="LEDGER_INVALID_SUBMITTED_TRANSITION"; return false; }
          rows[index].state=STR1_RESERVATION_SUBMITTED;
         }
       else if(action=="UNKNOWN")
         {
-         if(prior_state!=STR1_RESERVATION_SUBMITTED &&
-            prior_state!=STR1_RESERVATION_UNKNOWN &&
-            prior_state!=STR1_RESERVATION_VISIBLE &&
-            prior_state!=STR1_RESERVATION_CLOSING)
-           {
-            reason="LEDGER_INVALID_UNKNOWN_TRANSITION";
-            return false;
-           }
+         if(prior_state!=STR1_RESERVATION_SUBMITTED && prior_state!=STR1_RESERVATION_UNKNOWN &&
+            prior_state!=STR1_RESERVATION_VISIBLE && prior_state!=STR1_RESERVATION_CLOSING)
+           { reason="LEDGER_INVALID_UNKNOWN_TRANSITION"; return false; }
          rows[index].state=STR1_RESERVATION_UNKNOWN;
         }
       else if(action=="VISIBLE")
         {
-         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
-             prior_state!=STR1_RESERVATION_UNKNOWN &&
-             prior_state!=STR1_RESERVATION_CLOSING) ||
-            event_position_id==0)
-           {
-            reason="LEDGER_INVALID_VISIBLE_TRANSITION";
-            return false;
-           }
+         if((prior_state!=STR1_RESERVATION_SUBMITTED && prior_state!=STR1_RESERVATION_UNKNOWN &&
+             prior_state!=STR1_RESERVATION_CLOSING) || event_position_id==0)
+           { reason="LEDGER_INVALID_VISIBLE_TRANSITION"; return false; }
          rows[index].state=STR1_RESERVATION_VISIBLE;
         }
       else if(action=="CLOSING")
         {
-         if((prior_state!=STR1_RESERVATION_VISIBLE &&
-             prior_state!=STR1_RESERVATION_UNKNOWN) ||
-            event_position_id==0)
-           {
-            reason="LEDGER_INVALID_CLOSING_TRANSITION";
-            return false;
-           }
+         if((prior_state!=STR1_RESERVATION_VISIBLE && prior_state!=STR1_RESERVATION_UNKNOWN) || event_position_id==0)
+           { reason="LEDGER_INVALID_CLOSING_TRANSITION"; return false; }
          rows[index].state=STR1_RESERVATION_CLOSING;
         }
       else if(action=="RELEASE")
         {
-         bool pre_submission_release=(prior_state==STR1_RESERVATION_RESERVED ||
-                                      prior_state==STR1_RESERVATION_SUBMITTED);
-         bool flat_position_release=(prior_state==STR1_RESERVATION_VISIBLE ||
-                                     prior_state==STR1_RESERVATION_CLOSING ||
+         bool pre_submission_release=(prior_state==STR1_RESERVATION_RESERVED || prior_state==STR1_RESERVATION_SUBMITTED);
+         bool flat_position_release=(prior_state==STR1_RESERVATION_VISIBLE || prior_state==STR1_RESERVATION_CLOSING ||
                                      prior_state==STR1_RESERVATION_UNKNOWN) &&
-                                    rows[index].position_identifier>0 &&
-                                    event_position_id==rows[index].position_identifier;
-         if((!pre_submission_release && !flat_position_release) ||
-            (pre_submission_release && event_position_id!=0))
-           {
-            reason="LEDGER_INVALID_RELEASE_TRANSITION_OR_POSITION_ID";
-            return false;
-           }
+                                    rows[index].position_identifier>0 && event_position_id==rows[index].position_identifier;
+         if((!pre_submission_release && !flat_position_release) || (pre_submission_release && event_position_id!=0))
+           { reason="LEDGER_INVALID_RELEASE_TRANSITION_OR_POSITION_ID"; return false; }
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
       else if(action=="NO_FILL_RELEASE")
         {
-         // This transition is reserved for the explicit owner recovery path.
-         // That path verifies there is no live position/order and no broker
-         // fill evidence after a minimum wait. A position identifier must
-         // never be discarded through this transition.
-         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
-             prior_state!=STR1_RESERVATION_UNKNOWN) ||
+         if((prior_state!=STR1_RESERVATION_SUBMITTED && prior_state!=STR1_RESERVATION_UNKNOWN) ||
             rows[index].position_identifier!=0 || event_position_id!=0)
-           {
-            reason="LEDGER_INVALID_NO_FILL_RELEASE_TRANSITION";
-            return false;
-           }
+           { reason="LEDGER_INVALID_NO_FILL_RELEASE_TRANSITION"; return false; }
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
       else
-        {
-         reason="LEDGER_UNKNOWN_EVENT_TYPE";
-         return false;
-        }
+        { reason="LEDGER_UNKNOWN_EVENT_TYPE"; return false; }
       rows[index].updated_at=event_time;
       rows[index].position_identifier=event_position_id;
       return true;
      }
-
    bool LoadLedger(const int ledger_handle,STR1_Reservation &rows[],string &reason)
      {
       reason="";
@@ -431,13 +389,19 @@ private:
                     string &reason)
      {
       reason="";
+      datetime event_time=(action=="RESERVE" ? row.created_at : TimeTradeServer());
+      if(event_time<=0)
+        {
+         reason="LEDGER_EVENT_SERVER_TIME_UNAVAILABLE";
+         return false;
+        }
       string line=STR1_RISK_LEDGER_SCHEMA+"|"+action+"|"+row.intent_id+"|"+
                   row.strategy_id+"|"+row.symbol+"|"+(string)row.magic_number+"|"+
                   DoubleToString(row.risk_currency,8)+"|"+
                   DoubleToString(row.margin_currency,8)+"|"+
                   DoubleToString(row.approved_volume,8)+"|"+row.risk_policy_id+"|"+
                   row.risk_policy_fingerprint+"|"+row.intent_fingerprint+"|"+
-                  (string)TimeTradeServer()+"|"+(string)position_id;
+                  StringFormat("%I64d",(long)event_time)+"|"+(string)position_id;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
          reason="LEDGER_APPEND_SEEK_FAILED";
@@ -1570,11 +1534,12 @@ public:
 
       STR1_Reservation row;
       CopyReservation(row,rows[index]);
-      if((row.state!=STR1_RESERVATION_SUBMITTED &&
-          row.state!=STR1_RESERVATION_UNKNOWN) ||
-         row.position_identifier!=0)
+      bool abandoned_pre_send=(row.state==STR1_RESERVATION_RESERVED);
+      bool uncertain_submission=(row.state==STR1_RESERVATION_SUBMITTED ||
+                                 row.state==STR1_RESERVATION_UNKNOWN);
+      if((!abandoned_pre_send && !uncertain_submission) || row.position_identifier!=0)
         {
-         reason="RESERVATION_IS_NOT_AN_UNCONFIRMED_SUBMISSION_WITHOUT_POSITION_ID";
+         reason="RESERVATION_IS_NOT_AN_UNCONFIRMED_OR_ABANDONED_PRE_SEND_INTENT_WITHOUT_POSITION_ID";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1614,6 +1579,12 @@ public:
         }
       if(live_position_matches==1)
         {
+         if(abandoned_pre_send)
+           {
+            reason="PRE_SEND_RESERVED_HAS_LIVE_POSITION_EVIDENCE_MANUAL_REVIEW_REQUIRED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
          if(!AppendEvent(ledger_handle,"UNKNOWN",row,live_position_id,reason))
            {
             EndTransaction(lock_handle,ledger_handle);
@@ -1668,7 +1639,13 @@ public:
             (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
             (long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)<(long)row.created_at*1000-2000)
             continue;
-         matching_deals++;
+         if(abandoned_pre_send)
+            {
+             reason="PRE_SEND_RESERVED_HAS_BROKER_DEAL_EVIDENCE_MANUAL_REVIEW_REQUIRED";
+             EndTransaction(lock_handle,ledger_handle);
+             return false;
+            }
+          matching_deals++;
          ulong deal_position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
          if(deal_position_id==0 ||
             (history_position_id>0 && history_position_id!=deal_position_id))
@@ -1722,6 +1699,13 @@ public:
             (datetime)HistoryOrderGetInteger(order,ORDER_TIME_SETUP)<row.created_at-2)
             continue;
          matching_history_orders++;
+          if(abandoned_pre_send)
+            {
+             reason="PRE_SEND_RESERVED_HAS_HISTORICAL_ORDER_EVIDENCE_MANUAL_REVIEW_REQUIRED";
+             EndTransaction(lock_handle,ledger_handle);
+             return false;
+            }
+          
          ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order,ORDER_STATE);
          double initial_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_INITIAL);
          double current_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_CURRENT);
@@ -1750,15 +1734,19 @@ public:
       // A clean, successfully selected history window with no deal/order, or
       // one definitively rejected/cancelled/expired order and no deals, allows
       // this explicit owner action to release the no-fill reservation.
-      if(!AppendEvent(ledger_handle,"NO_FILL_RELEASE",row,0,reason))
-        {
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
-      EndTransaction(lock_handle,ledger_handle);
-      reason=(matching_history_orders==1 ?
-              "DEFINITIVE_NO_FILL_ORDER_HISTORY_CONFIRMED_RESERVATION_RELEASED" :
-              "NO_POSITION_ORDER_OR_DEAL_FOUND_AFTER_GRACE_AND_OPERATOR_HISTORY_CONFIRMATION_RESERVATION_RELEASED");
+      string release_action=(abandoned_pre_send ? "RELEASE" : "NO_FILL_RELEASE");
+       if(!AppendEvent(ledger_handle,release_action,row,0,reason))
+         {
+          EndTransaction(lock_handle,ledger_handle);
+          return false;
+         }
+       EndTransaction(lock_handle,ledger_handle);
+       if(abandoned_pre_send)
+          reason="ABANDONED_PRE_SEND_RESERVED_INTENT_RELEASED_NO_BROKER_POSITION_ORDER_OR_HISTORY_EVIDENCE";
+       else
+          reason=(matching_history_orders==1 ?
+                  "DEFINITIVE_NO_FILL_ORDER_HISTORY_CONFIRMED_RESERVATION_RELEASED" :
+                  "NO_POSITION_ORDER_OR_DEAL_FOUND_AFTER_GRACE_AND_OPERATOR_HISTORY_CONFIRMATION_RESERVATION_RELEASED");
       return true;
      }
 
