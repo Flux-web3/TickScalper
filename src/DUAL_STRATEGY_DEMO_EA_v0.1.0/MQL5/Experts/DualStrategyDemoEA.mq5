@@ -455,6 +455,138 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.max_entry_deviation_points=InpMaxEntryDeviationPoints;
   }
 
+bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
+  {
+   accepted_bidask_ticks=0;
+   reason="";
+   MqlTick latest;
+   ZeroMemory(latest);
+   ResetLastError();
+   if(!SymbolInfoTick(_Symbol,latest))
+     {
+      reason="LIVE_SYMBOL_SNAPSHOT_UNAVAILABLE";
+      return(false);
+     }
+   if(latest.time_msc<=0 || latest.time<=0 ||
+      !MathIsValidNumber(latest.bid) || !MathIsValidNumber(latest.ask) ||
+      latest.bid<=0.0 || latest.ask<=latest.bid)
+     {
+      reason="LIVE_SYMBOL_SNAPSHOT_INVALID";
+      return(false);
+     }
+
+   long cursor_time=g_tick_cursor.TimeMsc();
+   ulong from_msc=(cursor_time>0 ? (ulong)cursor_time : (ulong)latest.time_msc);
+   ulong to_msc=(ulong)latest.time_msc;
+   if(to_msc<from_msc)
+     {
+      reason="TICK_CURSOR_AHEAD_OF_LIVE_SYMBOL_TIME";
+      return(false);
+     }
+
+   int capacity=4096;
+   int copied=-1;
+   int api_error=0;
+   while(true)
+     {
+      if(capacity>InpMaxTickCopyCapacity)
+         capacity=InpMaxTickCopyCapacity;
+      if(ArrayResize(g_tick_copy,capacity)!=capacity)
+        {
+         reason="TICK_RANGE_BUFFER_ALLOCATION_FAILED";
+         return(false);
+        }
+      ResetLastError();
+      copied=CopyTicksRange(_Symbol,g_tick_copy,COPY_TICKS_INFO,from_msc,to_msc);
+      api_error=GetLastError();
+      if((copied<0 && api_error==ERR_HISTORY_SMALL_BUFFER) || copied>=capacity)
+        {
+         if(capacity>=InpMaxTickCopyCapacity)
+           {
+            reason="TICK_RANGE_EXCEEDS_HARD_BATCH_CAPACITY";
+            return(false);
+           }
+         capacity=MathMin(capacity*2,InpMaxTickCopyCapacity);
+         continue;
+        }
+      if(copied<0)
+        {
+         reason="COPY_TICKS_RANGE_FAILED error="+IntegerToString(api_error);
+         return(false);
+        }
+      break;
+     }
+   if(copied<=0)
+     {
+      reason="COPY_TICKS_RANGE_RETURNED_NO_RECORDS";
+      return(false);
+     }
+
+   // Do not commit a partial history response. The final history record must
+   // exactly match the live symbol snapshot that triggered this callback.
+   if(!Str1SameTick(g_tick_copy[copied-1],latest))
+     {
+      reason="COPY_TICKS_RANGE_NOT_CAUGHT_UP_TO_LIVE_SNAPSHOT";
+      return(false);
+     }
+
+   int matched=0;
+   ENUM_STR1_RECON recon=g_tick_cursor.Reconcile(g_tick_copy,copied,matched);
+   if(recon==STR1_RECON_PREFIX_CHANGED)
+     {
+      reason="TICK_HISTORY_ACTIVE_MILLISECOND_PREFIX_CHANGED";
+      return(false);
+     }
+   if(recon==STR1_RECON_PREFIX_INCOMPLETE)
+     {
+      reason="TICK_HISTORY_ACTIVE_MILLISECOND_PREFIX_INCOMPLETE";
+      return(false);
+     }
+
+   for(int i=matched;i<copied;i++)
+     {
+      string validation=Str1RawValidation(g_tick_copy[i],0);
+      if(validation!="OK")
+        {
+         reason="TICK_HISTORY_RAW_VALIDATION_"+validation;
+         return(false);
+        }
+      int ordinal=-1;
+      if(!g_tick_cursor.Append(g_tick_copy[i],ordinal))
+        {
+         reason="TICK_HISTORY_CURSOR_APPEND_FAILED";
+         return(false);
+        }
+      uint quote_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
+      if((g_tick_copy[i].flags & quote_flags)!=0)
+        {
+         if(!g_tick_buffer.Add(g_tick_copy[i]))
+           {
+            reason="TICK_FEATURE_BUFFER_APPEND_FAILED";
+            return(false);
+           }
+         accepted_bidask_ticks++;
+         g_quote_sequence++;
+         g_latest_tick=g_tick_copy[i];
+        }
+     }
+
+   if(accepted_bidask_ticks>0)
+     {
+      // The live snapshot and the final accepted Bid/Ask tick must agree.
+      if(!Str1SameTick(g_latest_tick,latest))
+        {
+         reason="LATEST_ACCEPTED_QUOTE_DIFFERS_FROM_LIVE_SNAPSHOT";
+         return(false);
+        }
+      g_tick_feed_error="";
+      return(true);
+     }
+   g_latest_tick=latest;
+   reason="NO_NEW_BIDASK_RECORDS";
+   return(true);
+  }
+
 void EvaluateSTR01(void)
   {
    ClearStrategySignal(g_str01_signal,"STR01_DISABLED");
@@ -711,15 +843,14 @@ bool RefreshSharedRiskPolicy(void)
   }
 
 void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
-                          const SStrategySignal &signal,
-                          const double stop_multiple,const double target_multiple,
-                          const int cooldown_seconds,datetime &last_entry,
+                          const SStrategySignal &signal,const int cooldown_ms,
+                          ulong &last_entry_local_ms,
                           SPendingTradeConfirmation &pending)
   {
    if(pending.active)
      {
       SetTradingStatusThrottled("FILL_CONFIRMATION_PENDING_"+strategy_id,
-                                strategy_id+" entry is waiting for broker position confirmation. No second entry will be sent for this strategy/symbol.",
+                                strategy_id+" entry is awaiting broker position confirmation; duplicate submission is blocked.",
                                 30000);
       return;
      }
@@ -727,20 +858,17 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       g_maintenance_action_message!="")
      {
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
-                       "One-time submission/HALT maintenance is active. Turn OFF its checkbox and reinitialise both charts before trading.");
+                       "One-time account maintenance is active. Disable the maintenance action before trading.");
       return;
      }
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
      {
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
-                       "Risk settings must be applied while master trading is OFF and the account is flat.");
+                       "Account-wide policy maintenance is required while trading is OFF and the account is flat.");
       return;
      }
    if(!InpAllowDemoTrading)
-     {
-      SetTradingStatus("Master trading is OFF. Turn ON 'Allow DEMO Trading' on both charts only when ready.");
-      return;
-     }
+      return; // This chart instance may be independently disabled.
    string permission_reason="";
    if(!TradingPermissionsReady(permission_reason))
      {
@@ -751,82 +879,73 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
    if(!InpBrokerCostsReviewed)
      {
-      SetTradingStatus("Broker costs are not confirmed. Enter the total cost reserve per 1.00 lot, then set 'Broker Costs Reviewed' to ON.");
+      SetTradingStatusThrottled("BROKER_COSTS_NOT_REVIEWED_"+_Symbol,
+                                "Broker costs for "+_Symbol+" have not been reviewed on this chart; entry is blocked.",
+                                30000);
       return;
      }
    if(!g_shared_policy_ready)
      {
-      SetTradingStatus("Shared account risk policy is not ready. Check the Experts log; new entries remain blocked.");
+      SetTradingStatus("Shared account safety policy is not ready. New entries remain blocked.");
       return;
      }
 
-   datetime now=TimeTradeServer();
-   if(now<=0 || (last_entry>0 && now-last_entry<cooldown_seconds))
+   ulong monotonic_now=GetTickCount64();
+   if(last_entry_local_ms>0 && monotonic_now>=last_entry_local_ms &&
+      monotonic_now-last_entry_local_ms<(ulong)cooldown_ms)
       return;
+   if(g_last_tick_callback_us==0 ||
+      GetMicrosecondCount()<g_last_tick_callback_us ||
+      (GetMicrosecondCount()-g_last_tick_callback_us)/1000>(ulong)InpMaxEntryQuoteAgeMs)
+     {
+      SetTradingStatusThrottled("ENTRY_TICK_TOO_OLD_"+strategy_id,
+                                strategy_id+" entry blocked because the processed live tick batch exceeded this chart's quote-age limit.",
+                                2000);
+      return;
+     }
 
    ulong existing_ticket=0,existing_position_id=0;
    ENUM_POSITION_TYPE existing_side=POSITION_TYPE_BUY;
    datetime existing_opened=0;
    if(FindOwnedPosition(_Symbol,magic,existing_ticket,existing_position_id,
                         existing_side,existing_opened))
-      return;
+      return; // One position per strategy and symbol.
 
-   // Duplicate positions and reservations are checked atomically inside EvaluateAndReserve.
-
-   MqlTick tick;
-   ZeroMemory(tick);
-   if(!SymbolInfoTick(_Symbol,tick))
-     {
-      SetTradingStatusThrottled("ENTRY_QUOTE_UNAVAILABLE_"+strategy_id,
-                                strategy_id+" entry blocked: MT5 could not retrieve the latest "+_Symbol+" quote.",
-                                5000);
-      return;
-     }
-   long quote_age_seconds=(long)now-(long)tick.time;
+   MqlTick tick=g_latest_tick;
    if(tick.time<=0 || tick.time_msc<=0 ||
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
       tick.bid<=0.0 || tick.ask<=tick.bid)
      {
       SetTradingStatusThrottled("ENTRY_QUOTE_INVALID_"+strategy_id,
-                                strategy_id+" entry blocked: MT5 returned an invalid "+_Symbol+" bid/ask or quote timestamp.",
-                                5000);
+                                strategy_id+" entry blocked: the accepted live Bid/Ask snapshot is invalid.",
+                                2000);
       return;
      }
-   if(quote_age_seconds<0)
+   double spread_ticks=(tick.ask-tick.bid)/g_trade_tick_size;
+   if(!MathIsValidNumber(spread_ticks) || spread_ticks>InpMaxSpreadTicks)
      {
-      SetTradingStatusThrottled("ENTRY_QUOTE_CLOCK_SKEW_"+strategy_id,
-                                StringFormat("%s entry blocked: quote timestamp is ahead of broker time (quote=%s, server=%s). Check terminal/server time synchronisation.",
-                                             strategy_id,TimeToString(tick.time,TIME_DATE|TIME_SECONDS),
-                                             TimeToString(now,TIME_DATE|TIME_SECONDS)),
-                                5000);
-      return;
-     }
-   if(quote_age_seconds>InpMaxQuoteAgeSeconds)
-     {
-      SetTradingStatusThrottled("ENTRY_QUOTE_STALE_"+strategy_id,
-                                StringFormat("%s entry blocked: latest %s quote is %I64d seconds old; allowed age is %d seconds. Waiting for a fresh broker tick.",
-                                             strategy_id,_Symbol,quote_age_seconds,InpMaxQuoteAgeSeconds),
-                                5000);
+      SetTradingStatusThrottled("ENTRY_SPREAD_GATE_"+strategy_id,
+                                StringFormat("%s entry blocked: spread %.2f trade ticks exceeds this chart's %.2f-tick ceiling.",
+                                             strategy_id,spread_ticks,InpMaxSpreadTicks),
+                                2000);
       return;
      }
 
-double stop_loss=0.0,take_profit=0.0;
-   if(!BuildProtectivePrices(tick,signal.direction,signal.atr,stop_multiple,target_multiple,
+   datetime now=TimeTradeServer();
+   if(now<=0)
+      return;
+   double stop_loss=0.0,take_profit=0.0;
+   if(!BuildInitialStopPrice(tick,signal.direction,InpInitialStopTicks,
                              stop_loss,take_profit))
      {
-      PrintFormat("%s ENTRY BLOCKED: protective SL/TP could not be calculated.",strategy_id);
+      PrintFormat("%s ENTRY BLOCKED: initial server-side stop could not be built from the current quote and broker stop level.",strategy_id);
       return;
      }
 
-   // Both charts use the same saved reference for their cash-risk budget.
    double risk_budget=g_policy.reference_equity*InpRiskPerTradePercent/100.0;
    if(!MathIsValidNumber(risk_budget) || risk_budget<=0.0)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: the saved per-trade risk budget is invalid.");
       return;
-     }
 
-   // Validate the exact lot size selected in Inputs against this symbol's live contract.
    double broker_min_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
    double broker_max_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
    double broker_volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
@@ -834,14 +953,14 @@ double stop_loss=0.0,take_profit=0.0;
       !MathIsValidNumber(broker_volume_step) || broker_min_lots<=0.0 ||
       broker_max_lots<broker_min_lots || broker_volume_step<=0.0)
      {
-      SetTradingStatus(strategy_id+" entry blocked: Tickmill volume rules could not be read for this symbol.");
+      SetTradingStatus(strategy_id+" entry blocked: broker volume rules could not be read for "+_Symbol+".");
       return;
      }
    if(InpEntryVolumeLots<broker_min_lots-0.00000001 ||
       InpEntryVolumeLots>broker_max_lots+0.00000001)
      {
       SetTradingStatus(strategy_id+" entry blocked: requested "+DoubleToString(InpEntryVolumeLots,2)+
-                       " lots is outside this symbol's broker range ("+
+                       " lots are outside this symbol's broker range ("+
                        DoubleToString(broker_min_lots,2)+" to "+DoubleToString(broker_max_lots,2)+").");
       return;
      }
@@ -849,12 +968,11 @@ double stop_loss=0.0,take_profit=0.0;
    double rounded_volume=broker_min_lots+MathRound(volume_steps)*broker_volume_step;
    if(MathAbs(rounded_volume-InpEntryVolumeLots)>broker_volume_step*0.0001)
      {
-      SetTradingStatus(strategy_id+" entry blocked: requested lot size does not match the broker's "+
-                       DoubleToString(broker_volume_step,4)+"-lot volume step.");
+      SetTradingStatus(strategy_id+" entry blocked: requested lot does not match the broker's "+
+                       DoubleToString(broker_volume_step,4)+" lot step.");
       return;
      }
-   // Reuse the same validated quote for protective prices, risk estimation and
-   // intent binding. A second fetch could fail or drift between these checks.
+
    ENUM_ORDER_TYPE requested_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
    double requested_entry=(signal.direction>0 ? tick.ask : tick.bid);
    double requested_loss=0.0;
@@ -862,7 +980,7 @@ double stop_loss=0.0,take_profit=0.0;
                        requested_entry,stop_loss,requested_loss) ||
       !MathIsValidNumber(requested_loss) || requested_loss>=0.0)
      {
-      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate the risk for your requested lot size and proposed stop.");
+      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate planned loss to the initial stop.");
       return;
      }
    double requested_total_risk=MathAbs(requested_loss)+
@@ -870,19 +988,25 @@ double stop_loss=0.0,take_profit=0.0;
    if(requested_total_risk>risk_budget+0.01)
      {
       SetTradingStatusThrottled("REQUESTED_LOT_RISK_"+strategy_id,
-                                strategy_id+" entry blocked: your requested "+
-                                DoubleToString(InpEntryVolumeLots,2)+" lots would risk about "+
-                                DoubleToString(requested_total_risk,2)+" "+g_currency+
-                                ", above your per-trade allowance of "+
-                                DoubleToString(risk_budget,2)+" "+g_currency+
-                                ". Reduce the lot size or change your risk setting. The EA will not silently resize this order.",
+                                strategy_id+" entry blocked: requested "+DoubleToString(InpEntryVolumeLots,2)+
+                                " lots would risk about "+DoubleToString(requested_total_risk,2)+" "+g_currency+
+                                ", above this chart's per-trade allowance of "+DoubleToString(risk_budget,2)+
+                                " "+g_currency+". Lot size is never silently reduced.",
                                 30000);
       return;
      }
 
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   if(!MathIsValidNumber(point) || point<=0.0)
+      return;
+   int max_spread_points=(int)MathCeil((InpMaxSpreadTicks*g_trade_tick_size)/point-1e-9);
+   if(max_spread_points<1)
+      max_spread_points=1;
+   int max_quote_age_seconds=(int)MathMax(1.0,MathCeil((double)InpMaxEntryQuoteAgeMs/1000.0));
+
    STR1_TradeIntent intent;
    intent.strategy_id=strategy_id;
-   intent.strategy_version="0.1.4";
+   intent.strategy_version="0.2.0";
    intent.intent_id=StringFormat("%s_%s_%I64d_%I64u",
                                  strategy_id,_Symbol,tick.time_msc,++g_intent_sequence);
    intent.symbol=_Symbol;
@@ -893,10 +1017,10 @@ double stop_loss=0.0,take_profit=0.0;
    intent.reference_ask=tick.ask;
    intent.source_quote_time_msc=tick.time_msc;
    intent.stop_loss_price=stop_loss;
-   intent.take_profit_price=take_profit;
+   intent.take_profit_price=0.0; // No fixed TP: initial SL plus server-side trailing stop.
    intent.max_risk_account_currency=risk_budget;
-   intent.max_spread_points=InpMaxSpreadPoints;
-   intent.max_quote_age_seconds=InpMaxQuoteAgeSeconds;
+   intent.max_spread_points=max_spread_points;
+   intent.max_quote_age_seconds=max_quote_age_seconds;
    intent.created_at=now;
    intent.expires_at=now+InpOrderIntentLifetimeSeconds;
 
@@ -911,25 +1035,25 @@ double stop_loss=0.0,take_profit=0.0;
    STR1_ExecutionReport report;
    if(!g_adapter.SubmitMarketOnce(intent,g_policy,decision,g_governor,report,reason))
      {
-      last_entry=now;
+      last_entry_local_ms=GetTickCount64();
       SetTradingStatus(strategy_id+" order was not confirmed; no automatic retry was made. "+reason);
       return;
      }
 
-   last_entry=now;
+   last_entry_local_ms=GetTickCount64();
    pending.active=true;
    pending.strategy_id=strategy_id;
    pending.magic_number=magic;
    pending.direction=signal.direction;
    pending.stop_loss=stop_loss;
-   pending.take_profit=take_profit;
+   pending.take_profit=0.0;
    pending.started_ms=GetTickCount64();
    pending.last_poll_ms=0;
    pending.intent=intent;
    pending.policy=g_policy;
    pending.decision=decision;
-   PrintFormat("%s ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec",
-               strategy_id,intent.intent_id,InpPositionConfirmationTimeoutSeconds);
+   PrintFormat("%s TICK ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec SL=%.*f TP=NONE",
+               strategy_id,intent.intent_id,InpPositionConfirmationTimeoutSeconds,_Digits,stop_loss);
   }
 
 void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
@@ -985,8 +1109,143 @@ void CheckPendingTradeConfirmations(void)
    CheckPendingTradeConfirmation(g_str02_pending_confirmation);
   }
 
+void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
+                            ulong &last_attempt_ms,string &last_trailing_error)
+  {
+   ulong ticket=0,position_identifier=0;
+   ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
+   datetime opened_at=0;
+   if(!FindOwnedPosition(_Symbol,magic,ticket,position_identifier,side,opened_at))
+      return;
+   ulong monotonic_now=GetTickCount64();
+   if(last_attempt_ms>0 && monotonic_now>=last_attempt_ms &&
+      monotonic_now-last_attempt_ms<(ulong)InpTrailingMinModifyIntervalMs)
+      return;
+   if(!PositionSelectByTicket(ticket))
+      return;
+
+   MqlTick tick;
+   ZeroMemory(tick);
+   if(!SymbolInfoTick(_Symbol,tick) ||
+      tick.time_msc<=0 || !MathIsValidNumber(tick.bid) ||
+      !MathIsValidNumber(tick.ask) || tick.bid<=0.0 || tick.ask<=tick.bid)
+      return;
+
+   double open_price=PositionGetDouble(POSITION_PRICE_OPEN);
+   double current_sl=PositionGetDouble(POSITION_SL);
+   double current_tp=PositionGetDouble(POSITION_TP);
+   double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   int digits=(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
+   long stops_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   long freeze_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_FREEZE_LEVEL);
+   if(!MathIsValidNumber(open_price) || !MathIsValidNumber(current_sl) ||
+      !MathIsValidNumber(current_tp) || tick_size<=0.0 || point<=0.0 ||
+      current_sl<=0.0)
+     {
+      if(last_trailing_error!="INITIAL_SERVER_STOP_MISSING_OR_METADATA_INVALID")
+        {
+         last_trailing_error="INITIAL_SERVER_STOP_MISSING_OR_METADATA_INVALID";
+         PrintFormat("%s TRAILING STOP BLOCKED: position must retain a valid initial server-side SL; ticket=%I64u",
+                     strategy_id,ticket);
+        }
+      return;
+     }
+
+   double profit_ticks=0.0;
+   double proposed_sl=0.0;
+   double minimum_distance=((double)MathMax(stops_level,freeze_level)+1.0)*point;
+   if(side==POSITION_TYPE_BUY)
+     {
+      profit_ticks=(tick.bid-open_price)/tick_size;
+      if(profit_ticks<InpTrailingActivationTicks)
+         return;
+      double desired=tick.bid-InpTrailingDistanceTicks*tick_size;
+      double broker_limit=tick.bid-minimum_distance;
+      proposed_sl=RoundDownToTick(MathMin(desired,broker_limit),tick_size,digits);
+      if(proposed_sl<=open_price ||
+         proposed_sl<=current_sl+InpTrailingStepTicks*tick_size-1e-9 ||
+         proposed_sl>=tick.bid-minimum_distance+tick_size*0.1)
+         return;
+     }
+   else
+     {
+      profit_ticks=(open_price-tick.ask)/tick_size;
+      if(profit_ticks<InpTrailingActivationTicks)
+         return;
+      double desired=tick.ask+InpTrailingDistanceTicks*tick_size;
+      double broker_limit=tick.ask+minimum_distance;
+      proposed_sl=RoundUpToTick(MathMax(desired,broker_limit),tick_size,digits);
+      if(proposed_sl>=open_price ||
+         proposed_sl>=current_sl-InpTrailingStepTicks*tick_size+1e-9 ||
+         proposed_sl<=tick.ask+minimum_distance-tick_size*0.1)
+         return;
+     }
+
+   // This monotonic rule is the central safety property: the EA can tighten a
+   // stop, but it can never widen/remove an existing stop or add a take-profit.
+   MqlTradeRequest request;
+   MqlTradeResult result;
+   ZeroMemory(request);
+   ZeroMemory(result);
+   request.action=TRADE_ACTION_SLTP;
+   request.position=ticket; // Required to identify the correct hedging position.
+   request.symbol=_Symbol;
+   request.magic=magic;
+   request.sl=proposed_sl;
+   request.tp=current_tp;
+
+   last_attempt_ms=monotonic_now;
+   ResetLastError();
+   bool sent=OrderSend(request,result);
+   int send_error=GetLastError();
+   if(!sent || result.retcode!=TRADE_RETCODE_DONE)
+     {
+      string error_code="TRAILING_MODIFY_REJECTED_"+(string)result.retcode+"_ERR_"+(string)send_error;
+      if(error_code!=last_trailing_error)
+        {
+         last_trailing_error=error_code;
+         PrintFormat("%s TRAILING STOP MODIFY NOT CONFIRMED ticket=%I64u current_sl=%.*f requested_sl=%.*f retcode=%u error=%d comment=%s",
+                     strategy_id,ticket,_Digits,current_sl,_Digits,proposed_sl,
+                     result.retcode,send_error,result.comment);
+        }
+      return;
+     }
+
+   if(!PositionSelectByTicket(ticket))
+     {
+      PrintFormat("%s TRAILING MODIFY SENT BUT POSITION COULD NOT BE RESELECTED ticket=%I64u; inspect the terminal position and server SL.",
+                  strategy_id,ticket);
+      return;
+     }
+   double verified_sl=PositionGetDouble(POSITION_SL);
+   double verified_tp=PositionGetDouble(POSITION_TP);
+   if(MathAbs(verified_sl-proposed_sl)>tick_size*0.51 ||
+      MathAbs(verified_tp-current_tp)>tick_size*0.51)
+     {
+      PrintFormat("%s TRAILING MODIFY NOT VERIFIED ticket=%I64u requested_sl=%.*f actual_sl=%.*f requested_tp=%.*f actual_tp=%.*f",
+                  strategy_id,ticket,_Digits,proposed_sl,_Digits,verified_sl,
+                  _Digits,current_tp,_Digits,verified_tp);
+      return;
+     }
+   last_trailing_error="";
+   PrintFormat("%s TRAILING STOP UPDATED ticket=%I64u side=%s profit_ticks=%.2f old_sl=%.*f new_sl=%.*f tp=%.*f",
+               strategy_id,ticket,(side==POSITION_TYPE_BUY ? "BUY" : "SELL"),
+               profit_ticks,_Digits,current_sl,_Digits,verified_sl,_Digits,verified_tp);
+  }
+
+void UpdateTrailingStopsForChart(void)
+  {
+   // These calls intentionally do not require a VISIBLE ledger state. An
+   // identified UNKNOWN fill is still eligible for risk-reducing stop tightening.
+   TryUpdateTrailingStop("STR1",InpSTR01MagicNumber,g_last_str01_trail_attempt_ms,
+                         g_str01_last_manager_error);
+   TryUpdateTrailingStop("STR2",InpSTR02MagicNumber,g_last_str02_trail_attempt_ms,
+                         g_str02_last_manager_error);
+  }
+
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
-                            const SStrategySignal &signal,const int max_hold_minutes,
+                            const SStrategySignal &signal,const int max_hold_seconds,
                             const int max_quote_age_seconds,
                             datetime &last_reservation_check,string &last_manager_error,
                             SPendingTradeConfirmation &pending)
@@ -1091,7 +1350,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       return; // SUBMITTED/UNKNOWN states require reconciliation, not a new action.
 
    bool time_exit=(opened_at>0 && now>opened_at &&
-                   now-opened_at>(long)max_hold_minutes*60);
+                   now-opened_at>(long)max_hold_seconds);
    bool reverse_exit=(signal.active &&
                       ((side==POSITION_TYPE_BUY && signal.direction<0) ||
                        (side==POSITION_TYPE_SELL && signal.direction>0)));
@@ -1101,7 +1360,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    STR1_ExecutionReport report;
    string close_reason="";
    if(g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
-                                       ticket,(ulong)InpMaxDeviationPoints,
+                                       ticket,(ulong)InpMaxEntryDeviationPoints,
                                        max_quote_age_seconds,
                                        g_governor,report,close_reason))
       PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
@@ -1114,12 +1373,13 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
 
 void ManageAllStrategyPositions(void)
   {
+   int max_quote_age_seconds=(int)MathMax(1.0,MathCeil((double)InpMaxEntryQuoteAgeMs/1000.0));
    ManageStrategyPosition("STR1",InpSTR01MagicNumber,g_str01_signal,
-                          InpSTR01MaxHoldMinutes,InpMaxQuoteAgeSeconds,
+                          InpMaxHoldSeconds,max_quote_age_seconds,
                           g_last_str01_reservation_check,g_str01_last_manager_error,
                           g_str01_pending_confirmation);
    ManageStrategyPosition("STR2",InpSTR02MagicNumber,g_str02_signal,
-                          InpSTR02MaxHoldMinutes,InpMaxQuoteAgeSeconds,
+                          InpMaxHoldSeconds,max_quote_age_seconds,
                           g_last_str02_reservation_check,g_str02_last_manager_error,
                           g_str02_pending_confirmation);
   }
