@@ -43,6 +43,7 @@ input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider t
 input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
 input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
 input int    InpPositionConfirmationTimeoutSeconds=3; // How long to wait for a broker-confirmed position to appear after DONE before declaring UNKNOWN.
+input int    InpManagementTimerIntervalMilliseconds=500; // Position-management and STR-02 timer cadence; lower values react faster but use more CPU.
 
 input group "04 - STR-01 Settings (Advanced)"
 input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
@@ -312,9 +313,10 @@ bool ValidInputs(string &reason)
    if(InpMaxDeviationPoints<0 || InpMaxSpreadPoints<1 ||
       InpMaxQuoteAgeSeconds<1 || InpOrderIntentLifetimeSeconds<1 ||
       InpPositionConfirmationTimeoutSeconds<1 ||
+      InpManagementTimerIntervalMilliseconds<100 ||
       InpUnconfirmedSubmissionGraceSeconds<30)
      {
-      reason="Execution settings are invalid: deviation cannot be negative; spread, quote age, intent lifetime and position-confirmation timeout must be at least one; unconfirmed-submission grace must be at least 30 seconds.";
+      reason="Execution settings are invalid: deviation cannot be negative; spread, quote age, intent lifetime and position-confirmation timeout must be positive; management timer must be at least 100 ms; unconfirmed-submission grace must be at least 30 seconds.";
       return(false);
      }
    if(InpTickBufferCapacity<32 || InpSTR01LookbackChanges<2 ||
@@ -1222,9 +1224,10 @@ int OnInit(void)
 
    ClearStrategySignal(g_str01_signal,"WAITING_FOR_TICKS");
    ClearStrategySignal(g_str02_signal,"WAITING_FOR_M1_BAR");
-   if(!EventSetTimer(1))
+   if(!EventSetMillisecondTimer(InpManagementTimerIntervalMilliseconds))
      {
-      PrintFormat("DUAL EA INIT FAILED: one-second timer could not start error=%d",GetLastError());
+      PrintFormat("DUAL EA INIT FAILED: management timer could not start at %d ms error=%d",
+                  InpManagementTimerIntervalMilliseconds,GetLastError());
       return(INIT_FAILED);
      }
 
@@ -1238,14 +1241,14 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
                InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
                InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,
-               InpPositionConfirmationTimeoutSeconds,InpSTR01ATRPeriod,
-               (InpBrokerCostsReviewed ? "YES" : "NO"),
+               InpPositionConfirmationTimeoutSeconds,InpManagementTimerIntervalMilliseconds,
+               InpSTR01ATRPeriod,(InpBrokerCostsReviewed ? "YES" : "NO"),
                InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
   }
@@ -1295,7 +1298,8 @@ void OnTimer(void)
 
    CheckPendingTradeConfirmations();
    EvaluateSTR02();
-   // Refresh STR-01 and manage positions once per timer event, not on every market tick.
+   // STR-02, shared-policy refresh and owned-position management use the
+   // editable millisecond timer; pending fill checks also run on incoming ticks.
    EvaluateSTR01();
    if(InpAllowDemoTrading)
       RefreshSharedRiskPolicy();
