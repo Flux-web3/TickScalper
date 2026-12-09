@@ -725,6 +725,11 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("LEDGER_MEMORY_ALLOCATION_FAILED", parser)
         self.assertIn("LEDGER_DUPLICATE_INTENT", parser)
 
+    def test_persistent_account_halt_activation_is_idempotent(self):
+        activate = GOVERNOR.split("bool EnableMasterKillSwitch", 1)[1].split("bool ClearMasterKillSwitch", 1)[0]
+        self.assertIn("if(KillSwitchExists())", activate)
+        self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE", activate)
+
 
 if __name__ == "__main__":
     unittest.main()
