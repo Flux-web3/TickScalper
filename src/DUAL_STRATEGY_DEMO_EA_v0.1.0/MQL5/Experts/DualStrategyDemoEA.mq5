@@ -238,8 +238,10 @@ void UpdateStatusPanel(void)
    panel+="Spread ceiling: "+(string)InpMaxSpreadPoints+" points";
    panel+=" | Quote age: "+(string)InpMaxQuoteAgeSeconds+" sec";
    panel+=" | Max deviation: "+(string)InpMaxDeviationPoints+" points\n";
-   panel+="STR-01 signal: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason)+"\n";
-   panel+="STR-02 signal: "+(g_str02_signal.active ? "CANDIDATE" : g_str02_signal.reason)+"\n";
+   panel+="STR-01 signal: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason);
+   panel+=" | fill confirmation: "+(g_str01_pending_confirmation.active ? "PENDING" : "IDLE")+"\n";
+   panel+="STR-02 signal: "+(g_str02_signal.active ? "CANDIDATE" : g_str02_signal.reason);
+   panel+=" | fill confirmation: "+(g_str02_pending_confirmation.active ? "PENDING" : "IDLE")+"\n";
    panel+="Shared risk ledger: "+(g_shared_policy_ready ? "READY" : "NOT READY");
    if(g_last_trading_status!="")
       panel+="\nTrading paused: "+g_last_trading_status;
@@ -1268,6 +1270,10 @@ void OnTick(void)
    if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
       return;
 
+   // Confirmation polling must run even when this chart cannot obtain a
+   // fresh feature quote on the current tick.
+   CheckPendingTradeConfirmations();
+
    MqlTick tick;
    ZeroMemory(tick);
    if(!SymbolInfoTick(_Symbol,tick))
@@ -1275,7 +1281,6 @@ void OnTick(void)
    if(g_tick_buffer.Add(tick))
       g_quote_sequence++;
 
-   CheckPendingTradeConfirmations();
    EvaluateSTR01();
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
                         InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
