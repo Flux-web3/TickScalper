@@ -39,7 +39,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", self.expert)
         self.assertIn("MQL_TESTER", self.expert)
         self.assertNotIn("STR1_LocalLicenseInitialize(", self.expert)
-        self.assertIn("private demo", self.expert.lower())
+        self.assertIn("private owner demo build", self.expert.lower())
 
     def test_chart_local_inputs_exist_for_each_open_symbol_instance(self):
         for declaration in (
