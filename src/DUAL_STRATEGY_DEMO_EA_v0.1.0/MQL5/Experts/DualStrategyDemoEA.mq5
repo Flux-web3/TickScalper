@@ -74,6 +74,8 @@ input group "06 - One-time Risk Policy Maintenance"
 input bool   InpApplyUpdatedRiskSettings=false; // Apply changed risk/lot limits while master trading is OFF and account is flat. Keeps saved equity reference.
 input bool   InpResetRiskReferenceToCurrentEquity=false; // Optional: also reset the saved equity reference. Use only when flat and master trading is OFF.
 input bool   InpClearPersistentEmergencyHalt=false; // One-time recovery only: clear a prior safety halt after its cause is resolved and the account is fully flat.
+input bool   InpReconcileUnconfirmedSubmissions=false; // One-time owner recovery for SUBMITTED/UNKNOWN entries with no position ID. Review broker history first.
+input int    InpUnconfirmedSubmissionGraceSeconds=60; // Minimum age before an operator may confirm that no broker fill exists.
 
 // Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
 const string InpRunId="OWNER_DEMO_TEST_02";
@@ -290,9 +292,10 @@ bool ValidInputs(string &reason)
      }
    if(InpMaxDeviationPoints<0 || InpMaxSpreadPoints<1 ||
       InpMaxQuoteAgeSeconds<1 || InpOrderIntentLifetimeSeconds<1 ||
-      InpPositionConfirmationTimeoutSeconds<1)
+      InpPositionConfirmationTimeoutSeconds<1 ||
+      InpUnconfirmedSubmissionGraceSeconds<30)
      {
-      reason="Execution settings are invalid: deviation cannot be negative; spread, quote age, intent lifetime and position-confirmation timeout must be at least one.";
+      reason="Execution settings are invalid: deviation cannot be negative; spread, quote age, intent lifetime and position-confirmation timeout must be at least one; unconfirmed-submission grace must be at least 30 seconds.";
       return(false);
      }
    if(InpTickBufferCapacity<32 || InpSTR01LookbackChanges<2 ||
@@ -334,6 +337,15 @@ bool ValidInputs(string &reason)
       (InpSTR02UseSessionFilter && InpSTR02SessionStartHour==InpSTR02SessionEndHour))
      {
       reason="One or more STR-02 settings are invalid. Lookback must be at least four bars, ratios and distances must be positive, efficiency must be from 0 to 1, and session hours must be valid and different.";
+      return(false);
+     }
+   int maintenance_actions=(InpApplyUpdatedRiskSettings ? 1 : 0)+
+                           (InpResetRiskReferenceToCurrentEquity ? 1 : 0)+
+                           (InpClearPersistentEmergencyHalt ? 1 : 0)+
+                           (InpReconcileUnconfirmedSubmissions ? 1 : 0);
+   if(maintenance_actions>1)
+     {
+      reason="Run only one one-time maintenance action per EA initialisation.";
       return(false);
      }
    // Both strategies may be switched OFF without causing the EA to fail initialisation.
@@ -620,10 +632,11 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           const double stop_multiple,const double target_multiple,
                           const int cooldown_seconds,datetime &last_entry)
   {
-   if(InpClearPersistentEmergencyHalt || g_maintenance_action_message!="")
+   if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
+      g_maintenance_action_message!="")
      {
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
-                       "Emergency halt maintenance is active. Turn OFF the one-time checkbox and reinitialise both charts before trading.");
+                       "One-time submission/HALT maintenance is active. Turn OFF its checkbox and reinitialise both charts before trading.");
       return;
      }
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
@@ -872,6 +885,19 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    last_manager_error="";
    if(!has_position)
      {
+      if(has_reservation && reservation.position_identifier==0 &&
+         (reservation.state==STR1_RESERVATION_SUBMITTED ||
+          reservation.state==STR1_RESERVATION_UNKNOWN))
+        {
+         string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. Keep new trading OFF and use the one-time history-reviewed submission reconciliation if no fill exists.";
+         if(last_manager_error!=unconfirmed)
+            PrintFormat("%s UNCONFIRMED SUBMISSION REQUIRES RECONCILIATION intent=%s state=%d",
+                        strategy_id,reservation.intent_id,(int)reservation.state);
+         last_manager_error=unconfirmed;
+         SetTradingStatusThrottled("UNCONFIRMED_SUBMISSION_"+strategy_id,
+                                   strategy_id+": "+unconfirmed,30000);
+         return;
+        }
       if(has_reservation && reservation.position_identifier>0 &&
          (reservation.state==STR1_RESERVATION_VISIBLE ||
           reservation.state==STR1_RESERVATION_CLOSING ||
@@ -1019,10 +1045,33 @@ int OnInit(void)
       return(INIT_FAILED);
      }
 
+   if(InpReconcileUnconfirmedSubmissions)
+     {
+      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
+         g_maintenance_action_message="Unconfirmed submission recovery NOT run. Turn OFF Allow DEMO Trading and MT5 global Algo Trading first.";
+      else
+        {
+         string str01_reason="",str02_reason="";
+         bool str01_ok=g_governor.ReconcileUnconfirmedSubmission(
+                          _Symbol,InpSTR01MagicNumber,
+                          "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
+                          InpUnconfirmedSubmissionGraceSeconds,str01_reason);
+         bool str02_ok=g_governor.ReconcileUnconfirmedSubmission(
+                          _Symbol,InpSTR02MagicNumber,
+                          "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
+                          InpUnconfirmedSubmissionGraceSeconds,str02_reason);
+         PrintFormat("UNCONFIRMED SUBMISSION RECONCILIATION: symbol=%s STR1=%s (%s); STR2=%s (%s)",
+                     _Symbol,(str01_ok ? "ACTION_COMPLETE" : "NOT_RESOLVED"),str01_reason,
+                     (str02_ok ? "ACTION_COMPLETE" : "NOT_RESOLVED"),str02_reason);
+         g_maintenance_action_message="Submission reconciliation attempted for "+_Symbol+
+                                      ". Read the Experts result for each strategy. Any located position/deal remains reserved until flat history is proven. Turn OFF Reconcile Unconfirmed Submissions and reinitialise.";
+        }
+     }
+
    if(InpClearPersistentEmergencyHalt)
      {
-      if(InpAllowDemoTrading)
-         g_maintenance_action_message="Emergency halt NOT cleared. Turn OFF Allow DEMO Trading on this chart and both charts before attempting recovery.";
+      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
+         g_maintenance_action_message="Emergency halt NOT cleared. Turn OFF Allow DEMO Trading and MT5 global Algo Trading first.";
       else if(!g_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason))
          g_maintenance_action_message="Emergency halt NOT cleared: "+reason+
                                       ". Resolve the cause, flatten all positions/orders and reconcile all EA reservations first.";
@@ -1188,9 +1237,10 @@ void OnTimer(void)
    TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
                         InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
                         InpSTR02CooldownSeconds,g_last_str02_entry);
-   if(InpClearPersistentEmergencyHalt || g_maintenance_action_message!="")
+   if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
+      g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
-                       "Emergency halt maintenance is active. Turn OFF the one-time checkbox and reinitialise both charts before trading.");
+                       "One-time submission/HALT maintenance is active. Turn OFF its checkbox and reinitialise both charts before trading.");
    else if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
                        "Risk settings must be applied while master trading is OFF and the account is flat.");
