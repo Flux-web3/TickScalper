@@ -2,164 +2,115 @@
 
 ## Important
 
-This EA owner-test revision **0.1.1** is for a dedicated **Tickmill-Demo hedging account only**. Never attach it to a LIVE account. This stage is controlled DEMO order testing, not Strategy Tester or a no-trade test.
+Owner-test revision **0.1.1** is for one dedicated **Tickmill-Demo hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. PR #19 remains private, draft, open and unmerged.
 
-The previous build is superseded. Install only the new **DualStrategyDemoEA.ex5** after the matching CI build succeeds. Do not run the old and new EA builds together.
+The previous log showed the old TickScalper-DualStrategyDemoEA and the newer DualStrategyDemoEA running together. Remove every old instance before installing the matching new build. Do not use older EX5 files.
 
-## 1. Clean up MT5 and install the new EA
+## 1. Install
 
-The latest log showed both an older program named **TickScalper-DualStrategyDemoEA** and the newer **DualStrategyDemoEA** running. Do not run both builds together.
+1. Confirm the Tickmill-Demo server and Retail Hedging account mode.
+2. Confirm the account is flat and all old EA orders, positions and reservations are reconciled.
+3. Remove the older EA from every chart, including any extra XAUUSD H1 chart.
+4. In MT5 choose **File → Open Data Folder → MQL5 → Experts → TickScalper**.
+5. Copy the current DualStrategyDemoEA.ex5 there and refresh Navigator → Expert Advisors.
+6. Attach one EA to the exact EURUSD symbol and one to the exact XAUUSD symbol. Both must use the same terminal/account.
 
-1. Open your Tickmill-Demo hedging account in one MT5 terminal.
-2. Open every chart where either old EA is attached. Remove the old EA from all charts, including any extra XAUUSD H1 chart. Do not close or alter an unrelated position; first confirm the account is flat and all previous EA trades are reconciled.
-3. In MT5, choose **File → Open Data Folder → MQL5 → Experts → TickScalper**. Remove or move the old **TickScalper-DualStrategyDemoEA.ex5** only after it is no longer attached.
-4. Copy the new **DualStrategyDemoEA.ex5** into that folder.
-5. In Navigator, right-click **Expert Advisors** and choose **Refresh**.
-6. Attach one new EA to the exact Tickmill EURUSD symbol and one to the exact Tickmill XAUUSD symbol. Both charts must use the same terminal and account.
+Use only the latest CI artifact whose manifest source_commit equals the current PR #19 head. Verify 0 compile errors, 0 warnings and the EX5 SHA-256 in the manifest. Every source correction invalidates the previous EX5.
 
-The chart timeframe can be selected independently. STR-02 calculates from completed M1 bars; STR-01 uses incoming ticks.
+## 2. Inputs
 
-## 2. Understand the Inputs tab
+The listed values are defaults, not EA-defined maximums. The lot size, risk percentages, margin percentage, position count, spread, deviation, quote age, order lifetime, position-confirmation timeout and strategy parameters are editable.
 
-The settings are grouped by purpose. The normal and advanced controls below are editable; 0.01 lots, 10% daily loss, 4% margin and four positions are defaults, not code-level maximums.
+| Input | Default | Meaning |
+|---|---:|---|
+| Allow DEMO Trading | OFF | Main switch for new orders; turn ON only when ready |
+| Enable STR-01 / STR-02 | ON / ON | Independently enables each strategy |
+| Entry Volume | 0.01 lots | Exact requested lot; 0.01 is not a maximum |
+| Risk per Trade | 0.25% | Maximum planned loss for one trade vs saved equity |
+| Daily Loss Limit | 10.00% | Blocks new trades for the rest of the broker-server day |
+| Maximum Margin Use | 4.00% | Account-wide used/reserved margin vs saved equity |
+| Maximum Open Positions | 4 | Account positions plus active EA reservations; manual/other-EA positions count |
+| Total Open Risk | 1.00% | Combined stop risk across account positions and reservations |
+| Per-Symbol Risk | 0.75% | Combined risk on one symbol, including external positions |
+| Per-Strategy Risk | 0.75% | Risk attributed through EA reservations |
+| Cost Reserve per Lot | 0.00 | Combined commission, swap, fees and slippage reserve per 1.00 lot |
+| Maximum Spread / Deviation | 50 / 5 points | Spread gates entries; deviation is checked before/after fill as mode permits |
+| Maximum Quote Age | 3 seconds | Maximum age for entry, exposure and close quotes |
+| Order Intent Lifetime | 10 seconds | Maximum age of a prepared entry request |
+| Position Confirmation Timeout | 3 seconds | Wait for MT5 to show the broker-confirmed position after DONE |
 
-### Basic trading
+STR-01 and STR-02 groups expose lookbacks, thresholds, ATR period, cooldowns, stop/target distances, session filter and maximum holding time. The tick-buffer capacity must be at least 32 and at least one greater than STR-01 Lookback Changes. Ratio inputs must remain between 0 and 1; session hours use Tickmill server time.
 
-| Setting | What it means | Default |
-|---|---|---:|
-| **Allow DEMO Trading** | Main ON/OFF switch for new orders | OFF |
-| **Enable STR-01** | Allows Strategy 1 to trade | ON |
-| **Enable STR-02** | Allows Strategy 2 to trade | ON |
-| **Entry Volume (lots)** | Exact lot size requested for each order | 0.01 |
-| **Risk per Trade (%)** | Maximum planned loss allowed for one trade, as a percentage of saved equity | 0.25% |
-| **Daily Loss Limit (%)** | Stops new trades after the configured daily loss | 10.00% |
-| **Maximum Margin Use (%)** | Account-wide used/reserved margin ceiling, as a percentage of saved equity | 4.00% |
-| **Maximum Open Positions** | Maximum total open account positions plus active EA reservations; manual and other-EA positions count too | 4 |
-| **Broker Costs Reviewed** | Confirms you checked commission, swap and other charges | OFF |
-| **Trading Cost Reserve per Lot** | Combined extra commission, swap, fees and slippage estimate for 1.00 lot, in account currency | 0.00 |
+The broker's actual minimum, maximum and volume step apply. The EA accepts your requested lot exactly or rejects it; it never silently reduces or increases the lot. A 0.05-lot request is possible only when the selected per-trade/combined risk, stop distance, costs and available margin support it.
 
-### Total account-risk limits
+**Previous log context:** saved reference equity was $100 and default 0.25% per-trade risk allowed $0.25. That log estimated 0.01-lot stop risk around $3–$4 on XAUUSD and about $0.40 on EURUSD. Those were old-run estimates, not fixed broker prices. Changing only the lot to 0.05 will not make an unaffordable order pass.
 
-| Setting | What it controls | Default |
-|---|---|---:|
-| **Maximum Total Open Risk (%)** | Combined stop-loss risk across all account positions and active reservations | 1.00% |
-| **Maximum Risk per Symbol (%)** | Combined risk on one symbol, including manual/other-EA positions | 0.75% |
-| **Maximum Risk per Strategy (%)** | Combined stop-loss risk for one strategy | 0.75% |
+## 3. Apply changed shared risk settings
 
-These percentages are ceilings for combined risk. Total and per-symbol exposure include all account positions plus active reservations; per-strategy exposure includes reservations attributed to that strategy. A new trade must fit under the per-trade limit and every remaining applicable budget.
+The shared account policy binds the lot, cash-risk percentages, margin, position count, combined risk, cost reserve and deviation. Apply changed shared settings only when the account is flat.
 
-### Broker execution checks
+1. Confirm no open positions, pending orders or active EA reservations.
+2. Turn OFF MT5 global Algo Trading and Allow DEMO Trading on both charts.
+3. Enter identical shared values on both charts.
+4. On one chart only, turn **Apply Updated Risk Settings** ON and reinitialise.
+5. Confirm **RISK POLICY APPLIED** in Toolbox → Experts.
+6. Turn the one-time checkbox OFF and reinitialise that chart.
+7. Reinitialise the second chart with the same shared values and all one-time checkboxes OFF.
 
-| Setting | What it means | Default |
-|---|---|---:|
-| **Maximum Entry Deviation (points)** | Maximum price deviation used for entry and close requests | 5 |
-| **Maximum Spread (points)** | No entry when the broker spread is above this value | 50 |
-| **Maximum Quote Age (seconds)** | Rejects price data older than this value for entries and position closes | 3 |
-| **Order Intent Lifetime (seconds)** | Maximum age of a prepared entry request before it expires | 10 |
+Applying preserves saved equity. **Reset Risk Reference to Current Equity** is separate and deliberately changes the cash-risk baseline. It has the same flat-account/master-OFF requirements.
 
-### Strategy settings
+## 4. Understand execution compatibility
 
-The **STR-01 Settings** and **STR-02 Settings** groups expose their signal thresholds, lookback windows, cooldowns, stop/target distances and maximum holding times. STR-01 ATR Period (default 14 completed M1 bars) is editable as well. MT5 still needs enough price history and memory to calculate the selected period.
+Check **BROKER SYMBOL PREFLIGHT** in each chart's Experts log. Both must report entry_compatible=YES.
 
-The tick-buffer capacity must be at least 32 and at least one greater than STR-01 Lookback Changes. The session start and end values use Tickmill server time. Directional persistence and directional efficiency are ratios, so those two values must stay between 0 and 1.
+- **Request/Instant + FOK:** configured deviation is checked before submission and again after the fill.
+- **Market + explicit FOK symbol flag:** supported. The broker chooses the fill price, so the configured deviation is not guaranteed before fill. The EA checks quote drift before sending and validates the actual fill price and stop risk after the position appears.
+- **Market without FOK, Exchange or unknown mode:** blocked.
 
-### One-time risk policy maintenance
+For Market execution, an actual fill outside the deviation or risk allowance becomes UNKNOWN and latches a persistent HALT. The EA does **not** auto-close or continue normal position management for that uncertain fill. Its server-side SL/TP remains attached. Do not treat this state as a normal trade.
 
-| Setting | What it does |
-|---|---|
-| **Apply Updated Risk Settings** | Saves changed shared risk or lot limits while master trading is OFF and the account is flat. It preserves the existing saved equity reference. |
-| **Reset Risk Reference to Current Equity** | Also resets the saved equity baseline to current account equity. Use only when you deliberately want a new reference. |
-| **Clear Persistent Emergency Halt** | One-time recovery from a separate safety shutdown. It works only with master trading OFF, no open positions/orders and no active EA reservations. Resolve the original issue first. |
+If the log reports UNKNOWN/HALT after a fill:
+1. Keep the EA attached; do not delete Common Files or reattach an older version.
+2. Inspect the position and its server-side SL/TP in MT5.
+3. Manually close that position in MT5, or let its server-side SL/TP close it. Do not try another automated order.
+4. Wait for the EA to log **FLAT HISTORY RECONCILED**. It releases the reservation only after the position is flat, no matching order remains and position-ID entry/exit volume fully matches.
+5. Only after every reservation is RELEASED and the account is flat, turn global Algo Trading and both Allow DEMO Trading switches OFF. On one chart only, turn **Clear Persistent Emergency Halt** ON and reinitialise.
+6. Confirm **Emergency halt cleared**, turn that checkbox OFF and reinitialise both charts.
 
-The apply/reset/clear checkboxes are one-time actions. After an action, turn its checkbox OFF and reinitialise the chart before enabling trading.
+The position-confirmation timeout is editable (3 seconds by default). If MT5 does not show a position before it expires, the intent becomes UNKNOWN/HALT and is never blindly retried. The 100 ms polling interval is an internal refresh cadence.
 
-**Daily-loss behaviour:** the cash threshold is based on the saved equity reference and stays the same across restarts. The P&L measurement window resets at the start of each Tickmill server day. The governor checks it at admission and again immediately before OrderSend. Reaching the daily limit blocks new entries for the rest of that broker day; it does not permanently latch the emergency kill switch or automatically close existing positions. If the threshold is crossed only after an order has been accepted, the already-protected position is reconciled and managed normally; the next entry is blocked. A pre-send validation failure releases its unused reservation only after the governor verifies that no matching position/order exists.
+## 5. Daily stop versus persistent HALT
 
-## 3. Lot size and risk: important difference
+The daily-loss threshold is based on saved equity and checked against the broker-server calendar day. Closed trade P&L and costs plus current floating losses across all account positions are included; floating gains do not offset realised losses. This means an older overnight floating loss can trigger the daily stop early. Reaching the threshold blocks new entries for the rest of that broker day; it does not close positions or create a persistent HALT.
 
-**Lot size and cash risk are not the same thing.**
+A persistent HALT is for execution/reconciliation failures. It is not cleared by waiting for a new day. Resolve the position/order/history issue first and release every reservation as described above.
 
-- **0.01** is the default requested lot size. You can enter **0.05**, **0.10** or another size permitted by Tickmill for that symbol.
-- The EA checks the broker's actual minimum lot, maximum lot and volume step. It rejects a size that the broker does not support.
-- The EA uses the same validated live quote for protective prices and the initial requested-lot risk estimate, then rechecks quote freshness and price movement immediately before submission.
-- If that exact size exceeds your per-trade, combined-risk or margin limit, the EA rejects the order and explains why. It will **not** silently reduce your lot size, increase your risk or force a trade.
+## 6. Enable algorithmic trading
 
-Your saved risk reference in the previous log was **$100**. At the default 0.25% per-trade setting, the cash allowance is **$0.25**. The previous log estimated the 0.01-lot stop risk at roughly $3–$4 on XAUUSD and around $0.40 on EURUSD. Those were estimates from that earlier run's stop distances; the new build calculates price and risk from one consistent validated quote. A 0.05-lot request would be larger still. Therefore, changing the lot input to 0.05 alone will not make a trade pass: the chosen risk limit, stop distance, open-risk budgets and margin must also accommodate it.
+New orders require all of these:
 
-The EA does not decide what risk you should take. It enforces the values you enter and the broker's actual contract rules.
+1. Allow DEMO Trading ON in Inputs on both charts.
+2. Allow Algo Trading checked in both EA properties.
+3. MT5 global Algo Trading ON.
+4. Broker Costs Reviewed ON after checking and entering a realistic combined cost reserve.
+5. Both symbols pass broker preflight and all quote, spread, stop, risk, margin and shared-policy checks.
 
-## 4. Apply changed risk or lot settings
+There is no manual future start-time setting. Once permissions and safety checks pass, the EA is eligible to trade.
 
-The shared risk policy is tied to the account and its saved equity reference. When you change the lot size, per-trade risk, daily loss, margin, open-risk budgets, position count or cost reserve, apply the new policy once.
+## 7. Run the controlled DEMO sequence
 
-1. Make sure there are **no open positions, pending orders or active EA reservations**. Reconcile any previous EA trade first.
-2. Turn OFF MT5's global **Algo Trading** button.
-3. Set **Allow DEMO Trading** OFF on both charts.
-4. Enter the same shared risk, lot and cost settings on both charts.
-5. On the first chart only, set **Apply Updated Risk Settings** ON and press OK to reinitialise the EA.
-6. Open Toolbox → Experts. Confirm the log says **RISK POLICY APPLIED**.
-7. Turn **Apply Updated Risk Settings** OFF on the first chart and press OK again.
-8. Ensure the second chart has the same shared settings and both one-time checkboxes OFF. Reinitialise it and check that it reports the shared risk policy as ready.
+1. **STR-01 alone:** STR-01 ON and STR-02 OFF on both charts.
+2. **STR-02 alone:** STR-01 OFF and STR-02 ON on both charts.
+3. **Both together:** both ON on both charts.
 
-This update preserves your existing saved equity reference. Use **Reset Risk Reference to Current Equity** only when you intentionally want a new cash-risk baseline; it must be applied under the same flat-account and master-OFF conditions.
+Observe natural entries, fills, attached SL/TP, Magic Number ownership, exits, costs and history. STR-02 waits for the next newly completed M1 candle after attach/restart. No qualifying signal is recorded as **no signal**, not a failed order. Do not force trades, duplicate orders or retry uncertain outcomes.
 
-### Recover from a persistent emergency halt
+Any pending account order, unprotected/unmeasurable position, stale exposure quote or unknown reservation blocks new entries. This is intentional account-wide protection. The entry spread ceiling does not block a close, but closes still require a fresh quote, permissions and FOK.
 
-A persistent HALT is different from the daily-loss stop. It is raised for serious execution or reconciliation problems, such as an uncertain fill or a post-fill identity, protection, risk or margin mismatch. A daily threshold reached after an accepted order is not itself an execution-integrity failure. It is not safe to clear a genuine persistent HALT just because a new day has started.
+## 8. Evidence and release boundary
 
-1. Stop new entries. Keep the EA attached while any position or uncertain order/close remains.
-2. Resolve the cause shown in the Experts log. Confirm the account has **no open positions, no pending orders and no active EA reservations**.
-3. Turn OFF MT5 global Algo Trading and **Allow DEMO Trading** on both charts.
-4. On one chart only, turn **Clear Persistent Emergency Halt** ON and reinitialise the EA.
-5. Proceed only if the log confirms **Emergency halt cleared**. Turn that checkbox OFF and reinitialise both charts before any later trading.
-6. If the EA refuses to clear it, do not delete Common Files or force a reset. Reconcile the outstanding position/order/history first.
+Save both Experts logs, both .set files, chart/Inputs screenshots, exact symbols, MT5 build, date/time, source commit and EX5 SHA-256. For every trade record order/deal/position IDs, requested/filled lots, entry/exit prices, SL/TP, fees, slippage, exit reason and final state. Redact account numbers before sharing.
 
-Do not edit or delete files in MT5 Common Files manually. Do not change shared risk settings while EA positions are open.
+The ledger is append-only, limited to 50,000 unique intent records and fails closed at capacity. Its FILE_COMMON lock works across MT5 processes on the same host, not separate VPS/machines. Archive/compaction and multi-host coordination are still required before sustained high-volume production.
 
-## 5. Enable DEMO orders
-
-Orders require all of the following:
-
-1. **Allow DEMO Trading** ON in the EA Inputs on both charts.
-2. **Allow Algo Trading** checked in the EA properties on both charts.
-3. MT5's global **Algo Trading** toolbar button ON.
-4. **Broker Costs Reviewed** ON after you have checked and entered the actual cost reserve.
-5. Tickmill-Demo, hedging, quote freshness, **entry** spread, stop, risk and margin checks passing.
-6. The symbol must use the broker execution mode supported by this build. At attach time, check the Experts log for **BROKER SYMBOL PREFLIGHT** and confirm **entry_compatible=YES**. This build accepts price-bounded Request/Instant execution with FOK; Market/Exchange entry execution is deliberately blocked because the configured entry-deviation limit cannot be guaranteed before fill.
-
-There is no manual start-time input. The EA becomes eligible to trade as soon as permissions and safety checks pass.
-
-## 6. Read the chart status panel
-
-The panel shows:
-
-- Account, server, symbol and timeframe.
-- Master trading, STR-01 and STR-02 states.
-- MT5, chart-EA and broker-account trading permissions.
-- Requested lot size, per-trade cash-risk allowance and daily cash-loss stop.
-- Total, per-symbol and per-strategy open-risk ceilings.
-- Margin ceiling and number of EA-owned positions.
-- Broker-cost review and reserve.
-- Current strategy signals and the reason a new entry is blocked.
-
-A risk, entry-spread, quote, margin or broker-contract block is intentional. Read the explanation before changing a setting. The entry spread ceiling is not applied to position closes: closing reduces exposure, so a wider spread alone does not stop an exit. A close still requires a fresh valid quote, permissions and broker-supported FOK; broker-side SL/TP remains the fallback protection.
-
-New entries are account-wide risk checked. An unrelated pending order blocks new entries because pending-order risk is not modelled. Existing positions without a usable server-side stop, unavailable/stale exposure quotes or uncomputable stop risk also block new entries. This is a fail-closed account protection, not a limit on lot size.
-
-## 7. Run the DEMO tests
-
-Use both EURUSD and XAUUSD charts for these stages:
-
-1. **STR-01 alone:** STR-01 ON and STR-02 OFF on both charts. Observe natural entries, broker-side SL/TP, ownership and exits.
-2. **STR-02 alone:** STR-01 OFF and STR-02 ON on both charts. Repeat the checks.
-3. **Both together:** turn both strategies ON on both charts. Confirm independent Magic Number ownership and shared account limits.
-
-Do not force entries, manually duplicate orders or retry orders with uncertain outcomes. A period without a qualifying signal is recorded as **no signal**, not a failed order test. After attach or restart, STR-02 waits for the next newly completed M1 candle.
-
-## 8. Evidence and safety
-
-Keep the EA running while it owns positions or unresolved trade/close operations. Stop new entries and investigate if the log reports UNKNOWN, a persistent HALT, a missing protective stop, stale quote, ownership mismatch or unreconciled trade. Broker-side SL/TP must remain in place. TP, SL, broker stop-out and fully reconciled manual terminal/mobile/web exits are recognised as valid exit reasons; a reservation is released only after matching position-ID history and full entry/exit volume reconciliation.
-
-Save both chart Experts logs, both .set files, screenshots of Inputs and charts, exact symbols, MT5 build, timestamps, source commit and EX5 hash. For each trade, record order/deal/position IDs, requested and filled lot size, entry/exit prices, SL/TP, fees, slippage and final state. Redact account numbers before sharing logs.
-
-**Private DEMO testing only. LIVE trading, community distribution and profitability claims are not approved.**
+**Private owner DEMO testing only.** LIVE trading, community distribution and profitability claims are not approved.
