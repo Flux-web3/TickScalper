@@ -901,7 +901,8 @@ void CheckPendingTradeConfirmations(void)
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
                             const SStrategySignal &signal,const int max_hold_minutes,
                             const int max_quote_age_seconds,
-                            datetime &last_reservation_check,string &last_manager_error)
+                            datetime &last_reservation_check,string &last_manager_error,
+                            SPendingTradeConfirmation &pending)
   {
    ulong ticket=0,position_identifier=0;
    ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
@@ -947,6 +948,11 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          (reservation.state==STR1_RESERVATION_SUBMITTED ||
           reservation.state==STR1_RESERVATION_UNKNOWN))
         {
+         // A request awaiting its configured asynchronous confirmation is not
+         // an orphan. Only a durable reservation with no in-memory pending
+         // confirmation (e.g. after terminal restart) raises the account HALT.
+         if(pending.active && pending.intent.intent_id==reservation.intent_id)
+            return;
          string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. The account is halted; review broker history and reconcile before any new trading.";
          if(last_manager_error!=unconfirmed)
            {
@@ -1023,10 +1029,12 @@ void ManageAllStrategyPositions(void)
   {
    ManageStrategyPosition("STR1",InpSTR01MagicNumber,g_str01_signal,
                           InpSTR01MaxHoldMinutes,InpMaxQuoteAgeSeconds,
-                          g_last_str01_reservation_check,g_str01_last_manager_error);
+                          g_last_str01_reservation_check,g_str01_last_manager_error,
+                          g_str01_pending_confirmation);
    ManageStrategyPosition("STR2",InpSTR02MagicNumber,g_str02_signal,
                           InpSTR02MaxHoldMinutes,InpMaxQuoteAgeSeconds,
-                          g_last_str02_reservation_check,g_str02_last_manager_error);
+                          g_last_str02_reservation_check,g_str02_last_manager_error,
+                          g_str02_pending_confirmation);
   }
 
 int OnInit(void)
