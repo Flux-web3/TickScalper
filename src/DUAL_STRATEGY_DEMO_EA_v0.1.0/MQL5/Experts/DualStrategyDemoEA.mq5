@@ -713,17 +713,42 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    MqlTick tick;
    ZeroMemory(tick);
-   if(!SymbolInfoTick(_Symbol,tick) || tick.time<=0 || tick.time_msc<=0 ||
-      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
-      tick.bid<=0.0 || tick.ask<=tick.bid ||
-      (long)now-(long)tick.time<0 ||
-      (long)now-(long)tick.time>InpMaxQuoteAgeSeconds)
+   if(!SymbolInfoTick(_Symbol,tick))
      {
-      PrintFormat("%s ENTRY BLOCKED: quote is stale or unavailable.",strategy_id);
+      SetTradingStatusThrottled("ENTRY_QUOTE_UNAVAILABLE_"+strategy_id,
+                                strategy_id+" entry blocked: MT5 could not retrieve the latest "+_Symbol+" quote.",
+                                5000);
+      return;
+     }
+   long quote_age_seconds=(long)now-(long)tick.time;
+   if(tick.time<=0 || tick.time_msc<=0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<=tick.bid)
+     {
+      SetTradingStatusThrottled("ENTRY_QUOTE_INVALID_"+strategy_id,
+                                strategy_id+" entry blocked: MT5 returned an invalid "+_Symbol+" bid/ask or quote timestamp.",
+                                5000);
+      return;
+     }
+   if(quote_age_seconds<0)
+     {
+      SetTradingStatusThrottled("ENTRY_QUOTE_CLOCK_SKEW_"+strategy_id,
+                                StringFormat("%s entry blocked: quote timestamp is ahead of broker time (quote=%s, server=%s). Check terminal/server time synchronisation.",
+                                             strategy_id,TimeToString(tick.time,TIME_DATE|TIME_SECONDS),
+                                             TimeToString(now,TIME_DATE|TIME_SECONDS)),
+                                5000);
+      return;
+     }
+   if(quote_age_seconds>InpMaxQuoteAgeSeconds)
+     {
+      SetTradingStatusThrottled("ENTRY_QUOTE_STALE_"+strategy_id,
+                                StringFormat("%s entry blocked: latest %s quote is %I64d seconds old; allowed age is %d seconds. Waiting for a fresh broker tick.",
+                                             strategy_id,_Symbol,quote_age_seconds,InpMaxQuoteAgeSeconds),
+                                5000);
       return;
      }
 
-   double stop_loss=0.0,take_profit=0.0;
+double stop_loss=0.0,take_profit=0.0;
    if(!BuildProtectivePrices(tick,signal.direction,signal.atr,stop_multiple,target_multiple,
                              stop_loss,take_profit))
      {
@@ -1330,6 +1355,13 @@ void OnTick(void)
                         InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
                         InpSTR01CooldownSeconds,g_last_str01_entry,
                         g_str01_pending_confirmation);
+   // STR-02 is recalculated on the timer after a completed M1 bar.
+   // The next incoming market tick supplies the fresh quote for entry.
+   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
+                        InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
+                        InpSTR02CooldownSeconds,g_last_str02_entry,
+                        g_str02_pending_confirmation);
+
   }
 
 void OnTimer(void)
@@ -1346,14 +1378,8 @@ void OnTimer(void)
       RefreshSharedRiskPolicy();
    ManageAllStrategyPositions();
 
-   TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
-                        InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
-                        InpSTR01CooldownSeconds,g_last_str01_entry,
-                        g_str01_pending_confirmation);
-   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
-                        InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
-                        InpSTR02CooldownSeconds,g_last_str02_entry,
-                        g_str02_pending_confirmation);
+   // Entry submissions are deliberately excluded from OnTimer. Cached
+   // SymbolInfoTick data can age between market ticks; only OnTick enters.
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
       g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
