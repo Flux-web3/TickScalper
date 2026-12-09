@@ -24,7 +24,7 @@ input group "01 - Basic Trading (Tickmill DEMO only)"
 input bool   InpAllowDemoTrading=false; // Main ON/OFF switch for new trades. Keep OFF while configuring.
 input bool   InpEnableSTR01=true;       // Enable the tick-momentum strategy.
 input bool   InpEnableSTR02=true;       // Enable the M1 session-momentum strategy.
-input double InpSTR02EntryVolumeLots=0.01;   // Exact lot size requested for EACH trade. Broker and risk checks decide whether it is accepted.
+input double InpSTR02EntryVolumeLots=0.01; // Exact requested STR-02 lot; broker and risk checks decide acceptance.
 input double InpRiskPerTradePercent=0.25; // Maximum planned loss per trade, as a percentage of saved equity.
 input double InpDailyLossLimitPercent=10.00; // Stop new entries at this broker-day loss percentage.
 
@@ -51,7 +51,7 @@ const int    InpOrderIntentLifetimeSeconds=10;
 const int    InpPositionConfirmationTimeoutSeconds=5;
 const int    InpManagementTimerIntervalMilliseconds=500;
 
-// STR-01 presets: tick momentum, M1 ATR protection and short holding horizon.
+// STR-01 presets: fast tick momentum, tick-volatility protection and short holding horizon.
 const int    InpTickBufferCapacity=2048;
 const int    InpSTR01LookbackChanges=12;
 const double InpSTR01MinDisplacementTicks=6.0;
