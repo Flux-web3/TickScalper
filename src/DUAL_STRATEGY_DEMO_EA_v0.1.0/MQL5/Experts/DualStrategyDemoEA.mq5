@@ -889,7 +889,7 @@ void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
                (unknown_saved ? "true" : "false"),state_reason,
                (halt_saved ? "true" : "false"),halt_reason);
    pending.active=false;
-   SetTradingStatus(pending.strategy_id+" fill is UNKNOWN and the account is HALTED. Keep broker-side SL/TP in place and reconcile the position/history manually; do not retry.");
+   SetTradingStatus(pending.strategy_id+" fill is UNKNOWN and the account is HALTED. Inspect the actual MT5 position and server-side SL/TP; do not assume protection is attached or correct. Manually close if either protective level is missing or wrong; do not retry.");
   }
 
 void CheckPendingTradeConfirmations(void)
@@ -940,22 +940,31 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    if(last_manager_error!="" && !has_position &&
       StringFind(g_last_trading_status,strategy_id+" position safety check paused")==0)
       SetTradingStatus("");
-   last_manager_error="";
+
    if(!has_position)
      {
       if(has_reservation && reservation.position_identifier==0 &&
          (reservation.state==STR1_RESERVATION_SUBMITTED ||
           reservation.state==STR1_RESERVATION_UNKNOWN))
         {
-         string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. Keep new trading OFF and use the one-time history-reviewed submission reconciliation if no fill exists.";
+         string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. The account is halted; review broker history and reconcile before any new trading.";
          if(last_manager_error!=unconfirmed)
-            PrintFormat("%s UNCONFIRMED SUBMISSION REQUIRES RECONCILIATION intent=%s state=%d",
+           {
+            PrintFormat("%s UNCONFIRMED SUBMISSION REQUIRES ACCOUNT HALT AND RECONCILIATION intent=%s state=%d",
                         strategy_id,reservation.intent_id,(int)reservation.state);
-         last_manager_error=unconfirmed;
+            string halt_reason="";
+            bool halt_set=g_governor.EnableMasterKillSwitch(
+                             "UNCONFIRMED_SUBMISSION_REQUIRES_OPERATOR_REVIEW",halt_reason);
+            PrintFormat("%s ORPHAN SUBMISSION ACCOUNT HALT: persisted=%s reason=%s",
+                        strategy_id,(halt_set ? "YES" : "NO"),halt_reason);
+            if(halt_set)
+               last_manager_error=unconfirmed;
+           }
          SetTradingStatusThrottled("UNCONFIRMED_SUBMISSION_"+strategy_id,
                                    strategy_id+": "+unconfirmed,30000);
          return;
         }
+      last_manager_error="";
       if(has_reservation && reservation.position_identifier>0 &&
          (reservation.state==STR1_RESERVATION_VISIBLE ||
           reservation.state==STR1_RESERVATION_CLOSING ||
@@ -974,6 +983,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       return;
      }
 
+   last_manager_error="";
    if(!has_reservation || reservation.position_identifier==0 ||
       reservation.position_identifier!=position_identifier)
      {
