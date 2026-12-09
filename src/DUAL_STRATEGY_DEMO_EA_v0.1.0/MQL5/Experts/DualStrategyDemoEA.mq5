@@ -1120,13 +1120,56 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       return;
    if(!has_position && last_reservation_check>0 &&
       now>=last_reservation_check && now-last_reservation_check<5)
-      return; // Empty-symbol reconciliation runs every five seconds, not every market tick.
-   last_reservation_check=now;
+      return; // Empty-symbol reconciliation runs every five seconds.
 
    STR1_Reservation reservation;
    string reason="";
-   bool has_reservation=g_governor.FindActiveReservationForPosition(_Symbol,magic,
-                                                                     reservation,reason);
+   bool has_reservation=false;
+
+   // Keep the hot position-management path on incoming ticks, but avoid a disk
+   // ledger replay on every quote. The durable reservation is refreshed on the
+   // timer (and whenever the owned position identity changes).
+   static ulong cached_ticket_str1=0,cached_ticket_str2=0;
+   static STR1_Reservation cached_str1,cached_str2;
+   static bool cached_str1_valid=false,cached_str2_valid=false;
+   ulong &cached_ticket=(strategy_id=="STR1" ? cached_ticket_str1 : cached_ticket_str2);
+   STR1_Reservation &cached_reservation=(strategy_id=="STR1" ? cached_str1 : cached_str2);
+   bool &cached_valid=(strategy_id=="STR1" ? cached_str1_valid : cached_str2_valid);
+
+   if(has_position && cached_valid &&
+      cached_ticket==ticket &&
+      cached_reservation.position_identifier==position_identifier)
+     {
+      CopyReservation(reservation,cached_reservation);
+      has_reservation=true;
+     }
+   else
+     {
+      bool force_refresh=(!has_position || last_reservation_check==0 ||
+                          now<last_reservation_check || now-last_reservation_check>=1);
+      if(force_refresh)
+        {
+         last_reservation_check=now;
+         has_reservation=g_governor.FindActiveReservationForPosition(_Symbol,magic,
+                                                                      reservation,reason);
+         if(has_position && has_reservation &&
+            reservation.position_identifier==position_identifier &&
+            reservation.state==STR1_RESERVATION_VISIBLE)
+           {
+            CopyReservation(cached_reservation,reservation);
+            cached_ticket=ticket;
+            cached_valid=true;
+           }
+         else if(!has_position)
+           {
+            cached_valid=false;
+            cached_ticket=0;
+           }
+        }
+      else
+         return;
+     }
+
    if(!has_reservation && reason!="")
      {
       if(!has_position)
@@ -1141,7 +1184,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          PrintFormat("%s POSITION MANAGEMENT PAUSED: shared reservation ledger unavailable: %s",
                      strategy_id,reason);
       last_manager_error=reason;
-      SetTradingStatus(strategy_id+" position safety check paused; broker-side SL/TP remain untouched. "+reason);
+      SetTradingStatus(strategy_id+" position safety check paused; broker-side SL remains untouched. "+reason);
       return;
      }
 
@@ -1155,9 +1198,6 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          (reservation.state==STR1_RESERVATION_SUBMITTED ||
           reservation.state==STR1_RESERVATION_UNKNOWN))
         {
-         // A request awaiting its configured asynchronous confirmation is not
-         // an orphan. Only a durable reservation with no in-memory pending
-         // confirmation (e.g. after terminal restart) raises the account HALT.
          if(pending.active && pending.intent.intent_id==reservation.intent_id)
             return;
          string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. The account is halted; review broker history and reconcile before any new trading.";
@@ -1200,33 +1240,60 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    if(!has_reservation || reservation.position_identifier==0 ||
       reservation.position_identifier!=position_identifier)
      {
-      PrintFormat("%s OWNED POSITION HAS NO MATCHING DURABLE RESERVATION symbol=%s magic=%I64u. Keep server SL/TP; investigate manually.",
+      PrintFormat("%s OWNED POSITION HAS NO MATCHING DURABLE RESERVATION symbol=%s magic=%I64u. Keep server SL; investigate manually.",
                   strategy_id,_Symbol,magic);
       return;
      }
 
    if(reservation.state==STR1_RESERVATION_CLOSING)
-      return; // Never send a second close while the first outcome is unresolved.
+      return;
    if(reservation.state!=STR1_RESERVATION_VISIBLE)
-      return; // SUBMITTED/UNKNOWN states require reconciliation, not a new action.
+      return;
 
    bool time_exit=(opened_at>0 && now>opened_at &&
                    now-opened_at>(long)max_hold_minutes*60);
    bool reverse_exit=(signal.active &&
                       ((side==POSITION_TYPE_BUY && signal.direction<0) ||
                        (side==POSITION_TYPE_SELL && signal.direction>0)));
-   if(!time_exit && !reverse_exit)
+   bool tick_profit_exit=false;
+   double estimated_net_profit=0.0,profit_exit_threshold=0.0;
+
+   if(strategy_id=="STR1" && PositionSelectByTicket(ticket))
+     {
+      double live_volume=PositionGetDouble(POSITION_VOLUME);
+      double gross_mark_pnl=PositionGetDouble(POSITION_PROFIT)+
+                            PositionGetDouble(POSITION_SWAP);
+      double estimated_round_trip_cost=STR01CostReservePerLot()*live_volume;
+      if(live_volume>0.0 && MathIsValidNumber(gross_mark_pnl) &&
+         MathIsValidNumber(estimated_round_trip_cost))
+        {
+         estimated_net_profit=gross_mark_pnl-estimated_round_trip_cost;
+         // Capture a modest fraction of the original stop-risk only after
+         // estimated trading costs are covered. This is a dynamic exit,
+         // not a broker-side fixed TP.
+         profit_exit_threshold=MathMax(estimated_round_trip_cost*0.25,
+                                       reservation.risk_currency*InpSTR01ProfitTargetR);
+         tick_profit_exit=(estimated_net_profit>=profit_exit_threshold);
+        }
+     }
+
+   if(!time_exit && !reverse_exit && !tick_profit_exit)
       return;
 
+   string exit_reason=(time_exit ? "MAX_HOLD" :
+                       (reverse_exit ? "OPPOSITE_TICK_MOMENTUM" : "DYNAMIC_TICK_PROFIT_EXIT"));
    STR1_ExecutionReport report;
    string close_reason="";
    if(g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
                                        ticket,(ulong)InpMaxDeviationPoints,
                                        max_quote_age_seconds,
                                        g_governor,report,close_reason))
-      PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
-                  strategy_id,reservation.intent_id,ticket,
-                  (time_exit ? "MAX_HOLD" : "OPPOSITE_SIGNAL"));
+     {
+      cached_valid=false;
+      PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s estimated_net=%.2f %s threshold=%.2f",
+                  strategy_id,reservation.intent_id,ticket,exit_reason,
+                  estimated_net_profit,g_currency,profit_exit_threshold);
+     }
    else
       PrintFormat("%s EXIT NOT CONFIRMED intent=%s state=%d reason=%s",
                   strategy_id,reservation.intent_id,(int)report.state,close_reason);
@@ -1481,7 +1548,7 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER DUAL DEMO EA v0.1.4 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
+   PrintFormat("TICKSCALPER DUAL DEMO EA v0.2.0 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s master_trading=%s start=IMMEDIATE_WHEN_PERMISSIONS_AND_SAFETY_CHECKS_PASS",
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
@@ -1489,14 +1556,14 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("BASIC/PRESET SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
-               InpSTR02EntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
+   PrintFormat("BASIC/PRESET SETTINGS: STR-01 sizing=RISK_BASED(max %.2f lots); STR-02 requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; management timer=%d ms; STR-01 tick lookback=%d changes; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+               InpSTR01MaxOrderVolumeLots,InpSTR02EntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
                InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
                InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,
                InpPositionConfirmationTimeoutSeconds,InpManagementTimerIntervalMilliseconds,
-               InpSTR01ATRPeriod,(InpBrokerCostsReviewed ? "YES" : "NO"),
+               InpSTR01LookbackChanges,(InpBrokerCostsReviewed ? "YES" : "NO"),
                InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
   }
@@ -1521,8 +1588,6 @@ void OnTick(void)
    if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
       return;
 
-   // Confirmation polling must run even when this chart cannot obtain a
-   // fresh feature quote on the current tick.
    CheckPendingTradeConfirmations();
 
    MqlTick tick;
@@ -1533,17 +1598,19 @@ void OnTick(void)
       g_quote_sequence++;
 
    EvaluateSTR01();
+   // Existing STR-01 positions are managed before another entry can be sent.
+   // This keeps profit harvesting, reversals and time exits on incoming ticks.
+   ManageAllStrategyPositions();
+
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
-                        InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
+                        InpSTR01StopRmsMultiplier,0.0,
                         InpSTR01CooldownSeconds,g_last_str01_entry,
                         g_str01_pending_confirmation);
-   // STR-02 is recalculated on the timer after a completed M1 bar.
-   // The next incoming market tick supplies the fresh quote for entry.
+   // STR-02 remains based on its most recent completed M1 bar.
    TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
                         InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
                         InpSTR02CooldownSeconds,g_last_str02_entry,
                         g_str02_pending_confirmation);
-
   }
 
 void OnTimer(void)
