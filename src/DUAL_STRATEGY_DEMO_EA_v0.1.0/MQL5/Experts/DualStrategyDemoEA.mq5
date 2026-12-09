@@ -1764,11 +1764,12 @@ void OnTick(void)
    if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
       return;
 
-   // Record the start of this callback. OnTick is a notification and can be
-   // coalesced; the full quote sequence is recovered from CopyTicksRange below.
+   // OnTick is only a notification and can be coalesced. Recover the entire
+   // available tick range, then replay every bid/ask update in exact order.
    g_last_tick_callback_us=GetMicrosecondCount();
+   CheckPendingTradeConfirmations();
 
-   // Risk reduction is deliberately prioritised ahead of any signal work.
+   // Risk reduction is deliberately prioritised ahead of feature processing.
    UpdateTrailingStopsForChart();
 
    int accepted_ticks=0;
@@ -1781,12 +1782,19 @@ void OnTick(void)
                                    2000);
       return;
      }
+
+   string process_reason="";
+   if(!ProcessFreshTickBatch(accepted_ticks,process_reason))
+     {
+      SetTradingStatus("Tick replay failed closed for "+_Symbol+": "+process_reason+
+                       ". New entries are disabled until the EA is reinitialised and tick history is recovered.");
+      return;
+     }
    if(accepted_ticks<=0)
       return;
 
-   EvaluateSTR01();
-   EvaluateSTR02();
-
+   // One submission opportunity per strategy per recovered batch. Signals
+   // from intermediate quotes must still be fresh against the live snapshot.
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
                         InpSTR01CooldownMilliseconds,g_last_str01_entry_local_ms,
                         g_str01_pending_confirmation);
