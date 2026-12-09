@@ -237,6 +237,21 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         timer = self.expert.split("void OnTimer", 1)[1]
         self.assertIn("ManageAllStrategyPositions", timer)
 
+    def test_strategy_entries_are_tick_driven_and_stale_quote_reasons_are_specific(self):
+        tick = self.expert.split("void OnTick", 1)[1].split("void OnTimer", 1)[0]
+        timer = self.expert.split("void OnTimer", 1)[1]
+        self.assertIn('TryOpenStrategyTrade("STR1"', tick)
+        self.assertIn('TryOpenStrategyTrade("STR2"', tick)
+        self.assertNotIn("TryOpenStrategyTrade(", timer)
+        self.assertIn("EvaluateSTR02()", timer)
+        self.assertIn("ManageAllStrategyPositions()", timer)
+        self.assertIn("ENTRY_QUOTE_UNAVAILABLE_", self.expert)
+        self.assertIn("ENTRY_QUOTE_INVALID_", self.expert)
+        self.assertIn("ENTRY_QUOTE_CLOCK_SKEW_", self.expert)
+        self.assertIn("ENTRY_QUOTE_STALE_", self.expert)
+        self.assertIn("Waiting for a fresh broker tick.", self.expert)
+        self.assertNotIn("ENTRY BLOCKED: quote is stale or unavailable.", self.expert)
+
     def test_quote_age_input_is_used_through_entry_exposure_and_position_close_paths(self):
         self.assertIn("intent.max_quote_age_seconds<1", self.governor)
         self.assertIn("exposure_age>max_quote_age_seconds", self.governor)
@@ -337,7 +352,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("const int    InpMaxOpenPositions=8;", self.expert)
         self.assertIn("PositionsTotal()", self.expert)
         self.assertIn("Position cap (incl. active reservations)", self.expert)
-        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.3", self.expert)
+        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.4", self.expert)
         self.assertIn("now-opened_at>(long)max_hold_minutes*60", self.expert)
 
     def test_pre_submission_rechecks_daily_loss_and_does_not_create_persistent_halt(self):
