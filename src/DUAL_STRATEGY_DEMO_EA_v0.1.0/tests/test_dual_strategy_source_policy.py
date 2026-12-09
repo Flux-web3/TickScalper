@@ -399,6 +399,21 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("EventSetTimer(1)", self.expert)
         self.assertIn("management timer=%d ms", self.expert)
 
+    def test_status_panel_exposes_nonblocking_confirmation_and_editable_management_cadence(self):
+        self.assertIn("g_str01_pending_confirmation.active", self.expert)
+        self.assertIn("g_str02_pending_confirmation.active", self.expert)
+        self.assertIn("fill confirmation:", self.expert)
+        self.assertIn("CheckPendingTradeConfirmations()", self.expert)
+        self.assertNotIn("Sleep(100)", self.expert)
+
+    def test_postfill_sl_and_tp_must_both_match_the_approved_intent(self):
+        filled = self.governor.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
+        for token in ("POSITION_SL", "POSITION_TP", "live_stop", "live_take_profit",
+                      "intent.stop_loss_price", "intent.take_profit_price",
+                      "POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT",
+                      "POST_FILL_VOLUME_OR_SLTP_MISMATCH"):
+            self.assertIn(token, filled)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
