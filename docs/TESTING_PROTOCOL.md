@@ -1,102 +1,98 @@
-# TickScalper — current testing protocol
+# TickScalper — current DEMO testing protocol
 
-**Stage:** controlled owner DEMO algorithmic trading  
-**Account:** dedicated Tickmill-Demo hedging account in one terminal  
+**Build:** Dual Strategy DEMO EA v0.1.6, PR #22  
+**Stage:** controlled owner DEMO testing only  
+**Account:** dedicated Tickmill-Demo retail-hedging account, one terminal/host  
 **Symbols:** exact EURUSD and XAUUSD Market Watch symbols  
-**PR:** #19 remains open, draft and unmerged
+**PR:** [#22](https://github.com/Flux-web3/TickScalper/pull/22) remains open, draft and unmerged.
 
-## 1. Verify the build and remove legacy instances
+## 1. Verify and install the exact build
 
-Use only the latest successful native MetaEditor build whose manifest source_commit exactly matches the current PR #19 head. Verify 0 compile errors, 0 warnings and matching EX5 SHA-256. Every source correction supersedes the previous EX5.
+Use only the latest successful [native MetaEditor workflow](https://github.com/Flux-web3/TickScalper/actions/workflows/compile-mt5-native.yml) whose manifest `source_commit` exactly matches the PR #22 head. Verify seven compile targets, zero errors and warnings, the manifest file hashes, and the dual-EA EX5 SHA-256. Every source or documentation commit that advances the PR head requires a new artifact whose manifest matches that new head.
 
-The previous owner log showed the old `TickScalper-DualStrategyDemoEA` running beside the newer `DualStrategyDemoEA`, including on an extra XAUUSD H1 chart. Remove all old instances only after their positions/orders/reservations are reconciled. Never mix old and new binaries.
+Reconcile all positions, active orders and reservations before removing old EA instances. Never run the previous `TickScalper-DualStrategyDemoEA` and the current `DualStrategyDemoEA` together. Attach one current EA to EURUSD and one to XAUUSD in the same terminal. Do not reuse old .set files.
 
-Attach one current EA to EURUSD and one to XAUUSD in the same terminal/account. No old .set files.
+## 2. Current chart-local defaults
 
-## 2. Editable owner controls and account-wide risk
-
-All normal trading controls are editable; these are defaults, not EA-defined lot/risk maxima.
+These are starting values, not optimized parameters or code-level performance claims.
 
 | Control | Default | Scope |
 |---|---:|---|
-| Requested entry volume | 0.01 lots | Exact request; broker min/max/step apply |
-| Risk per trade | 0.25% | Saved equity reference |
-| Daily loss stop | 10.00% | Saved equity reference; broker-server day |
-| Maximum margin use | 4.00% | Saved equity reference |
-| Maximum open positions | 4 | Account positions plus active EA reservations |
-| Total open risk | 1.00% | All account positions and active reservations |
-| Per-symbol risk | 0.75% | Account-wide, including manual/other-EA positions |
-| Per-strategy risk | 0.75% | Attributed through EA reservations |
-| Spread / deviation / quote age | 50 / 5 points / 3 sec | Editable |
-| Order-intent lifetime | 10 sec | Editable |
-| Position-confirmation timeout | 3 sec | Editable; asynchronous, non-blocking polling |
-| Management timer | 500 ms | Editable; 100 ms minimum, lower uses more CPU |
-| Unconfirmed-submission grace | 60 sec | Editable; minimum 30 sec before history-reviewed recovery |
+| Requested lot | 0.01 | Exact chart request; broker min/max/step apply |
+| Risk per trade | 0.25% | Chart-local budget against saved equity reference |
+| Max entry quote age | 500 ms | Chart-local |
+| Max entry deviation | 5 points | Chart-local; Market Execution is checked after fill |
+| Max entry spread | 12 trade ticks | Chart-local |
+| Order-intent lifetime | 2 seconds | Chart-local |
+| Position-confirmation timeout | 3 seconds | Per strategy; non-blocking |
+| Management timer | 100 ms | Chart-local; 100 ms minimum |
+| Initial Stop Ticks | 0 = AUTO | EURUSD 10 / XAUUSD 100 trade ticks |
+| Reversal exit | ON | Six quote changes; at least 4 adverse ticks, 0.65 persistence and 2 adverse ticks/sec |
+| Reversal quality gates | 20 ticks / 500 ms / 2 seconds | Max spread / max inter-tick gap / feature horizon |
+| Reversal retry interval | 250 ms | Bounded position-manager check |
+| Trailing activation / distance / step | 12 / 8 / 2 ticks | Chart-local |
+| Maximum hold | 60 seconds | Chart-local failsafe |
 
-The requested lot is accepted exactly or denied; it is never silently resized. Manual/other-EA positions contribute to total/per-symbol risk, margin and account-wide position count. Any pending account order or existing position without measurable protected stop risk blocks new entries.
+A positive **Initial Stop Ticks** value overrides the AUTO default on that chart. Tick values use the broker's `SYMBOL_TRADE_TICK_SIZE`; they are not pips. The broker's minimum stop distance may widen the effective price distance. The actual risk to the broker-side initial SL is calculated for the exact lot before admission.
 
-At the prior saved reference equity of $100, the default 0.25% per-trade allowance was $0.25. The prior log estimated 0.01-lot stop risk at about $3–$4 on XAUUSD and about $0.40 on EURUSD. The EA recalculates from the current requested lot and stop; a 0.05-lot request still needs a budget that can cover its actual stop.
+## 3. Account-wide safeguards and policy migration
 
-## 3. Shared policy changes
+The following are fixed source-level safeguards shared by both chart instances; they are not ordinary editable inputs:
 
-The shared policy binds lot size, cash-risk percentages, margin, position count, combined risk, costs and entry deviation. Margin use is calculated against saved equity. To change shared values:
+| Safeguard | Current setting |
+|---|---:|
+| Daily-loss threshold | 10% of saved reference equity |
+| Maximum margin use | 30% |
+| Maximum account positions | 8 |
+| Total open-risk ceiling | 20% |
+| Per-symbol risk ceiling | 20% |
+| Per-strategy risk ceiling | 20% |
 
-1. Account flat; no positions, pending orders or active reservations.
-2. MT5 global Algo Trading OFF and Allow DEMO Trading OFF on both charts.
-3. Enter identical shared values on both charts.
-4. On one chart only, turn Apply Updated Risk Settings ON, reinitialise and confirm RISK POLICY APPLIED.
-5. Turn the apply checkbox OFF and reinitialise the first chart; then reinitialise the second with identical values and all one-time checkboxes OFF.
+Manual and other-EA positions contribute to account exposure. Active reservations also contribute; a visible position and its matching reservation count once. The per-lot trading-cost reserve is part of the shared account policy and **must be identical on both charts**. Lot, per-trade risk, entry deviation, stops and strategy thresholds are chart-local and do not require a shared-policy rebind.
 
-Apply preserves saved equity. Reset Risk Reference to Current Equity deliberately changes it and has the same flat-account/master-OFF requirements.
+The active EA uses policy ID `TS_DUAL_DEMO_V012`; an existing V011 binding requires a one-time V012 rebind. Perform it only with the account flat, no pending orders, every reservation RELEASED, MT5 global Algo Trading OFF and Allow DEMO Trading OFF on the chart. Apply on one chart only, disable that maintenance input, then reinitialize both charts with all maintenance controls OFF and the same shared cost reserve.
 
-## 4. Broker execution compatibility and post-fill checks
+The prior owner logs reported an unresolved XAUUSD STR-01 reservation and persistent account HALT. Treat that HALT as still active unless fresh terminal evidence proves otherwise. Do not delete ledger files or clear HALT by assumption. First reconcile positions, working orders, broker history and every reservation; only then perform the policy rebind. See the owner guide for the full one-time sequence.
 
-At attach, check BROKER SYMBOL PREFLIGHT on both charts. Both must report `entry_compatible=YES`.
+## 4. Broker execution and protective orders
 
-- **Request/Instant + FOK:** deviation is checked before submission and after fill.
-- **Market + explicit FOK symbol flag:** supported. The broker chooses the fill, so deviation is not guaranteed before execution. The EA checks quote drift before submission, then actual fill deviation and risk after position visibility.
-- **Market without FOK, Exchange or unknown mode:** blocked.
+At attach, both charts must report `BROKER SYMBOL PREFLIGHT: entry_compatible=YES`.
 
-Each strategy's fill confirmation is non-blocking and has a separate pending record. The EA polls on incoming ticks and the editable timer. An expired timeout or integrity error becomes UNKNOWN/HALT; no blind retry is made.
+- Request/Instant entries use FOK and check configured deviation before and after execution.
+- Market entries prefer broker-supported FOK; if FOK is unavailable but IOC is explicitly advertised, IOC is used. The broker controls the fill price, so Market deviation is not a guaranteed pre-fill cap.
+- An IOC partial or uncertain entry/close remains UNKNOWN/CLOSING, latches shared HALT and requires reconciliation. There is no blind remainder request or duplicate retry.
+- Every new entry requests an initial server-side SL and TP=0. The governor checks actual identity, volume, server SL/TP, fill deviation, stop risk, account exposure and margin.
+- If the actual SL is missing or wrong, do not assume protection; inspect the position immediately and manually intervene. Unknown/partially executed positions are not automatically liquidated.
 
-The governor verifies actual broker position identity, volume, entry deviation, stop risk, margin, and both server-side SL and TP. If SL/TP mismatch is reported, do not assume the position is protected; inspect it immediately and manually close it if either level is absent or wrong. For other failures, follow the specific reason code. The EA does not auto-liquidate UNKNOWN positions.
+A confirmed reversal exit is a separate position-manager rule. It evaluates fresh quote displacement, adverse velocity and directional persistence, subject to spread/inter-tick gates. It closes only the matching EA-owned position after validating its durable VISIBLE reservation. The trigger is latched until the position is flat and history reconciliation releases that reservation. New entries are paused while the exit is unresolved. The rule may close at a loss or exit prematurely; it must be calibrated on DEMO, not assumed profitable.
 
-Market close requests omit price/deviation (not used for Market Execution). Request/Instant close requests use the current opposite-side quote and configured deviation. All closes still require fresh quote, permissions and FOK. The entry spread ceiling does not block risk-reducing exits.
+Trailing is monotonic: BUY SL can only move higher; SELL SL can only move lower. Max-hold remains a failsafe. Neither trailing nor reversal handling guarantees an execution price during gaps, slippage or broker restrictions.
 
-## 5. Recover an orphaned SUBMITTED/UNKNOWN reservation
+## 5. Orphaned submission recovery and HALT
 
-If terminal restart/EA removal occurred after SUBMITTED but before a position ID was saved, the durable reservation remains active. When the position manager detects this orphan, it automatically latches the shared account HALT, blocking new entries from both strategies on both charts. Do not delete ledger files or manually remove the reservation.
+If terminal restart or EA removal occurs after submission but before a position ID is saved, the durable reservation remains. The EA may latch account HALT when it detects an orphan. Do not delete the ledger or manually remove a reservation.
 
-1. Turn MT5 global Algo Trading OFF and Allow DEMO Trading OFF on both charts.
-2. Wait at least the grace period (60 seconds default) after the original request. Review broker positions, working orders and full broker history for the affected symbol and Magic Number.
-3. On the affected symbol chart only, enable **Reconcile Unconfirmed Submissions** and reinitialise. This scans both STR-01 and STR-02 Magic Numbers for that symbol.
-4. Read each detailed reason. A live position or matching deal causes the EA to bind the position ID and keep the reservation active; manually close or allow verified SL/TP to close it, then wait for FLAT HISTORY RECONCILED.
-5. A no-fill reservation is released only when no matching live position/order/deal exists after the grace and the owner confirms history review, or a rejected/cancelled/expired historical order has unchanged remaining volume. Ambiguous or unavailable history stays active.
-6. Turn the checkbox OFF and reinitialise. Repeat on the other chart only if it shows an unresolved reservation.
+With global Algo Trading and both chart Allow DEMO Trading switches OFF, wait the grace period (60 seconds default), inspect broker positions, working orders and full history, then use **Reconcile Unconfirmed Submissions** on that symbol chart only. Read the detailed result; ACTION_COMPLETE means the scan ran, not necessarily that a reservation was released.
 
-ACTION_COMPLETE means the scan ran, not necessarily that a reservation was released. Read the reason. This action does not clear persistent HALT. After every no-fill reservation has been released and any found position is flat, clear HALT separately using the procedure in Section 6.
+A found position/deal remains reserved until its position-ID history proves flat. A no-fill intent is released only after the configured grace and required history review. Clear persistent HALT separately only when the account is flat, no working orders remain and every reservation is RELEASED.
 
-## 6. Daily stop versus emergency HALT
+## 6. DEMO acceptance sequence
 
-Daily P&L uses the broker-server day, trading deal profit/costs and current floating losses across account positions. Floating gains do not offset realised losses; an older overnight floating loss can trigger the stop early. The stop blocks new entries for the remainder of the day and is recalculated after rollover. It does not close existing positions or create a persistent HALT.
+1. Attach with all entries OFF; confirm Tickmill-Demo, retail hedging, supported exact symbols, chart inputs and shared-policy READY state.
+2. Start with STR-01 only on one symbol. Verify signal/rejection reasons and broker-confirmed fills.
+3. Repeat with STR-02 only; then enable both after their independent lifecycle tests pass.
+4. For each symbol and each direction, verify requested/filled volume, the effective initial SL (10 EURUSD or 100 XAUUSD trade ticks unless overridden), TP=0 and broker-side protection.
+5. Verify trailing modifications are confirmed by the broker and move only in the protective direction.
+6. In DEMO, exercise adverse reversal exits for BUY and SELL positions. Confirm `TICK_REVERSAL_CONFIRMED`, the correct owned-position close, no duplicate close, new-entry pause while unresolved, and **FLAT HISTORY RECONCILED** before the latch clears.
+7. Exercise initial-SL and maximum-hold exits and confirm full flat-history reconciliation.
+8. Test two chart instances together only after individual symbol tests pass; verify shared HALT and reservation accounting.
 
-Persistent HALT is separate and requires manual resolution. Clear it only after the cause is resolved, the account is flat, no pending orders remain and every reservation is RELEASED. Turn global Algo Trading and both chart master switches OFF; use Clear Persistent Emergency Halt on one chart only, confirm success, turn the checkbox OFF and reinitialise both charts.
+Do not force trades, loosen quote/spread gates, increase risk or retry uncertain outcomes just to make a test pass.
 
-## 7. Algorithmic permissions and test sequence
+## 7. Evidence and release gate
 
-New entries require:
-1. Allow DEMO Trading ON on both charts.
-2. Allow Algo Trading checked in both EA properties.
-3. MT5 global Algo Trading ON.
-4. Broker Costs Reviewed ON after entering a realistic combined commission/swap/fee/slippage reserve.
-5. Tickmill-Demo, hedging, FOK compatibility, fresh quote, entry spread, stop, risk, margin and shared-policy checks pass.
+For every run preserve both Experts logs, .set files, Inputs screenshots, exact symbols/specifications, MT5 and MetaEditor builds, source commit, manifest and EX5 hashes, order/deal/position IDs, requested/filled lots, attached SL/TP, close reason, costs, slippage and final reservation state. Redact account identifiers before sharing.
 
-Run in order: STR-01 alone, STR-02 alone, then both together. No signal is not a failed order. STR-02 waits for the next newly completed M1 candle after attach/restart. Do not force trades, duplicate orders or retry uncertain outcomes.
+Stop new entries on UNKNOWN, persistent HALT, missing/incorrect protection, stale quote, ownership mismatch or unreconciled operations. Keep the EA attached while a position or unresolved reservation remains.
 
-## 8. Evidence and stop conditions
-
-Save both Experts logs, both .set files, chart/Inputs screenshots, exact symbols, MT5 build, source commit and EX5 SHA-256. For each trade record order/deal/position IDs, requested/filled lots, entry/exit prices, SL/TP, costs, slippage, exit reason and final state. Redact account numbers before sharing.
-
-Stop new entries on UNKNOWN, persistent HALT, missing/incorrect protection, stale quote, ownership mismatch or unreconciled trade. Keep the EA attached while positions or unresolved operations remain. CI tests are not broker-terminal evidence.
-
-**Release boundary:** owner DEMO only. LIVE execution, community distribution and profitability claims are not approved.
+CI/source tests and a successful compile are not broker-terminal runtime acceptance. No current v0.1.6 demo trade/exit acceptance or profitability has been established. **LIVE execution, community distribution and profitability claims are not approved.**

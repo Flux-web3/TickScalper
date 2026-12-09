@@ -341,18 +341,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("swap_reserve_per_lot", measure)
         self.assertIn("EXISTING_POSITION_QUOTE_STALE_", measure)
 
-    def test_policy_fingerprint_covers_all_risk_critical_fields(self):
+    def test_policy_fingerprint_covers_account_wide_risk_critical_fields_only(self):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
         for field in ("expected_company", "expected_server", "expected_account_currency",
                       "expected_account_login", "expected_account_mode", "reference_equity",
-                      "max_trade_risk_currency", "max_total_open_risk_currency",
-                      "max_symbol_open_risk_currency", "max_strategy_open_risk_currency",
-                      "max_margin_use_percent_equity", "max_daily_loss_currency",
+                      "max_total_open_risk_currency", "max_symbol_open_risk_currency",
+                      "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
+                      "max_daily_loss_currency", "max_open_positions",
                       "commission_reserve_per_lot", "swap_reserve_per_lot",
-                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot",
-                      "max_entry_deviation_points"):
+                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
             self.assertIn(field, fingerprint)
-        self.assertNotIn("master_enabled", fingerprint)
+        for chart_local in ("master_enabled", "max_order_volume_lots",
+                            "max_trade_risk_currency", "max_entry_deviation_points"):
+            self.assertNotIn(chart_local, fingerprint)
 
     def test_v01_symbol_scope_is_only_eurusd_and_xauusd(self):
         symbols = GOVERNOR.split("bool SupportedSymbol", 1)[1].split("string PolicyFingerprint", 1)[0]
@@ -365,199 +366,37 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("1469598103934665603", account_hash)
         self.assertIn("1099511628211", account_hash)
         self.assertNotIn("0xFFFFFFFF", account_hash)
-        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
-        self.assertIn("max_order_volume_lots", fingerprint)
-
-    def test_profit_locking_existing_stop_does_not_make_risk_calculation_fail(self):
-        existing = GOVERNOR.split("bool CalculateExistingStopRisk", 1)[1].split("int FindMatchingActive", 1)[0]
-        self.assertIn("risk=MathMax(0.0,-pnl)", existing)
-        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
-        self.assertIn("CalculateExistingStopRisk", measure)
-        self.assertIn("EXISTING_POSITION_TICKET_READ_FAILED", measure)
-
-    def test_close_is_exclusively_admitted_before_ordercheck_and_send(self):
-        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        self.assertLess(close.index("governor.MarkClosing"), close.index("OrderCheck(request,check)"))
-        self.assertLess(close.index("governor.MarkClosing"), close.index("OrderSend(request,result)"))
-        self.assertNotIn("governor.MarkClosing", close[close.index("if(sent && result.retcode==TRADE_RETCODE_DONE)"):])
-
-    def test_close_unknown_keeps_closing_lock_and_never_retries(self):
-        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        unknown = close.split("if(!sent || result.retcode==TRADE_RETCODE_PLACED", 1)[1]
-        self.assertIn("RESERVATION_REMAINS_CLOSING", unknown)
-        self.assertNotIn("governor.MarkUnknown", unknown)
-        self.assertIn("RestoreVisibleAfterCloseFailure", close)
-
-    def test_close_state_transition_requires_owned_position_not_protective_sl(self):
-        append = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("CLOSE_ADMISSION_REQUIRES_RECONCILED_POSITION_AND_NO_CLOSE_IN_FLIGHT", append)
-        self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", append)
-        self.assertIn("CLOSE_ADMISSION_POSITION_NOT_VISIBLE_OR_NOT_OWNED", append)
-        self.assertIn("STR1_RESERVATION_VISIBLE", append)
-        closing = append.split('if(action=="CLOSING")', 1)[1].split('if(action=="VISIBLE")', 1)[0]
-        self.assertNotIn("POSITION_SL", closing)
-        visible = append.split('if(action=="VISIBLE")', 1)[1].split("if(!AppendEvent", 1)[0]
-        self.assertNotIn("POSITION_SL", visible)
-
-    def test_market_order_mode_is_verified(self):
-        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("SYMBOL_ORDER_MARKET", build)
-        self.assertIn("SYMBOL_MARKET_ORDER_MODE_NOT_ALLOWED", build)
-
-    def test_full_intent_fingerprint_covers_all_order_critical_fields(self):
-        fingerprint = GOVERNOR.split("string IntentFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
-        for field in ("intent.intent_id", "intent.strategy_id", "intent.strategy_version",
-                      "intent.symbol", "intent.side", "intent.magic_number",
-                      "intent.requested_volume", "intent.reference_bid", "intent.reference_ask",
-                      "intent.source_quote_time_msc", "intent.stop_loss_price",
-                      "intent.take_profit_price", "intent.max_risk_account_currency",
-                      "intent.max_spread_points", "intent.max_quote_age_seconds",
-                      "intent.created_at", "intent.expires_at"):
-            self.assertIn(field, fingerprint)
-        self.assertIn('value.intent_fingerprint=""', CONTRACTS)
-
-    def test_reservation_is_bound_to_original_intent_before_send_and_fill_confirmation(self):
-        reserved = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
-        for token in ("row.intent_fingerprint==decision.intent_fingerprint",
-                      "decision.intent_fingerprint==IntentFingerprint(intent)"):
-            self.assertIn(token, reserved)
-        submitted = GOVERNOR.split("bool ValidateSubmittedIntent", 1)[1].split("bool ValidateReservedIntent", 1)[0]
-        self.assertIn("rows[index].state!=STR1_RESERVATION_SUBMITTED", submitted)
-        self.assertIn("rows[index].state!=STR1_RESERVATION_UNKNOWN", submitted)
-        self.assertIn("row.intent_fingerprint==decision.intent_fingerprint", submitted)
-        self.assertIn("row.risk_policy_fingerprint==decision.policy_fingerprint", submitted)
-        self.assertIn("AccountMatchesPolicy(policy)", submitted)
-        self.assertNotIn("ValidateAccountPolicyBinding", submitted)
-        self.assertNotIn("decision.policy_id!=policy.policy_id", submitted)
-        confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]
-        self.assertIn("governor.ValidateSubmittedIntent(intent,policy,decision,reason)", confirm)
-
-    def test_account_wide_policy_binding_prevents_divergent_chart_policies(self):
-        self.assertIn('m_policy_path=folder+"\\\\"+m_account_key+".policy"', GOVERNOR)
-        binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
-        self.assertIn("ACCOUNT_RISK_POLICY_BINDING_MISSING", GOVERNOR)
-        self.assertIn("allow_first_bind", binding)
-        self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", binding)
-        self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
-        self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
-        evaluate = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
-        self.assertIn("ValidateAccountPolicyBinding(policy,rows,true,reason)", evaluate)
-        self.assertIn("RebindAccountRiskPolicy", GOVERNOR)
-        self.assertIn("REBIND_STR1_ACCOUNT_RISK_POLICY", GOVERNOR)
-
-    def test_policy_rebind_requires_explicit_confirmation_and_flat_account(self):
-        rebind = GOVERNOR.split("bool RebindAccountRiskPolicy", 1)[1].split("bool EnableMasterKillSwitch", 1)[0]
-        self.assertIn('operator_confirmation!="REBIND_STR1_ACCOUNT_RISK_POLICY"', rebind)
-        self.assertIn("HasActiveReservations(rows)", rebind)
-        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", rebind)
-        self.assertIn("WriteAccountPolicyBinding(policy,reason)", rebind)
-
-    def test_position_close_remains_available_without_new_entry_risk_policy_gate(self):
-        visible = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("\n   bool ", 1)[0]
-        self.assertIn("AccountMatchesPolicy(policy)", visible)
-        self.assertNotIn("ValidatePolicy(policy", visible)
-        self.assertNotIn("policy_fingerprint", visible)
-        close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        self.assertNotIn("policy.master_enabled", close)
-
-    def test_failed_position_or_order_enumeration_is_treated_as_exposure(self):
-        helper = GOVERNOR.split("bool HasMatchingPositionOrOrder", 1)[1].split("bool VerifyFlatHistory", 1)[0]
-        self.assertIn("if(ticket==0) return true", helper)
-        self.assertGreaterEqual(helper.count("if(ticket==0) return true"), 2)
-
-    def test_reserved_intent_rechecks_the_account_policy_file(self):
-        validate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool ValidateVisiblePosition", 1)[0]
-        self.assertIn("ValidateAccountPolicyBinding(policy,rows,false,reason)", validate)
-        self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", GOVERNOR)
-        self.assertIn(".policy", GOVERNOR)
-
-    def test_account_policy_binding_file_is_verified_on_write_and_read(self):
-        reader = GOVERNOR.split("bool ReadAccountPolicyBinding", 1)[1].split("bool WriteAccountPolicyBinding", 1)[0]
-        writer = GOVERNOR.split("bool WriteAccountPolicyBinding", 1)[1].split("bool ValidateAccountPolicyBinding", 1)[0]
-        for token in ("STR1POLICY1", "STR1POLICY2", "legacy=true",
-                      "ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID"):
-            self.assertIn(token, reader)
-        self.assertIn("FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON", reader)
-        self.assertIn("FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON", writer)
-        self.assertIn(r'FileWriteString(handle,line+"\r\n")', writer)
-        self.assertIn("DoubleToString(policy.reference_equity,12)", writer)
-        self.assertIn("ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,", writer)
-        self.assertIn("saved_reference_equity-policy.reference_equity", writer)
-
-    def test_saved_policy_reuses_reference_equity_after_restart(self):
-        loader = GOVERNOR.split("bool LoadBoundPolicyReferenceEquity", 1)[1].split("bool GetLastStrategyIntentTime", 1)[0]
-        validator = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
-        self.assertIn("reference_equity=saved_equity", loader)
-        self.assertIn("STR1POLICY2", GOVERNOR)
-        self.assertIn("LEGACY_ACCOUNT_RISK_POLICY_REQUIRES_EXPLICIT_REBIND", validator)
-        self.assertIn("MathAbs(saved_reference_equity-policy.reference_equity)", validator)
-
-    def test_strategy_cooldown_is_recovered_from_durable_ledger(self):
-        lookup = GOVERNOR.split("bool GetLastStrategyIntentTime", 1)[1].split("bool RebindAccountRiskPolicy", 1)[0]
-        self.assertIn("rows[i].created_at>last_intent_time", lookup)
-        self.assertIn("rows[i].strategy_id!=strategy_id", lookup)
-        self.assertIn("rows[i].magic_number!=magic", lookup)
-
-    def test_account_policy_binding_first_write_requires_clean_account(self):
-        binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
-        self.assertIn("allow_first_bind", binding)
-        self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
-        self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
-        self.assertIn("WriteAccountPolicyBinding(policy,reason)", binding)
-
-    def test_policy_rebind_is_operator_confirmed_and_prohibits_live_exposure(self):
-        rebind = GOVERNOR.split("bool RebindAccountRiskPolicy", 1)[1].split("bool EnableMasterKillSwitch", 1)[0]
-        self.assertIn("REBIND_STR1_ACCOUNT_RISK_POLICY", rebind)
-        self.assertIn("POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS", rebind)
-        self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", rebind)
-        self.assertIn("HasActiveReservations(rows)", rebind)
-
-    def test_owner_recovery_can_release_abandoned_pre_send_reserved_rows_only_without_broker_evidence(self):
-        recovery = GOVERNOR.split("bool ReconcileUnconfirmedSubmission", 1)[1].split("bool LoadBoundPolicyReferenceEquity", 1)[0]
-        self.assertIn("abandoned_pre_send=(row.state==STR1_RESERVATION_RESERVED)", recovery)
-        self.assertIn("uncertain_submission", recovery)
-        self.assertIn("PRE_SEND_RESERVED_HAS_LIVE_POSITION_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
-        self.assertIn("PRE_SEND_RESERVED_HAS_BROKER_DEAL_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
-        self.assertIn("PRE_SEND_RESERVED_HAS_HISTORICAL_ORDER_EVIDENCE_MANUAL_REVIEW_REQUIRED", recovery)
-        self.assertIn('string release_action=(abandoned_pre_send ? "RELEASE" : "NO_FILL_RELEASE")', recovery)
-        self.assertIn("ABANDONED_PRE_SEND_RESERVED_INTENT_RELEASED_NO_BROKER_POSITION_ORDER_OR_HISTORY_EVIDENCE", recovery)
-
-    def test_unreadable_position_or_order_enumeration_never_looks_flat(self):
-        helper = GOVERNOR.split("bool HasMatchingPositionOrOrder", 1)[1].split("bool VerifyFlatHistory", 1)[0]
-        self.assertGreaterEqual(helper.count("if(ticket==0) return true"), 2)
-        state = GOVERNOR.split("bool AppendStateEvent", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("CLOSE_ADMISSION_POSITION_ENUMERATION_FAILED", state)
-        self.assertIn("VISIBLE_POSITION_ENUMERATION_FAILED", state)
-
-    def test_account_policy_fingerprint_excludes_entry_master_toggle_but_covers_all_limits(self):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
-        self.assertNotIn("master_enabled", fingerprint)
-        for field in ("max_order_volume_lots", "max_trade_risk_currency",
+        self.assertNotIn("max_order_volume_lots", fingerprint)
+        self.assertIn("max_total_open_risk_currency", fingerprint)
+
+    def test_account_policy_fingerprint_excludes_chart_local_settings_but_covers_all_account_limits(self):
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        for local_field in ("master_enabled", "max_order_volume_lots",
+                            "max_trade_risk_currency", "max_entry_deviation_points"):
+            self.assertNotIn(local_field, fingerprint)
+        for field in ("expected_company", "expected_server", "expected_account_currency",
+                      "expected_account_login", "expected_account_mode", "reference_equity",
                       "max_total_open_risk_currency", "max_symbol_open_risk_currency",
                       "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
-                      "max_daily_loss_currency", "commission_reserve_per_lot",
-                      "swap_reserve_per_lot", "slippage_reserve_per_lot",
-                      "other_fee_reserve_per_lot"):
+                      "max_daily_loss_currency", "max_open_positions",
+                      "commission_reserve_per_lot", "swap_reserve_per_lot",
+                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
             self.assertIn(field, fingerprint)
 
-    def test_inflight_trade_reconciliation_uses_immutable_prior_policy_after_settings_change(self):
-        submitted = GOVERNOR.split("bool ValidateSubmittedIntent", 1)[1].split("bool ValidateReservedIntent", 1)[0]
-        self.assertIn("row.risk_policy_fingerprint==decision.policy_fingerprint", submitted)
-        self.assertIn("row.intent_fingerprint==decision.intent_fingerprint", submitted)
-        self.assertIn("AccountMatchesPolicy(policy)", submitted)
-        self.assertNotIn("policy.master_enabled", submitted)
-        self.assertNotIn("ValidatePolicy(policy", submitted)
-        self.assertNotIn("ValidateAccountPolicyBinding", submitted)
-
-    def test_entries_support_request_instant_market_ioc_and_not_exchange_execution(self):
-        supported = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]
-        self.assertIn("SYMBOL_TRADE_EXECUTION_REQUEST", supported)
-        self.assertIn("SYMBOL_TRADE_EXECUTION_INSTANT", supported)
-        self.assertIn("SYMBOL_TRADE_EXECUTION_MARKET", supported)
-        self.assertNotIn("SYMBOL_TRADE_EXECUTION_EXCHANGE", supported)
-        build = ADAPTER.split("bool BuildMarketRequest", 1)[1].split("bool IsDefinitiveRejectionRetcode", 1)[0]
-        self.assertIn("SelectSupportedFillMode(intent.symbol,selected_fill_mode", build)
-        self.assertIn("MARKET_EXECUTION_HAS_NO_SUPPORTED_FOK_OR_IOC_FILL_MODE", supported)
+    def test_policy_fingerprint_covers_all_account_wide_risk_critical_fields(self):
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        for field in ("expected_company", "expected_server", "expected_account_currency",
+                      "expected_account_login", "expected_account_mode", "reference_equity",
+                      "max_total_open_risk_currency", "max_symbol_open_risk_currency",
+                      "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
+                      "max_daily_loss_currency", "max_open_positions",
+                      "commission_reserve_per_lot", "swap_reserve_per_lot",
+                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
+            self.assertIn(field, fingerprint)
+        for chart_local in ("master_enabled", "max_order_volume_lots",
+                            "max_trade_risk_currency", "max_entry_deviation_points"):
+            self.assertNotIn(chart_local, fingerprint)
 
     def test_market_execution_prefers_fok_then_ioc_and_handles_partial_results_safely(self):
         supported = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]

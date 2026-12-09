@@ -48,13 +48,18 @@ private:
 
    string PolicyFingerprint(const STR1_RiskPolicy &policy)
      {
-      string serialized=policy.policy_id+"|"+policy.expected_company+"|"+
-         policy.expected_server+"|"+policy.expected_account_currency+"|"+
+      // This fingerprint binds only account-wide safety settings. Chart-local
+      // controls (requested volume, per-trade risk and entry deviation) are
+      // deliberately excluded so each symbol chart can run its own profile.
+      // The shared exposure ceilings, daily stop, reference equity and cost
+      // reserve remain identical across every instance on this account.
+      string serialized=policy.policy_id+"|"+
+         policy.expected_company+"|"+
+         policy.expected_server+"|"+
+         policy.expected_account_currency+"|"+
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
          DoubleToString(policy.reference_equity,12)+"|"+
-         DoubleToString(policy.max_trade_risk_currency,12)+"|"+
-         DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_strategy_open_risk_currency,12)+"|"+
@@ -64,8 +69,7 @@ private:
          DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
          DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
          DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
-         DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
-         (string)policy.max_entry_deviation_points;
+         DoubleToString(policy.other_fee_reserve_per_lot,12);
       return (string)AccountHash(serialized);
      }
 
@@ -2559,8 +2563,8 @@ public:
          !MathIsValidNumber(live_stop) || !MathIsValidNumber(live_take_profit) ||
          !MathIsValidNumber(tick_size) || !MathIsValidNumber(volume_step) ||
          live_volume<=0.0 || live_entry<=0.0 || live_stop<=0.0 ||
-         live_take_profit<=0.0 || tick_size<=0.0 || volume_step<=0.0 ||
-         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<=0.0 ||
+         live_take_profit<0.0 || tick_size<=0.0 || volume_step<=0.0 ||
+         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
          MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
          MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
          MathAbs(live_take_profit-intent.take_profit_price)>tick_size*0.51)
@@ -2592,19 +2596,51 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      double entry_deviation_points=MathAbs(live_entry-reference_price)/point;
-      if(!MathIsValidNumber(entry_deviation_points) ||
-         entry_deviation_points>(double)policy.max_entry_deviation_points)
+      // Only adverse slippage consumes the deviation allowance. A better-than-
+      // reference fill is not an execution fault. On Market Execution the
+      // broker's fill cannot be capped pre-trade, so an adverse overrun latches
+      // the account entry HALT but does not discard a known, correctly protected
+      // position: the adapter can still mark it VISIBLE and the manager can
+      // continue risk-reducing trailing/time exits. Actual stop-risk is checked
+      // below against the approved reservation; that remains a hard fail-closed
+      // boundary.
+      double signed_deviation_points=
+         (intent.side==STR1_SIDE_BUY ?
+          (live_entry-reference_price)/point :
+          (reference_price-live_entry)/point);
+      double adverse_deviation_points=MathMax(0.0,signed_deviation_points);
+      if(!MathIsValidNumber(signed_deviation_points) ||
+         !MathIsValidNumber(adverse_deviation_points))
         {
-         reason="POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION";
+         reason="POST_FILL_ENTRY_DEVIATION_CALCULATION_INVALID";
          string halt_error="";
-         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_PRICE_DEVIATION_OVERRUN",halt_error);
+         PersistAccountHalt(ledger_handle,"POST_FILL_ENTRY_DEVIATION_INVALID",halt_error);
          string event_reason="";
-         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
-         reason+=" kill_switch_written="+(kill_written?"true":"false")+
-                 " reservation_event_written="+(event_written?"true":"false");
+         AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          EndTransaction(lock_handle,ledger_handle);
          return false;
+        }
+      if(adverse_deviation_points>(double)policy.max_entry_deviation_points)
+        {
+         string halt_error="";
+         bool halt_written=PersistAccountHalt(ledger_handle,"POST_FILL_ADVERSE_PRICE_DEVIATION_OVERRUN",halt_error);
+         if(!halt_written)
+           {
+            reason="POST_FILL_ADVERSE_DEVIATION_HALT_PERSIST_FAILED "+halt_error;
+            string event_reason="";
+            AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         // Keep the former diagnostic label as a compatibility alias for
+         // existing owner log filters. The actual test is now adverse-only.
+         PrintFormat("POST-FILL EXECUTION QUALITY HALT: reason=POST_FILL_ADVERSE_PRICE_DEVIATION_OVERRUN legacy_reason=POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION strategy=%s symbol=%s side=%s reference=%.*f actual=%.*f signed_deviation=%.2f adverse_deviation=%.2f allowed=%.2f points. Account new entries are halted; this identified, protected position remains eligible for normal trailing and risk-reducing exits.",
+                     intent.strategy_id,intent.symbol,
+                     (intent.side==STR1_SIDE_BUY ? "BUY" : "SELL"),
+                     (int)SymbolInfoInteger(intent.symbol,SYMBOL_DIGITS),reference_price,
+                     (int)SymbolInfoInteger(intent.symbol,SYMBOL_DIGITS),live_entry,
+                     signed_deviation_points,adverse_deviation_points,
+                     (double)policy.max_entry_deviation_points);
         }
 
       // New-entry policy must still be exactly the policy that reserved this
