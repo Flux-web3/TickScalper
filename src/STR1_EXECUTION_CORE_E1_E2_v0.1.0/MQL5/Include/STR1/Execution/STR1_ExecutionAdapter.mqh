@@ -603,8 +603,14 @@ public:
       request.symbol=symbol;
       request.volume=PositionGetDouble(POSITION_VOLUME);
       request.type=(pos_type==POSITION_TYPE_BUY?ORDER_TYPE_SELL:ORDER_TYPE_BUY);
-      request.price=(pos_type==POSITION_TYPE_BUY?tick.bid:tick.ask);
-      request.deviation=deviation_points;
+      long execution_mode=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
+      bool price_bounded_close=(execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                                execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
+      // Market Execution ignores price/deviation for TRADE_ACTION_DEAL.
+      // Request/Instant require the current opposite-side quote and deviation.
+      request.price=(price_bounded_close ?
+                     (pos_type==POSITION_TYPE_BUY?tick.bid:tick.ask) : 0.0);
+      request.deviation=(price_bounded_close ? deviation_points : 0);
       request.type_filling=ORDER_FILLING_FOK;
       request.type_time=ORDER_TIME_GTC;
       request.comment="STR1_CLOSE";
