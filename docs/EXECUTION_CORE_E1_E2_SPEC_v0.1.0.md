@@ -81,7 +81,7 @@ Flat-history release accepts SL, TP, stop-out, EA closes with matching Magic Num
 
 ## 7. Orphaned submission recovery
 
-A SUBMITTED/UNKNOWN reservation may have no position ID if the terminal restarts before the broker position becomes visible. The one-time owner input **Reconcile Unconfirmed Submissions** invokes an explicit history-reviewed recovery after a configurable grace period (60 seconds default).
+A SUBMITTED/UNKNOWN reservation may have no position ID if the terminal restarts before the broker position becomes visible. When the position manager detects this state, it automatically persists a shared account HALT, blocking both strategies and both chart instances. The one-time owner input **Reconcile Unconfirmed Submissions** invokes an explicit history-reviewed recovery after a configurable grace period (60 seconds default).
 
 Under the account lock, the governor:
 - locates the unique active reservation for the selected symbol/Magic Number;
@@ -90,7 +90,7 @@ Under the account lock, the governor:
 - releases only after complete flat-history verification, or when no live position/order/deal exists after the grace and the owner confirms history review, or a rejected/cancelled/expired order has unchanged remaining volume;
 - leaves ambiguous, partial, unavailable or incomplete history reserved.
 
-This does not clear the persistent HALT. HALT clearing remains a separate owner action and refuses while any position/order or active reservation remains.
+This does not clear the persistent HALT. HALT clearing remains a separate owner action and refuses while any position/order or active reservation remains. After no-fill release, the owner must clear the account HALT separately; a found position remains reserved until its flat history is fully verified.
 
 ## 8. Runtime cadence and known constraints
 
