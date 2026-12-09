@@ -518,7 +518,7 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
       ResetLastError();
       copied=CopyTicksRange(_Symbol,g_tick_copy,COPY_TICKS_ALL,from_msc,to_msc);
       api_error=GetLastError();
-      if((copied<0 && api_error==ERR_HISTORY_SMALL_BUFFER) || copied>=capacity)
+      if(api_error==ERR_HISTORY_SMALL_BUFFER || copied>=capacity)
         {
          if(capacity>=InpMaxTickCopyCapacity)
            {
@@ -531,7 +531,12 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
             capacity*=2;
          continue;
         }
-      if(copied<0)
+      if(api_error==ERR_HISTORY_TIMEOUT)
+        {
+         reason="COPY_TICKS_RANGE_SYNC_TIMEOUT";
+         return(false);
+        }
+      if(copied<0 || api_error!=0)
         {
          reason="COPY_TICKS_RANGE_FAILED error="+IntegerToString(api_error);
          return(false);
@@ -1378,9 +1383,12 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    datetime now=TimeTradeServer();
    if(now<=0)
       return;
-   if(!has_position && last_reservation_check>0 &&
-      now>=last_reservation_check && now-last_reservation_check<5)
-      return; // Empty-symbol reconciliation runs every five seconds, not every market tick.
+   if(last_reservation_check>0 && now>=last_reservation_check)
+     {
+      long minimum_interval_seconds=(has_position ? 1 : 5);
+      if(now-last_reservation_check<minimum_interval_seconds)
+         return; // Stop replaying the shared ledger every 100 ms; trailing runs separately.
+     }
    last_reservation_check=now;
 
    STR1_Reservation reservation;
