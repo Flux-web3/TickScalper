@@ -14,23 +14,27 @@ PR #19 contains the private owner-test EA with independently switchable STR-01 a
 
 **0.01 lots is the default, not an EA maximum.** The exact requested lot is checked against the broker's minimum, maximum and volume step. The EA never silently resizes it. An order is denied when that exact size exceeds the selected per-trade, total, symbol or strategy risk budget, cost reserve, or available margin.
 
-Risk percentages, daily loss, margin use, open-position count, total/symbol/strategy risk, spread, deviation, quote age, order lifetime, position-confirmation timeout and strategy parameters are editable. The saved equity reference anchors percentage-based cash limits.
+Risk percentages, daily loss, margin use, open-position count, total/symbol/strategy risk, spread, deviation, quote age, order lifetime, position-confirmation timeout, management timer and strategy parameters are editable. The saved equity reference anchors percentage-based cash limits.
 
 Account exposure is measured account-wide. Manual and other-EA positions contribute to total/per-symbol risk, used margin and the position count. Any pending account order or unprotected/unmeasurable existing position blocks new entries until reconciled. STR-01 and STR-02 can hold separate positions on one symbol on a hedging account, but each strategy can have only one active reservation per symbol.
 
 ## Execution and recovery
 
-- Request/Instant entries use FOK and the configured deviation before submission.
-- Market Execution entries are supported only when the symbol explicitly supports FOK. The broker chooses the fill price; deviation is checked again after the fill, not guaranteed before it. If the actual fill breaches the deviation or risk checks, the EA records UNKNOWN and a persistent HALT. It does **not** auto-close that uncertain position; broker-side SL/TP remains attached and the owner must reconcile/close it manually.
-- Exchange, unknown and Market-without-FOK modes are rejected. Check **BROKER SYMBOL PREFLIGHT** on both charts before enabling trading.
-- Position visibility is checked for an editable timeout (3 seconds by default). If it remains unconfirmed, the EA halts for manual reconciliation rather than retrying.
+- Request/Instant entries use FOK and enforce the configured deviation before submission.
+- Market Execution entries are supported only when the symbol explicitly supports FOK. The broker chooses the fill price; deviation is checked after the fill, not guaranteed before it.
+- Post-fill confirmation is non-blocking. Each strategy has its own pending-confirmation state; checks run on incoming ticks and the editable management timer. Default timeout is 3 seconds.
+- Position/strategy management timer defaults to **500 ms** and is editable down to 100 ms. Faster intervals use more terminal CPU.
+- The EA verifies the actual broker-attached SL and TP against the requested levels. If either is missing or wrong, the trade becomes UNKNOWN/HALT. Do not assume it is protected; inspect the live position and close it manually if protection is absent or incorrect.
+- A Market fill outside the configured deviation or risk budget becomes UNKNOWN/HALT. The EA does **not** auto-close or normally manage an uncertain fill; manually reconcile/close it, or let verified broker-side protection close it.
 - Entry spread does not block a risk-reducing close. Closes still require a fresh quote, permissions and FOK.
-- The daily-loss stop blocks new entries for the remainder of the broker-server day. It is separate from a persistent execution-integrity HALT and does not close open positions.
+- The daily-loss stop blocks new entries for the remainder of the broker-server day. It is separate from a persistent execution-integrity HALT and does not close existing positions.
 
-The shared reservation ledger remains fail-closed. Its 50,000-intent capacity and same-host FILE_COMMON lock are technical constraints, not trading-risk limits. Long-duration, high-volume production needs tested ledger archiving/compaction and a multi-host coordination design.
+A guarded **Reconcile Unconfirmed Submissions** input recovers SUBMITTED/UNKNOWN reservations with no position ID after a configurable grace period (60 seconds default). It checks live positions/orders and broker deal/order history. It releases only a reviewed no-fill reservation; a found position/deal remains reserved until flat-history reconciliation is complete. This is separate from clearing the persistent HALT.
 
-## Permissions and release boundary
+## Ledger and release boundary
+
+The ledger no longer has a fixed 50,000-intent cutoff. It grows dynamically and fails closed on memory allocation, file-read, file-write or corruption errors. The append-only history is replayed during transactions, so very large files can increase RAM use and processing time; tested archival/compaction is still needed for sustained high-volume production. FILE_COMMON locking coordinates MT5 processes on one host, not separate computers/VPS hosts.
 
 Orders require Allow DEMO Trading ON on both charts, **Allow Algo Trading** checked on both EA instances, MT5 global Algo Trading ON, reviewed broker costs, and all account/quote/stop/risk/margin checks passing.
 
-The previous owner log contained no confirmed order submission or position fill. Current CI compilation and source tests do not prove broker fills, runtime risk behaviour, live slippage or profitability. **LIVE use, community distribution and profitability claims are not approved.**
+A successful compile and source tests do not prove broker fills, close lifecycle, live slippage or profitability. **LIVE use, community distribution and profitability claims are not approved.**
