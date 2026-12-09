@@ -2,7 +2,7 @@
 
 ## Important
 
-Owner-test revision **0.1.4** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. This corrected revision is delivered through draft PR #20; PR #19 remains open, draft and unmerged. PR #20 is also draft, open and unmerged.
+Owner-test revision **0.2.0** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. This corrected revision is delivered through a separate draft PR for the STR-01 tick-scalper redesign. Earlier PRs remain open, draft and unmerged.
 
 The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running beside the newer `DualStrategyDemoEA`, including on an extra XAUUSD H1 chart. Remove every old instance before installing the matching new build. Do not run old and new versions together.
 
@@ -15,52 +15,53 @@ The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running
 5. Attach one EA to the exact EURUSD symbol and one to the exact XAUUSD symbol. Both use the same terminal/account.
 6. The EA evaluates entry requests only when a fresh tick arrives for that chart's symbol. The 500 ms timer still updates STR-02, refreshes policy and manages existing positions; it does not submit new entries from a cached quote.
 
-Use only the latest CI artifact produced by PR #20. Confirm the manifest `source_commit` equals the current PR #20 head SHA, and verify all 7 compile targets show 0 errors and 0 warnings. Confirm the EX5 SHA-256 against the manifest. Do not use the earlier PR #19 artifact or any build from a different source commit; every source correction invalidates the previous EX5.
+Use only the source-matched v0.2.0 build from the STR-01 redesign PR. Confirm the manifest `source_commit` equals the current PR #20 head SHA, and verify all 7 compile targets show 0 errors and 0 warnings. Confirm the EX5 SHA-256 against the manifest. Do not use the earlier PR #19 artifact or any build from a different source commit; every source correction invalidates the previous EX5.
 
 ## 2. Inputs
 
-The Inputs tab has been simplified. You only need the basic trading controls, the separate broker-cost review and one-time maintenance actions.
+The basic controls remain small. STR-01 no longer accepts a manually chosen fixed lot. It calculates its volume from the stop distance and your saved cash-risk allowance.
 
 | Group | Setting | Default | Meaning |
 |---|---|---:|---|
-| Basic Trading | Allow DEMO Trading | OFF | Main switch for opening new trades |
-| Basic Trading | Enable STR-01 / STR-02 | ON / ON | Turn either strategy on or off |
-| Basic Trading | Entry Volume | 0.01 lots | Exact lot requested for each trade; not a maximum |
-| Basic Trading | Risk per Trade | 0.25% | Maximum planned loss for one trade versus saved equity |
+| Basic Trading | Allow DEMO Trading | OFF | Main switch for new trades |
+| Basic Trading | Enable STR-01 / STR-02 | ON / ON | Independently enable either strategy |
+| Basic Trading | STR-02 Entry Volume | 0.01 lots | Exact fixed volume requested by STR-02 |
+| Basic Trading | Risk per Trade | 0.25% | Maximum planned cash loss per trade against saved equity |
 | Basic Trading | Daily Loss Limit | 10.00% | Blocks new entries for the rest of the broker-server day |
-| Broker Cost Review | Broker Costs Reviewed | OFF | Turn ON only after confirming actual account costs |
-| Broker Cost Review | Cost Reserve per Lot | 0.00 | Extra cost allowance per 1.00 lot in account currency |
-| Maintenance | Apply Updated Risk Settings | OFF | One-time apply; normally leave OFF |
-| Maintenance | Reset Risk Reference to Current Equity | OFF | Separate equity-baseline reset; normally leave OFF |
-| Maintenance | Clear Persistent Emergency Halt | OFF | Use only after all positions, orders and reservations are reconciled |
-| Maintenance | Reconcile Unconfirmed Submissions | OFF | Recover an abandoned reservation or uncertain order after checking history |
+| Broker Cost Review | Broker Costs Reviewed | OFF | Enable only after verifying your Tickmill account costs |
+| Broker Cost Review | Cost Reserve per Lot | 0.00 | Estimated commission/fees/slippage/swap reserve per 1.00 lot |
+| Maintenance | Apply Updated Risk Settings | OFF | One-time policy rebind; use only while flat |
+| Maintenance | Reset Risk Reference to Current Equity | OFF | Separate equity-baseline reset |
+| Maintenance | Clear Persistent Emergency Halt | OFF | Use only after all reservations are reconciled |
+| Maintenance | Reconcile Unconfirmed Submissions | OFF | History-gated recovery of an uncertain order or reservation |
 
-**Everything else is preset internally.** You do not need to edit margin ceiling, position cap, combined risk limits, spread/deviation limits, quote age, timers, ATR, strategy thresholds, session hours, cooldowns or holding times.
+**STR-01 sizing:** the EA calculates the largest volume that fits the current stop distance, the per-trade cash-risk budget and the broker's volume step. It also applies an internal 100-lot per-order ceiling. This is only a ceiling, not a target. The shared risk governor independently checks stop risk, remaining portfolio risk, margin, broker limits and account exposure. If even the broker minimum lot exceeds the cash-risk budget, STR-01 does not trade.
 
-The internal presets retain the values from your latest owner log: 30% margin ceiling, 8 account positions, 20% total/per-symbol/per-strategy risk, 5-point deviation, 50-point spread ceiling, 3-second quote age, 10-second intent lifetime, 5-second position confirmation and 500 ms management timer.
+**STR-01 stop and exits:** the initial server-side stop is calculated from recent tick movement, spread and broker minimum stop distance. STR-01 sends **no fixed Take Profit**. It evaluates exits on incoming ticks: it attempts to harvest net profit after the configured cost reserve once the trade reaches 0.5R, exits on opposite tick momentum, or applies a one-minute maximum holding time. The exit is still a market request and is subject to broker execution, spread and slippage; a 0.5R threshold is not a promise of a profitable fill.
 
-The exact lot you request is accepted or rejected; the EA never silently resizes it.
+**STR-02 is unchanged:** it still waits for a newly completed M1 bar, uses its M1 momentum/session filter, ATR-based server-side SL/TP and the exact `STR-02 Entry Volume` input.
 
-**Quote freshness:** a new entry is checked only on an incoming chart-symbol tick. The 3-second age check remains mandatory. `ENTRY_QUOTE_UNAVAILABLE` means MT5 could not fetch a quote; `ENTRY_QUOTE_INVALID` means bid/ask or timestamp was invalid; `ENTRY_QUOTE_CLOCK_SKEW` means the quote timestamp is ahead of broker time; `ENTRY_QUOTE_STALE` includes the actual age and allowed age. A stale quote blocks that entry rather than weakening protection.
- A 0.05-lot request is possible only when the stop risk, cost reserve, available margin and combined account-risk budgets allow it.
+Everything else remains preset internally: account margin ceiling, position count, combined risk budgets, spread/deviation limits, quote age, timer cadence, lookbacks, tick thresholds, ATR/session thresholds and holding limits. You do not need to tune these during the owner test.
 
-**Use the same Entry Volume, Risk per Trade, Daily Loss Limit, Broker Costs Reviewed and Cost Reserve on both EURUSD and XAUUSD charts.** Your latest log showed EURUSD requesting 0.03 lots and XAUUSD requesting 0.01 lots. Those shared values must match because both charts use one account policy. Choose the lot you actually intend to request and enter the same value on both charts.
+**Keep the STR-02 Entry Volume, Risk per Trade, Daily Loss Limit, Broker Costs Reviewed and Cost Reserve identical on both charts.** Both charts share one account policy. Use the risk percentage you intentionally want; your earlier log showed 5.00% ($5 against the saved $100 reference), while the new EA input default is 0.25%. Do not increase risk just to obtain a larger lot. With dynamic sizing, a larger lot is calculated only when the stop and cash-risk budget support it.
 
-The saved equity reference is currently $100 in your log. The per-trade percentage is still editable. Keep it at the level you deliberately selected; increasing it just to make a larger lot pass would increase the allowed loss rather than solve the lot-size affordability problem.
+Quote freshness remains mandatory. Entries are attempted only on a fresh chart-symbol tick. `ENTRY_QUOTE_UNAVAILABLE`, `ENTRY_QUOTE_INVALID`, `ENTRY_QUOTE_CLOCK_SKEW` and `ENTRY_QUOTE_STALE` retain their distinct meanings; do not relax the 3-second quote-age guard.
 
 ## 3. Apply changed shared risk settings
 
-The shared account policy binds the basic lot/risk settings, broker-cost reserve and internal presets. Apply changes only when the account is flat, there are no pending orders and all reservations are RELEASED.
+The new STR-01 release changes the account policy version and internal per-order ceiling. An explicit rebind is therefore required before the new EA can open orders.
 
-1. Confirm no open positions, pending orders or active EA reservations.
-2. Turn OFF MT5 global Algo Trading and Allow DEMO Trading on both charts.
-3. Enter identical Entry Volume, Risk per Trade, Daily Loss Limit, Broker Costs Reviewed and Cost Reserve values on both charts.
-4. On one chart only, turn **Apply Updated Risk Settings** ON and reinitialise.
-5. Confirm **RISK POLICY APPLIED** in Toolbox → Experts.
-6. Turn the apply checkbox OFF and reinitialise the first chart.
-7. Reinitialise the second chart with the same shared values and all one-time checkboxes OFF.
+**Do not rebind while your recently opened trade is still live.** First let the position close under its verified server-side protection or close it manually after checking the position. Keep the EA attached until the journal reports `FLAT HISTORY RECONCILED`. Confirm there are no open positions, pending orders or active reservations on either symbol. Never delete the ledger to make this step pass.
 
-Apply preserves saved equity. **Reset Risk Reference to Current Equity** is separate and deliberately changes the cash-risk baseline. It has the same flat-account/master-OFF requirements.
+1. Turn OFF MT5 global Algo Trading and `Allow DEMO Trading` on both charts.
+2. Confirm both symbols are flat and every old STR-01/STR-02 reservation is RELEASED.
+3. Set identical `Risk per Trade`, `Daily Loss Limit`, `Broker Costs Reviewed` and `Cost Reserve` values on both charts. Set the same `STR-02 Entry Volume` on both charts as well.
+4. On one chart only, enable **Apply Updated Risk Settings** and reinitialise.
+5. Confirm `RISK POLICY APPLIED` in Toolbox → Experts.
+6. Turn the apply checkbox OFF and reinitialise that chart.
+7. Reinitialise the other chart with the same values and all maintenance checkboxes OFF.
+
+The rebind preserves the previously saved $100 equity reference. It does not reset the account's baseline. **Reset Risk Reference to Current Equity** remains a separate maintenance action and should not be combined with this rebind.
 
 ## 4. Broker execution compatibility
 
@@ -73,7 +74,7 @@ Check **BROKER SYMBOL PREFLIGHT** in each chart's Experts log. Both must report 
 
 After a successful request, confirmation runs without pausing the chart: STR-01 and STR-02 each have a separate pending state, checked on incoming ticks and the management timer. The confirmation timeout is an internal 5-second preset; the timeout action is processed on the next tick/timer event.
 
-The EA verifies both actual broker-side SL and TP against the requested levels. **If the log says the server SL/TP does not match, do not assume the position is protected. Inspect the actual position in MT5 and close it manually if either protection level is missing or incorrect.** For other post-fill failures, check the reported reason before assuming which protections were verified.
+The EA verifies the actual broker-side SL and requested TP behaviour. STR-01 requests a server-side SL and **zero TP**; the governor verifies that TP is absent. STR-02 continues to require its requested server-side SL and TP. **If the log says the server SL/TP does not match, do not assume the position is protected. Inspect the actual position in MT5 and close it manually if either protection level is missing or incorrect.** For other post-fill failures, check the reported reason before assuming which protections were verified.
 
 A Market fill outside allowed deviation/risk, or any post-fill identity/protection mismatch, becomes UNKNOWN and latches a persistent HALT. The EA does **not** automatically liquidate or normally manage that uncertain position. Do not retry it. Keep the EA attached while you reconcile the position and history.
 
@@ -108,6 +109,10 @@ To clear it safely:
 
 ## 7. Enable and test
 
+Test STR-01 on DEMO before enabling STR-02 or both together. Capture the logged displacement, velocity, persistence, RMS movement, spread, stop distance, auto-sized lots and planned cash risk for each candidate. Confirm the server-side SL is present and TP is zero. Observe the dynamic profit/reversal/time exit and verify the broker deal history.
+
+STR-01 uses a heuristic projection of recent tick displacement for its cost-coverage gate. It is a strategy-development candidate, not a validated expectancy model. Source tests and compilation do not prove that the signal is profitable, that every exit will be filled at its trigger, or that the 0.5R exit will be achieved after slippage.
+
 New orders require Allow DEMO Trading ON on both charts, Allow Algo Trading checked in both EA properties, MT5 global Algo Trading ON, Broker Costs Reviewed ON after actual costs are entered, and all quote/stop/risk/margin/policy checks passing.
 
 Test in this order: STR-01 alone, STR-02 alone, then both together on EURUSD and XAUUSD. No signal is not a failed order. STR-02 waits for the next completed M1 candle after attach/restart. Do not force trades, duplicate orders or retry uncertain outcomes.
@@ -120,4 +125,4 @@ Save both Experts logs, both .set files, chart/Inputs screenshots, exact symbols
 
 The ledger grows dynamically with no fixed intent-count cutoff. It fails closed on memory-allocation, file-read/write or corruption errors; replaying a very large append-only history can still increase RAM use and processing time. Archival/compaction is not implemented. Its FILE_COMMON lock coordinates MT5 instances on the same host, not separate VPS/machines.
 
-**Private owner DEMO testing only.** LIVE trading, community distribution and profitability claims are not approved.
+**Private owner DEMO testing only.** v0.2.0 is a redesigned STR-01 development build, not a proven profitable strategy. LIVE trading, community distribution and profitability claims are not approved.
