@@ -48,13 +48,18 @@ private:
 
    string PolicyFingerprint(const STR1_RiskPolicy &policy)
      {
-      string serialized=policy.policy_id+"|"+policy.expected_company+"|"+
-         policy.expected_server+"|"+policy.expected_account_currency+"|"+
+      // This fingerprint binds only account-wide safety settings. Chart-local
+      // controls (requested volume, per-trade risk and entry deviation) are
+      // deliberately excluded so each symbol chart can run its own profile.
+      // The shared exposure ceilings, daily stop, reference equity and cost
+      // reserve remain identical across every instance on this account.
+      string serialized=policy.policy_id+"|"+
+         policy.expected_company+"|"+
+         policy.expected_server+"|"+
+         policy.expected_account_currency+"|"+
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
          DoubleToString(policy.reference_equity,12)+"|"+
-         DoubleToString(policy.max_trade_risk_currency,12)+"|"+
-         DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
          DoubleToString(policy.max_strategy_open_risk_currency,12)+"|"+
@@ -64,8 +69,7 @@ private:
          DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
          DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
          DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
-         DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
-         (string)policy.max_entry_deviation_points;
+         DoubleToString(policy.other_fee_reserve_per_lot,12);
       return (string)AccountHash(serialized);
      }
 
