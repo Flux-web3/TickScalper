@@ -1078,12 +1078,12 @@ void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
                                        pending.decision,g_governor,
                                        position_identifier,reason))
      {
-      PrintFormat("%s POSITION CONFIRMED intent=%s symbol=%s side=%s magic=%I64u position_id=%I64u lots=%.2f SL=%.*f TP=%.*f",
+      PrintFormat("%s POSITION CONFIRMED intent=%s symbol=%s side=%s magic=%I64u position_id=%I64u lots=%.2f server_SL=%.*f server_TP=%s",
                   pending.strategy_id,pending.intent.intent_id,_Symbol,
                   (pending.direction>0 ? "BUY" : "SELL"),
                   pending.magic_number,position_identifier,
                   pending.decision.approved_volume,
-                  _Digits,pending.stop_loss,_Digits,pending.take_profit);
+                  _Digits,pending.stop_loss,(pending.take_profit>0.0 ? "SET" : "NONE"));
       pending.active=false;
       SetTradingStatus("");
       return;
@@ -1464,9 +1464,9 @@ int OnInit(void)
                (entry_execution_compatible ? "YES" : "NO"));
    if(market_execution && entry_execution_compatible &&
       selected_fill_mode==ORDER_FILLING_IOC)
-      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported IOC because FOK is unavailable. IOC may partially fill; a partial entry or close remains UNKNOWN, latches shared HALT and requires operator reconciliation. No automatic retry or silent resizing is performed. Broker-selected fill price is checked after execution; server-side SL/TP must be verified.");
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported IOC because FOK is unavailable. IOC may partially fill; a partial entry or close remains UNKNOWN, latches shared HALT and requires operator reconciliation. No automatic retry or silent resizing is performed. Verify the server-side initial SL; no fixed TP is sent.");
    else if(market_execution && entry_execution_compatible)
-      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported FOK. The broker chooses the fill price; Max Entry Deviation is checked against the actual fill after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; broker-side SL/TP is required.");
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported FOK. The broker chooses the fill price; this chart's entry-deviation guard is checked after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; the server-side initial SL must be present.");
    else if(!entry_execution_compatible)
       PrintFormat("BROKER SYMBOL ENTRY BLOCK: %s",preflight_reason);
 
@@ -1594,10 +1594,9 @@ int OnInit(void)
         {
          risk_policy_rebound=true;
          g_policy_update_message="Risk settings applied. Turn OFF both one-time checkboxes and reinitialise both charts before trading.";
-         PrintFormat("RISK POLICY APPLIED: saved equity reference=%.2f %s; requested lot=%.2f; risk/trade=%.2f%%; daily loss=%.2f%%; margin=%.2f%%; max positions=%d",
-                     g_policy.reference_equity,g_currency,InpEntryVolumeLots,
-                     InpRiskPerTradePercent,InpDailyLossLimitPercent,
-                     InpMaxMarginUsePercent,InpMaxOpenPositions);
+         PrintFormat("ACCOUNT POLICY APPLIED: saved equity reference=%.2f %s; shared daily stop=%.2f%%; shared cost reserve=%.2f %s/lot. Chart-local volume/risk settings do not require a rebind.",
+                     g_policy.reference_equity,g_currency,InpAccountDailyLossLimitPercent,
+                     InpTradingCostReservePerLot,g_currency);
         }
      }
 
@@ -1652,7 +1651,7 @@ int OnInit(void)
                InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
-   Print("TEMPORARY OWNER BUILD: login allowlist and local licence are bypassed only here. Tickmill-Demo, hedging, shared risk limits, broker checks and server-side SL/TP remain enforced.");
+   Print("PRIVATE OWNER DEMO BUILD: Tickmill-Demo restrictions, hedging, account-wide exposure and daily-loss limits, broker checks, initial server-side SL and persistent emergency HALT remain enforced.");
    PrintFormat("ACCOUNT DAILY LOSS STOP: %.2f%%; account-currency threshold: %.2f %s. This control is shared by every chart instance.",
                InpAccountDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
