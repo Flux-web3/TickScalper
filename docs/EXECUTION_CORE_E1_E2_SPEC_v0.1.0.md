@@ -2,93 +2,93 @@
 
 **Document type:** as-built implementation reference  
 **Applies to:** private owner-test EA v0.1.1 in PR #19  
-**Last reconciled:** 8 December 2026
+**Last reconciled:** 9 December 2026
 
-This replaces the original 20 November design snapshot. Read this document together with the [current testing protocol](TESTING_PROTOCOL.md) and [plain-language owner guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
+Read with the [current testing protocol](TESTING_PROTOCOL.md) and [owner guide](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
 
-## 1. Runtime boundary
+## 1. Runtime boundary and broker execution
 
 - Dedicated **Tickmill-Demo** account only; exact server/account identity is checked.
 - **Retail hedging** account required. Strategy Tester and LIVE account modes are rejected.
-- Only EURUSD and XAUUSD symbol families are supported (the broker's exact symbol suffix is retained).
-- The current entry adapter supports price-bounded **Request/Instant** execution with **FOK**. Market/Exchange entry execution is deliberately rejected because the configured pre-fill price-deviation limit cannot be guaranteed for those modes.
-- Each chart prints `BROKER SYMBOL PREFLIGHT` with its actual `SYMBOL_TRADE_EXEMODE`, filling flags and `entry_compatible` result. Do not enable entries if either chart reports `entry_compatible=NO`.
-- The private owner-test EA defines `STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE`; this bypasses login/licence enforcement only in this test build. It does not bypass Tickmill server, DEMO, hedging, symbol, permissions, risk, ledger or protective-stop checks.
+- EURUSD and XAUUSD symbol families only; broker suffixes are retained.
+- Request/Instant entries require FOK and use the configured deviation before submission.
+- Market entries are supported only when the symbol advertises the explicit FOK flag. Market requests set price/deviation to zero because the broker selects the fill price; the configured deviation is then checked against the actual fill.
+- Market-without-FOK, Exchange and unknown execution modes are rejected. Each chart prints BROKER SYMBOL PREFLIGHT; both must report entry_compatible=YES.
+- The private build bypasses login allowlist/local licence only in this EA. Tickmill-Demo, hedging, symbol, permissions, risk, ledger and server-side protection checks remain enforced.
 
 ## 2. Editable policy and exact lot sizing
 
-The Inputs tab is the source of normal owner trading limits. Current defaults are:
-
 | Input | Default | Basis |
 |---|---:|---|
-| Requested lot size | 0.01 | Exact volume request; broker minimum, maximum and step apply |
+| Requested lot size | 0.01 | Exact volume; broker minimum, maximum and step apply |
 | Risk per trade | 0.25% | Saved equity reference |
 | Daily loss stop | 10.00% | Saved equity reference |
 | Maximum margin use | 4.00% | Saved equity reference |
 | Maximum open positions | 4 | Account-wide positions plus active reservations |
-| Total open risk | 1.00% | Saved equity reference; account-wide |
-| Per-symbol risk | 0.75% | Saved equity reference; account-wide |
-| Per-strategy risk | 0.75% | Saved equity reference; attributed through reservations |
-| Entry spread / deviation / quote age | 50 points / 5 points / 3 seconds | Editable; spread applies to entry, deviation to entry and close, quote age to entry/exposure/close |
+| Total open risk | 1.00% | Account-wide, saved equity reference |
+| Per-symbol risk | 0.75% | Account-wide, saved equity reference |
+| Per-strategy risk | 0.75% | Attributed via reservations |
+| Spread / deviation / quote age | 50 / 5 points / 3 seconds | Editable |
 | Order-intent lifetime | 10 seconds | Editable |
+| Position-confirmation timeout | 3 seconds | Editable; wait for broker position visibility after DONE |
 
-These are defaults, not code-level maximums. The lot input has no EA-specific 0.01 ceiling. The governor accepts the exact requested lot or denies it; it does not silently round down, reduce, increase or resize the request. It verifies the live broker minimum/maximum/step, calculates the proposed stop-loss and configured costs in account currency, and checks per-trade, total, symbol, strategy and margin budgets.
+These are defaults, not code-level maxima. The lot input has no EA-specific 0.01 ceiling. The governor accepts the exact requested lot or denies it; it does not silently round down, reduce, increase or resize. It checks broker volume rules, stop loss in account currency, configured costs and per-trade, total, symbol, strategy and margin budgets.
 
-The saved equity reference is reused across restarts. Applying changed policy settings preserves it; resetting the reference is a separate one-time maintenance action. The margin ceiling is calculated from that saved reference in both pre-trade and post-fill validation. The broker's real free margin and OrderCheck result remain separate execution constraints.
+The saved equity reference persists across restarts. Applying changed policy preserves it; resetting it is a separate one-time action. Margin use is checked against saved reference equity in both admission and post-fill validation. Broker free margin and OrderCheck remain separate constraints.
 
-## 3. Account exposure semantics
+## 3. Account exposure
 
-The governor measures the account, not only this EA:
+The governor is account-wide:
+- All visible account positions contribute to total/per-symbol risk, used margin and the position count, including manual/other-EA positions.
+- Active durable reservations not yet represented by visible positions also contribute. A matching live position and reservation are counted once.
+- Per-strategy risk is attributed through the EA reservation ledger.
+- Any pending account order blocks new entries because pending-order sizing/remainder handling is not implemented.
+- Positions without a usable server-side SL or a fresh quote cannot be measured and block new entries.
+- Only one active reservation is allowed per strategy/symbol. STR-01 and STR-02 may each own a separate position on a symbol because the account is hedging.
 
-- Every open account position contributes to total risk, per-symbol risk, used margin and the account-wide position count, including manual trades and positions opened by other EAs.
-- An existing position must have a usable server-side SL and a fresh, valid quote so its stop exposure can be measured. Missing/uncomputable protection or stale/unavailable exposure data blocks new entries.
-- Any pending order anywhere on the account blocks new entries. Pending-order sizing/remainder semantics are not implemented in v0.1.
-- Active durable EA reservations not yet represented by a visible position also contribute risk, margin and position count. A reservation matched to a live position is not double-counted.
-- Per-strategy risk is attributed from the EA reservation ledger; an external position without a matching reservation still contributes to total and per-symbol exposure.
-- Only one active reservation is allowed per strategy/symbol. STR-01 and STR-02 can each own a separate position on the same symbol because the required account mode is hedging. A strategy cannot stack a second active position on its own symbol.
-
-The account-wide restrictions are deliberate fail-closed protections, not hidden lot-size or percentage caps.
+These are intentional fail-closed exposure checks, not hidden lot or percentage maxima.
 
 ## 4. Daily loss and persistent emergency halt
 
-Daily net P&L is calculated over the current **broker-server calendar day** from deal profit, commission, swap and fees, plus current floating losses across account positions. Deposits, credits and similar cash movements are excluded; floating gains do not offset realised losses in this conservative daily calculation.
+Daily net P&L uses the broker-server calendar day: closed-deal profit, commission, swap and fees, plus current floating losses across account positions. Deposits/credits are excluded, and floating gains do not offset realised losses. Because all current floating losses are counted, an older overnight loss can trigger the daily stop early.
 
-When the daily threshold is reached, the governor denies new entries for the remainder of that broker day. It checks the threshold at reservation/admission and again immediately before OrderSend, then recalculates after broker-day rollover. If the threshold is crossed only after an order has been accepted, post-fill integrity checks still reconcile its position, stop, volume, price and account-risk budgets; that existing protected position remains manageable and the daily stop blocks the next entry. A daily threshold is not converted into a persistent emergency HALT and does not automatically close existing positions. The cash threshold itself remains tied to the saved equity reference until the owner deliberately changes or resets that policy.
+The threshold is checked at admission and again immediately before OrderSend. It blocks new entries for the remainder of that broker day and is recalculated after rollover. It does not close existing positions or create a persistent HALT. If the threshold is crossed only after an accepted order, post-fill identity/protection/risk checks still reconcile the position; the next entry is blocked.
 
-A separate persistent HALT is reserved for serious execution/reconciliation anomalies, such as an uncertain fill or a post-fill identity, stop, risk or margin mismatch. It blocks all new account entries across MT5 processes sharing the same Common Files host. It does not automatically liquidate an open position.
-
-Recovery is controlled by the one-time `Clear Persistent Emergency Halt` input. The underlying cause must first be resolved; the account must have no positions, no pending orders and no active reservations; global Algo Trading and both EA master switches must be OFF. Set the input ON on one chart only, reinitialise, verify the success message, turn it OFF and reinitialise both charts. The governor refuses to clear while any reservation is unresolved.
+A persistent HALT is reserved for execution/reconciliation failures such as uncertain fills or identity, stop, deviation, risk, margin or exposure mismatches. It does not auto-liquidate positions.
 
 ## 5. Durable ledger and locking
 
-- Risk reservations are written and flushed before order submission. The append-only ledger records reservation, submission, unknown, visible, closing and release transitions.
-- The account lock uses exclusive `FILE_COMMON` access and retries only error 5004 briefly. This coordinates MT5 processes on the **same host**; it is not distributed locking across separate computers or VPS hosts.
-- The ledger currently has a technical capacity of 50,000 unique intent records and fails closed at capacity. This is not a user-configurable trading limit; safe snapshot/rotation/archival with integrity verification is required before long-duration high-volume production use.
-- Uncertain or partial outcomes retain their reservation and are never blindly retried.
+- Risk reservations are flushed before order submission. Ledger states include reservation, submission, unknown, visible, closing and release.
+- The exclusive FILE_COMMON lock retries only transient error 5004 briefly. It coordinates MT5 processes on the **same host**, not separate computers/VPS hosts.
+- The append-only ledger has a 50,000 unique-intent technical capacity and fails closed at capacity. Tested archive/rotation is required before sustained high-volume production.
+- Uncertain/partial outcomes retain their reservation and are never blindly retried.
 
 ## 6. Entry, fill and close lifecycle
 
-1. STR-01 or STR-02 produces a versioned intent; strategy code does not submit broker orders directly.
-2. E2 checks policy binding, exact account identity, the account's existing exposure, the daily stop, exact volume, proposed stop-loss risk, configured costs and margin.
-3. A durable reservation is committed under the exclusive account lock.
-4. E1 rechecks the quote, freshness, entry spread, deviation, broker volume/stop constraints, execution mode and FOK.
-5. The governor rechecks the daily stop immediately before submission. If it fails, the adapter releases the unused RESERVED row only if no matching position/order exists. `OrderCheck` must pass. E1 marks the reservation SUBMITTED and calls `OrderSend` once.
-6. API acceptance is not a confirmed fill. The adapter reconciles the live position and verifies symbol, Magic Number, side, volume, stable position identifier, attached SL/TP and actual fill-price deviation.
-7. A post-fill identity, volume, stop, entry-deviation, risk, margin or exposure mismatch retains UNKNOWN and a persistent HALT for manual reconciliation. A daily P&L threshold reached after order acceptance is not an integrity mismatch; the protected position is reconciled and the daily stop blocks later entries. The server-side initial SL/TP is part of the entry request.
-8. A close is a risk-reducing action. The entry spread ceiling is not applied to closes; a close still requires a fresh valid quote, trading permissions and FOK. Only the durably owned position may be closed.
-9. An uncertain/partial close remains CLOSING/UNKNOWN and is not blindly retried.
-10. A reservation is released only after the position is flat, no matching order remains, and position-ID history confirms opposite-direction exits and equal total entry/exit volume.
+1. Strategy code emits a versioned intent; it does not call OrderSend.
+2. E2 checks account identity/policy, daily stop, exact volume, stop risk, costs and account exposure/margin.
+3. A durable reservation is committed under the lock.
+4. E1 rechecks quote age, source-intent drift, entry spread, execution mode/FOK, volume and stop constraints.
+5. The daily stop is checked again. If pre-send validation fails, an unused reservation is released only after confirming no matching position/order exists. OrderCheck must pass; SUBMITTED is persisted; OrderSend is called once.
+6. API acceptance is not a confirmed fill. The adapter verifies symbol, Magic Number, side, volume, stable position ID, SL/TP and actual fill price.
+7. A fill is checked for post-fill deviation, stop risk, account risk and margin. A mismatch leaves UNKNOWN and persistent HALT for manual reconciliation.
+8. Position visibility is checked for the editable timeout (3 seconds by default). Expiry creates UNKNOWN/HALT; no automatic retry is made.
+9. A close is risk-reducing: the entry spread ceiling is not applied, but fresh quote, permissions and FOK are still required. A close is sent once; uncertain outcomes remain CLOSING/UNKNOWN.
+10. Reservation release requires a flat position, no matching order and position-ID history proving opposite-direction exits with equal total entry/exit volume.
 
-Flat-history release accepts broker SL, TP and stop-out exits, EA closes with matching Magic Number, and manual terminal/mobile/web closes. It still rejects reversals, close-by, position-ID/symbol/direction mismatches, missing history and incomplete volume reconciliation.
+Flat-history release accepts SL, TP, stop-out, EA closes with matching Magic Number and fully reconciled manual terminal/mobile/web closes. It rejects reversals, close-by, mismatched position IDs/symbol/direction, missing history and incomplete volume.
 
-## 7. Known constraints requiring explicit acceptance
+**Market post-fill exception:** if actual fill deviation or risk breaches the approved limit, the EA does not auto-close the UNKNOWN position or manage it as a normal visible position. Broker-side SL/TP remains attached. The owner must manually close it or let the server-side stop close it, keep the EA attached for flat-history verification, then clear HALT only after every reservation is RELEASED.
 
-- Market/Exchange entry modes are not supported by this version. The startup diagnostic exposes the actual symbol mode; do not bypass this guard simply to force an order. A market-execution implementation needs its own post-fill slippage and risk remediation design.
-- Pending orders and unprotected/unmeasurable external positions block all new account entries.
-- FOK is required to avoid ambiguous partial-close/working-remainder states.
-- An emergency HALT does not auto-close positions; the owner must keep server-side protection in place and reconcile.
-- The local FILE_COMMON lock does not coordinate different physical hosts.
-- The 50,000-record ledger capacity is a technical storage ceiling; implement and test archival/compaction before high-volume production.
-- Compile/source tests do not prove Tickmill terminal fills, actual slippage, close behaviour or profitability.
+## 7. Known constraints
 
-**Current release boundary:** private controlled DEMO testing only. LIVE execution, community distribution and profitability claims are not approved.
+- Pending orders and unprotected/unmeasurable external positions block all new entries.
+- FOK is required to avoid ambiguous partial-fill/working-remainder states.
+- A persistent HALT does not liquidate positions.
+- The 50,000-record ledger needs tested compaction/archive before sustained high-volume production.
+- FILE_COMMON locking does not coordinate separate physical hosts.
+- Correlation/FX-factor portfolio concentration, peak-to-trough equity drawdown, pending-order risk modelling, IOC/RETURN partial-fill management and automated HALT liquidation are not implemented.
+- Position management runs on a one-second timer. Server-side SL/TP is the protection; time/reversal exits may be processed on the next timer event.
+- CI compilation/source tests do not prove Tickmill terminal fills, actual slippage, close behaviour or profitability.
+
+**Release boundary:** private controlled DEMO testing only. LIVE execution, community distribution and profitability claims are not approved.
