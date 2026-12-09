@@ -3,9 +3,9 @@
 //| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.004"
-#property description "Independent STR-01 and STR-02 Tickmill DEMO trader. Owner-test revision 0.1.4; private DEMO testing only."
-// Daily-loss default is 10%; InpDailyLossLimitPercent remains editable in EA Inputs.
+#property version   "1.005"
+#property description "Independent per-chart tick-scalping strategies for Tickmill DEMO; owner-test revision 0.1.5."
+// Account-wide daily loss remains a fixed shared safeguard; strategy and execution controls are chart-local.
 
 // This compile-time bypass is intentionally defined only in this private
 // DEMO owner-test EA. It does not alter E0, the old observer, or other builds.
@@ -238,36 +238,39 @@ void UpdateStatusPanel(void)
   {
    string panel="TICKSCALPER — TICKMILL DEMO ONLY\n";
    panel+="Account: "+(string)AccountInfoInteger(ACCOUNT_LOGIN)+" | "+g_server+" | "+g_currency+"\n";
-   panel+="Chart: "+_Symbol+" ("+EnumToString(_Period)+") | Hedging required\n";
-   panel+="Master trading: "+(InpAllowDemoTrading ? "ON" : "OFF");
-   panel+=" | STR-01: "+(InpEnableSTR01 ? "ON" : "OFF");
-   panel+=" | STR-02: "+(InpEnableSTR02 ? "ON" : "OFF")+"\n";
+   panel+="Chart profile: "+_Symbol+" ("+EnumToString(_Period)+")";
+   panel+=" | New entries on this chart: "+(InpAllowDemoTrading ? "ON" : "OFF")+"\n";
+   panel+="STR-01 tick impulse: "+(InpEnableSTR01 ? "ON" : "OFF");
+   panel+=" | STR-02 tick pullback: "+(InpEnableSTR02 ? "ON" : "OFF")+"\n";
    panel+="MT5 Algo Trading: "+(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "ON" : "OFF");
-   panel+=" | This chart allows algo: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
-   panel+=" | Account allows: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
-   panel+="Requested size: "+DoubleToString(InpEntryVolumeLots,2)+" lots (broker limits apply)";
-   panel+=" | Risk/trade: "+DoubleToString(InpRiskPerTradePercent,2)+"%";
-   panel+=" ("+DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")";
-   panel+=" | Daily stop: "+DoubleToString(InpDailyLossLimitPercent,2)+"%";
-   panel+=" ("+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")\n";
-   panel+="Risk reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency;
-   panel+=" | Preset total risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
-   panel+=" | Preset per-symbol risk: "+DoubleToString(InpPerSymbolRiskPercent,2)+"%";
-   panel+=" | Preset per-strategy risk: "+DoubleToString(InpPerStrategyRiskPercent,2)+"%\n";
-   panel+="Margin ceiling: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
-   panel+=" | Account positions visible: "+(string)PositionsTotal();
-   panel+=" | EA-owned visible: "+(string)CountTickScalperPositions();
-   panel+=" | Position cap (incl. active reservations): "+(string)InpMaxOpenPositions+"\n";
-   panel+="Broker costs reviewed: "+(InpBrokerCostsReviewed ? "YES" : "NO");
-   panel+=" | Reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+" per 1.00 lot\n";
-   panel+="Spread ceiling: "+(string)InpMaxSpreadPoints+" points";
-   panel+=" | Quote age: "+(string)InpMaxQuoteAgeSeconds+" sec";
-   panel+=" | Max deviation: "+(string)InpMaxDeviationPoints+" points\n";
+   panel+=" | Chart permission: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
+   panel+=" | Account permission: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
+   panel+="This chart lot: "+DoubleToString(InpEntryVolumeLots,2);
+   panel+=" | This chart risk/trade: "+DoubleToString(InpRiskPerTradePercent,2)+"%";
+   panel+=" ("+DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")\n";
+   panel+="Account daily stop: "+DoubleToString(InpAccountDailyLossLimitPercent,2)+"%";
+   panel+=" ("+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")";
+   panel+=" | Equity reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency+"\n";
+   panel+="Shared max total risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
+   panel+=" | Max margin: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
+   panel+=" | Position cap: "+(string)InpMaxOpenPositions+"\n";
+   panel+="This chart spread cap: "+DoubleToString(InpMaxSpreadTicks,1)+" ticks";
+   panel+=" | Quote age: "+(string)InpMaxEntryQuoteAgeMs+" ms";
+   panel+=" | Entry deviation: "+(string)InpMaxEntryDeviationPoints+" points\n";
+   panel+="Initial SL: "+DoubleToString(InpInitialStopTicks,1)+" ticks";
+   panel+=" | Trail: activate "+DoubleToString(InpTrailingActivationTicks,1);
+   panel+=" / distance "+DoubleToString(InpTrailingDistanceTicks,1);
+   panel+=" / step "+DoubleToString(InpTrailingStepTicks,1)+" ticks";
+   panel+=" | TP: NONE\n";
+   panel+="Broker costs reviewed for this symbol: "+(InpBrokerCostsReviewed ? "YES" : "NO");
+   panel+=" | Shared cost reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+"/lot\n";
    panel+="STR-01 signal: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason);
-   panel+=" | fill confirmation: "+(g_str01_pending_confirmation.active ? "PENDING" : "IDLE")+"\n";
+   panel+=" | pending fill: "+(g_str01_pending_confirmation.active ? "YES" : "NO")+"\n";
    panel+="STR-02 signal: "+(g_str02_signal.active ? "CANDIDATE" : g_str02_signal.reason);
-   panel+=" | fill confirmation: "+(g_str02_pending_confirmation.active ? "PENDING" : "IDLE")+"\n";
-   panel+="Shared risk ledger: "+(g_shared_policy_ready ? "READY" : "NOT READY");
+   panel+=" | pending fill: "+(g_str02_pending_confirmation.active ? "YES" : "NO")+"\n";
+   panel+="Shared account safety ledger: "+(g_shared_policy_ready ? "READY" : "NOT READY");
+   panel+=" | Visible account positions: "+(string)PositionsTotal();
+   panel+=" | TickScalper positions: "+(string)CountTickScalperPositions();
    if(g_last_trading_status!="")
       panel+="\nTrading paused: "+g_last_trading_status;
    Comment(panel);
@@ -433,7 +436,7 @@ void BuildRiskPolicy(const double reference_equity)
   {
    double equity=reference_equity;
    g_policy.reference_equity=reference_equity;
-   g_policy.policy_id="TS_DUAL_DEMO_V011";
+   g_policy.policy_id="TS_DUAL_DEMO_V012";
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
    g_policy.expected_account_currency=g_currency;
@@ -828,9 +831,9 @@ bool RefreshSharedRiskPolicy(void)
    if(binding_exists &&
       MathAbs(reference_equity-g_policy.reference_equity)>0.0000001)
      {
-      // Both chart instances must use the same account-currency limits.
-      // Refresh only the saved equity reference; any other changed risk or
-      // cost input still fails the governor's policy fingerprint check.
+      // Only the shared account equity reference is refreshed here. Local
+      // volume, per-trade risk, deviation and strategy settings are not part
+      // of the account fingerprint and may differ on every chart instance.
       BuildRiskPolicy(reference_equity);
       PrintFormat("SHARED RISK POLICY SYNCHRONISED: reference equity %.2f %s",
                   g_policy.reference_equity,g_currency);
@@ -1471,6 +1474,14 @@ int OnInit(void)
                   InpTickBufferCapacity);
       return(INIT_FAILED);
      }
+   g_tick_cursor.Init(InpCursorGroupLimit);
+   if(ArrayResize(g_tick_copy,0)!=0)
+     {
+      Print("DUAL EA INIT FAILED: tick-history batch array could not be reset.");
+      return(INIT_FAILED);
+     }
+   ZeroMemory(g_latest_tick);
+   ResetSTR02TickSetup();
 
    string reason="";
    if(!g_governor.Init(reason))
@@ -1556,15 +1567,15 @@ int OnInit(void)
       !InpResetRiskReferenceToCurrentEquity)
      {
       g_policy_update_required=true;
-      g_policy_update_message="The saved account risk policy is from an older format. With the account flat, master trading OFF and no orders or active reservations, turn ON Apply Updated Risk Settings on one chart.";
+      g_policy_update_message="The saved account risk policy is from an older format. With the account flat and trading OFF, apply the account-wide policy once.";
      }
    bool risk_policy_rebound=false;
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity)
      {
-      if(InpAllowDemoTrading)
+      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
         {
          g_policy_update_required=true;
-         g_policy_update_message="Risk settings were NOT applied. Turn OFF Allow DEMO Trading on both charts first.";
+         g_policy_update_message="Account policy was NOT applied. Turn OFF this chart's Allow DEMO Trading and the MT5 global Algo Trading button first.";
          if(InpResetRiskReferenceToCurrentEquity)
             BuildRiskPolicy(previously_bound_reference_equity);
         }
@@ -1596,7 +1607,7 @@ int OnInit(void)
         {
          g_policy_update_required=true;
          g_shared_policy_ready=false;
-         g_policy_update_message="Your editable risk or lot settings differ from the saved account policy. With the account flat, turn OFF master trading, enable Apply Updated Risk Settings on one chart, and reinitialise it.";
+         g_policy_update_message="The account-wide safety policy differs from the saved binding. With the account flat and trading OFF, apply the account-wide policy once. Per-chart lot/risk settings do not require a rebind.";
          if(reason!="")
             PrintFormat("RISK POLICY UPDATE REQUIRED: %s (%s)",g_policy_update_message,reason);
         }
@@ -1609,9 +1620,23 @@ int OnInit(void)
       PrintFormat("DUAL EA INIT FAILED: prior strategy cooldown state could not be read: %s",reason);
       return(INIT_FAILED);
      }
+   datetime server_now=TimeTradeServer();
+   ulong monotonic_now=GetTickCount64();
+   if(server_now>0 && g_last_str01_entry>0 && server_now>=g_last_str01_entry)
+     {
+      ulong elapsed=(ulong)(server_now-g_last_str01_entry)*1000;
+      if(elapsed<(ulong)InpSTR01CooldownMilliseconds)
+         g_last_str01_entry_local_ms=monotonic_now-elapsed;
+     }
+   if(server_now>0 && g_last_str02_entry>0 && server_now>=g_last_str02_entry)
+     {
+      ulong elapsed=(ulong)(server_now-g_last_str02_entry)*1000;
+      if(elapsed<(ulong)InpSTR02CooldownMilliseconds)
+         g_last_str02_entry_local_ms=monotonic_now-elapsed;
+     }
 
-   ClearStrategySignal(g_str01_signal,"WAITING_FOR_TICKS");
-   ClearStrategySignal(g_str02_signal,"WAITING_FOR_M1_BAR");
+   ClearStrategySignal(g_str01_signal,"WARMING_UP_TICK_IMPULSE_BUFFER");
+   ClearStrategySignal(g_str02_signal,"WARMING_UP_TICK_PULLBACK_BUFFER");
    if(!EventSetMillisecondTimer(InpManagementTimerIntervalMilliseconds))
      {
       PrintFormat("DUAL EA INIT FAILED: management timer could not start at %d ms error=%d",
