@@ -5,7 +5,6 @@
 #include <STR1/Access/STR1_LocalLicense.mqh>
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
-#define STR1_RISK_MAX_LEDGER_ROWS 50000
 
 class CSTR1AccountRiskGovernor
   {
@@ -202,9 +201,9 @@ private:
       if(action=="RESERVE")
         {
          // An intent ID is never reusable, even after RELEASE.
-         if(index>=0 || ArraySize(rows)>=STR1_RISK_MAX_LEDGER_ROWS)
+         if(index>=0)
            {
-            reason="LEDGER_DUPLICATE_INTENT_OR_CAPACITY_EXCEEDED";
+            reason="LEDGER_DUPLICATE_INTENT";
             return false;
            }
          STR1_Reservation row;
