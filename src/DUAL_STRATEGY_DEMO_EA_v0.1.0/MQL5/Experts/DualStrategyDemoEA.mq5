@@ -1196,6 +1196,7 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    datetime opened_at=0;
    if(!FindOwnedPosition(_Symbol,magic,ticket,position_identifier,side,opened_at))
       return;
+
    ulong monotonic_now=GetTickCount64();
    if(last_attempt_ms>0 && monotonic_now>=last_attempt_ms &&
       monotonic_now-last_attempt_ms<(ulong)InpTrailingMinModifyIntervalMs)
@@ -1203,11 +1204,51 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    if(!PositionSelectByTicket(ticket))
       return;
 
+   // Trailing modifies an existing position only. It is deliberately allowed
+   // while the new-entry switch or shared account HALT is OFF/active, but still
+   // requires the terminal, chart and broker to permit trade modifications.
+   string permission_reason="";
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+      permission_reason="TERMINAL_DISCONNECTED";
+   else if(MQLInfoInteger(MQL_TESTER))
+      permission_reason="STRATEGY_TESTER_NOT_ALLOWED";
+   else if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+      permission_reason="TICKMILL_DEMO_ACCOUNT_REQUIRED";
+   else if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
+      permission_reason="TERMINAL_ALGO_TRADING_DISABLED";
+   else if(!MQLInfoInteger(MQL_TRADE_ALLOWED))
+      permission_reason="CHART_EA_TRADE_PERMISSION_DISABLED";
+   else if(!AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ||
+           !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+      permission_reason="BROKER_ACCOUNT_TRADE_PERMISSION_DISABLED";
+   if(permission_reason!="")
+     {
+      if(last_trailing_error!="TRAILING_PERMISSION_"+permission_reason)
+        {
+         last_trailing_error="TRAILING_PERMISSION_"+permission_reason;
+         PrintFormat("%s TRAILING STOP NOT UPDATED ticket=%I64u reason=%s; the existing broker-side SL remains in force.",
+                     strategy_id,ticket,permission_reason);
+        }
+      return;
+     }
+
    MqlTick tick;
    ZeroMemory(tick);
    if(!SymbolInfoTick(_Symbol,tick) ||
-      tick.time_msc<=0 || !MathIsValidNumber(tick.bid) ||
-      !MathIsValidNumber(tick.ask) || tick.bid<=0.0 || tick.ask<=tick.bid)
+      tick.time<=0 || tick.time_msc<=0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<=tick.bid)
+      return;
+   datetime server_now=TimeTradeServer();
+   long quote_age_ms=(long)server_now*1000-tick.time_msc;
+   long max_quote_age_ms=(long)MathMax(1000.0,(double)InpMaxEntryQuoteAgeMs);
+   if(server_now<=0 || quote_age_ms<0 || quote_age_ms>max_quote_age_ms)
+      return;
+
+   if(!PositionSelectByTicket(ticket) ||
+      PositionGetString(POSITION_SYMBOL)!=_Symbol ||
+      (ulong)PositionGetInteger(POSITION_MAGIC)!=magic ||
+      (ulong)PositionGetInteger(POSITION_IDENTIFIER)!=position_identifier)
       return;
 
    double open_price=PositionGetDouble(POSITION_PRICE_OPEN);
@@ -1261,14 +1302,14 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
          return;
      }
 
-   // This monotonic rule is the central safety property: the EA can tighten a
-   // stop, but it can never widen/remove an existing stop or add a take-profit.
+   // Never widen/remove an existing SL or add a fixed TP. The broker validates
+   // stop/freeze rules; the returned position is read back before declaring OK.
    MqlTradeRequest request;
    MqlTradeResult result;
    ZeroMemory(request);
    ZeroMemory(result);
    request.action=TRADE_ACTION_SLTP;
-   request.position=ticket; // Required to identify the correct hedging position.
+   request.position=ticket;
    request.symbol=_Symbol;
    request.magic=magic;
    request.sl=proposed_sl;
