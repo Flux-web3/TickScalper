@@ -397,6 +397,10 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("chart_algo_permission=(bool)MQLInfoInteger(MQL_TRADE_ALLOWED)", self.expert)
         self.assertIn("EA Inputs > Allow DEMO Trading", self.expert)
         self.assertIn("MT5 main-toolbar Algo Trading", self.expert)
+        recovery_guard = self.expert.split("if(InpReconcileUnconfirmedSubmissions)", 1)[1].split("if(InpClearPersistentEmergencyHalt)", 1)[0]
+        self.assertIn("Unconfirmed submission recovery NOT run.", recovery_guard)
+        self.assertIn("chart_algo_permission", recovery_guard)
+        self.assertIn("Set the first two to OFF", recovery_guard)
         self.assertIn("UNCONFIRMED SUBMISSION RECONCILIATION", self.expert)
         manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
         self.assertIn("reservation.position_identifier==0", manager)
