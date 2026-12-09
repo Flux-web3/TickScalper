@@ -85,7 +85,7 @@ public:
 
       decision.quality_candidate=true;
       decision.raw_score=MathAbs(features.displacement_ticks)*features.directional_persistence;
-      decision.reason="QUALITY_CANDIDATE_EDGE_NOT_MODELLED";
+      decision.reason="QUALITY_CANDIDATE_EDGE_PENDING_COST_FILTER";
      }
   };
 
