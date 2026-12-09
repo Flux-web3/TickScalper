@@ -1534,11 +1534,12 @@ public:
 
       STR1_Reservation row;
       CopyReservation(row,rows[index]);
-      if((row.state!=STR1_RESERVATION_SUBMITTED &&
-          row.state!=STR1_RESERVATION_UNKNOWN) ||
-         row.position_identifier!=0)
+      bool abandoned_pre_send=(row.state==STR1_RESERVATION_RESERVED);
+      bool uncertain_submission=(row.state==STR1_RESERVATION_SUBMITTED ||
+                                 row.state==STR1_RESERVATION_UNKNOWN);
+      if((!abandoned_pre_send && !uncertain_submission) || row.position_identifier!=0)
         {
-         reason="RESERVATION_IS_NOT_AN_UNCONFIRMED_SUBMISSION_WITHOUT_POSITION_ID";
+         reason="RESERVATION_IS_NOT_AN_UNCONFIRMED_OR_ABANDONED_PRE_SEND_INTENT_WITHOUT_POSITION_ID";
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
@@ -1578,6 +1579,12 @@ public:
         }
       if(live_position_matches==1)
         {
+         if(abandoned_pre_send)
+           {
+            reason="PRE_SEND_RESERVED_HAS_LIVE_POSITION_EVIDENCE_MANUAL_REVIEW_REQUIRED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
          if(!AppendEvent(ledger_handle,"UNKNOWN",row,live_position_id,reason))
            {
             EndTransaction(lock_handle,ledger_handle);
@@ -1632,7 +1639,13 @@ public:
             (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
             (long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)<(long)row.created_at*1000-2000)
             continue;
-         matching_deals++;
+         if(abandoned_pre_send)
+            {
+             reason="PRE_SEND_RESERVED_HAS_BROKER_DEAL_EVIDENCE_MANUAL_REVIEW_REQUIRED";
+             EndTransaction(lock_handle,ledger_handle);
+             return false;
+            }
+          matching_deals++;
          ulong deal_position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
          if(deal_position_id==0 ||
             (history_position_id>0 && history_position_id!=deal_position_id))
@@ -1686,6 +1699,13 @@ public:
             (datetime)HistoryOrderGetInteger(order,ORDER_TIME_SETUP)<row.created_at-2)
             continue;
          matching_history_orders++;
+          if(abandoned_pre_send)
+            {
+             reason="PRE_SEND_RESERVED_HAS_HISTORICAL_ORDER_EVIDENCE_MANUAL_REVIEW_REQUIRED";
+             EndTransaction(lock_handle,ledger_handle);
+             return false;
+            }
+          
          ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order,ORDER_STATE);
          double initial_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_INITIAL);
          double current_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_CURRENT);
@@ -1714,15 +1734,19 @@ public:
       // A clean, successfully selected history window with no deal/order, or
       // one definitively rejected/cancelled/expired order and no deals, allows
       // this explicit owner action to release the no-fill reservation.
-      if(!AppendEvent(ledger_handle,"NO_FILL_RELEASE",row,0,reason))
-        {
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
-      EndTransaction(lock_handle,ledger_handle);
-      reason=(matching_history_orders==1 ?
-              "DEFINITIVE_NO_FILL_ORDER_HISTORY_CONFIRMED_RESERVATION_RELEASED" :
-              "NO_POSITION_ORDER_OR_DEAL_FOUND_AFTER_GRACE_AND_OPERATOR_HISTORY_CONFIRMATION_RESERVATION_RELEASED");
+      string release_action=(abandoned_pre_send ? "RELEASE" : "NO_FILL_RELEASE");
+       if(!AppendEvent(ledger_handle,release_action,row,0,reason))
+         {
+          EndTransaction(lock_handle,ledger_handle);
+          return false;
+         }
+       EndTransaction(lock_handle,ledger_handle);
+       if(abandoned_pre_send)
+          reason="ABANDONED_PRE_SEND_RESERVED_INTENT_RELEASED_NO_BROKER_POSITION_ORDER_OR_HISTORY_EVIDENCE";
+       else
+          reason=(matching_history_orders==1 ?
+                  "DEFINITIVE_NO_FILL_ORDER_HISTORY_CONFIRMED_RESERVATION_RELEASED" :
+                  "NO_POSITION_ORDER_OR_DEAL_FOUND_AFTER_GRACE_AND_OPERATOR_HISTORY_CONFIRMATION_RESERVATION_RELEASED");
       return true;
      }
 
