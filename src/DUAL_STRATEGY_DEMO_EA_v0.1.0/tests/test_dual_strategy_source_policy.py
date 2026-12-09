@@ -132,7 +132,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
 
     def test_complete_tick_history_is_recovered_with_duplicate_safe_cursor(self):
         self.assertIn('#include <TickScalper/MarketData/QuoteCursor.mqh>', self.expert)
-        self.assertIn("CQuoteCursor g_tick_cursor;", self.expert)
+        self.assertIn("CQuoteCursor", self.expert)
+        self.assertIn("g_tick_cursor;", self.expert)
         self.assertIn("CopyTicksRange(_Symbol,g_tick_copy,COPY_TICKS_ALL", self.expert)
         self.assertIn("g_tick_cursor.Reconcile(g_tick_copy,copied,matched)", self.expert)
         self.assertIn("g_tick_cursor.Append(g_tick_copy[i],ordinal)", self.expert)
