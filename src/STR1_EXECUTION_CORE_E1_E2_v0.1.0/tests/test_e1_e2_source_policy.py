@@ -341,18 +341,19 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("swap_reserve_per_lot", measure)
         self.assertIn("EXISTING_POSITION_QUOTE_STALE_", measure)
 
-    def test_policy_fingerprint_covers_all_risk_critical_fields(self):
+    def test_policy_fingerprint_covers_account_wide_risk_critical_fields_only(self):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
         for field in ("expected_company", "expected_server", "expected_account_currency",
                       "expected_account_login", "expected_account_mode", "reference_equity",
-                      "max_trade_risk_currency", "max_total_open_risk_currency",
-                      "max_symbol_open_risk_currency", "max_strategy_open_risk_currency",
-                      "max_margin_use_percent_equity", "max_daily_loss_currency",
+                      "max_total_open_risk_currency", "max_symbol_open_risk_currency",
+                      "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
+                      "max_daily_loss_currency", "max_open_positions",
                       "commission_reserve_per_lot", "swap_reserve_per_lot",
-                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot",
-                      "max_entry_deviation_points"):
+                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
             self.assertIn(field, fingerprint)
-        self.assertNotIn("master_enabled", fingerprint)
+        for chart_local in ("master_enabled", "max_order_volume_lots",
+                            "max_trade_risk_currency", "max_entry_deviation_points"):
+            self.assertNotIn(chart_local, fingerprint)
 
     def test_v01_symbol_scope_is_only_eurusd_and_xauusd(self):
         symbols = GOVERNOR.split("bool SupportedSymbol", 1)[1].split("string PolicyFingerprint", 1)[0]
