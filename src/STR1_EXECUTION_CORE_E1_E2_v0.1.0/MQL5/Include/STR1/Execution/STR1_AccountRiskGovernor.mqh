@@ -1724,12 +1724,19 @@ public:
             continue;
          matching_history_orders++;
          ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order,ORDER_STATE);
-         definitive_no_fill_order=(order_state==ORDER_STATE_REJECTED ||
-                                   order_state==ORDER_STATE_CANCELED ||
-                                   order_state==ORDER_STATE_EXPIRED);
+         double initial_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_INITIAL);
+         double current_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_CURRENT);
+         bool no_fill_state=(order_state==ORDER_STATE_REJECTED ||
+                             order_state==ORDER_STATE_CANCELED ||
+                             order_state==ORDER_STATE_EXPIRED);
+         bool volume_unchanged=(MathIsValidNumber(initial_volume) &&
+                                MathIsValidNumber(current_volume) &&
+                                initial_volume>0.0 &&
+                                MathAbs(initial_volume-current_volume)<=0.00000001);
+         definitive_no_fill_order=(no_fill_state && volume_unchanged);
          if(!definitive_no_fill_order)
            {
-            reason="HISTORICAL_ORDER_STATE_DOES_NOT_PROVE_NO_FILL";
+            reason="HISTORICAL_ORDER_STATE_OR_REMAINING_VOLUME_DOES_NOT_PROVE_NO_FILL";
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
