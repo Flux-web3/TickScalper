@@ -1015,6 +1015,11 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
      }
 
+   // Apply the per-strategy attempt cooldown even when subsequent local or
+   // account-risk checks deny the order; this avoids hammering the shared
+   // reservation ledger on every incoming tick during a persistent denial.
+   last_entry_local_ms=monotonic_now;
+
    datetime now=TimeTradeServer();
    if(now<=0)
       return;
