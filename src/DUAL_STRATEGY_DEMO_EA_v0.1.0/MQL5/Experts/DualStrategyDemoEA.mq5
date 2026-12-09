@@ -42,6 +42,7 @@ input int    InpMaxDeviationPoints=5; // Request/Instant pre-fill limit and all-
 input int    InpMaxSpreadPoints=50;   // Do not enter when the spread is wider than this, in broker points.
 input int    InpMaxQuoteAgeSeconds=3; // Reject price data older than this for entries and position closes.
 input int    InpOrderIntentLifetimeSeconds=10; // Maximum age of a prepared entry request before it expires.
+input int    InpPositionConfirmationTimeoutSeconds=3; // How long to wait for a broker-confirmed position to appear after DONE before declaring UNKNOWN.
 
 input group "04 - STR-01 Settings (Advanced)"
 input int    InpTickBufferCapacity=2048; // Number of recent ticks kept in memory. Must be at least Lookback Changes + 1.
@@ -288,9 +289,10 @@ bool ValidInputs(string &reason)
       return(false);
      }
    if(InpMaxDeviationPoints<0 || InpMaxSpreadPoints<1 ||
-      InpMaxQuoteAgeSeconds<1 || InpOrderIntentLifetimeSeconds<1)
+      InpMaxQuoteAgeSeconds<1 || InpOrderIntentLifetimeSeconds<1 ||
+      InpPositionConfirmationTimeoutSeconds<1)
      {
-      reason="Execution settings are invalid: deviation cannot be negative, spread and quote age must be positive, and order-intent lifetime must be at least one second.";
+      reason="Execution settings are invalid: deviation cannot be negative; spread, quote age, intent lifetime and position-confirmation timeout must be at least one.";
       return(false);
      }
    if(InpTickBufferCapacity<32 || InpSTR01LookbackChanges<2 ||
@@ -788,7 +790,9 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    last_entry=now;
    ulong position_identifier=0;
    bool visible=false;
-   for(int attempt=0;attempt<10;attempt++)
+   ulong confirmation_started_ms=GetTickCount64();
+   ulong confirmation_timeout_ms=(ulong)InpPositionConfirmationTimeoutSeconds*1000;
+   while(true)
      {
       if(g_adapter.ConfirmPositionVisible(intent,g_policy,decision,g_governor,
                                           position_identifier,reason))
@@ -798,6 +802,10 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
         }
       if(reason!="POSITION_NOT_VISIBLE_YET")
          break;
+      if(GetTickCount64()-confirmation_started_ms>=confirmation_timeout_ms)
+         break;
+      // Polling cadence is a technical refresh interval; the wait duration is
+      // owner-configurable and does not weaken any post-fill validation.
       Sleep(100);
      }
 
@@ -1123,12 +1131,13 @@ int OnInit(void)
    PrintFormat("DAILY LOSS LIMIT: %.2f%%; account-currency threshold: %.2f %s. The bound cash threshold stays fixed until an explicit flat-account policy rebind.",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
    PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
-   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
+   PrintFormat("OWNER SETTINGS: requested volume=%.2f lots; risk/trade=%.2f%% (%.2f %s); daily stop=%.2f%% (%.2f %s); max margin=%.2f%%; max positions=%d; total/symbol/strategy risk=%.2f/%.2f/%.2f%%; quote age=%d sec; intent lifetime=%d sec; position confirmation timeout=%d sec; STR-01 ATR=%d M1 bars; costs reviewed=%s; reserve=%.2f %s per 1.00 lot",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
                InpMaxMarginUsePercent,InpMaxOpenPositions,InpTotalOpenRiskPercent,
                InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
-               InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,InpSTR01ATRPeriod,
+               InpMaxQuoteAgeSeconds,InpOrderIntentLifetimeSeconds,
+               InpPositionConfirmationTimeoutSeconds,InpSTR01ATRPeriod,
                (InpBrokerCostsReviewed ? "YES" : "NO"),
                InpTradingCostReservePerLot,g_currency);
    return(INIT_SUCCEEDED);
