@@ -18,7 +18,7 @@ The governor returns ALLOW/DENY, reason, exact approved volume, planned stop ris
 
 The saved equity reference anchors percentage-based cash limits. Margin is checked against this saved reference during admission and post-fill verification.
 
-## 3. STR-01 tick-scalping model
+### STR-01 tick-scalping model
 
 STR-01 is a tick-driven short-horizon momentum strategy. It evaluates a rolling window of 12 price changes, requires a maximum lookback horizon of 3 seconds, a maximum adjacent-tick gap of 750 ms, directional persistence of at least 0.70, displacement of at least 6 trade ticks, minimum absolute velocity of 2 ticks/second and a configured maximum spread. These are internal presets, not user Inputs.
 
@@ -36,7 +36,7 @@ The cost-adjusted edge gate is a heuristic based on recent tick displacement, sp
 
 STR-02 remains a separate closed-M1-bar momentum/session strategy using ATR-based server-side SL/TP and its exact fixed requested lot.
 
-## 4. Account exposure and reservations
+## 3. Account exposure and reservations
 
 ## 4. Broker execution modes
 
