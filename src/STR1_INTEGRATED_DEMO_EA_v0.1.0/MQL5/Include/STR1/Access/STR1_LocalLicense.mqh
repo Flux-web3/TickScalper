@@ -8,6 +8,7 @@
 #define STR1_LICENSE_SIGNATURE_PATH "TickScalper\\license.sig"
 #define STR1_LICENSE_FORMAT "TICKSCALPER_LICENSE_V1"
 #define STR1_LICENSE_KEY_ID "TS-RSA-01"
+// RSA-3072 public key; a 3072-bit signature is 384 bytes.
 #define STR1_LICENSE_RSA_BYTES 384
 #define STR1_LICENSE_MAX_PAYLOAD_BYTES 2048
 #define STR1_LICENSE_CLOCK_ROLLBACK_TOLERANCE_SEC 120
@@ -87,11 +88,11 @@ bool STR1_LicenseReadBinary(const string path,uchar &data[],int &data_size)
       FileClose(handle);
       return(false);
      }
-   int read=FileReadArray(handle,data,0,(int)size);
+   uint read=FileReadArray(handle,data,0,(uint)size);
    FileClose(handle);
-   if(read!=(int)size)
+   if(read!=(uint)size)
       return(false);
-   data_size=read;
+   data_size=(int)read;
    return(true);
   }
 
@@ -286,12 +287,30 @@ bool STR1_LocalLicenseRefresh(string &reason)
       return(false);
      }
 
-   g_str1_license_last_utc=now;
-   if(now-g_str1_license_last_utc>=60 || g_str1_license_last_utc==0)
+   long previous_last_utc=g_str1_license_last_utc;
+   long watermark=(previous_last_utc>now ? previous_last_utc : now);
+   if(previous_last_utc<=0 || watermark-previous_last_utc>=60)
      {
-      GlobalVariableSet(STR1_LocalLicenseClockKey(g_str1_license_login),(double)now);
-      g_str1_license_last_utc=now;
+      string clock_key=STR1_LocalLicenseClockKey(g_str1_license_login);
+      ResetLastError();
+      if(GlobalVariableSet(clock_key,(double)watermark)==0)
+        {
+         reason="LOCAL_CLOCK_GUARD_PERSIST_FAILED error="+(string)GetLastError();
+         g_str1_license_active=false;
+         return(false);
+        }
+      GlobalVariablesFlush();
+      if(!GlobalVariableCheck(clock_key) ||
+         (long)GlobalVariableGet(clock_key)!=watermark)
+        {
+         reason="LOCAL_CLOCK_GUARD_PERSIST_READBACK_FAILED";
+         g_str1_license_active=false;
+         return(false);
+        }
      }
+   // Keep the highest observed UTC watermark, even during the allowed
+   // rollback tolerance. Never lower it when the local clock moves backwards.
+   g_str1_license_last_utc=watermark;
    g_str1_license_active=true;
    return(true);
   }
@@ -370,7 +389,7 @@ bool STR1_LocalLicenseInitialize(const long expected_login,const string product,
       return(false);
      }
    if(company!="Tickmill" || server!="Tickmill-Demo" || account_mode!="DEMO" ||
-      company!=terminal_company && StringFind(terminal_company,company)<0 ||
+      (company!=terminal_company && StringFind(terminal_company,company)<0) ||
       server!=terminal_server)
      {
       reason="LICENSE_BROKER_OR_ACCOUNT_MODE_MISMATCH";

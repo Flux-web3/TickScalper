@@ -5,7 +5,6 @@
 #include <STR1/Access/STR1_LocalLicense.mqh>
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
-#define STR1_RISK_MAX_LEDGER_ROWS 50000
 
 class CSTR1AccountRiskGovernor
   {
@@ -53,6 +52,7 @@ private:
          policy.expected_server+"|"+policy.expected_account_currency+"|"+
          (string)policy.expected_account_login+"|"+
          (string)policy.expected_account_mode+"|"+
+         DoubleToString(policy.reference_equity,12)+"|"+
          DoubleToString(policy.max_trade_risk_currency,12)+"|"+
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
          DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
@@ -94,13 +94,25 @@ private:
       lock_handle=INVALID_HANDLE;
       ledger_handle=INVALID_HANDLE;
 
-      ResetLastError();
-      // No FILE_SHARE flags: this is an exclusive OS-backed lock in FILE_COMMON.
-      // It serializes MQL programs and MT5 terminals on this host that use this ledger.
-      lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      // The lock remains exclusive. The two chart instances can reach this
+      // account-wide FILE_COMMON lock at nearly the same time. MQL5 returns
+      // 5004 when another program currently owns an exclusive file handle.
+      // Retry only that error, with a strict 30 ms maximum delay.
+      int lock_error=0;
+      for(int attempt=0;attempt<4;attempt++)
+        {
+         ResetLastError();
+         lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(lock_handle!=INVALID_HANDLE)
+            break;
+         lock_error=GetLastError();
+         if(lock_error!=5004 || attempt==3)
+            break;
+         Sleep(5*(attempt+1));
+        }
       if(lock_handle==INVALID_HANDLE)
         {
-         reason="ACCOUNT_RISK_LOCK_BUSY_OR_UNAVAILABLE error="+(string)GetLastError();
+         reason="ACCOUNT_RISK_LOCK_BUSY_OR_UNAVAILABLE error="+(string)lock_error+" attempts=4";
          return false;
         }
 
@@ -108,7 +120,8 @@ private:
       ledger_handle=FileOpen(m_ledger_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(ledger_handle==INVALID_HANDLE)
         {
-         reason="ACCOUNT_RISK_LEDGER_OPEN_FAILED error="+(string)GetLastError();
+         int ledger_error=GetLastError();
+         reason="ACCOUNT_RISK_LEDGER_OPEN_FAILED error="+(string)ledger_error;
          FileClose(lock_handle);
          lock_handle=INVALID_HANDLE;
          return false;
@@ -156,10 +169,11 @@ private:
       return -1;
      }
 
-   int FindActiveSymbolReservation(STR1_Reservation &rows[],const string symbol)
+   int FindActiveStrategySymbolReservation(STR1_Reservation &rows[],const string symbol,const string strategy)
      {
       for(int i=0;i<ArraySize(rows);i++)
-         if(rows[i].state!=STR1_RESERVATION_RELEASED && rows[i].symbol==symbol)
+         if(rows[i].state!=STR1_RESERVATION_RELEASED &&
+            rows[i].symbol==symbol && rows[i].strategy_id==strategy)
             return i;
       return -1;
      }
@@ -187,9 +201,9 @@ private:
       if(action=="RESERVE")
         {
          // An intent ID is never reusable, even after RELEASE.
-         if(index>=0 || ArraySize(rows)>=STR1_RISK_MAX_LEDGER_ROWS)
+         if(index>=0)
            {
-            reason="LEDGER_DUPLICATE_INTENT_OR_CAPACITY_EXCEEDED";
+            reason="LEDGER_DUPLICATE_INTENT";
             return false;
            }
          STR1_Reservation row;
@@ -331,6 +345,21 @@ private:
             (pre_submission_release && event_position_id!=0))
            {
             reason="LEDGER_INVALID_RELEASE_TRANSITION_OR_POSITION_ID";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_RELEASED;
+        }
+      else if(action=="NO_FILL_RELEASE")
+        {
+         // This transition is reserved for the explicit owner recovery path.
+         // That path verifies there is no live position/order and no broker
+         // fill evidence after a minimum wait. A position identifier must
+         // never be discarded through this transition.
+         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
+             prior_state!=STR1_RESERVATION_UNKNOWN) ||
+            rows[index].position_identifier!=0 || event_position_id!=0)
+           {
+            reason="LEDGER_INVALID_NO_FILL_RELEASE_TRANSITION";
             return false;
            }
          rows[index].state=STR1_RESERVATION_RELEASED;
@@ -524,21 +553,22 @@ private:
          policy.expected_company=="" || policy.expected_server=="" ||
          policy.expected_account_currency=="" || policy.expected_account_login<=0 ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
+         policy.reference_equity<=0.0 ||
          policy.max_trade_risk_currency<=0.0 ||
-         policy.max_order_volume_lots<=0.0 || policy.max_order_volume_lots>0.01 ||
+         policy.max_order_volume_lots<=0.0 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
          policy.max_strategy_open_risk_currency<=0.0 ||
          policy.max_margin_use_percent_equity<=0.0 ||
-         policy.max_margin_use_percent_equity>4.0 ||
          policy.max_daily_loss_currency<=0.0 ||
-         policy.max_open_positions<1 || policy.max_open_positions>2 ||
+         policy.max_open_positions<1 ||
          policy.commission_reserve_per_lot<0.0 ||
          policy.swap_reserve_per_lot<0.0 ||
          policy.slippage_reserve_per_lot<0.0 ||
          policy.other_fee_reserve_per_lot<0.0 ||
          policy.max_entry_deviation_points<0 ||
-         !MathIsValidNumber(policy.max_trade_risk_currency) ||
+         !MathIsValidNumber(policy.reference_equity) ||
+          !MathIsValidNumber(policy.max_trade_risk_currency) ||
          !MathIsValidNumber(policy.max_order_volume_lots) ||
          !MathIsValidNumber(policy.max_total_open_risk_currency) ||
          !MathIsValidNumber(policy.max_symbol_open_risk_currency) ||
@@ -588,7 +618,7 @@ private:
          intent.max_risk_account_currency<=0.0 ||
          !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
          intent.max_spread_points<=0 ||
-         intent.max_quote_age_seconds<1 || intent.max_quote_age_seconds>30 ||
+         intent.max_quote_age_seconds<1 ||
          intent.created_at<=0 || intent.expires_at<=now || intent.expires_at<=intent.created_at)
         {
          reason="INTENT_FIELDS_MISSING_INVALID_OR_EXPIRED";
@@ -673,6 +703,7 @@ private:
      }
 
    bool MeasureAccountExposure(STR1_Reservation &rows[],const STR1_RiskPolicy &policy,
+                               const int max_quote_age_seconds,
                                const string proposed_symbol,const string proposed_strategy,
                                double &total_risk,double &symbol_risk,
                                double &strategy_risk,double &margin_used,
@@ -741,7 +772,7 @@ private:
             return false;
            }
          long exposure_age=(long)TimeTradeServer()-(long)exposure_tick.time;
-         if(exposure_age<0 || exposure_age>30)
+         if(exposure_age<0 || exposure_age>max_quote_age_seconds)
            {
             reason="EXISTING_POSITION_QUOTE_STALE_"+symbol;
             return false;
@@ -830,12 +861,76 @@ private:
             reason="DAILY_HISTORY_DEAL_READ_FAILED";
             return false;
            }
-         realised+=HistoryDealGetDouble(deal,DEAL_PROFIT);
-         realised+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
-         realised+=HistoryDealGetDouble(deal,DEAL_SWAP);
-         realised+=HistoryDealGetDouble(deal,DEAL_FEE);
+
+         ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
+         switch(deal_type)
+           {
+            // Trading PnL and trading costs are included.
+            case DEAL_TYPE_BUY:
+            case DEAL_TYPE_SELL:
+            case DEAL_TYPE_COMMISSION:
+            case DEAL_TYPE_COMMISSION_DAILY:
+            case DEAL_TYPE_COMMISSION_MONTHLY:
+            case DEAL_TYPE_COMMISSION_AGENT_DAILY:
+            case DEAL_TYPE_COMMISSION_AGENT_MONTHLY:
+            case DEAL_TYPE_CHARGE:
+            case DEAL_TYPE_INTEREST:
+            case DEAL_TAX:
+               realised+=HistoryDealGetDouble(deal,DEAL_PROFIT);
+               realised+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
+               realised+=HistoryDealGetDouble(deal,DEAL_SWAP);
+               realised+=HistoryDealGetDouble(deal,DEAL_FEE);
+               break;
+
+            // External cash movements and non-trading distributions must not
+            // offset trading losses in the daily risk calculation.
+            case DEAL_TYPE_BALANCE:
+            case DEAL_TYPE_CREDIT:
+            case DEAL_TYPE_BONUS:
+            case DEAL_DIVIDEND:
+            case DEAL_DIVIDEND_FRANKED:
+               break;
+
+            // Corrections/cancelled trades need operator reconciliation; do
+            // not infer daily PnL from a rewritten trade history.
+            case DEAL_TYPE_CORRECTION:
+            case DEAL_TYPE_BUY_CANCELED:
+            case DEAL_TYPE_SELL_CANCELED:
+               reason="DAILY_HISTORY_CORRECTION_OR_CANCELED_TRADE_REQUIRES_RECONCILIATION";
+               return false;
+
+            default:
+               reason="DAILY_HISTORY_UNSUPPORTED_DEAL_TYPE_"+(string)deal_type;
+               return false;
+           }
         }
-      daily_net=realised+AccountInfoDouble(ACCOUNT_PROFIT);
+
+      // Count each open position's loss, but never allow floating gains to
+      // offset today's realised losses. This is deliberately conservative:
+      // an older losing position may cause an earlier daily halt.
+      double floating_losses=0.0;
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         ulong position_ticket=PositionGetTicket(p);
+         if(position_ticket==0)
+           {
+            reason="DAILY_FLOATING_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         double position_profit=PositionGetDouble(POSITION_PROFIT);
+         double position_swap=PositionGetDouble(POSITION_SWAP);
+         double position_net=position_profit+position_swap;
+         if(!MathIsValidNumber(position_profit) ||
+            !MathIsValidNumber(position_swap) ||
+            !MathIsValidNumber(position_net))
+           {
+            reason="DAILY_FLOATING_POSITION_PNL_INVALID";
+            return false;
+           }
+         floating_losses+=MathMin(0.0,position_net);
+        }
+
+      daily_net=realised+floating_losses;
       if(!MathIsValidNumber(daily_net))
         {
          reason="DAILY_NET_PNL_NONFINITE";
@@ -858,7 +953,7 @@ private:
          reason="ACTIVE_MAGIC_SYMBOL_ALREADY_RESERVED";
          return false;
         }
-      if(FindActiveSymbolReservation(rows,intent.symbol)>=0)
+      if(FindActiveStrategySymbolReservation(rows,intent.symbol,intent.strategy_id)>=0)
         {
          reason="ACTIVE_SYMBOL_ALREADY_RESERVED";
          return false;
@@ -1051,10 +1146,13 @@ private:
       return false;
      }
 
-   bool ReadAccountPolicyBinding(string &fingerprint,string &policy_id,string &reason)
+   bool ReadAccountPolicyBinding(string &fingerprint,string &policy_id,
+                                 double &reference_equity,bool &legacy,string &reason)
      {
       fingerprint="";
       policy_id="";
+      reference_equity=0.0;
+      legacy=false;
       reason="";
       ResetLastError();
       int handle=FileOpen(m_policy_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
@@ -1076,22 +1174,47 @@ private:
       string fields[];
       ushort separator=(ushort)StringGetCharacter("|",0);
       int count=StringSplit(line,separator,fields);
-      if(count!=3 || fields[0]!="STR1POLICY1" ||
+
+      // STR1POLICY1 stored only a fingerprint. Rebind it once while flat.
+      if(count==3 && fields[0]=="STR1POLICY1" &&
+         STR1_IsSafeToken(fields[1],1,24) &&
+         STR1_IsSafeToken(fields[2],3,32))
+        {
+         fingerprint=fields[1];
+         policy_id=fields[2];
+         legacy=true;
+         return true;
+        }
+
+      if(count!=4 || fields[0]!="STR1POLICY2" ||
          !STR1_IsSafeToken(fields[1],1,24) ||
          !STR1_IsSafeToken(fields[2],3,32))
         {
          reason="ACCOUNT_POLICY_BINDING_SCHEMA_OR_CONTENT_INVALID";
          return false;
         }
+      double saved_equity=StringToDouble(fields[3]);
+      if(!MathIsValidNumber(saved_equity) || saved_equity<=0.0)
+        {
+         reason="ACCOUNT_POLICY_BINDING_REFERENCE_EQUITY_INVALID";
+         return false;
+        }
       fingerprint=fields[1];
       policy_id=fields[2];
+      reference_equity=saved_equity;
       return true;
      }
 
    bool WriteAccountPolicyBinding(const STR1_RiskPolicy &policy,string &reason)
      {
       reason="";
-      string line="STR1POLICY1|"+PolicyFingerprint(policy)+"|"+policy.policy_id;
+      if(!MathIsValidNumber(policy.reference_equity) || policy.reference_equity<=0.0)
+        {
+         reason="ACCOUNT_POLICY_REFERENCE_EQUITY_INVALID";
+         return false;
+        }
+      string line="STR1POLICY2|"+PolicyFingerprint(policy)+"|"+policy.policy_id+"|"+
+                  DoubleToString(policy.reference_equity,12);
       ResetLastError();
       int handle=FileOpen(m_policy_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(handle==INVALID_HANDLE)
@@ -1111,9 +1234,14 @@ private:
       FileClose(handle);
 
       string saved_fingerprint="",saved_policy_id="",read_reason="";
-      if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,read_reason) ||
+      double saved_reference_equity=0.0;
+      bool legacy=false;
+      if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,
+                                   saved_reference_equity,legacy,read_reason) ||
+         legacy ||
          saved_fingerprint!=PolicyFingerprint(policy) ||
-         saved_policy_id!=policy.policy_id)
+         saved_policy_id!=policy.policy_id ||
+         MathAbs(saved_reference_equity-policy.reference_equity)>0.0000001)
         {
          reason="ACCOUNT_POLICY_BINDING_READBACK_FAILED "+read_reason;
          return false;
@@ -1129,10 +1257,19 @@ private:
       if(FileIsExist(m_policy_path,FILE_COMMON))
         {
          string saved_fingerprint="",saved_policy_id="";
-         if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,reason))
+         double saved_reference_equity=0.0;
+         bool legacy=false;
+         if(!ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,
+                                      saved_reference_equity,legacy,reason))
             return false;
+         if(legacy)
+           {
+            reason="LEGACY_ACCOUNT_RISK_POLICY_REQUIRES_EXPLICIT_REBIND";
+            return false;
+           }
          if(saved_fingerprint!=PolicyFingerprint(policy) ||
-            saved_policy_id!=policy.policy_id)
+            saved_policy_id!=policy.policy_id ||
+            MathAbs(saved_reference_equity-policy.reference_equity)>0.0000001)
            {
             reason="ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND";
             return false;
@@ -1184,11 +1321,6 @@ private:
       if(position_id==0)
         {
          reason="POSITION_IDENTIFIER_REQUIRED_FOR_RELEASE";
-         return false;
-        }
-      if(PositionSelect(symbol))
-        {
-         reason="SYMBOL_POSITION_STILL_OPEN";
          return false;
         }
       if(HasMatchingPositionOrOrder(symbol,magic))
@@ -1256,7 +1388,16 @@ private:
             bool expected_exit_type=(entry_type_seen==DEAL_TYPE_BUY?
                                      deal_type==DEAL_TYPE_SELL:
                                      deal_type==DEAL_TYPE_BUY);
+            // A fully reconciled position may close through its broker-side
+            // SL or TP, an EA close, a deliberate manual terminal/mobile/web
+            // close, or a broker stop-out. Position ID, symbol, opposite deal
+            // direction and aggregate closed volume are still verified below.
             bool expected_exit_reason=(deal_reason==DEAL_REASON_SL ||
+                                       deal_reason==DEAL_REASON_TP ||
+                                       deal_reason==DEAL_REASON_SO ||
+                                       deal_reason==DEAL_REASON_CLIENT ||
+                                       deal_reason==DEAL_REASON_MOBILE ||
+                                       deal_reason==DEAL_REASON_WEB ||
                                        (deal_reason==DEAL_REASON_EXPERT && deal_magic==magic));
             if(!expected_exit_type || !expected_exit_reason)
               {
@@ -1324,6 +1465,390 @@ public:
 
    bool IsInitialized(void) { return m_initialized; }
 
+   // Resolve one strategy-owned reservation without confusing another strategy
+   // that may own a position on the same symbol on a hedging account.
+   bool FindActiveReservationForPosition(const string symbol,const ulong magic,
+                                         STR1_Reservation &reservation,string &reason)
+     {
+      reason="";
+      if(!m_initialized || symbol=="" || magic==0)
+        {
+         reason="GOVERNOR_NOT_READY_OR_POSITION_KEY_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int found=-1;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].state==STR1_RESERVATION_RELEASED ||
+            rows[i].symbol!=symbol || rows[i].magic_number!=magic)
+            continue;
+         if(found>=0)
+           {
+            reason="MULTIPLE_ACTIVE_RESERVATIONS_FOR_STRATEGY_SYMBOL_MAGIC";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         found=i;
+        }
+      if(found<0)
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         reason="";
+         return false;
+        }
+      CopyReservation(reservation,rows[found]);
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
+   // Recover a durable SUBMITTED/UNKNOWN reservation that never received
+   // a position identifier (for example, terminal restart during post-fill
+   // confirmation). This is deliberately owner-triggered and history-gated.
+   bool ReconcileUnconfirmedSubmission(const string symbol,const ulong magic,
+                                       const string operator_confirmation,
+                                       const int grace_seconds,string &reason)
+     {
+      reason="";
+      if(operator_confirmation!="CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED")
+        {
+         reason="EXPLICIT_OPERATOR_HISTORY_CONFIRMATION_REQUIRED";
+         return false;
+        }
+      if(!m_initialized || MQLInfoInteger(MQL_TESTER) ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
+         symbol=="" || magic==0 || grace_seconds<30)
+        {
+         reason="UNCONFIRMED_SUBMISSION_RECOVERY_INPUT_OR_DEMO_STATE_INVALID";
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0)
+        {
+         reason="BROKER_SERVER_TIME_UNAVAILABLE_FOR_SUBMISSION_RECOVERY";
+         return false;
+        }
+
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      int index=-1;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].state==STR1_RESERVATION_RELEASED ||
+            rows[i].symbol!=symbol || rows[i].magic_number!=magic)
+            continue;
+         if(index>=0)
+           {
+            reason="MULTIPLE_ACTIVE_RESERVATIONS_FOR_UNCONFIRMED_SUBMISSION";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         index=i;
+        }
+      if(index<0)
+        {
+         reason="NO_ACTIVE_RESERVATION_FOR_SYMBOL_MAGIC";
+         EndTransaction(lock_handle,ledger_handle);
+         return true;
+        }
+
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      if((row.state!=STR1_RESERVATION_SUBMITTED &&
+          row.state!=STR1_RESERVATION_UNKNOWN) ||
+         row.position_identifier!=0)
+        {
+         reason="RESERVATION_IS_NOT_AN_UNCONFIRMED_SUBMISSION_WITHOUT_POSITION_ID";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(now<row.created_at || now-row.created_at<grace_seconds)
+        {
+         reason="UNCONFIRMED_SUBMISSION_GRACE_PERIOD_NOT_ELAPSED";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // First check live positions. If one exists, bind its stable position ID
+      // to the reservation and leave it active for manual or normal exit
+      // reconciliation. Never free risk while the broker may hold exposure.
+      ulong live_position_id=0;
+      int live_position_matches=0;
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         ulong ticket=PositionGetTicket(p);
+         if(ticket==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_POSITION_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==magic)
+           {
+            live_position_matches++;
+            live_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+           }
+        }
+      if(live_position_matches>1 || (live_position_matches==1 && live_position_id==0))
+        {
+         reason="UNCONFIRMED_RECOVERY_MULTIPLE_OR_UNIDENTIFIABLE_LIVE_POSITIONS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(live_position_matches==1)
+        {
+         if(!AppendEvent(ledger_handle,"UNKNOWN",row,live_position_id,reason))
+           {
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         EndTransaction(lock_handle,ledger_handle);
+         reason="LIVE_POSITION_FOUND_AND_POSITION_ID_BOUND_RESERVATION_REMAINS_ACTIVE";
+         return true;
+        }
+
+      // A working order remains exposure even before a position is visible.
+      for(int o=0;o<OrdersTotal();o++)
+        {
+         ulong ticket=OrderGetTicket(o);
+         if(ticket==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_ORDER_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(OrderGetString(ORDER_SYMBOL)==symbol &&
+            (ulong)OrderGetInteger(ORDER_MAGIC)==magic)
+           {
+            reason="LIVE_ORDER_FOUND_RESERVATION_MUST_REMAIN_ACTIVE";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
+
+      if(!HistorySelect(row.created_at-2,now))
+        {
+         reason="UNCONFIRMED_RECOVERY_BROKER_HISTORY_UNAVAILABLE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // Match deal history by symbol, Magic Number and time after the intent.
+      // Any fill evidence must be reconciled to a stable position identifier;
+      // the method does not infer that an absent position means no fill.
+      ulong history_position_id=0;
+      int matching_deals=0;
+      for(int d=0;d<HistoryDealsTotal();d++)
+        {
+         ulong deal=HistoryDealGetTicket(d);
+         if(deal==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_HISTORY_DEAL_READ_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(HistoryDealGetString(deal,DEAL_SYMBOL)!=symbol ||
+            (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)!=magic ||
+            (long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)<(long)row.created_at*1000-2000)
+            continue;
+         matching_deals++;
+         ulong deal_position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+         if(deal_position_id==0 ||
+            (history_position_id>0 && history_position_id!=deal_position_id))
+           {
+            reason="UNCONFIRMED_RECOVERY_DEAL_POSITION_ID_MISSING_OR_AMBIGUOUS";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         history_position_id=deal_position_id;
+        }
+
+      if(matching_deals>0)
+        {
+         if(!AppendEvent(ledger_handle,"UNKNOWN",row,history_position_id,reason))
+           {
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         string history_reason="";
+         if(VerifyFlatHistory(history_position_id,symbol,magic,history_reason))
+           {
+            if(!AppendEvent(ledger_handle,"RELEASE",row,history_position_id,reason))
+              {
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+            EndTransaction(lock_handle,ledger_handle);
+            reason="MATCHED_BROKER_POSITION_HISTORY_FULLY_RECONCILED_AND_RESERVATION_RELEASED";
+            return true;
+           }
+         EndTransaction(lock_handle,ledger_handle);
+         reason="BROKER_DEAL_FOUND_POSITION_ID_BOUND_BUT_HISTORY_NOT_FULLY_FLAT: "+history_reason;
+         return false;
+        }
+
+      // No deals were found. A matching historical order may be released only
+      // when its broker state proves it was rejected, cancelled or expired.
+      int matching_history_orders=0;
+      bool definitive_no_fill_order=false;
+      for(int h=0;h<HistoryOrdersTotal();h++)
+        {
+         ulong order=HistoryOrderGetTicket(h);
+         if(order==0)
+           {
+            reason="UNCONFIRMED_RECOVERY_HISTORY_ORDER_READ_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(HistoryOrderGetString(order,ORDER_SYMBOL)!=symbol ||
+            (ulong)HistoryOrderGetInteger(order,ORDER_MAGIC)!=magic ||
+            (datetime)HistoryOrderGetInteger(order,ORDER_TIME_SETUP)<row.created_at-2)
+            continue;
+         matching_history_orders++;
+         ENUM_ORDER_STATE order_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order,ORDER_STATE);
+         double initial_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_INITIAL);
+         double current_volume=HistoryOrderGetDouble(order,ORDER_VOLUME_CURRENT);
+         bool no_fill_state=(order_state==ORDER_STATE_REJECTED ||
+                             order_state==ORDER_STATE_CANCELED ||
+                             order_state==ORDER_STATE_EXPIRED);
+         bool volume_unchanged=(MathIsValidNumber(initial_volume) &&
+                                MathIsValidNumber(current_volume) &&
+                                initial_volume>0.0 &&
+                                MathAbs(initial_volume-current_volume)<=0.00000001);
+         definitive_no_fill_order=(no_fill_state && volume_unchanged);
+         if(!definitive_no_fill_order)
+           {
+            reason="HISTORICAL_ORDER_STATE_OR_REMAINING_VOLUME_DOES_NOT_PROVE_NO_FILL";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
+      if(matching_history_orders>1)
+        {
+         reason="MULTIPLE_HISTORICAL_ORDERS_MATCH_UNCONFIRMED_RESERVATION";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      // A clean, successfully selected history window with no deal/order, or
+      // one definitively rejected/cancelled/expired order and no deals, allows
+      // this explicit owner action to release the no-fill reservation.
+      if(!AppendEvent(ledger_handle,"NO_FILL_RELEASE",row,0,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      EndTransaction(lock_handle,ledger_handle);
+      reason=(matching_history_orders==1 ?
+              "DEFINITIVE_NO_FILL_ORDER_HISTORY_CONFIRMED_RESERVATION_RELEASED" :
+              "NO_POSITION_ORDER_OR_DEAL_FOUND_AFTER_GRACE_AND_OPERATOR_HISTORY_CONFIRMATION_RESERVATION_RELEASED");
+      return true;
+     }
+
+   bool LoadBoundPolicyReferenceEquity(double &reference_equity,
+                                        bool &binding_exists,bool &legacy,string &reason)
+     {
+      reason="";
+      binding_exists=false;
+      legacy=false;
+      if(!m_initialized)
+        {
+         reason="GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      if(!FileIsExist(m_policy_path,FILE_COMMON))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return true;
+        }
+      string fingerprint="",policy_id="";
+      double saved_equity=0.0;
+      if(!ReadAccountPolicyBinding(fingerprint,policy_id,saved_equity,legacy,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      binding_exists=true;
+      if(!legacy)
+         reference_equity=saved_equity;
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
+   bool CheckAccountRiskPolicyBinding(const STR1_RiskPolicy &policy,string &reason)
+     {
+      reason="";
+      if(!m_initialized || !ValidatePolicy(policy,reason) || !AccountMatchesPolicy(policy))
+        {
+         if(reason=="") reason="GOVERNOR_OR_DEMO_ACCOUNT_INVALID";
+         return(false);
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return(false);
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return(false);
+        }
+      bool matches=ValidateAccountPolicyBinding(policy,rows,false,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return(matches);
+     }
+
+   bool GetLastStrategyIntentTime(const string symbol,const string strategy_id,
+                                  const ulong magic,datetime &last_intent_time,
+                                  string &reason)
+     {
+      reason="";
+      last_intent_time=0;
+      if(!m_initialized || symbol=="" || strategy_id=="" || magic==0)
+        {
+         reason="GOVERNOR_NOT_READY_OR_STRATEGY_KEY_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].symbol!=symbol || rows[i].strategy_id!=strategy_id ||
+            rows[i].magic_number!=magic)
+            continue;
+         if(rows[i].created_at>last_intent_time)
+            last_intent_time=rows[i].created_at;
+        }
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
    bool RebindAccountRiskPolicy(const STR1_RiskPolicy &policy,
                                 const string operator_confirmation,string &reason)
      {
@@ -1331,6 +1856,11 @@ public:
       if(operator_confirmation!="REBIND_STR1_ACCOUNT_RISK_POLICY")
         {
          reason="EXPLICIT_OPERATOR_CONFIRMATION_REQUIRED";
+         return false;
+        }
+      if(policy.master_enabled)
+        {
+         reason="POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF";
          return false;
         }
       if(!m_initialized || MQLInfoInteger(MQL_TESTER) ||
@@ -1370,6 +1900,11 @@ public:
         {
          error="KILL_SWITCH_REASON_REQUIRED";
          return false;
+        }
+      if(KillSwitchExists())
+        {
+         error="PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE";
+         return true;
         }
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,error))
@@ -1493,7 +2028,23 @@ public:
          decision.reason=reason;
          return false;
         }
+      if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+        {
+         reason="HEDGING_ACCOUNT_REQUIRED_FOR_INDEPENDENT_SAME_SYMBOL_STRATEGIES";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
+         decision.reason=reason;
+         return false;
+        }
       string auth_product=STR1_LocalProductForStrategy(intent.strategy_id);
+#ifdef STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE
+      if(auth_product=="")
+        {
+         reason="UNKNOWN_STRATEGY_ID";
+         decision.reason_code=STR1_RISK_ACCOUNT_MISMATCH;
+         decision.reason=reason;
+         return false;
+        }
+#else
       if(auth_product=="" || !STR1_LocalLicenseIsActiveFor(auth_product))
         {
          reason="LOCAL_LICENSE_NOT_ACTIVE_FOR_STRATEGY";
@@ -1501,6 +2052,7 @@ public:
          decision.reason=reason;
          return false;
         }
+#endif
       if(!ValidatePolicy(policy,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_POLICY;
@@ -1600,16 +2152,11 @@ public:
       decision.daily_net_pnl=daily_net;
       if(daily_net<=-policy.max_daily_loss_currency)
         {
-         string halt_error="";
-         if(!PersistAccountHalt(ledger_handle,"DAILY_LOSS_LIMIT_REACHED",halt_error))
-           {
-            reason="DAILY_LOSS_LIMIT_REACHED_AND_PERSISTENT_HALT_FAILED "+halt_error;
-            decision.reason_code=STR1_RISK_LEDGER_UNAVAILABLE;
-            decision.reason=reason;
-            EndTransaction(lock_handle,ledger_handle);
-            return false;
-           }
-         reason="DAILY_NET_PNL_LIMIT_REACHED";
+         // A daily-loss stop blocks new entries for the remainder of this
+         // broker-server day. CalculateDailyNetPnl() re-evaluates from the
+         // next broker day; this is not an emergency account kill switch and
+         // must not create a permanent cross-day lockout.
+         reason="DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY";
          decision.reason_code=STR1_RISK_DAILY_LOSS_LIMIT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
@@ -1618,7 +2165,8 @@ public:
 
       double current_risk=0.0,symbol_risk=0.0,strategy_risk=0.0,margin_used=0.0;
       int open_count=0;
-      if(!MeasureAccountExposure(rows,policy,intent.symbol,intent.strategy_id,
+      if(!MeasureAccountExposure(rows,policy,intent.max_quote_age_seconds,
+                                 intent.symbol,intent.strategy_id,
                                  current_risk,symbol_risk,strategy_risk,
                                  margin_used,open_count,reason))
         {
@@ -1631,14 +2179,6 @@ public:
         }
       decision.account_risk_before=current_risk;
       decision.symbol_risk_before=symbol_risk;
-      if(PositionSelect(intent.symbol))
-        {
-         reason="SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE";
-         decision.reason_code=STR1_RISK_SYMBOL_ALREADY_EXPOSED;
-         decision.reason=reason;
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
       if(open_count>=policy.max_open_positions)
         {
          reason="MAX_OPEN_POSITION_COUNT_REACHED";
@@ -1707,7 +2247,7 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      double available_margin=equity*policy.max_margin_use_percent_equity/100.0-margin_used;
+      double available_margin=policy.reference_equity*policy.max_margin_use_percent_equity/100.0-margin_used;
       double available_risk=MathMin(policy.max_trade_risk_currency,intent.max_risk_account_currency);
       available_risk=MathMin(available_risk,
                              policy.max_total_open_risk_currency-current_risk);
@@ -1752,48 +2292,76 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      double candidate=MathMin(MathMin(intent.requested_volume,policy.max_order_volume_lots),volume_max);
-      candidate=MathFloor(candidate/volume_step+1e-9)*volume_step;
-      int steps=(int)MathFloor((candidate-volume_min)/volume_step+1e-9);
-      if(steps<0 || steps>50000)
+      // The owner-selected lot size is a fixed request, not a target that
+      // the governor may silently reduce. Broker contract limits are authoritative.
+      if(intent.requested_volume>policy.max_order_volume_lots+0.00000001)
         {
-         reason="REQUESTED_VOLUME_BELOW_MINIMUM_OR_SEARCH_BOUND_EXCEEDED";
+         reason="REQUESTED_VOLUME_EXCEEDS_CONFIGURED_ORDER_VOLUME";
+         decision.reason_code=STR1_RISK_INVALID_INTENT;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(intent.requested_volume<volume_min-0.00000001 ||
+         intent.requested_volume>volume_max+0.00000001)
+        {
+         reason="REQUESTED_VOLUME_OUTSIDE_BROKER_MINIMUM_OR_MAXIMUM";
+         decision.reason_code=STR1_RISK_INVALID_INTENT;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      double volume_steps=(intent.requested_volume-volume_min)/volume_step;
+      double nearest_volume=NormalizeDouble(volume_min+MathRound(volume_steps)*volume_step,8);
+      if(!MathIsValidNumber(volume_steps) ||
+         MathAbs(nearest_volume-intent.requested_volume)>volume_step*0.0001)
+        {
+         reason="REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP";
          decision.reason_code=STR1_RISK_INVALID_INTENT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
 
-      double approved_volume=0.0,approved_risk=0.0,approved_margin=0.0;
+      double approved_volume=NormalizeDouble(intent.requested_volume,8);
+      double price_risk=0.0,approved_margin=0.0;
       string calc_reason="";
-      for(int step=steps;step>=0;step--)
+      if(!CalculateStopRisk(order_type,intent.symbol,approved_volume,entry,
+                            intent.stop_loss_price,price_risk,calc_reason))
         {
-         double volume=NormalizeDouble(volume_min+step*volume_step,8);
-         double price_risk=0.0,margin=0.0;
-         if(!CalculateStopRisk(order_type,intent.symbol,volume,entry,
-                               intent.stop_loss_price,price_risk,calc_reason))
-            continue;
-         double costs=(policy.commission_reserve_per_lot+
-                       policy.swap_reserve_per_lot+
-                       policy.slippage_reserve_per_lot+
-                       policy.other_fee_reserve_per_lot)*volume;
-         double risk=price_risk+costs;
-         if(risk>available_risk || risk>policy.max_trade_risk_currency)
-            continue;
-         if(!OrderCalcMargin(order_type,intent.symbol,volume,entry,margin) ||
-            !MathIsValidNumber(margin) || margin<=0.0)
-            continue;
-         if(margin>available_margin)
-            continue;
-         approved_volume=volume;
-         approved_risk=risk;
-         approved_margin=margin;
-         break;
+         reason="REQUESTED_VOLUME_STOP_RISK_CALCULATION_FAILED "+calc_reason;
+         decision.reason_code=STR1_RISK_BROKER_CALCULATION_FAILED;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
         }
-      if(approved_volume<=0.0)
+      double costs=(policy.commission_reserve_per_lot+
+                    policy.swap_reserve_per_lot+
+                    policy.slippage_reserve_per_lot+
+                    policy.other_fee_reserve_per_lot)*approved_volume;
+      double approved_risk=price_risk+costs;
+      if(approved_risk>available_risk || approved_risk>policy.max_trade_risk_currency)
         {
-         reason="BROKER_MINIMUM_VOLUME_EXCEEDS_REMAINING_RISK_OR_MARGIN_BUDGET "+calc_reason;
-         decision.reason_code=(available_margin<=0.0?STR1_RISK_MARGIN_LIMIT:STR1_RISK_TRADE_RISK_LIMIT);
+         reason="REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET";
+         decision.reason_code=(available_risk<policy.max_trade_risk_currency ?
+                               STR1_RISK_TOTAL_RISK_LIMIT : STR1_RISK_TRADE_RISK_LIMIT);
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(!OrderCalcMargin(order_type,intent.symbol,approved_volume,entry,approved_margin) ||
+         !MathIsValidNumber(approved_margin) || approved_margin<=0.0)
+        {
+         reason="REQUESTED_VOLUME_MARGIN_CALCULATION_FAILED";
+         decision.reason_code=STR1_RISK_BROKER_CALCULATION_FAILED;
+         decision.reason=reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(approved_margin>available_margin)
+        {
+         reason="REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_MARGIN_BUDGET";
+         decision.reason_code=STR1_RISK_MARGIN_LIMIT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
          return false;
@@ -1829,7 +2397,7 @@ public:
       decision.calculated_stop_risk=approved_risk;
       decision.reserved_risk=approved_risk;
       decision.required_margin=approved_margin;
-      decision.margin_use_percent_after=100.0*(margin_used+approved_margin)/equity;
+      decision.margin_use_percent_after=100.0*(margin_used+approved_margin)/policy.reference_equity;
       EndTransaction(lock_handle,ledger_handle);
       return true;
      }
@@ -1961,12 +2529,24 @@ public:
       // The actual broker position must be the exact position opened by this
       // reservation. If ownership cannot be proved, block the account.
       bool exact_position=false;
-      if(PositionSelect(intent.symbol))
+      for(int position_index=0;position_index<PositionsTotal();position_index++)
         {
-         exact_position=((ulong)PositionGetInteger(POSITION_IDENTIFIER)==position_id &&
-                         (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number &&
-                         PositionGetInteger(POSITION_TYPE)==
-                           (intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL));
+         ulong position_ticket=PositionGetTicket(position_index);
+         if(position_ticket==0)
+           {
+            reason="POST_FILL_POSITION_ENUMERATION_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==intent.symbol &&
+            (ulong)PositionGetInteger(POSITION_IDENTIFIER)==position_id &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number &&
+            PositionGetInteger(POSITION_TYPE)==
+              (intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+           {
+            exact_position=true;
+            break;
+           }
         }
       if(!exact_position)
         {
@@ -1984,19 +2564,22 @@ public:
       double live_volume=PositionGetDouble(POSITION_VOLUME);
       double live_entry=PositionGetDouble(POSITION_PRICE_OPEN);
       double live_stop=PositionGetDouble(POSITION_SL);
+      double live_take_profit=PositionGetDouble(POSITION_TP);
       double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
       if(!MathIsValidNumber(live_volume) || !MathIsValidNumber(live_entry) ||
-         !MathIsValidNumber(live_stop) || !MathIsValidNumber(tick_size) ||
-         !MathIsValidNumber(volume_step) || live_volume<=0.0 ||
-         live_entry<=0.0 || live_stop<=0.0 || tick_size<=0.0 ||
-         volume_step<=0.0 ||
+         !MathIsValidNumber(live_stop) || !MathIsValidNumber(live_take_profit) ||
+         !MathIsValidNumber(tick_size) || !MathIsValidNumber(volume_step) ||
+         live_volume<=0.0 || live_entry<=0.0 || live_stop<=0.0 ||
+         live_take_profit<=0.0 || tick_size<=0.0 || volume_step<=0.0 ||
+         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<=0.0 ||
          MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
-         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51)
+         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
+         MathAbs(live_take_profit-intent.take_profit_price)>tick_size*0.51)
         {
-         reason="POST_FILL_VOLUME_OR_SERVER_STOP_DOES_NOT_MATCH_APPROVED_INTENT";
+         reason="POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT";
          string halt_error="";
-         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_VOLUME_OR_STOP_MISMATCH",halt_error);
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_VOLUME_OR_SLTP_MISMATCH",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -2074,7 +2657,7 @@ public:
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
          tick.time<=0 || (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>30)
+         (long)TimeTradeServer()-(long)tick.time>intent.max_quote_age_seconds)
         {
          reason="POST_FILL_CURRENT_QUOTE_INVALID_OR_STALE";
          string halt_error="";
@@ -2109,7 +2692,8 @@ public:
 
       double total_risk=0.0,symbol_risk=0.0,strategy_risk=0.0,margin_used=0.0;
       int open_count=0;
-      if(!MeasureAccountExposure(rows,policy,intent.symbol,intent.strategy_id,
+      if(!MeasureAccountExposure(rows,policy,intent.max_quote_age_seconds,
+                                 intent.symbol,intent.strategy_id,
                                  total_risk,symbol_risk,strategy_risk,
                                  margin_used,open_count,reason))
         {
@@ -2125,18 +2709,16 @@ public:
         }
 
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
-      double margin_limit=equity*policy.max_margin_use_percent_equity/100.0;
-      double daily_net=0.0;
+      double margin_limit=policy.reference_equity*policy.max_margin_use_percent_equity/100.0;
       if(!MathIsValidNumber(equity) || equity<=0.0 ||
          !MathIsValidNumber(margin_used) || margin_used<0.0 ||
          !MathIsValidNumber(actual_position_risk) ||
          !MathIsValidNumber(total_risk) ||
          !MathIsValidNumber(symbol_risk) ||
          !MathIsValidNumber(strategy_risk) ||
-         !MathIsValidNumber(margin_limit) ||
-         !CalculateDailyNetPnl(daily_net,calc_reason))
+         !MathIsValidNumber(margin_limit))
         {
-         reason="POST_FILL_ACCOUNT_LIMIT_OR_DAILY_PNL_UNMEASURABLE_"+calc_reason;
+         reason="POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE";
          string halt_error="";
          bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE",halt_error);
          string event_reason="";
@@ -2161,8 +2743,9 @@ public:
          breach="POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN";
       else if(open_count>policy.max_open_positions)
          breach="POST_FILL_MAX_POSITION_COUNT_OVERRUN";
-      else if(daily_net<=-policy.max_daily_loss_currency)
-         breach="POST_FILL_DAILY_LOSS_LIMIT_REACHED";
+      // Daily P&L is a new-entry gate, not an execution-integrity breach.
+      // If it is crossed after this accepted order, keep the protected
+      // position visible/manageable and deny the next entry on the same day.
 
       if(breach!="")
         {
@@ -2193,12 +2776,24 @@ public:
          return false;
         }
       string auth_product=STR1_LocalProductForStrategy(intent.strategy_id);
-      if(MQLInfoInteger(MQL_TESTER) || auth_product=="" ||
-         !STR1_LocalLicenseIsActiveFor(auth_product))
+      if(MQLInfoInteger(MQL_TESTER))
+        {
+         reason="STRATEGY_TESTER_NOT_ALLOWED_FOR_E1_E2_DEMO_EXECUTION";
+         return false;
+        }
+#ifdef STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE
+      if(auth_product=="")
+        {
+         reason="UNKNOWN_STRATEGY_ID";
+         return false;
+        }
+#else
+      if(auth_product=="" || !STR1_LocalLicenseIsActiveFor(auth_product))
         {
          reason="LOCAL_LICENSE_NOT_ACTIVE_FOR_STRATEGY";
          return false;
         }
+#endif
       if(!policy.master_enabled || !ValidatePolicy(policy,reason) ||
          !AccountMatchesPolicy(policy) || decision.policy_id!=policy.policy_id)
         {
@@ -2223,6 +2818,25 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+
+      // Recheck the broker-server daily stop immediately before the adapter
+      // performs OrderCheck/OrderSend. The order is still RESERVED here, so
+      // a hit can be released safely without an emergency HALT.
+      double daily_net=0.0;
+      string daily_reason="";
+      if(!CalculateDailyNetPnl(daily_net,daily_reason))
+        {
+         reason="PRE_SUBMISSION_DAILY_PNL_UNMEASURABLE_"+daily_reason;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(daily_net<=-policy.max_daily_loss_currency)
+        {
+         reason="DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
       int index=FindReservation(rows,intent.intent_id);
       if(index<0 || rows[index].state!=STR1_RESERVATION_RESERVED)
         {

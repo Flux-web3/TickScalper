@@ -64,14 +64,15 @@ private:
              (modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK);
      }
 
-   bool PriceBoundedEntryExecution(const string symbol)
+   bool SupportedEntryExecutionMode(const string symbol,bool &price_bounded)
      {
       long execution=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
-      // E1 v0.1 requires broker-side price confirmation/requote semantics.
-      // Market/Exchange execution can choose a fill price without honoring
-      // the requested price as an enforceable ceiling.
-      return(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
-             execution==SYMBOL_TRADE_EXECUTION_INSTANT);
+      price_bounded=(execution==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                     execution==SYMBOL_TRADE_EXECUTION_INSTANT);
+      // Market execution is supported only with FOK. Its fill price is chosen
+      // by the broker, so the deviation input is a post-fill guard there, not
+      // a guaranteed pre-fill cap. Exchange execution remains unsupported.
+      return(price_bounded || execution==SYMBOL_TRADE_EXECUTION_MARKET);
      }
 
    bool TradePermissions(string &reason)
@@ -98,11 +99,19 @@ private:
          return false;
         }
       string auth_product=STR1_LocalProductForStrategy(intent.strategy_id);
+#ifdef STR1_DEMO_TEST_BUILD_BYPASS_ACCOUNT_LICENSE
+      if(auth_product=="")
+        {
+         reason="UNKNOWN_STRATEGY_ID";
+         return false;
+        }
+#else
       if(auth_product=="" || !STR1_LocalLicenseIsActiveFor(auth_product))
         {
          reason="LOCAL_LICENSE_NOT_ACTIVE_FOR_STRATEGY";
          return false;
         }
+#endif
       datetime now=TimeTradeServer();
       if(!policy.master_enabled ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
@@ -142,9 +151,10 @@ private:
       MqlTick tick;
       double entry=0.0;
       if(!CurrentQuote(intent,policy,tick,entry,reason)) return false;
-      if(!PriceBoundedEntryExecution(intent.symbol))
+      bool price_bounded_execution=false;
+      if(!SupportedEntryExecutionMode(intent.symbol,price_bounded_execution))
         {
-         reason="UNBOUNDED_MARKET_OR_EXCHANGE_EXECUTION_MODE_NOT_SUPPORTED_FOR_E1_V0_1";
+         reason="EXCHANGE_OR_UNKNOWN_ENTRY_EXECUTION_MODE_NOT_SUPPORTED";
          return false;
         }
       if(!FokAllowed(intent.symbol))
@@ -167,11 +177,13 @@ private:
          reason="SYMBOL_CONTRACT_METADATA_INVALID";
          return false;
         }
-      if(decision.approved_volume<volume_min-1e-9 ||
-         MathAbs(decision.approved_volume/volume_step-
-                 MathRound(decision.approved_volume/volume_step))>1e-6)
+      double approved_volume_steps=(decision.approved_volume-volume_min)/volume_step;
+      if(!MathIsValidNumber(decision.approved_volume) ||
+         decision.approved_volume<volume_min-1e-9 ||
+         decision.approved_volume>volume_max+1e-9 ||
+         MathAbs(approved_volume_steps-MathRound(approved_volume_steps))>1e-6)
         {
-         reason="APPROVED_VOLUME_NOT_ON_BROKER_VOLUME_STEP";
+         reason="APPROVED_VOLUME_OUTSIDE_BROKER_RANGE_OR_OFF_VOLUME_STEP";
          return false;
         }
 
@@ -253,10 +265,14 @@ private:
       request.symbol=intent.symbol;
       request.volume=decision.approved_volume;
       request.type=order_type;
-      request.price=entry;
+      // Request/Instant require a broker-confirmable price and deviation.
+      // Market Execution does not require a price; leave it zero and enforce
+      // the configured deviation against the actual fill after confirmation.
+      request.price=(price_bounded_execution ? entry : 0.0);
       request.sl=stop;
       request.tp=intent.take_profit_price;
-      request.deviation=(ulong)policy.max_entry_deviation_points;
+      request.deviation=(price_bounded_execution ?
+                         (ulong)policy.max_entry_deviation_points : 0);
       request.type_filling=ORDER_FILLING_FOK;
       request.type_time=ORDER_TIME_GTC;
       request.comment="S1_"+StringSubstr(intent.intent_id,0,24);
@@ -328,8 +344,18 @@ public:
 
       if(!governor.ValidateReservedIntent(intent,policy,decision,reason))
         {
-         report.state=STR1_EXEC_MANUAL_INTERVENTION;
-         report.reconciliation_note="DURABLE_RESERVATION_VALIDATION_FAILED_NO_ORDER_SENT "+reason;
+         // ValidateReservedIntent runs before OrderCheck/OrderSend. A failed
+         // pre-send gate must not leave a RESERVED row permanently consuming
+         // strategy, position, risk or margin capacity. ReleasePreSend verifies
+         // that no matching live position/order exists before releasing it.
+         string release_reason="";
+         bool released=governor.ReleasePreSend(intent.intent_id,release_reason);
+         report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note=(released?
+                                     "PRE_SUBMISSION_VALIDATION_FAILED_NO_ORDER_SENT_RESERVATION_RELEASED":
+                                     "PRE_SUBMISSION_VALIDATION_FAILED_RESERVATION_RETAINED "+release_reason);
+         if(!released)
+            reason+="; reservation release requires reconciliation: "+release_reason;
          return false;
         }
 
@@ -434,15 +460,35 @@ public:
          reason="CONFIRMATION_RISK_DECISION_INVALID";
          return false;
         }
-      if(!PositionSelect(intent.symbol))
+      ulong observed_magic=0;
+      ENUM_POSITION_TYPE observed_side=POSITION_TYPE_BUY;
+      ulong observed_position_id=0;
+      bool owned_position_found=false;
+      for(int position_index=0;position_index<PositionsTotal();position_index++)
+        {
+         ulong position_ticket=PositionGetTicket(position_index);
+         if(position_ticket==0)
+           {
+            reason="POSITION_ENUMERATION_FAILED_DURING_FILL_CONFIRMATION";
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==intent.symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number &&
+            PositionGetInteger(POSITION_TYPE)==
+              (intent.side==STR1_SIDE_BUY?POSITION_TYPE_BUY:POSITION_TYPE_SELL))
+           {
+            observed_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+            observed_side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+            observed_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+            owned_position_found=true;
+            break;
+           }
+        }
+      if(!owned_position_found)
         {
          reason="POSITION_NOT_VISIBLE_YET";
          return false;
         }
-
-      ulong observed_magic=(ulong)PositionGetInteger(POSITION_MAGIC);
-      ENUM_POSITION_TYPE observed_side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
-      ulong observed_position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
       if(observed_position_id==0)
         {
          reason="POSITION_IDENTIFIER_MISSING_AFTER_FILL";
@@ -487,7 +533,7 @@ public:
    bool CloseOwnedPositionOnce(const string intent_id,const STR1_RiskPolicy &policy,
                                const string symbol,const ulong magic,
                                const ulong position_ticket,const ulong deviation_points,
-                               const int max_spread_points,
+                               const int max_quote_age_seconds,
                                CSTR1AccountRiskGovernor &governor,
                                STR1_ExecutionReport &report,string &reason)
      {
@@ -502,7 +548,7 @@ public:
          return false;
         }
       if(deviation_points>(ulong)policy.max_entry_deviation_points ||
-         max_spread_points<=0 ||
+         max_quote_age_seconds<1 ||
          MQLInfoInteger(MQL_TESTER) ||
          AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
          !TerminalInfoInteger(TERMINAL_CONNECTED) ||
@@ -528,8 +574,10 @@ public:
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          return false;
         }
-      // Emergency close is a risk-reducing action: an owned position remains
-      // closable even if its protective SL has been removed or rejected.
+      // Closing reduces exposure. Never apply the entry spread ceiling to
+      // an exit: a spread expansion must not itself prevent risk reduction.
+      // A fresh, valid quote and broker-supported FOK remain mandatory to
+      // avoid stale-price requests and ambiguous partial close outcomes.
       // A server-side SL remains mandatory for entry and post-fill acceptance.
 
       MqlTick tick;
@@ -539,9 +587,7 @@ public:
          !MathIsValidNumber(point) || point<=0.0 ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
          (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>3 ||
-         !MathIsValidNumber((tick.ask-tick.bid)/point) ||
-         (tick.ask-tick.bid)/point>(double)max_spread_points ||
+         (long)TimeTradeServer()-(long)tick.time>max_quote_age_seconds ||
          !FokAllowed(symbol))
         {
          reason="CLOSE_QUOTE_INVALID_OR_FOK_UNAVAILABLE";
@@ -557,8 +603,14 @@ public:
       request.symbol=symbol;
       request.volume=PositionGetDouble(POSITION_VOLUME);
       request.type=(pos_type==POSITION_TYPE_BUY?ORDER_TYPE_SELL:ORDER_TYPE_BUY);
-      request.price=(pos_type==POSITION_TYPE_BUY?tick.bid:tick.ask);
-      request.deviation=deviation_points;
+      long execution_mode=SymbolInfoInteger(symbol,SYMBOL_TRADE_EXEMODE);
+      bool price_bounded_close=(execution_mode==SYMBOL_TRADE_EXECUTION_REQUEST ||
+                                execution_mode==SYMBOL_TRADE_EXECUTION_INSTANT);
+      // Market Execution ignores price/deviation for TRADE_ACTION_DEAL.
+      // Request/Instant require the current opposite-side quote and deviation.
+      request.price=(price_bounded_close ?
+                     (pos_type==POSITION_TYPE_BUY?tick.bid:tick.ask) : 0.0);
+      request.deviation=(price_bounded_close ? deviation_points : 0);
       request.type_filling=ORDER_FILLING_FOK;
       request.type_time=ORDER_TIME_GTC;
       request.comment="STR1_CLOSE";

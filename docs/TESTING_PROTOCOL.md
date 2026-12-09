@@ -1,79 +1,102 @@
-# TickScalper — Current Testing and Release Protocol
+# TickScalper — current testing protocol
 
-**Status date:** 22 November 2026  
-**Current owner stage:** PR #18 — STR-01 Integrated DEMO Observer v0.1.0  
-**Broker/account:** Tickmill MT5 DEMO only  
-**Instruments:** EURUSD and XAUUSD, each with its exact Market Watch symbol  
-**Mode for the next owner run:** data-only; no candidate, intent or broker order
+**Stage:** controlled owner DEMO algorithmic trading  
+**Account:** dedicated Tickmill-Demo hedging account in one terminal  
+**Symbols:** exact EURUSD and XAUUSD Market Watch symbols  
+**PR:** #19 remains open, draft and unmerged
 
-## 1. Current build boundary
+## 1. Verify the build and remove legacy instances
 
-PR #18 is draft, open and unmerged. The integrated EA reuses the v0.4.2 loss-aware collector and adds fail-closed STR-01 candidate checks plus an E3 mapping to the existing E1/E2 TradeIntent contract. It is still a **read-only observer**:
+Use only the latest successful native MetaEditor build whose manifest source_commit exactly matches the current PR #19 head. Verify 0 compile errors, 0 warnings and matching EX5 SHA-256. Every source correction supersedes the previous EX5.
 
-- No E1 execution adapter or E2 account risk governor is invoked.
-- No OrderSend, OrderCheck, CTrade or position-mutation API is present.
-- The E3 submission switch is compile-time false.
-- `PREPARED_HELD` is local intent evidence only; it is not risk approval or an order.
-- `CAPTURE_ARMED` means recorder-ready only.
+The previous owner log showed the old `TickScalper-DualStrategyDemoEA` running beside the newer `DualStrategyDemoEA`, including on an extra XAUUSD H1 chart. Remove all old instances only after their positions/orders/reservations are reconciled. Never mix old and new binaries.
 
-Use the PR #18 package's `IntegratedEA/STR1_IntegratedDemoObserver.ex5` and the owner runbook bundled with that artifact. Use the current branch's E3 acceptance matrix, not the older matrix copy embedded in the original CI ZIP. The selected artifact's `manifest.json` and `compile-results.json` are authoritative for its source commit, binaries and hashes.
+Attach one current EA to EURUSD and one to XAUUSD in the same terminal/account. No old .set files.
 
-## 2. Immediate owner test — data-only capture
+## 2. Editable owner controls and account-wide risk
 
-Run one chart instance per instrument in the same Tickmill-Demo terminal. Use separate Run IDs and evidence folders.
+All normal trading controls are editable; these are defaults, not EA-defined lot/risk maxima.
 
-1. Download and retain the exact PR #18 artifact. Verify the outer artifact SHA-256 and the inner `TickScalper_MT5_build.zip` SHA-256 against the download record/package documentation. Extract the package.
-2. Copy `IntegratedEA/STR1_IntegratedDemoObserver.ex5` to the terminal data folder `MQL5/Experts/TickScalper/`. Refresh MT5 Navigator.
-3. Attach it to the exact EURUSD Market Watch symbol. Repeat on the exact XAUUSD Market Watch symbol. Do not guess or normalise suffixes.
-4. Set the account inputs exactly:
-   - `InpBrokerProfile = STR1_PROFILE_TICKMILL_DEMO`
-   - `InpAccountServer = STR1_SERVER_TICKMILL_DEMO`
-   - `InpAccountLabel` = Raw Demo or Classic Demo to match the actual account
-   - a unique `InpTesterId` (2–32 chars: letters, digits, underscore, hyphen)
-   - descriptive `InpSessionLabel`, the actual PC timezone label, and truthful OS time-sync status
-5. Keep the data-only inputs:
-   - `InpEvaluateResearchSignals = false`
-   - `InpExpectedInstrumentProfileId = ""`
-   - `InpExpectedSymbol = ""`
-   - all parameter, net-edge, protective-exit, tick-flag review, session, volatility, owner-risk and cost approvals = false
-   - intent magic, volume, stop, target, max risk, max spread and max quote age = zero/default
-6. Keep MT5 Algo Trading OFF and the EA's Allow Algo Trading option unchecked. Do not run E0/E1/E2 probes as part of this capture. Do not place manual orders.
-7. Allow the capture to complete and detach cleanly. Record terminal build, exact symbol, account/server profile labels, tester/run IDs, date/time, source commit and EX5 SHA. Confirm no order, deal or position was created.
+| Control | Default | Scope |
+|---|---:|---|
+| Requested entry volume | 0.01 lots | Exact request; broker min/max/step apply |
+| Risk per trade | 0.25% | Saved equity reference |
+| Daily loss stop | 10.00% | Saved equity reference; broker-server day |
+| Maximum margin use | 4.00% | Saved equity reference |
+| Maximum open positions | 4 | Account positions plus active EA reservations |
+| Total open risk | 1.00% | All account positions and active reservations |
+| Per-symbol risk | 0.75% | Account-wide, including manual/other-EA positions |
+| Per-strategy risk | 0.75% | Attributed through EA reservations |
+| Spread / deviation / quote age | 50 / 5 points / 3 sec | Editable |
+| Order-intent lifetime | 10 sec | Editable |
+| Position-confirmation timeout | 3 sec | Editable; asynchronous, non-blocking polling |
+| Management timer | 500 ms | Editable; 100 ms minimum, lower uses more CPU |
+| Unconfirmed-submission grace | 60 sec | Editable; minimum 30 sec before history-reviewed recovery |
 
-Do not enable research evaluation to test whether the EA loads. Candidate mode requires exact symbol/profile identity, calibrated approvals, a post-arm live quote, clean collector data and all session/volatility/exposure/cooldown gates.
+The requested lot is accepted exactly or denied; it is never silently resized. Manual/other-EA positions contribute to total/per-symbol risk, margin and account-wide position count. Any pending account order or existing position without measurable protected stop risk blocks new entries.
 
-## 3. Evidence required for each instrument
+At the prior saved reference equity of $100, the default 0.25% per-trade allowance was $0.25. The prior log estimated 0.01-lot stop risk at about $3–$4 on XAUUSD and about $0.40 on EURUSD. The EA recalculates from the current requested lot and stop; a 0.05-lot request still needs a budget that can cover its actual stop.
 
-Preserve the following original files from `MQL5/Files/TickScalper/STR1_INTEGRATED_DEMO_EA_v0.1.0/`:
+## 3. Shared policy changes
 
-1. `raw_quotes`
-2. `ontick_callbacks`
-3. `poll_log`
-4. `run_events`
-5. `feature_samples`
-6. `symbol_snapshot`
-7. `run_summary`
+The shared policy binds lot size, cash-risk percentages, margin, position count, combined risk, costs and entry deviation. Margin use is calculated against saved equity. To change shared values:
 
-Also include the complete MT5 Experts log covering attach through detach, saved EA `.set` inputs, a short test-notes file, and a screenshot showing the exact chart symbol and final state. Preserve one run folder per instrument. Do not edit, rename or merge the seven CSVs. Redact account numbers, personal identifiers, IP addresses and local device paths from shared screenshots/logs.
+1. Account flat; no positions, pending orders or active reservations.
+2. MT5 global Algo Trading OFF and Allow DEMO Trading OFF on both charts.
+3. Enter identical shared values on both charts.
+4. On one chart only, turn Apply Updated Risk Settings ON, reinitialise and confirm RISK POLICY APPLIED.
+5. Turn the apply checkbox OFF and reinitialise the first chart; then reinitialise the second with identical values and all one-time checkboxes OFF.
 
-The run is **not PASS** merely because the EA attaches or displays ARMED. Require a clean final run summary, complete streams, no unresolved collector/recovery/queue/write fault, and zero orders/deals/positions. Keep failed or incomplete captures as evidence; do not repair or relabel them.
+Apply preserves saved equity. Reset Risk Reference to Current Equity deliberately changes it and has the same flat-account/master-OFF requirements.
 
-Upload each run separately using the E3 evidence section in [docs/GITHUB_WORKFLOW.md](GITHUB_WORKFLOW.md). Do not place two instruments or multiple runs in one folder.
+## 4. Broker execution compatibility and post-fill checks
 
-## 4. Ordered acceptance after data-only runs
+At attach, check BROKER SYMBOL PREFLIGHT on both charts. Both must report `entry_compatible=YES`.
 
-1. Review each instrument's quote flags, Bid/Ask consistency, collector/callback age, cursor continuity, duplicates/gaps, queues, flush and final reconciliation.
-2. Replay exact-profile Tickmill-Demo EURUSD and XAUUSD data chronologically; keep instrument profiles and datasets separate.
-3. Run the compiled E3 synthetic bridge probe in owner MT5, then test post-arm quote scheduling, held-intent telemetry and two-chart same-symbol lease contention under controlled conditions.
-4. Separately complete E0 negative preflight and supervised DEMO BUY/SELL → acknowledgement/fill → initial server-side SL → close → flat History reconciliation.
-5. Separately complete E1/E2 native terminal ledger, restart/crash, concurrency, duplicate/ambiguous outcome, risk-boundary and HALT/CLEAR tests.
-6. Freeze per-instrument parameters and validate executable-side costs, net edge, protective exits and chronological out-of-sample performance.
-7. Only after all prerequisites pass may a separate submission-capable DEMO integration be designed and reviewed. It must request E2 risk admission before E1 execution.
+- **Request/Instant + FOK:** deviation is checked before submission and after fill.
+- **Market + explicit FOK symbol flag:** supported. The broker chooses the fill, so deviation is not guaranteed before execution. The EA checks quote drift before submission, then actual fill deviation and risk after position visibility.
+- **Market without FOK, Exchange or unknown mode:** blocked.
 
-Each stage requires its own exact build/hash and owner evidence. A pass in one track does not close another.
+Each strategy's fill confirmation is non-blocking and has a separate pending record. The EA polls on incoming ticks and the editable timer. An expired timeout or integrity error becomes UNKNOWN/HALT; no blind retry is made.
 
-## 5. Stop and release rules
+The governor verifies actual broker position identity, volume, entry deviation, stop risk, margin, and both server-side SL and TP. If SL/TP mismatch is reported, do not assume the position is protected; inspect it immediately and manually close it if either level is absent or wrong. For other failures, follow the specific reason code. The EA does not auto-liquidate UNKNOWN positions.
 
-Stop and retain evidence on wrong broker/server/account mode, unsupported symbol, stale quote, collector recovery fault, incomplete cursor, queue/file failure or INVALID/INCOMPLETE summary. Do not manually delete terminal lease variables. After an abnormal stop, verify no same-symbol instance remains, fully close/restart MT5 and reattach only after restart.
+Market close requests omit price/deviation (not used for Market Execution). Request/Instant close requests use the current opposite-side quote and configured deviation. All closes still require fresh quote, permissions and FOK. The entry spread ceiling does not block risk-reducing exits.
 
-No LIVE execution, community distribution, 48-hour pilot or profitability claim is approved. Tickmill DEMO evidence cannot establish live slippage or live fill quality.
+## 5. Recover an orphaned SUBMITTED/UNKNOWN reservation
+
+If terminal restart/EA removal occurred after SUBMITTED but before a position ID was saved, the durable reservation remains active. When the position manager detects this orphan, it automatically latches the shared account HALT, blocking new entries from both strategies on both charts. Do not delete ledger files or manually remove the reservation.
+
+1. Turn MT5 global Algo Trading OFF and Allow DEMO Trading OFF on both charts.
+2. Wait at least the grace period (60 seconds default) after the original request. Review broker positions, working orders and full broker history for the affected symbol and Magic Number.
+3. On the affected symbol chart only, enable **Reconcile Unconfirmed Submissions** and reinitialise. This scans both STR-01 and STR-02 Magic Numbers for that symbol.
+4. Read each detailed reason. A live position or matching deal causes the EA to bind the position ID and keep the reservation active; manually close or allow verified SL/TP to close it, then wait for FLAT HISTORY RECONCILED.
+5. A no-fill reservation is released only when no matching live position/order/deal exists after the grace and the owner confirms history review, or a rejected/cancelled/expired historical order has unchanged remaining volume. Ambiguous or unavailable history stays active.
+6. Turn the checkbox OFF and reinitialise. Repeat on the other chart only if it shows an unresolved reservation.
+
+ACTION_COMPLETE means the scan ran, not necessarily that a reservation was released. Read the reason. This action does not clear persistent HALT. After every no-fill reservation has been released and any found position is flat, clear HALT separately using the procedure in Section 6.
+
+## 6. Daily stop versus emergency HALT
+
+Daily P&L uses the broker-server day, trading deal profit/costs and current floating losses across account positions. Floating gains do not offset realised losses; an older overnight floating loss can trigger the stop early. The stop blocks new entries for the remainder of the day and is recalculated after rollover. It does not close existing positions or create a persistent HALT.
+
+Persistent HALT is separate and requires manual resolution. Clear it only after the cause is resolved, the account is flat, no pending orders remain and every reservation is RELEASED. Turn global Algo Trading and both chart master switches OFF; use Clear Persistent Emergency Halt on one chart only, confirm success, turn the checkbox OFF and reinitialise both charts.
+
+## 7. Algorithmic permissions and test sequence
+
+New entries require:
+1. Allow DEMO Trading ON on both charts.
+2. Allow Algo Trading checked in both EA properties.
+3. MT5 global Algo Trading ON.
+4. Broker Costs Reviewed ON after entering a realistic combined commission/swap/fee/slippage reserve.
+5. Tickmill-Demo, hedging, FOK compatibility, fresh quote, entry spread, stop, risk, margin and shared-policy checks pass.
+
+Run in order: STR-01 alone, STR-02 alone, then both together. No signal is not a failed order. STR-02 waits for the next newly completed M1 candle after attach/restart. Do not force trades, duplicate orders or retry uncertain outcomes.
+
+## 8. Evidence and stop conditions
+
+Save both Experts logs, both .set files, chart/Inputs screenshots, exact symbols, MT5 build, source commit and EX5 SHA-256. For each trade record order/deal/position IDs, requested/filled lots, entry/exit prices, SL/TP, costs, slippage, exit reason and final state. Redact account numbers before sharing.
+
+Stop new entries on UNKNOWN, persistent HALT, missing/incorrect protection, stale quote, ownership mismatch or unreconciled trade. Keep the EA attached while positions or unresolved operations remain. CI tests are not broker-terminal evidence.
+
+**Release boundary:** owner DEMO only. LIVE execution, community distribution and profitability claims are not approved.

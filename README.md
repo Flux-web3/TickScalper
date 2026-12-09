@@ -1,42 +1,40 @@
 # TickScalper
 
-Native MetaTrader 5 / MQL5 tick-scalping research and execution-validation project for EURUSD and XAUUSD.
+MT5 strategy research and controlled DEMO execution for EURUSD and XAUUSD.
 
-## Current workstream — 2 December 2026
+## Current stage
 
-**Next owner action:** validate the new **STR-01 Integrated DEMO Observer v0.1.0** in Tickmill-Demo, data-only mode, separately on EURUSD and XAUUSD.
+PR #19 contains the private owner-test EA with independently switchable STR-01 and STR-02 strategies using a shared account-risk governor and execution adapter.
 
-- [PR #18 — Integrated DEMO EA](https://github.com/Flux-web3/TickScalper/pull/18) is draft, open and unmerged.
-- The EA is read-only. It records/reconciles market data and can prepare local `PREPARED_HELD` intent evidence only after separate research approvals. It has no OrderSend/CTrade path and cannot open, modify or close broker positions.
-- `CAPTURE_ARMED` / `ARMED` refers only to the recorder. It is not trading permission.
-- Before the EA starts, users must enter their MT5 login in `InpAuthorizedAccountNumber`. It must match the connected account and one of the seven owner-approved IDs embedded in the build; no account numbers are listed in public documentation.
-- First owner runs must use `InpEvaluateResearchSignals=false`, blank expected symbol/profile, all approvals false and zero/default intent fields. No candidate or intent should be generated.
-- The exact installation steps and settings are in [the owner terminal runbook](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/OWNER_TERMINAL_RUNBOOK.md); current gates are in the [E3 acceptance matrix](src/STR1_INTEGRATED_DEMO_EA_v0.1.0/STR1_INTEGRATED_DEMO_ACCEPTANCE_MATRIX.md). Use the latest successful PR #18 artifact; its README, runbook and matrix are packaged together.
+- [PR #19](https://github.com/Flux-web3/TickScalper/pull/19) remains open, draft and unmerged.
+- Test only on one dedicated **Tickmill-Demo hedging account** in one MT5 terminal.
+- Follow the [owner guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md) and [current testing protocol](docs/TESTING_PROTOCOL.md).
 
-## Current architecture
+## Editable trading controls
 
-| Track | Responsibility | Current boundary |
-|---|---|---|
-| STR-01 v0.4.2 observer | Historical/read-only data collection | Separate observer lineage; not the new integrated EA |
-| E0 | Mechanical DEMO order harness | Independent execution lifecycle validation |
-| E1/E2 | Shared execution adapter and account risk governor | Independent runtime and risk acceptance still required |
-| STR-01 candidate | Tick-momentum signal evaluation | Research candidate; not independently execution-capable |
-| E3 Integrated DEMO EA | Data collection, candidate gating and local held-intent telemetry | Tickmill-Demo only; non-submitting |
+**0.01 lots is the default, not an EA maximum.** The exact requested lot is checked against the broker's minimum, maximum and volume step. The EA never silently resizes it. An order is denied when that exact size exceeds the selected per-trade, total, symbol or strategy risk budget, cost reserve, or available margin.
 
-The E3 observer reuses the loss-aware collection pipeline and connects the candidate to the typed E1/E2 TradeIntent contract, but it does **not** invoke E1 or E2. Submission is compile-time disabled. Do not merge the boundaries or transfer test results between separate builds.
+Risk percentages, daily loss, margin use, open-position count, total/symbol/strategy risk, spread, deviation, quote age, order lifetime, position-confirmation timeout, management timer and strategy parameters are editable. The saved equity reference anchors percentage-based cash limits.
 
-## Build and evidence rules
+Account exposure is measured account-wide. Manual and other-EA positions contribute to total/per-symbol risk, used margin and the position count. Any pending account order or unprotected/unmeasurable existing position blocks new entries until reconciled. STR-01 and STR-02 can hold separate positions on one symbol on a hedging account, but each strategy can have only one active reservation per symbol.
 
-The latest allowlisted build passed 120/120 source-policy tests and compiled all five MetaEditor targets with 0 errors / 0 warnings. For every owner run, use the exact artifact's `manifest.json` and `compile-results.json` as the authority for source commit, checked-out commit, CI run, compiler version, EX5 SHA-256 values and package file hashes. Binaries from different artifacts are not interchangeable. The current allowlisted owner package is available from the latest successful [PR #18 build run](https://github.com/Flux-web3/TickScalper/actions/workflows/compile-mt5-native.yml). The pre-allowlist artifact 14674731999 must not be distributed. Save a local copy of the selected package.
+## Execution and recovery
 
-A successful CI compile or source-policy suite is not owner-terminal runtime acceptance, a broker-fill result, a market replay, a profitability claim or release approval. See the [testing protocol](docs/TESTING_PROTOCOL.md) for the ordered gates and [evidence upload workflow](docs/GITHUB_WORKFLOW.md) for evidence handling.
+- Request/Instant entries use FOK and enforce the configured deviation before submission.
+- Market Execution entries are supported only when the symbol explicitly supports FOK. The broker chooses the fill price; deviation is checked after the fill, not guaranteed before it.
+- Post-fill confirmation is non-blocking. Each strategy has its own pending-confirmation state; checks run on incoming ticks and the editable management timer. Default timeout is 3 seconds.
+- Position/strategy management timer defaults to **500 ms** and is editable down to 100 ms. Faster intervals use more terminal CPU.
+- The EA verifies the actual broker-attached SL and TP against the requested levels. If either is missing or wrong, the trade becomes UNKNOWN/HALT. Do not assume it is protected; inspect the live position and close it manually if protection is absent or incorrect.
+- A Market fill outside the configured deviation or risk budget becomes UNKNOWN/HALT. The EA does **not** auto-close or normally manage an uncertain fill; manually reconcile/close it, or let verified broker-side protection close it.
+- Entry spread does not block a risk-reducing close. Closes still require a fresh quote, permissions and FOK.
+- The daily-loss stop blocks new entries for the remainder of the broker-server day. It is separate from a persistent execution-integrity HALT and does not close existing positions.
 
-## Release boundary
+A guarded **Reconcile Unconfirmed Submissions** input recovers SUBMITTED/UNKNOWN reservations with no position ID after a configurable grace period (60 seconds default). Detection of an orphaned submission automatically latches the shared account HALT, blocking both strategies on both charts. The recovery checks live positions/orders and broker deal/order history. It releases only a reviewed no-fill reservation; a found position/deal remains reserved until flat-history reconciliation is complete. Clearing the persistent HALT is separate and requires every reservation RELEASED and the account flat.
 
-- No LIVE execution.
-- No community distribution or 48-hour community pilot.
-- No profitability, win-rate, latency or execution-quality claims beyond the evidence actually collected.
-- Do not enable research candidate evaluation until profile-specific data quality, parameter set, net-edge model, protective-exit model, cost model, session/regime and owner-risk references have been approved.
-- Keep evidence separate by broker, account mode, exact instrument and Run ID. Preserve original CSV/log bytes and redact account/device identifiers before sharing.
+## Ledger and release boundary
 
-Historical observer and execution work remains documented in the project's versioned Notion archive and Git history. Dated snapshots are not current operating instructions unless explicitly linked from this README.
+The ledger no longer has a fixed 50,000-intent cutoff. It grows dynamically and fails closed on memory allocation, file-read, file-write or corruption errors. The append-only history is replayed during transactions, so very large files can increase RAM use and processing time; tested archival/compaction is still needed for sustained high-volume production. FILE_COMMON locking coordinates MT5 processes on one host, not separate computers/VPS hosts.
+
+Orders require Allow DEMO Trading ON on both charts, **Allow Algo Trading** checked on both EA instances, MT5 global Algo Trading ON, reviewed broker costs, and all account/quote/stop/risk/margin checks passing.
+
+A successful compile and source tests do not prove broker fills, close lifecycle, live slippage or profitability. **LIVE use, community distribution and profitability claims are not approved.**
