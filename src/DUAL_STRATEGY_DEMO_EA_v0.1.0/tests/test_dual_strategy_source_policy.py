@@ -337,11 +337,60 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("input int    InpPositionConfirmationTimeoutSeconds=3;", self.expert)
         self.assertIn("InpPositionConfirmationTimeoutSeconds<1", self.expert)
         manager = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
-        self.assertIn("confirmation_timeout_ms=(ulong)InpPositionConfirmationTimeoutSeconds*1000", manager)
-        self.assertIn("GetTickCount64()-confirmation_started_ms>=confirmation_timeout_ms", manager)
-        self.assertIn("Sleep(100)", manager)
-        self.assertNotIn("attempt<10", manager)
+        self.assertIn("InpPositionConfirmationTimeoutSeconds=3", self.expert)
+        self.assertIn("pending.active=true", manager)
+        self.assertIn("pending.started_ms=GetTickCount64()", manager)
+        self.assertNotIn("while(true)", manager)
+        self.assertNotIn("Sleep(", manager)
+        poll = self.expert.split("void CheckPendingTradeConfirmation", 1)[1].split("void CheckPendingTradeConfirmations", 1)[0]
+        self.assertIn("InpPositionConfirmationTimeoutSeconds", poll)
+        self.assertIn("ConfirmPositionVisible", poll)
+        self.assertIn("GetTickCount64()", poll)
+        self.assertIn("MarkUnknown", poll)
+        self.assertIn("EnableMasterKillSwitch", poll)
+        self.assertNotIn("Sleep(", poll)
         self.assertIn("position confirmation timeout=%d sec", self.expert)
+        tick = self.expert.split("void OnTick", 1)[1].split("void OnTimer", 1)[0]
+        timer = self.expert.split("void OnTimer", 1)[1]
+        self.assertIn("CheckPendingTradeConfirmations()", tick)
+        self.assertIn("CheckPendingTradeConfirmations()", timer)
+
+    def test_unconfirmed_submission_recovery_is_history_gated_and_cannot_force_clear_a_live_order(self):
+        recovery = self.governor.split("bool ReconcileUnconfirmedSubmission", 1)[1].split("bool LoadBoundPolicyReferenceEquity", 1)[0]
+        for required in (
+            "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
+            "grace_seconds<30",
+            "PositionsTotal()",
+            "OrdersTotal()",
+            "HistorySelect(",
+            "HistoryDealsTotal()",
+            "HistoryOrdersTotal()",
+            "VerifyFlatHistory(",
+            "NO_FILL_RELEASE",
+            "ORDER_VOLUME_INITIAL",
+            "ORDER_VOLUME_CURRENT",
+            "ORDER_STATE",
+        ):
+            self.assertIn(required, recovery)
+        self.assertIn("UNCONFIRMED_RECOVERY_HISTORY_UNAVAILABLE", recovery)
+        self.assertIn("LIVE_ORDER_FOUND_RESERVATION_MUST_REMAIN_ACTIVE", recovery)
+        self.assertIn("HISTORICAL_ORDER_STATE_OR_REMAINING_VOLUME_DOES_NOT_PROVE_NO_FILL", recovery)
+        parser = self.governor.split('else if(action=="NO_FILL_RELEASE")', 1)[1].split('else', 1)[0]
+        self.assertIn("STR1_RESERVATION_SUBMITTED", parser)
+        self.assertIn("STR1_RESERVATION_UNKNOWN", parser)
+        self.assertIn("rows[index].position_identifier!=0", parser)
+
+    def test_owner_recovery_input_is_single_action_master_off_and_surfaces_orphaned_reservations(self):
+        self.assertIn("input bool   InpReconcileUnconfirmedSubmissions=false;", self.expert)
+        self.assertIn("input int    InpUnconfirmedSubmissionGraceSeconds=60;", self.expert)
+        self.assertIn("InpUnconfirmedSubmissionGraceSeconds<30", self.expert)
+        self.assertIn("maintenance_actions>1", self.expert)
+        self.assertIn("g_governor.ReconcileUnconfirmedSubmission(", self.expert)
+        self.assertIn("InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)", self.expert)
+        self.assertIn("UNCONFIRMED SUBMISSION RECONCILIATION", self.expert)
+        manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
+        self.assertIn("reservation.position_identifier==0", manager)
+        self.assertIn("UNCONFIRMED SUBMISSION REQUIRES RECONCILIATION", manager)
 
 
 if __name__ == "__main__":
