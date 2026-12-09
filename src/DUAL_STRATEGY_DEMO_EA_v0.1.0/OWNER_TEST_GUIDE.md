@@ -86,7 +86,7 @@ The shared ledger uses MT5 `FILE_COMMON` files and coordinates instances in the 
 
 ## 5. Account policy migration and one-time maintenance
 
-This revision changes the shared policy ID/fingerprint to v0.1.2. A previously saved v0.1.1 policy binding will require a one-time rebind. A rebind is allowed only when:
+The active shared policy ID is `TS_DUAL_DEMO_V012` (revision v0.1.2). A previously saved V011 / v0.1.1 binding requires a one-time rebind. A rebind is allowed only when:
 - the MT5 global Algo Trading button is OFF;
 - this chart's Allow DEMO Trading switch is OFF;
 - the account has no live positions or pending orders; and
