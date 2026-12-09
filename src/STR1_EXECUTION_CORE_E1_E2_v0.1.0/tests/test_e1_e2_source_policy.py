@@ -263,6 +263,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
             self.assertIn(token, close)
         self.assertNotIn("POSITION_SL", close)
         self.assertNotIn("POSITION_PROTECTION_MISSING_ESCALATE", close)
+        self.assertIn("SYMBOL_TRADE_EXEMODE", close)
+        self.assertIn("price_bounded_close", close)
+        self.assertIn("(price_bounded_close ? deviation_points : 0)", close)
+        self.assertIn("(price_bounded_close ?", close)
         validate = GOVERNOR.split("bool ValidateVisiblePosition", 1)[1].split("bool ValidateSubmittedIntent", 1)[0]
         self.assertNotIn("POSITION_SL", validate)
 
