@@ -29,7 +29,7 @@ Account exposure is measured account-wide. Manual and other-EA positions contrib
 - Entry spread does not block a risk-reducing close. Closes still require a fresh quote, permissions and FOK.
 - The daily-loss stop blocks new entries for the remainder of the broker-server day. It is separate from a persistent execution-integrity HALT and does not close existing positions.
 
-A guarded **Reconcile Unconfirmed Submissions** input recovers SUBMITTED/UNKNOWN reservations with no position ID after a configurable grace period (60 seconds default). It checks live positions/orders and broker deal/order history. It releases only a reviewed no-fill reservation; a found position/deal remains reserved until flat-history reconciliation is complete. This is separate from clearing the persistent HALT.
+A guarded **Reconcile Unconfirmed Submissions** input recovers SUBMITTED/UNKNOWN reservations with no position ID after a configurable grace period (60 seconds default). Detection of an orphaned submission automatically latches the shared account HALT, blocking both strategies on both charts. The recovery checks live positions/orders and broker deal/order history. It releases only a reviewed no-fill reservation; a found position/deal remains reserved until flat-history reconciliation is complete. Clearing the persistent HALT is separate and requires every reservation RELEASED and the account flat.
 
 ## Ledger and release boundary
 
