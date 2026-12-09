@@ -244,7 +244,9 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "observed_position_id"):
             self.assertIn(token, block)
         filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
-        for token in ("POSITION_SL", "POSITION_VOLUME", "POSITION_PRICE_OPEN",
+        for token in ("POSITION_SL", "POSITION_TP", "POSITION_VOLUME", "POSITION_PRICE_OPEN",
+                      "live_take_profit", "intent.take_profit_price",
+                      "POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT",
                       "POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
                       "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
                       "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
