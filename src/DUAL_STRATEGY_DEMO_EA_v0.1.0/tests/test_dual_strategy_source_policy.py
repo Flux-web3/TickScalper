@@ -49,37 +49,59 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("will NEVER exceed 0.01", self.expert)
         self.assertNotIn("policy.max_order_volume_lots>0.01", self.governor)
 
-    def test_all_account_risk_caps_are_owner_inputs_not_compile_time_constants(self):
+    def test_ordinary_owner_controls_are_limited_to_basic_trading_and_cost_review(self):
         for declaration in (
-            "input double InpTotalOpenRiskPercent=1.00;",
-            "input double InpPerSymbolRiskPercent=0.75;",
-            "input double InpPerStrategyRiskPercent=0.75;",
-            "input double InpMaxMarginUsePercent=4.00;",
-            "input int    InpMaxOpenPositions=4;",
+            "input bool   InpAllowDemoTrading=false;",
+            "input bool   InpEnableSTR01=true;",
+            "input bool   InpEnableSTR02=true;",
+            "input double InpEntryVolumeLots=0.01;",
+            "input double InpRiskPerTradePercent=0.25;",
+            "input double InpDailyLossLimitPercent=10.00;",
+            "input bool   InpBrokerCostsReviewed=false;",
+            "input double InpTradingCostReservePerLot=0.0;",
+            "input bool   InpApplyUpdatedRiskSettings=false;",
+            "input bool   InpResetRiskReferenceToCurrentEquity=false;",
+            "input bool   InpClearPersistentEmergencyHalt=false;",
+            "input bool   InpReconcileUnconfirmedSubmissions=false;",
         ):
             self.assertIn(declaration, self.expert)
-        self.assertNotIn("policy.max_margin_use_percent_equity>4.0", self.governor)
-        self.assertNotIn("policy.max_open_positions>4", self.governor)
-        self.assertNotIn("InpMaxMarginUsePercent>4.0", self.expert)
-        self.assertNotIn("InpMaxOpenPositions>4", self.expert)
 
-    def test_execution_and_strategy_thresholds_are_editable(self):
+    def test_account_risk_and_execution_limits_are_internal_presets(self):
+        for declaration in (
+            "const double InpMaxMarginUsePercent=30.00;",
+            "const int    InpMaxOpenPositions=8;",
+            "const double InpTotalOpenRiskPercent=20.00;",
+            "const double InpPerSymbolRiskPercent=20.00;",
+            "const double InpPerStrategyRiskPercent=20.00;",
+            "const int    InpMaxDeviationPoints=5;",
+            "const int    InpMaxSpreadPoints=50;",
+            "const int    InpMaxQuoteAgeSeconds=3;",
+            "const int    InpOrderIntentLifetimeSeconds=10;",
+            "const int    InpPositionConfirmationTimeoutSeconds=5;",
+            "const int    InpManagementTimerIntervalMilliseconds=500;",
+            "const int    InpUnconfirmedSubmissionGraceSeconds=60;",
+        ):
+            self.assertIn(declaration, self.expert)
+            self.assertNotIn("input "+declaration.removeprefix("const "), self.expert)
+
+    def test_strategy_parameters_are_internal_presets(self):
         names = (
-            "InpMaxDeviationPoints", "InpMaxSpreadPoints", "InpMaxQuoteAgeSeconds",
             "InpTickBufferCapacity", "InpSTR01LookbackChanges", "InpSTR01ATRPeriod",
             "InpSTR01MinDisplacementTicks", "InpSTR01MinDirectionalPersistence",
             "InpSTR01MaxSpreadTicks", "InpSTR01MaxIntertickGapMs",
             "InpSTR01MaxFeatureHorizonMs", "InpSTR01CooldownSeconds",
-            "InpSTR01StopATRMultiple", "InpSTR01TargetATRMultiple",
-            "InpSTR01MaxHoldMinutes", "InpSTR02LookbackM1Bars",
-            "InpSTR02MinImpulseATR", "InpSTR02MinDirectionalEfficiency",
-            "InpSTR02UseSessionFilter", "InpSTR02SessionStartHour",
-            "InpSTR02SessionEndHour", "InpSTR02CooldownSeconds",
-            "InpSTR02StopATRMultiple", "InpSTR02TargetATRMultiple",
-            "InpSTR02MaxHoldMinutes", "InpOrderIntentLifetimeSeconds",
+            "InpSTR01StopATRMultiple", "InpSTR01TargetATRMultiple", "InpSTR01MaxHoldMinutes",
+            "InpSTR02LookbackM1Bars", "InpSTR02MinImpulseATR",
+            "InpSTR02MinDirectionalEfficiency", "InpSTR02UseSessionFilter",
+            "InpSTR02SessionStartHour", "InpSTR02SessionEndHour",
+            "InpSTR02CooldownSeconds", "InpSTR02StopATRMultiple",
+            "InpSTR02TargetATRMultiple", "InpSTR02MaxHoldMinutes",
         )
         for name in names:
-            self.assertIn("input ", self.expert[self.expert.index(name)-30:self.expert.index(name)+len(name)+2])
+            start=self.expert.index(name)
+            declaration=self.expert[max(0,start-30):start+len(name)+2]
+            self.assertIn("const ", declaration)
+            self.assertNotIn("input ", declaration)
 
     def test_no_old_hidden_ceiling_remains_in_active_order_governor(self):
         for forbidden in (
@@ -128,11 +150,11 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("SymbolInfoTick(_Symbol,tick)", builder)
 
     def test_order_intent_lifetime_is_editable(self):
-        self.assertIn("input int    InpOrderIntentLifetimeSeconds=10;", self.expert)
+        self.assertIn("const int    InpOrderIntentLifetimeSeconds=10;", self.expert)
         self.assertIn("intent.expires_at=now+InpOrderIntentLifetimeSeconds;", self.expert)
 
     def test_str01_atr_period_is_editable_and_not_artificially_capped(self):
-        self.assertIn("input int    InpSTR01ATRPeriod=14;", self.expert)
+        self.assertIn("const int    InpSTR01ATRPeriod=14;", self.expert)
         self.assertIn("CalculateATR(_Symbol,InpSTR01ATRPeriod,atr)", self.expert)
         self.assertIn("if(period<2)", self.expert)
         self.assertNotIn("period>100", self.expert)
@@ -312,10 +334,10 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertNotIn("margin_limit=equity*policy.max_margin_use_percent_equity", self.governor)
 
     def test_position_limit_panel_is_explicitly_account_wide_and_source_version_matches_package(self):
-        self.assertIn("InpMaxOpenPositions=4;      // Maximum total account positions", self.expert)
+        self.assertIn("const int    InpMaxOpenPositions=8;", self.expert)
         self.assertIn("PositionsTotal()", self.expert)
         self.assertIn("Position cap (incl. active reservations)", self.expert)
-        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.2", self.expert)
+        self.assertIn("TickScalper Dual Strategy DEMO EA v0.1.3", self.expert)
         self.assertIn("now-opened_at>(long)max_hold_minutes*60", self.expert)
 
     def test_pre_submission_rechecks_daily_loss_and_does_not_create_persistent_halt(self):
@@ -340,10 +362,10 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS", release)
 
     def test_fill_visibility_timeout_is_owner_configurable_not_a_fixed_one_second_cap(self):
-        self.assertIn("input int    InpPositionConfirmationTimeoutSeconds=3;", self.expert)
+        self.assertIn("const int    InpPositionConfirmationTimeoutSeconds=5;", self.expert)
         self.assertIn("InpPositionConfirmationTimeoutSeconds<1", self.expert)
         manager = self.expert.split("void TryOpenStrategyTrade", 1)[1].split("void ManageStrategyPosition", 1)[0]
-        self.assertIn("InpPositionConfirmationTimeoutSeconds=3", self.expert)
+        self.assertIn("InpPositionConfirmationTimeoutSeconds=5", self.expert)
         self.assertIn("pending.active=true", manager)
         self.assertIn("pending.started_ms=GetTickCount64()", manager)
         self.assertNotIn("while(true)", manager)
@@ -388,7 +410,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
 
     def test_owner_recovery_input_is_single_action_master_off_and_surfaces_orphaned_reservations(self):
         self.assertIn("input bool   InpReconcileUnconfirmedSubmissions=false;", self.expert)
-        self.assertIn("input int    InpUnconfirmedSubmissionGraceSeconds=60;", self.expert)
+        self.assertIn("const int    InpUnconfirmedSubmissionGraceSeconds=60;", self.expert)
         self.assertIn("InpUnconfirmedSubmissionGraceSeconds<30", self.expert)
         self.assertIn("maintenance_actions>1", self.expert)
         self.assertIn("g_governor.ReconcileUnconfirmedSubmission(", self.expert)
@@ -407,7 +429,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("UNCONFIRMED SUBMISSION REQUIRES ACCOUNT HALT AND RECONCILIATION", manager)
 
     def test_management_timer_is_editable_and_no_longer_fixed_to_one_second(self):
-        self.assertIn("input int    InpManagementTimerIntervalMilliseconds=500;", self.expert)
+        self.assertIn("const int    InpManagementTimerIntervalMilliseconds=500;", self.expert)
         self.assertIn("InpManagementTimerIntervalMilliseconds<100", self.expert)
         self.assertIn("EventSetMillisecondTimer(InpManagementTimerIntervalMilliseconds)", self.expert)
         self.assertNotIn("EventSetTimer(1)", self.expert)
