@@ -2560,19 +2560,22 @@ public:
       double live_volume=PositionGetDouble(POSITION_VOLUME);
       double live_entry=PositionGetDouble(POSITION_PRICE_OPEN);
       double live_stop=PositionGetDouble(POSITION_SL);
+      double live_take_profit=PositionGetDouble(POSITION_TP);
       double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
       if(!MathIsValidNumber(live_volume) || !MathIsValidNumber(live_entry) ||
-         !MathIsValidNumber(live_stop) || !MathIsValidNumber(tick_size) ||
-         !MathIsValidNumber(volume_step) || live_volume<=0.0 ||
-         live_entry<=0.0 || live_stop<=0.0 || tick_size<=0.0 ||
-         volume_step<=0.0 ||
+         !MathIsValidNumber(live_stop) || !MathIsValidNumber(live_take_profit) ||
+         !MathIsValidNumber(tick_size) || !MathIsValidNumber(volume_step) ||
+         live_volume<=0.0 || live_entry<=0.0 || live_stop<=0.0 ||
+         live_take_profit<=0.0 || tick_size<=0.0 || volume_step<=0.0 ||
+         !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<=0.0 ||
          MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
-         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51)
+         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
+         MathAbs(live_take_profit-intent.take_profit_price)>tick_size*0.51)
         {
-         reason="POST_FILL_VOLUME_OR_SERVER_STOP_DOES_NOT_MATCH_APPROVED_INTENT";
+         reason="POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT";
          string halt_error="";
-         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_VOLUME_OR_STOP_MISMATCH",halt_error);
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_VOLUME_OR_SLTP_MISMATCH",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
