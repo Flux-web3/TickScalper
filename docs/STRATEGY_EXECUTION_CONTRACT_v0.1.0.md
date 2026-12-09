@@ -79,3 +79,8 @@ Persistent HALT is reserved for serious execution/reconciliation errors, includi
 - No broker-terminal fills, slippage, profitability or LIVE behavior is proven by CI.
 
 PR #19 remains open, draft and unmerged. Current scope is private owner testing on a dedicated Tickmill-Demo hedging account. LIVE execution, community distribution and profitability claims are not approved.
+
+
+## Entry quote freshness and event scheduling
+
+New order submissions are attempted only from the chart-symbol `OnTick` event. The millisecond timer remains responsible for STR-02 closed-M1-bar signal refresh, pending fill confirmation, shared policy refresh and open-position management; it must not submit entries using a cached quote. `TryOpenStrategyTrade` fetches the current symbol quote and preserves the configured maximum quote age. The log distinguishes quote retrieval failure, invalid bid/ask/timestamp, negative age/clock skew, and a quote older than the allowed age. The age guard is not relaxed to increase trade frequency.
