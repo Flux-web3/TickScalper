@@ -2632,7 +2632,9 @@ public:
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
-         PrintFormat("POST-FILL EXECUTION QUALITY HALT: strategy=%s symbol=%s side=%s reference=%.*f actual=%.*f signed_deviation=%.2f adverse_deviation=%.2f allowed=%.2f points. Account new entries are halted; this identified, protected position remains eligible for normal trailing and risk-reducing exits.",
+         // Keep the former diagnostic label as a compatibility alias for
+         // existing owner log filters. The actual test is now adverse-only.
+         PrintFormat("POST-FILL EXECUTION QUALITY HALT: reason=POST_FILL_ADVERSE_PRICE_DEVIATION_OVERRUN legacy_reason=POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION strategy=%s symbol=%s side=%s reference=%.*f actual=%.*f signed_deviation=%.2f adverse_deviation=%.2f allowed=%.2f points. Account new entries are halted; this identified, protected position remains eligible for normal trailing and risk-reducing exits.",
                      intent.strategy_id,intent.symbol,
                      (intent.side==STR1_SIDE_BUY ? "BUY" : "SELL"),
                      (int)SymbolInfoInteger(intent.symbol,SYMBOL_DIGITS),reference_price,
