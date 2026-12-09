@@ -279,32 +279,30 @@ jobs:
           "STR1_INTEGRATED_EA_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
           $dualExpert = "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Experts/DualStrategyDemoEA.mq5"
-          $dualStrategy = "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Include/STR1/Strategy/STR1_SessionMomentum.mqh"
           $dualIncludeRoot = "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/TickScalper"
           $dualExecutionRoot = "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
           $dualFeature = Join-Path $dualIncludeRoot "Features\FeatureEngine.mqh"
           $dualTickBuffer = Join-Path $dualIncludeRoot "MarketData\TickBuffer.mqh"
+          $dualQuoteCursor = Join-Path $dualIncludeRoot "MarketData\QuoteCursor.mqh"
           $dualTickMomentum = Join-Path $dualIncludeRoot "Strategies\TickMomentum.mqh"
-          foreach ($required in @($dualExpert,$dualStrategy,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualTickMomentum)) {
+          foreach ($required in @($dualExpert,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum)) {
             if (-not (Test-Path $required)) { throw "Dual-strategy DEMO EA dependency missing: $required" }
           }
           $dualExpertTarget = Join-Path $mql5Root "Experts\TickScalper"
-          $dualStrategyTarget = Join-Path $mql5Root "Include\STR1\Strategy"
           $dualAccessTarget = Join-Path $mql5Root "Include\STR1\Access"
           $dualExecutionTarget = Join-Path $mql5Root "Include\STR1\Execution"
           $dualFeatureTarget = Join-Path $mql5Root "Include\TickScalper\Features"
           $dualMarketTarget = Join-Path $mql5Root "Include\TickScalper\MarketData"
           $dualTickStrategyTarget = Join-Path $mql5Root "Include\TickScalper\Strategies"
-          New-Item -ItemType Directory -Force $dualExpertTarget,$dualStrategyTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,build-artifacts/DualStrategyEA | Out-Null
+          New-Item -ItemType Directory -Force $dualExpertTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,build-artifacts/DualStrategyEA | Out-Null
           Copy-Item $dualExpert (Join-Path $dualExpertTarget "DualStrategyDemoEA.mq5") -Force
-          Copy-Item $dualStrategy $dualStrategyTarget -Force
           Copy-Item $localLicense $dualAccessTarget -Force
           Copy-Item "$dualExecutionRoot\*.mqh" $dualExecutionTarget -Force
           Copy-Item $dualFeature $dualFeatureTarget -Force
-          Copy-Item $dualTickBuffer $dualMarketTarget -Force
+          Copy-Item $dualTickBuffer,$dualQuoteCursor $dualMarketTarget -Force
           Copy-Item $dualTickMomentum $dualTickStrategyTarget -Force
-          Copy-Item $dualExpert,$dualStrategy build-artifacts/DualStrategyEA/ -Force
-          Copy-Item $localLicense,"$dualExecutionRoot\*.mqh",$dualFeature,$dualTickBuffer,$dualTickMomentum build-artifacts/DualStrategyEA/ -Force
+          Copy-Item $dualExpert build-artifacts/DualStrategyEA/ -Force
+          Copy-Item $localLicense,"$dualExecutionRoot\*.mqh",$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum build-artifacts/DualStrategyEA/ -Force
           Copy-Item "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/README.md","src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md" build-artifacts/DualStrategyEA/ -Force
           "DUAL_STRATEGY_EA_PRESENT=true" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
