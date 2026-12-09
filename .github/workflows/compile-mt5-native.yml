@@ -1,5 +1,5 @@
 name: TickScalper Native MetaEditor Build
-# Native rebuild after full dual-strategy and E2 daily-loss source audit.
+# Native rebuild and manifest refresh for current source plus operational docs.
 
 on:
   push:
@@ -16,6 +16,13 @@ on:
       - "src/STR1_STRATEGY_CANDIDATE_v0.1.0/**"
       - "src/STR1_INTEGRATED_DEMO_EA_v0.1.0/**"
       - "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/**"
+      - "README.md"
+      - "docs/README.md"
+      - "docs/TESTING_PROTOCOL.md"
+      - "docs/DEMO_EXECUTION_TEST_PLAN_v0.1.0.md"
+      - "docs/STRATEGY_EXECUTION_CONTRACT_v0.1.0.md"
+      - "docs/EXECUTION_CORE_E1_E2_SPEC_v0.1.0.md"
+      - "docs/GITHUB_WORKFLOW.md"
       - "tools/tickscalper_license/**"
       - ".github/workflows/compile-mt5-native.yml"
 
