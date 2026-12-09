@@ -101,6 +101,7 @@ struct SStrategySignal
    int      direction;
    datetime signal_time;
    long     source_tick_time_msc;
+   ulong    source_quote_sequence;
    string   reason;
   };
 
@@ -289,6 +290,7 @@ void ClearStrategySignal(SStrategySignal &signal,const string reason)
    signal.atr=0.0;
    signal.signal_time=0;
    signal.source_tick_time_msc=0;
+   signal.source_quote_sequence=0;
    signal.reason=reason;
   }
 
@@ -698,6 +700,7 @@ void EvaluateSTR01(void)
    g_str01_signal.direction=(g_str01_core_decision.direction==STR1_BUY ? 1 : -1);
    g_str01_signal.signal_time=TimeTradeServer();
    g_str01_signal.source_tick_time_msc=g_latest_tick.time_msc;
+   g_str01_signal.source_quote_sequence=g_quote_sequence;
    g_str01_signal.reason="STR01_TICK_IMPULSE_CANDIDATE";
   }
 
@@ -833,6 +836,7 @@ void EvaluateSTR02(void)
       g_str02_signal.direction=g_str02_setup_direction;
          g_str02_signal.signal_time=TimeTradeServer();
       g_str02_signal.source_tick_time_msc=g_latest_tick.time_msc;
+      g_str02_signal.source_quote_sequence=g_quote_sequence;
       g_str02_signal.reason="STR02_TICK_PULLBACK_CONTINUATION_CANDIDATE";
       ResetSTR02TickSetup();
       return;
@@ -992,8 +996,9 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    MqlTick tick=g_latest_tick;
    long signal_age_msc=tick.time_msc-signal.source_tick_time_msc;
    if(tick.time<=0 || tick.time_msc<=0 ||
-      signal.source_tick_time_msc<=0 || signal_age_msc<0 ||
-      signal_age_msc>InpMaxEntryQuoteAgeMs ||
+      signal.source_tick_time_msc<=0 || signal.source_quote_sequence==0 ||
+      signal.source_quote_sequence!=g_quote_sequence ||
+      signal_age_msc<0 || signal_age_msc>InpMaxEntryQuoteAgeMs ||
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
       tick.bid<=0.0 || tick.ask<=tick.bid)
      {
