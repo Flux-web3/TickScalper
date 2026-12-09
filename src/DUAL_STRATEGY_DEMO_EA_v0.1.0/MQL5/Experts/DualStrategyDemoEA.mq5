@@ -101,6 +101,7 @@ struct SStrategySignal
    int      direction;
    double   atr; // Retained in the execution contract; tick strategies do not use bar ATR.
    datetime signal_time;
+   long     source_tick_time_msc;
    string   reason;
   };
 
@@ -136,6 +137,10 @@ SPendingTradeConfirmation g_str02_pending_confirmation;
 
 MqlTick g_tick_copy[];
 MqlTick g_latest_tick;
+MqlTick g_live_snapshot;
+int g_tick_batch_start=0;
+int g_tick_batch_count=0;
+bool g_tick_feed_fault_latched=false;
 string g_tick_feed_error="";
 ulong g_last_tick_callback_us=0;
 ulong g_last_str01_entry_local_ms=0;
@@ -284,6 +289,7 @@ void ClearStrategySignal(SStrategySignal &signal,const string reason)
    signal.direction=0;
    signal.atr=0.0;
    signal.signal_time=0;
+   signal.source_tick_time_msc=0;
    signal.reason=reason;
   }
 
@@ -464,6 +470,14 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
   {
    accepted_bidask_ticks=0;
    reason="";
+   g_tick_batch_start=0;
+   g_tick_batch_count=0;
+   if(g_tick_feed_fault_latched)
+     {
+      reason="TICK_PROCESSING_FAULT_LATCHED_REINITIALISE_REQUIRED";
+      return(false);
+     }
+
    MqlTick latest;
    ZeroMemory(latest);
    ResetLastError();
@@ -512,9 +526,9 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
             return(false);
            }
          if(capacity>InpMaxTickCopyCapacity/2)
-         capacity=InpMaxTickCopyCapacity;
-      else
-         capacity*=2;
+            capacity=InpMaxTickCopyCapacity;
+         else
+            capacity*=2;
          continue;
         }
       if(copied<0)
@@ -530,12 +544,30 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
       return(false);
      }
 
-   // Do not commit a partial history response. The final history record must
-   // exactly match the live symbol snapshot that triggered this callback.
+   // Do not commit a partial history response. The final record must exactly
+   // match the terminal's current symbol snapshot for this collection cycle.
    if(!Str1SameTick(g_tick_copy[copied-1],latest))
      {
       reason="COPY_TICKS_RANGE_NOT_CAUGHT_UP_TO_LIVE_SNAPSHOT";
       return(false);
+     }
+
+   long previous_msc=(long)from_msc;
+   for(int i=0;i<copied;i++)
+     {
+      long tick_msc=g_tick_copy[i].time_msc;
+      if(tick_msc<(long)from_msc || tick_msc>(long)to_msc || tick_msc<previous_msc)
+        {
+         reason="TICK_RANGE_BOUNDS_OR_ORDER_VIOLATION";
+         return(false);
+        }
+      previous_msc=tick_msc;
+      string validation=Str1RawValidation(g_tick_copy[i],0);
+      if(validation!="OK")
+        {
+         reason="TICK_HISTORY_RAW_VALIDATION_"+validation;
+         return(false);
+        }
      }
 
    int matched=0;
@@ -552,46 +584,80 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
      }
 
    for(int i=matched;i<copied;i++)
+      if((g_tick_copy[i].flags & (uint)(TICK_FLAG_BID|TICK_FLAG_ASK))!=0)
+         accepted_bidask_ticks++;
+
+   g_tick_batch_start=matched;
+   g_tick_batch_count=copied;
+   g_live_snapshot=latest;
+   return(true);
+  }
+
+bool ProcessFreshTickBatch(const int expected_bidask_ticks,string &reason)
+  {
+   reason="";
+   int accepted=0;
+   bool have_str01_candidate=false;
+   bool have_str02_candidate=false;
+   SStrategySignal latest_str01_candidate;
+   SStrategySignal latest_str02_candidate;
+
+   for(int i=g_tick_batch_start;i<g_tick_batch_count;i++)
      {
-      string validation=Str1RawValidation(g_tick_copy[i],0);
-      if(validation!="OK")
-        {
-         reason="TICK_HISTORY_RAW_VALIDATION_"+validation;
-         return(false);
-        }
       int ordinal=-1;
       if(!g_tick_cursor.Append(g_tick_copy[i],ordinal))
         {
-         reason="TICK_HISTORY_CURSOR_APPEND_FAILED";
+         g_tick_feed_fault_latched=true;
+         reason="TICK_HISTORY_CURSOR_APPEND_FAILED_AFTER_PARTIAL_BATCH";
          return(false);
         }
+
       uint quote_flags=(uint)(TICK_FLAG_BID|TICK_FLAG_ASK);
-      if((g_tick_copy[i].flags & quote_flags)!=0)
+      if((g_tick_copy[i].flags & quote_flags)==0)
+         continue;
+
+      if(!g_tick_buffer.Add(g_tick_copy[i]))
         {
-         if(!g_tick_buffer.Add(g_tick_copy[i]))
-           {
-            reason="TICK_FEATURE_BUFFER_APPEND_FAILED";
-            return(false);
-           }
-         accepted_bidask_ticks++;
-         g_quote_sequence++;
-         g_latest_tick=g_tick_copy[i];
+         g_tick_feed_fault_latched=true;
+         reason="TICK_FEATURE_BUFFER_APPEND_FAILED_AFTER_PARTIAL_BATCH";
+         return(false);
+        }
+      accepted++;
+      g_quote_sequence++;
+      g_latest_tick=g_tick_copy[i];
+
+      // Replay each accepted quote in the exact history order. This is
+      // important when multiple ticks were coalesced into a single OnTick.
+      EvaluateSTR01();
+      EvaluateSTR02();
+
+      if(g_str01_signal.active)
+        {
+         latest_str01_candidate=g_str01_signal;
+         have_str01_candidate=true;
+        }
+      if(g_str02_signal.active)
+        {
+         latest_str02_candidate=g_str02_signal;
+         have_str02_candidate=true;
         }
      }
 
-   if(accepted_bidask_ticks>0)
+   if(accepted!=expected_bidask_ticks)
      {
-      // The live snapshot and the final accepted Bid/Ask tick must agree.
-      if(!Str1SameTick(g_latest_tick,latest))
-        {
-         reason="LATEST_ACCEPTED_QUOTE_DIFFERS_FROM_LIVE_SNAPSHOT";
-         return(false);
-        }
-      g_tick_feed_error="";
-      return(true);
+      g_tick_feed_fault_latched=true;
+      reason="TICK_BATCH_QUOTE_COUNT_CHANGED_DURING_PROCESSING";
+      return(false);
      }
-   g_latest_tick=latest;
-   reason="NO_NEW_BIDASK_RECORDS";
+
+   // Submit against the freshest current quote, not an intermediate event
+   // from the replay. Signal age is checked separately in the entry routine.
+   g_latest_tick=g_live_snapshot;
+   if(have_str01_candidate)
+      g_str01_signal=latest_str01_candidate;
+   if(have_str02_candidate)
+      g_str02_signal=latest_str02_candidate;
+
    return(true);
   }
 
@@ -628,6 +694,7 @@ void EvaluateSTR01(void)
    g_str01_signal.direction=(g_str01_core_decision.direction==STR1_BUY ? 1 : -1);
    g_str01_signal.atr=0.0;
    g_str01_signal.signal_time=TimeTradeServer();
+   g_str01_signal.source_tick_time_msc=g_latest_tick.time_msc;
    g_str01_signal.reason="STR01_TICK_IMPULSE_CANDIDATE";
   }
 
@@ -763,6 +830,7 @@ void EvaluateSTR02(void)
       g_str02_signal.direction=g_str02_setup_direction;
       g_str02_signal.atr=0.0;
       g_str02_signal.signal_time=TimeTradeServer();
+      g_str02_signal.source_tick_time_msc=g_latest_tick.time_msc;
       g_str02_signal.reason="STR02_TICK_PULLBACK_CONTINUATION_CANDIDATE";
       ResetSTR02TickSetup();
       return;
@@ -920,12 +988,15 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return; // One position per strategy and symbol.
 
    MqlTick tick=g_latest_tick;
+   long signal_age_msc=tick.time_msc-signal.source_tick_time_msc;
    if(tick.time<=0 || tick.time_msc<=0 ||
+      signal.source_tick_time_msc<=0 || signal_age_msc<0 ||
+      signal_age_msc>InpMaxEntryQuoteAgeMs ||
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
       tick.bid<=0.0 || tick.ask<=tick.bid)
      {
       SetTradingStatusThrottled("ENTRY_QUOTE_INVALID_"+strategy_id,
-                                strategy_id+" entry blocked: the accepted live Bid/Ask snapshot is invalid.",
+                                strategy_id+" entry blocked: the accepted live Bid/Ask snapshot is invalid or the tick signal became stale before submission.",
                                 2000);
       return;
      }
