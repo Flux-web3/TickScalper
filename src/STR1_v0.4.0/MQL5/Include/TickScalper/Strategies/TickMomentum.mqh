@@ -16,6 +16,7 @@ struct SSTR1Config
    double min_directional_persistence;
    double max_spread_ticks;
    long   max_intertick_gap_ms;
+   long   max_lookback_elapsed_ms;
   };
 
 struct SSTR1Decision
@@ -58,6 +59,12 @@ public:
       if(features.max_intertick_gap_ms>config.max_intertick_gap_ms)
         {
          decision.reason="INTERTICK_GAP_GATE";
+         return;
+        }
+      if(config.max_lookback_elapsed_ms>0 &&
+         features.lookback_elapsed_ms>config.max_lookback_elapsed_ms)
+        {
+         decision.reason="FEATURE_HORIZON_GATE";
          return;
         }
       if(features.spread_ticks>config.max_spread_ticks)
