@@ -1,6 +1,6 @@
 //+------------------------------------------------------------------+
-//| TickScalper Dual Strategy DEMO EA v0.1.4                         |
-//| STR-01 + STR-02 independent trading; Tickmill DEMO / hedging only |
+//| TickScalper Tick-Driven Dual DEMO EA v0.1.5                      |
+//| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
 #property version   "1.005"
@@ -99,7 +99,6 @@ struct SStrategySignal
   {
    bool     active;
    int      direction;
-   double   atr; // Retained in the execution contract; tick strategies do not use bar ATR.
    datetime signal_time;
    long     source_tick_time_msc;
    string   reason;
@@ -697,7 +696,6 @@ void EvaluateSTR01(void)
      }
    g_str01_signal.active=true;
    g_str01_signal.direction=(g_str01_core_decision.direction==STR1_BUY ? 1 : -1);
-   g_str01_signal.atr=0.0;
    g_str01_signal.signal_time=TimeTradeServer();
    g_str01_signal.source_tick_time_msc=g_latest_tick.time_msc;
    g_str01_signal.reason="STR01_TICK_IMPULSE_CANDIDATE";
@@ -833,8 +831,7 @@ void EvaluateSTR02(void)
      {
       g_str02_signal.active=true;
       g_str02_signal.direction=g_str02_setup_direction;
-      g_str02_signal.atr=0.0;
-      g_str02_signal.signal_time=TimeTradeServer();
+         g_str02_signal.signal_time=TimeTradeServer();
       g_str02_signal.source_tick_time_msc=g_latest_tick.time_msc;
       g_str02_signal.reason="STR02_TICK_PULLBACK_CONTINUATION_CANDIDATE";
       ResetSTR02TickSetup();
@@ -903,7 +900,7 @@ bool RefreshSharedRiskPolicy(void)
      }
    if(legacy_policy)
      {
-      SetTradingStatus("The saved risk policy is an older format. Reset the risk reference once while flat, with master trading OFF.");
+      SetTradingStatus("The saved risk policy is an older format. Rebind the account policy while flat, with this chart entry switch and MT5 global Algo Trading OFF.");
       return(false);
      }
    if(binding_exists &&
@@ -1666,7 +1663,7 @@ int OnInit(void)
          g_maintenance_action_message="Emergency halt NOT cleared: "+reason+
                                       ". Resolve the cause, flatten all positions/orders and reconcile all EA reservations first.";
       else
-         g_maintenance_action_message="Emergency halt cleared. Turn OFF Clear Persistent Emergency Halt and reinitialise both charts before enabling trading.";
+         g_maintenance_action_message="Emergency halt cleared. Turn OFF Clear Persistent Emergency Halt and reinitialise every chart instance before enabling entries.";
       PrintFormat("EMERGENCY HALT MAINTENANCE: %s",g_maintenance_action_message);
      }
 
@@ -1722,7 +1719,7 @@ int OnInit(void)
       else
         {
          risk_policy_rebound=true;
-         g_policy_update_message="Risk settings applied. Turn OFF both one-time checkboxes and reinitialise both charts before trading.";
+         g_policy_update_message="Account policy applied. Turn OFF both one-time maintenance checkboxes and reinitialise every chart instance before enabling entries.";
          PrintFormat("ACCOUNT POLICY APPLIED: saved equity reference=%.2f %s; shared daily stop=%.2f%%; shared cost reserve=%.2f %s/lot. Chart-local volume/risk settings do not require a rebind.",
                      g_policy.reference_equity,g_currency,InpAccountDailyLossLimitPercent,
                      InpTradingCostReservePerLot,g_currency);
