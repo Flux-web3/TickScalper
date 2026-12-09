@@ -74,7 +74,7 @@ A Market fill outside allowed deviation/risk, or any post-fill identity/protecti
 
 ## 5. Recover an unconfirmed submission with no position ID
 
-Use this only when the ledger says **SUBMITTED/UNKNOWN** but no broker position ID was saved, usually after terminal restart or removal during confirmation. It is not a force-clear.
+Use this only when the ledger says **SUBMITTED/UNKNOWN** but no broker position ID was saved, usually after terminal restart or removal during confirmation. When the manager detects this state, it automatically latches the shared account HALT. That blocks both strategies on both charts until reconciliation and a separate HALT-clear action. It is not a force-clear.
 
 1. Turn MT5 global Algo Trading OFF and Allow DEMO Trading OFF on both charts.
 2. Wait at least the configured grace period (60 seconds default) after the original request. Review the broker's current positions, active orders and full account history for the affected symbol/Magic Number.
@@ -84,13 +84,13 @@ Use this only when the ledger says **SUBMITTED/UNKNOWN** but no broker position 
 6. The reservation is released as a no-fill only when the account has no matching live position/order and the broker history plus your explicit review confirms no fill, or a rejected/cancelled/expired order has unchanged remaining volume. If history is unavailable, partial or ambiguous, the reservation stays active.
 7. Turn **Reconcile Unconfirmed Submissions** OFF and reinitialise. Repeat on the other symbol chart only if its own log shows an unresolved reservation.
 
-The success text **ACTION_COMPLETE** means the recovery scan ran; it does not always mean the reservation was released. Read the detailed reason. This action does not clear a persistent HALT.
+The success text **ACTION_COMPLETE** means the recovery scan ran; it does not always mean the reservation was released. Read the detailed reason. The scan does not clear persistent HALT. After a no-fill reservation is released, clear the account HALT separately using the flat-account procedure below.
 
 ## 6. Daily stop versus persistent HALT
 
 The daily P&L window uses the broker-server day and includes closed trading P&L/costs plus current floating losses across the account. Floating gains do not offset realised losses, so an older overnight loss can trigger the daily stop early. Reaching the threshold blocks new entries for the rest of that broker day; it does not close existing positions or create a persistent HALT.
 
-A persistent HALT is for serious execution/reconciliation defects. Clear it only after the cause is resolved, the account is flat, no orders remain and every reservation is RELEASED. Turn global Algo Trading and both chart master switches OFF; use **Clear Persistent Emergency Halt** on one chart only, confirm success, turn it OFF and reinitialise both charts.
+A persistent HALT is for serious execution/reconciliation defects, including an orphaned SUBMITTED/UNKNOWN reservation with no position ID. It blocks new entries for both strategies. Clear it only after the cause is resolved, the account is flat, no orders remain and every reservation is RELEASED. Turn global Algo Trading and both chart master switches OFF; use **Clear Persistent Emergency Halt** on one chart only, confirm success, turn it OFF and reinitialise both charts.
 
 ## 7. Enable and test
 
