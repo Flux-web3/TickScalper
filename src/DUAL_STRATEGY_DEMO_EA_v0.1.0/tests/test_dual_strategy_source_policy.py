@@ -427,6 +427,13 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("if(KillSwitchExists())", activate)
         self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE", activate)
 
+    def test_active_nonblocking_confirmation_is_not_mistaken_for_a_terminal_orphan(self):
+        manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
+        self.assertIn("SPendingTradeConfirmation &pending", manager[:400])
+        self.assertIn("pending.active && pending.intent.intent_id==reservation.intent_id", manager)
+        self.assertLess(manager.index("pending.active && pending.intent.intent_id==reservation.intent_id"),
+                        manager.index("EnableMasterKillSwitch("))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
