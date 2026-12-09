@@ -91,6 +91,21 @@ struct SStrategySignal
    string   reason;
   };
 
+struct SPendingTradeConfirmation
+  {
+   bool               active;
+   string             strategy_id;
+   ulong              magic_number;
+   int                direction;
+   double             stop_loss;
+   double             take_profit;
+   ulong              started_ms;
+   ulong              last_poll_ms;
+   STR1_TradeIntent   intent;
+   STR1_RiskPolicy    policy;
+   STR1_RiskDecision  decision;
+  };
+
 CSTR1AccountRiskGovernor g_governor;
 CSTR1ExecutionAdapter    g_adapter;
 STR1_RiskPolicy          g_policy;
@@ -102,6 +117,8 @@ SSTR1Decision            g_str01_core_decision;
 SSTR2Signal              g_str02_decision;
 SStrategySignal          g_str01_signal;
 SStrategySignal          g_str02_signal;
+SPendingTradeConfirmation g_str01_pending_confirmation;
+SPendingTradeConfirmation g_str02_pending_confirmation;
 
 string g_company="";
 string g_server="";
@@ -630,8 +647,16 @@ bool RefreshSharedRiskPolicy(void)
 void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           const SStrategySignal &signal,
                           const double stop_multiple,const double target_multiple,
-                          const int cooldown_seconds,datetime &last_entry)
+                          const int cooldown_seconds,datetime &last_entry,
+                          SPendingTradeConfirmation &pending)
   {
+   if(pending.active)
+     {
+      SetTradingStatusThrottled("FILL_CONFIRMATION_PENDING_"+strategy_id,
+                                strategy_id+" entry is waiting for broker position confirmation. No second entry will be sent for this strategy/symbol.",
+                                30000);
+      return;
+     }
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
       g_maintenance_action_message!="")
      {
@@ -801,43 +826,72 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      }
 
    last_entry=now;
-   ulong position_identifier=0;
-   bool visible=false;
-   ulong confirmation_started_ms=GetTickCount64();
-   ulong confirmation_timeout_ms=(ulong)InpPositionConfirmationTimeoutSeconds*1000;
-   while(true)
-     {
-      if(g_adapter.ConfirmPositionVisible(intent,g_policy,decision,g_governor,
-                                          position_identifier,reason))
-        {
-         visible=true;
-         break;
-        }
-      if(reason!="POSITION_NOT_VISIBLE_YET")
-         break;
-      if(GetTickCount64()-confirmation_started_ms>=confirmation_timeout_ms)
-         break;
-      // Polling cadence is a technical refresh interval; the wait duration is
-      // owner-configurable and does not weaken any post-fill validation.
-      Sleep(100);
-     }
+   pending.active=true;
+   pending.strategy_id=strategy_id;
+   pending.magic_number=magic;
+   pending.direction=signal.direction;
+   pending.stop_loss=stop_loss;
+   pending.take_profit=take_profit;
+   pending.started_ms=GetTickCount64();
+   pending.last_poll_ms=0;
+   pending.intent=intent;
+   pending.policy=g_policy;
+   pending.decision=decision;
+   PrintFormat("%s ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec",
+               strategy_id,intent.intent_id,InpPositionConfirmationTimeoutSeconds);
+  }
 
-   if(!visible)
+void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
+  {
+   if(!pending.active)
+      return;
+
+   ulong now_ms=GetTickCount64();
+   if(pending.last_poll_ms>0 && now_ms>=pending.last_poll_ms &&
+      now_ms-pending.last_poll_ms<100)
+      return;
+   pending.last_poll_ms=now_ms;
+
+   ulong position_identifier=0;
+   string reason="";
+   if(g_adapter.ConfirmPositionVisible(pending.intent,pending.policy,
+                                       pending.decision,g_governor,
+                                       position_identifier,reason))
      {
-      string state_reason="";
-      g_governor.MarkUnknown(intent.intent_id,state_reason);
-      string halt_reason="";
-      g_governor.EnableMasterKillSwitch("DUAL_EA_FILL_CONFIRMATION_NOT_COMPLETED",halt_reason);
-      PrintFormat("%s FILL REQUIRES MANUAL RECONCILIATION intent=%s reason=%s halt=%s",
-                  strategy_id,intent.intent_id,reason,halt_reason);
+      PrintFormat("%s POSITION CONFIRMED intent=%s symbol=%s side=%s magic=%I64u position_id=%I64u lots=%.2f SL=%.*f TP=%.*f",
+                  pending.strategy_id,pending.intent.intent_id,_Symbol,
+                  (pending.direction>0 ? "BUY" : "SELL"),
+                  pending.magic_number,position_identifier,
+                  pending.decision.approved_volume,
+                  _Digits,pending.stop_loss,_Digits,pending.take_profit);
+      pending.active=false;
+      SetTradingStatus("");
       return;
      }
 
-   PrintFormat("%s POSITION CONFIRMED intent=%s symbol=%s side=%s magic=%I64u position_id=%I64u lots=%.2f SL=%.*f TP=%.*f",
-               strategy_id,intent.intent_id,_Symbol,
-               (signal.direction>0 ? "BUY" : "SELL"),magic,position_identifier,
-               decision.approved_volume,_Digits,stop_loss,_Digits,take_profit);
-   SetTradingStatus("");
+   ulong timeout_ms=(ulong)InpPositionConfirmationTimeoutSeconds*1000;
+   ulong elapsed_ms=(now_ms>=pending.started_ms ? now_ms-pending.started_ms : 0);
+   if(reason=="POSITION_NOT_VISIBLE_YET" && elapsed_ms<timeout_ms)
+      return;
+
+   string state_reason="",halt_reason="";
+   bool unknown_saved=g_governor.MarkUnknown(pending.intent.intent_id,
+                                              state_reason,position_identifier);
+   bool halt_saved=g_governor.EnableMasterKillSwitch(
+                      "DUAL_EA_FILL_CONFIRMATION_NOT_COMPLETED",halt_reason);
+   PrintFormat("%s FILL REQUIRES MANUAL RECONCILIATION intent=%s position_id=%I64u reason=%s unknown_saved=%s state_reason=%s halt_saved=%s halt_reason=%s",
+               pending.strategy_id,pending.intent.intent_id,position_identifier,
+               (reason!="" ? reason : "POSITION_CONFIRMATION_TIMEOUT"),
+               (unknown_saved ? "true" : "false"),state_reason,
+               (halt_saved ? "true" : "false"),halt_reason);
+   pending.active=false;
+   SetTradingStatus(pending.strategy_id+" fill is UNKNOWN and the account is HALTED. Keep broker-side SL/TP in place and reconcile the position/history manually; do not retry.");
+  }
+
+void CheckPendingTradeConfirmations(void)
+  {
+   CheckPendingTradeConfirmation(g_str01_pending_confirmation);
+   CheckPendingTradeConfirmation(g_str02_pending_confirmation);
   }
 
 void ManageStrategyPosition(const string strategy_id,const ulong magic,
@@ -968,6 +1022,8 @@ int OnInit(void)
    g_maintenance_action_message="";
    g_status_throttle_key="";
    g_status_throttle_last_ms=0;
+   ZeroMemory(g_str01_pending_confirmation);
+   ZeroMemory(g_str02_pending_confirmation);
    string input_error="";
    if(!ValidInputs(input_error))
      {
@@ -1197,6 +1253,12 @@ void OnDeinit(const int reason)
    EventKillTimer();
    g_initialised=false;
    Comment("");
+   if(g_str01_pending_confirmation.active || g_str02_pending_confirmation.active)
+      PrintFormat("EA REMOVED WITH UNCONFIRMED SUBMISSION: STR1=%s intent=%s; STR2=%s intent=%s. Reconcile broker order/deal history before clearing the durable reservation.",
+                  (g_str01_pending_confirmation.active ? "YES" : "NO"),
+                  g_str01_pending_confirmation.intent.intent_id,
+                  (g_str02_pending_confirmation.active ? "YES" : "NO"),
+                  g_str02_pending_confirmation.intent.intent_id);
    PrintFormat("TICKSCALPER DUAL DEMO EA STOPPED symbol=%s reason=%d. Existing positions retain broker-side SL/TP; reconcile them before removing the test EA permanently.",
                _Symbol,reason);
   }
@@ -1213,10 +1275,12 @@ void OnTick(void)
    if(g_tick_buffer.Add(tick))
       g_quote_sequence++;
 
+   CheckPendingTradeConfirmations();
    EvaluateSTR01();
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
                         InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
-                        InpSTR01CooldownSeconds,g_last_str01_entry);
+                        InpSTR01CooldownSeconds,g_last_str01_entry,
+                        g_str01_pending_confirmation);
   }
 
 void OnTimer(void)
@@ -1224,6 +1288,7 @@ void OnTimer(void)
    if(!g_initialised || !TerminalInfoInteger(TERMINAL_CONNECTED))
       return;
 
+   CheckPendingTradeConfirmations();
    EvaluateSTR02();
    // Refresh STR-01 and manage positions once per timer event, not on every market tick.
    EvaluateSTR01();
@@ -1233,10 +1298,12 @@ void OnTimer(void)
 
    TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
                         InpSTR01StopATRMultiple,InpSTR01TargetATRMultiple,
-                        InpSTR01CooldownSeconds,g_last_str01_entry);
+                        InpSTR01CooldownSeconds,g_last_str01_entry,
+                        g_str01_pending_confirmation);
    TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
                         InpSTR02StopATRMultiple,InpSTR02TargetATRMultiple,
-                        InpSTR02CooldownSeconds,g_last_str02_entry);
+                        InpSTR02CooldownSeconds,g_last_str02_entry,
+                        g_str02_pending_confirmation);
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
       g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
