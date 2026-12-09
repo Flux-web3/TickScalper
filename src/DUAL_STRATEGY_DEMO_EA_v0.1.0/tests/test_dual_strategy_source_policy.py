@@ -390,7 +390,7 @@ class DualStrategySourcePolicyTests(unittest.TestCase):
         self.assertIn("UNCONFIRMED SUBMISSION RECONCILIATION", self.expert)
         manager = self.expert.split("void ManageStrategyPosition", 1)[1].split("void ManageAllStrategyPositions", 1)[0]
         self.assertIn("reservation.position_identifier==0", manager)
-        self.assertIn("UNCONFIRMED SUBMISSION REQUIRES RECONCILIATION", manager)
+        self.assertIn("UNCONFIRMED SUBMISSION REQUIRES ACCOUNT HALT AND RECONCILIATION", manager)
 
     def test_management_timer_is_editable_and_no_longer_fixed_to_one_second(self):
         self.assertIn("input int    InpManagementTimerIntervalMilliseconds=500;", self.expert)
