@@ -65,7 +65,7 @@ Market close requests omit price/deviation (not used for Market Execution). Requ
 
 ## 5. Recover an orphaned SUBMITTED/UNKNOWN reservation
 
-If terminal restart/EA removal occurred after SUBMITTED but before a position ID was saved, the durable reservation remains active. Do not delete ledger files or manually remove the reservation.
+If terminal restart/EA removal occurred after SUBMITTED but before a position ID was saved, the durable reservation remains active. When the position manager detects this orphan, it automatically latches the shared account HALT, blocking new entries from both strategies on both charts. Do not delete ledger files or manually remove the reservation.
 
 1. Turn MT5 global Algo Trading OFF and Allow DEMO Trading OFF on both charts.
 2. Wait at least the grace period (60 seconds default) after the original request. Review broker positions, working orders and full broker history for the affected symbol and Magic Number.
@@ -74,7 +74,7 @@ If terminal restart/EA removal occurred after SUBMITTED but before a position ID
 5. A no-fill reservation is released only when no matching live position/order/deal exists after the grace and the owner confirms history review, or a rejected/cancelled/expired historical order has unchanged remaining volume. Ambiguous or unavailable history stays active.
 6. Turn the checkbox OFF and reinitialise. Repeat on the other chart only if it shows an unresolved reservation.
 
-ACTION_COMPLETE means the scan ran, not necessarily that a reservation was released. Read the reason. This action does not clear persistent HALT.
+ACTION_COMPLETE means the scan ran, not necessarily that a reservation was released. Read the reason. This action does not clear persistent HALT. After every no-fill reservation has been released and any found position is flat, clear HALT separately using the procedure in Section 6.
 
 ## 6. Daily stop versus emergency HALT
 
