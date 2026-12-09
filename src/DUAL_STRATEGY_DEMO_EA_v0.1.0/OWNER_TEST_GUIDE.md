@@ -2,7 +2,7 @@
 
 ## Important
 
-Owner-test revision **0.1.3** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. This corrected revision is delivered through draft PR #20; PR #19 remains open, draft and unmerged. PR #20 is also draft, open and unmerged.
+Owner-test revision **0.1.4** is for one dedicated **Tickmill-Demo retail-hedging account** in one MT5 terminal. Never use LIVE or Strategy Tester. This corrected revision is delivered through draft PR #20; PR #19 remains open, draft and unmerged. PR #20 is also draft, open and unmerged.
 
 The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running beside the newer `DualStrategyDemoEA`, including on an extra XAUUSD H1 chart. Remove every old instance before installing the matching new build. Do not run old and new versions together.
 
@@ -13,6 +13,7 @@ The previous log showed an old `TickScalper-DualStrategyDemoEA` instance running
 3. Copy the current `DualStrategyDemoEA.ex5` into `MQL5/Experts/TickScalper/`, replacing the old file.
 4. Refresh Navigator → Expert Advisors.
 5. Attach one EA to the exact EURUSD symbol and one to the exact XAUUSD symbol. Both use the same terminal/account.
+6. The EA evaluates entry requests only when a fresh tick arrives for that chart's symbol. The 500 ms timer still updates STR-02, refreshes policy and manages existing positions; it does not submit new entries from a cached quote.
 
 Use only the latest CI artifact produced by PR #20. Confirm the manifest `source_commit` equals the current PR #20 head SHA, and verify all 7 compile targets show 0 errors and 0 warnings. Confirm the EX5 SHA-256 against the manifest. Do not use the earlier PR #19 artifact or any build from a different source commit; every source correction invalidates the previous EX5.
 
@@ -38,7 +39,10 @@ The Inputs tab has been simplified. You only need the basic trading controls, th
 
 The internal presets retain the values from your latest owner log: 30% margin ceiling, 8 account positions, 20% total/per-symbol/per-strategy risk, 5-point deviation, 50-point spread ceiling, 3-second quote age, 10-second intent lifetime, 5-second position confirmation and 500 ms management timer.
 
-The exact lot you request is accepted or rejected; the EA never silently resizes it. A 0.05-lot request is possible only when the stop risk, cost reserve, available margin and combined account-risk budgets allow it.
+The exact lot you request is accepted or rejected; the EA never silently resizes it.
+
+**Quote freshness:** a new entry is checked only on an incoming chart-symbol tick. The 3-second age check remains mandatory. `ENTRY_QUOTE_UNAVAILABLE` means MT5 could not fetch a quote; `ENTRY_QUOTE_INVALID` means bid/ask or timestamp was invalid; `ENTRY_QUOTE_CLOCK_SKEW` means the quote timestamp is ahead of broker time; `ENTRY_QUOTE_STALE` includes the actual age and allowed age. A stale quote blocks that entry rather than weakening protection.
+ A 0.05-lot request is possible only when the stop risk, cost reserve, available margin and combined account-risk budgets allow it.
 
 **Use the same Entry Volume, Risk per Trade, Daily Loss Limit, Broker Costs Reviewed and Cost Reserve on both EURUSD and XAUUSD charts.** Your latest log showed EURUSD requesting 0.03 lots and XAUUSD requesting 0.01 lots. Those shared values must match because both charts use one account policy. Choose the lot you actually intend to request and enter the same value on both charts.
 
