@@ -31,6 +31,7 @@ string JsonEscape(string value)
    StringReplace(value,"\"","\\\"");
    StringReplace(value,"\r","\\r");
    StringReplace(value,"\n","\\n");
+   StringReplace(value,"\t","\\t");
    return(value);
   }
 
@@ -74,9 +75,25 @@ bool ValidateAccountAndSymbol(void)
 
    g_tick_size=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_TICK_SIZE);
    g_digits=(int)SymbolInfoInteger(g_symbol,SYMBOL_DIGITS);
-   if(!MathIsValidNumber(g_tick_size) || g_tick_size<=0.0 || g_digits<0 || g_digits>12)
+   double tick_value=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_TICK_VALUE);
+   double contract_size=SymbolInfoDouble(g_symbol,SYMBOL_TRADE_CONTRACT_SIZE);
+   double volume_min=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_MIN);
+   double volume_step=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_STEP);
+   double volume_max=SymbolInfoDouble(g_symbol,SYMBOL_VOLUME_MAX);
+   if(!MathIsValidNumber(g_tick_size) || g_tick_size<=0.0 ||
+      !MathIsValidNumber(tick_value) || tick_value<=0.0 ||
+      !MathIsValidNumber(contract_size) || contract_size<=0.0 ||
+      !MathIsValidNumber(volume_min) || volume_min<=0.0 ||
+      !MathIsValidNumber(volume_step) || volume_step<=0.0 ||
+      !MathIsValidNumber(volume_max) || volume_max<volume_min ||
+      g_digits<0 || g_digits>12)
      {
-      PrintFormat("EXPORT BLOCKED: invalid symbol tick specification for %s",g_symbol);
+      PrintFormat("EXPORT BLOCKED: incomplete or invalid symbol trading specification for %s",g_symbol);
+      return(false);
+     }
+   if(StringLen(AccountInfoString(ACCOUNT_CURRENCY))==0)
+     {
+      Print("EXPORT BLOCKED: account currency is unavailable.");
       return(false);
      }
    return(true);
@@ -180,7 +197,8 @@ bool ExportRange(const ulong from_msc,
                      from_msc,to_msc,i);
          return(false);
         }
-      if(previous_time_msc>0 && ticks[i].time_msc<previous_time_msc)
+      if((previous_time_msc>0 && ticks[i].time_msc<previous_time_msc) ||
+         (last_tick_msc>0 && ticks[i].time_msc<last_tick_msc))
         {
          ArrayFree(ticks);
          PrintFormat("EXPORT FAILED: non-monotonic broker tick order in range [%I64u,%I64u]",
