@@ -90,6 +90,7 @@ def build_str03_research_report(
     dataset_sha256: str,
     cost_model_sha256: str,
     config_sha256: str,
+    export_metadata_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Build a reproducible, three-part chronological STR-03 report.
 
@@ -106,6 +107,8 @@ def build_str03_research_report(
     ):
         if not _SHA256.fullmatch(value):
             raise ValueError(f"{name} must be a lowercase SHA-256")
+    if export_metadata_sha256 is not None and not _SHA256.fullmatch(export_metadata_sha256):
+        raise ValueError("export_metadata_sha256 must be a lowercase SHA-256")
 
     split = split_chronologically(
         ticks,
@@ -137,6 +140,7 @@ def build_str03_research_report(
         "dataset_sha256": dataset_sha256,
         "cost_model_sha256": cost_model_sha256,
         "config_sha256": config_sha256,
+        "export_metadata_sha256": export_metadata_sha256,
         "instrument": costs.symbol,
         "broker": costs.broker,
         "broker_server": costs.server,
@@ -229,6 +233,7 @@ def build_matched_strategy_comparison_report(
     dataset_sha256: str,
     cost_model_sha256: str,
     config_sha256: str,
+    export_metadata_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Compare the EA-parity STR-02 and research-candidate STR-03 on matched data.
 
@@ -245,6 +250,8 @@ def build_matched_strategy_comparison_report(
     ):
         if not _SHA256.fullmatch(value):
             raise ValueError(f"{name} must be a lowercase SHA-256")
+    if export_metadata_sha256 is not None and not _SHA256.fullmatch(export_metadata_sha256):
+        raise ValueError("export_metadata_sha256 must be a lowercase SHA-256")
 
     split = split_chronologically(
         ticks,
@@ -306,6 +313,7 @@ def build_matched_strategy_comparison_report(
         "dataset_sha256": dataset_sha256,
         "cost_model_sha256": cost_model_sha256,
         "config_sha256": config_sha256,
+        "export_metadata_sha256": export_metadata_sha256,
         "instrument": costs.symbol,
         "broker": costs.broker,
         "broker_server": costs.server,
