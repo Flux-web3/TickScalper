@@ -3159,7 +3159,7 @@ public:
       // a hit can be released safely without an emergency HALT.
       double daily_net=0.0;
       string daily_reason="";
-      if(!CalculateDailyNetPnl(daily_net,daily_reason))
+      if(!CalculateDailyNetPnl(policy,daily_net,daily_reason))
         {
          reason="PRE_SUBMISSION_DAILY_PNL_UNMEASURABLE_"+daily_reason;
          EndTransaction(lock_handle,ledger_handle);
