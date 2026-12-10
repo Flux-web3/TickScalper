@@ -131,7 +131,7 @@ class STR02ParityTests(unittest.TestCase):
         signals = evaluate_str02(
             ticks,
             trade_tick_size=TICK_SIZE,
-            config(max_intertick_gap_ms=500),
+            config=config(max_intertick_gap_ms=500),
         )
         self.assertEqual(signals, ())
 
