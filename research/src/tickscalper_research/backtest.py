@@ -443,11 +443,9 @@ def simulate_signals(
                 )
                 trades.append(_close_trade(active, tick, reason, costs, config))
                 active = None
-                cooldown_until_msc = tick.time_msc + config.entry_cooldown_ms
             elif held_ms >= config.max_holding_ms:
                 trades.append(_close_trade(active, tick, "MAX_HOLD", costs, config))
                 active = None
-                cooldown_until_msc = tick.time_msc + config.entry_cooldown_ms
             else:
                 favorable_ticks = mark_ticks
                 if favorable_ticks >= config.trailing_activation_ticks:
@@ -477,6 +475,9 @@ def simulate_signals(
                 stop=initial_stop,
                 entry_spread_ticks=tick.spread / costs.tick_size,
             )
+            # The EA applies its per-strategy cooldown when an entry attempt
+            # passes quote/ownership gates, not when the position later closes.
+            cooldown_until_msc = tick.time_msc + config.entry_cooldown_ms
             pending = None
 
         signal = signal_events.get(index)
