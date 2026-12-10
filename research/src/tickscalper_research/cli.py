@@ -11,6 +11,7 @@ from typing import Any
 from .backtest import ReplayConfig, SwapRollover
 from .costs import load_cost_model
 from .dataset import load_quote_csv, sha256_file
+from .metadata import load_mt5_export_metadata, verify_mt5_export_metadata
 from .pipeline import build_str03_research_report
 from .registry import append_experiment_event
 from .str03 import STR03Config
@@ -167,6 +168,7 @@ def run_cli(argv: list[str] | None = None) -> int:
         description="Run an offline, chronological STR-03 quote replay."
     )
     parser.add_argument("--quotes", required=True, help="Canonical quote CSV")
+    parser.add_argument("--metadata", required=True, help="Required MT5 exporter metadata sidecar JSON")
     parser.add_argument("--cost-model", required=True, help="Evidence-backed broker cost JSON")
     parser.add_argument("--config", required=True, help="Strict STR-03 research run JSON")
     parser.add_argument("--source-commit", required=True, help="Full 40-character source commit SHA")
@@ -179,6 +181,7 @@ def run_cli(argv: list[str] | None = None) -> int:
             raise ValueError("--source-commit must be a full 40-character lowercase Git SHA")
 
         quotes_path = Path(args.quotes)
+        metadata_path = Path(args.metadata)
         cost_path = Path(args.cost_model)
         config_path = Path(args.config)
         output_path = Path(args.output)
@@ -186,6 +189,8 @@ def run_cli(argv: list[str] | None = None) -> int:
 
         ticks = load_quote_csv(quotes_path)
         costs = load_cost_model(cost_path)
+        export_metadata = load_mt5_export_metadata(metadata_path)
+        verify_mt5_export_metadata(ticks, export_metadata, costs)
         (
             experiment_id,
             train_fraction,
@@ -196,6 +201,7 @@ def run_cli(argv: list[str] | None = None) -> int:
         ) = load_run_config(config_path)
 
         dataset_hash = sha256_file(quotes_path)
+        metadata_hash = sha256_file(metadata_path)
         cost_hash = sha256_file(cost_path)
         config_hash = sha256_file(config_path)
 
@@ -228,7 +234,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 event_type="RUN_STARTED",
                 status="RUNNING",
                 result_sha256=None,
-                details="Canonical quote CSV, cost model and run configuration loaded.",
+                details=f"Canonical quote CSV, verified MT5 metadata sidecar sha256={metadata_hash}, cost model and run configuration loaded.",
             ),
         )
 
@@ -246,6 +252,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                 dataset_sha256=dataset_hash,
                 cost_model_sha256=cost_hash,
                 config_sha256=config_hash,
+                export_metadata_sha256=metadata_hash,
             )
             output_bytes = (
                 json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + "\n"
@@ -284,7 +291,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     event_type="RUN_COMPLETED",
                     status="COMPLETE",
                     result_sha256=result_hash,
-                    details=f"STR-03 chronological replay report written; sha256={result_hash}.",
+                    details=f"STR-03 chronological replay report written; metadata_sha256={metadata_hash}; result_sha256={result_hash}.",
                 ),
             )
         except Exception as exc:
@@ -308,6 +315,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     "experiment_id": experiment_id,
                     "output": str(output_path),
                     "result_sha256": result_hash,
+                    "export_metadata_sha256": metadata_hash,
                 },
                 sort_keys=True,
             )
