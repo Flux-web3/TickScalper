@@ -591,7 +591,7 @@ bool BuildInitialStopPrice(const MqlTick &tick,const int direction,
    if((direction!=1 && direction!=-1) ||
       !MathIsValidNumber(stop_ticks) || stop_ticks<=0.0 ||
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
-      tick.bid<=0.0 || tick.ask<=tick.bid)
+      tick.bid<=0.0 || tick.ask<tick.bid)
       return(false);
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
@@ -656,14 +656,27 @@ bool CollectFreshTickBatch(int &accepted_bidask_ticks,string &reason)
    ResetLastError();
    if(!SymbolInfoTick(_Symbol,latest))
      {
-      reason="LIVE_SYMBOL_SNAPSHOT_UNAVAILABLE";
+      int snapshot_error=GetLastError();
+      reason=StringFormat("LIVE_SYMBOL_SNAPSHOT_UNAVAILABLE symbol=%s error=%d selected=%s visible=%s",
+                          _Symbol,snapshot_error,
+                          (SymbolInfoInteger(_Symbol,SYMBOL_SELECT)?"YES":"NO"),
+                          (SymbolInfoInteger(_Symbol,SYMBOL_VISIBLE)?"YES":"NO"));
       return(false);
      }
+   // A zero-spread quote is valid. Reject crossed quotes, not equality.
    if(latest.time_msc<=0 || latest.time<=0 ||
       !MathIsValidNumber(latest.bid) || !MathIsValidNumber(latest.ask) ||
-      latest.bid<=0.0 || latest.ask<=latest.bid)
+      latest.bid<=0.0 || latest.ask<latest.bid)
      {
-      reason="LIVE_SYMBOL_SNAPSHOT_INVALID";
+      reason=StringFormat("LIVE_SYMBOL_SNAPSHOT_INVALID symbol=%s bid=%.10f ask=%.10f time=%I64d time_msc=%I64d digits=%d point=%.10f tick_size=%.10f selected=%s visible=%s trade_mode=%d",
+                          _Symbol,latest.bid,latest.ask,(long)latest.time,
+                          (long)latest.time_msc,
+                          (int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS),
+                          SymbolInfoDouble(_Symbol,SYMBOL_POINT),
+                          SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE),
+                          (SymbolInfoInteger(_Symbol,SYMBOL_SELECT)?"YES":"NO"),
+                          (SymbolInfoInteger(_Symbol,SYMBOL_VISIBLE)?"YES":"NO"),
+                          (int)SymbolInfoInteger(_Symbol,SYMBOL_TRADE_MODE));
       return(false);
      }
 
@@ -1185,7 +1198,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       signal.source_quote_sequence!=g_quote_sequence ||
       signal_age_msc<0 || signal_age_msc>InpMaxEntryQuoteAgeMs ||
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
-      tick.bid<=0.0 || tick.ask<=tick.bid)
+      tick.bid<=0.0 || tick.ask<tick.bid)
      {
       SetTradingStatusThrottled("ENTRY_QUOTE_INVALID_"+strategy_id,
                                 strategy_id+" entry blocked: the accepted live Bid/Ask snapshot is invalid or the tick signal became stale before submission.",
@@ -1434,7 +1447,7 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    if(!SymbolInfoTick(_Symbol,tick) ||
       tick.time<=0 || tick.time_msc<=0 ||
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
-      tick.bid<=0.0 || tick.ask<=tick.bid)
+      tick.bid<=0.0 || tick.ask<tick.bid)
       return;
    datetime server_now=TimeTradeServer();
    // TimeTradeServer is only second-resolution. Do not compare it directly
