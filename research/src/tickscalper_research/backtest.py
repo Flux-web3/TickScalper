@@ -21,7 +21,11 @@ class ReplaySignal:
     def __post_init__(self) -> None:
         if not self.signal_id.strip():
             raise ValueError("signal_id is required")
-        if self.time_msc <= 0 or self.sequence < 0:
+        if (
+            not isinstance(self.time_msc, int) or isinstance(self.time_msc, bool)
+            or not isinstance(self.sequence, int) or isinstance(self.sequence, bool)
+            or self.time_msc <= 0 or self.sequence < 0
+        ):
             raise ValueError("signal time and sequence are invalid")
         if self.direction not in ("BUY", "SELL"):
             raise ValueError("direction must be BUY or SELL")
@@ -59,7 +63,10 @@ class ReplayConfig:
     swap_schedule_complete: bool = False
 
     def __post_init__(self) -> None:
-        if not self.instrument.strip() or not self.broker_server.strip():
+        if (
+            not isinstance(self.instrument, str) or not self.instrument.strip()
+            or not isinstance(self.broker_server, str) or not self.broker_server.strip()
+        ):
             raise ValueError("instrument and broker_server are required")
         for name in (
             "volume_lots",
@@ -255,9 +262,6 @@ def _close_trade(
     gross_ticks = _signed_move_ticks(direction, position.entry_fill, exit_fill, costs.tick_size)
     gross = _pnl_currency(gross_ticks, costs, config.volume_lots)
 
-    fee_per_side = (
-        costs.commission_per_lot_per_side + costs.other_fees_per_lot_per_side
-    ) * config.volume_lots
     commission = costs.commission_per_lot_per_side * config.volume_lots * 2.0
     other_fees = costs.other_fees_per_lot_per_side * config.volume_lots * 2.0
     swap, rollover_count = _swap_charge(
@@ -322,11 +326,14 @@ def _summarize(
 ) -> ReplayMetrics:
     count = len(trades)
     net_values = [trade.net_pnl_currency for trade in trades]
-    gross_profit = sum(value for value in net_values if value > 0)
-    gross_loss = sum(value for value in net_values if value < 0)
+    gross_values = [trade.gross_pnl_currency for trade in trades]
+    gross_profit = sum(value for value in gross_values if value > 0)
+    gross_loss = sum(value for value in gross_values if value < 0)
     net_profit = sum(net_values)
     wins = [value for value in net_values if value > 0]
     losses = [value for value in net_values if value < 0]
+    net_winning_total = sum(value for value in wins)
+    net_losing_total = sum(value for value in losses)
 
     equity = starting_equity
     peak = starting_equity
@@ -348,7 +355,7 @@ def _summarize(
         gross_profit_currency=gross_profit,
         gross_loss_currency=gross_loss,
         net_profit_currency=net_profit,
-        profit_factor=(gross_profit / abs(gross_loss) if gross_loss < 0 else None),
+        profit_factor=(net_winning_total / abs(net_losing_total) if net_losing_total < 0 else None),
         expectancy_per_trade_currency=(net_profit / count if count else 0.0),
         average_win_currency=(sum(wins) / len(wins) if wins else 0.0),
         average_loss_currency=(sum(losses) / len(losses) if losses else 0.0),
@@ -386,8 +393,6 @@ def simulate_signals(
     has_swap = costs.swap_long_per_lot_per_day != 0 or costs.swap_short_per_lot_per_day != 0
     if has_swap and not config.swap_schedule_complete:
         raise ValueError("non-zero swap rates require a complete broker rollover schedule")
-    if has_swap and not config.swap_schedule_complete:
-        raise ValueError("swap schedule is incomplete")
     if config.swap_rollovers and (
         config.swap_rollovers[0].time_msc < ordered[0].time_msc
         or config.swap_rollovers[-1].time_msc > ordered[-1].time_msc
