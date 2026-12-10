@@ -168,7 +168,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("open_position_count++", GOVERNOR)
 
     def test_daily_loss_excludes_cashflows_and_only_counts_instance_trades(self):
-        daily = GOVERNOR.split("bool CalculateDailyNetPnl", 1)[1].split("int FindRowsAndCheckDuplicate", 1)[0]
+        daily = GOVERNOR.split("bool CalculateDailyNetPnl", 1)[1].split("bool FindRowsAndCheckDuplicate", 1)[0]
         for token in ("const STR1_RiskPolicy &policy", "DEAL_TYPE_BUY", "DEAL_TYPE_SELL",
                       "DEAL_COMMISSION", "DEAL_SWAP", "DEAL_FEE", "DEAL_TAX",
                       "DEAL_TYPE_BALANCE", "DEAL_TYPE_CREDIT", "DEAL_TYPE_CORRECTION",
