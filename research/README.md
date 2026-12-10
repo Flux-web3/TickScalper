@@ -1,0 +1,41 @@
+# TickScalper research foundation
+
+This package is an offline, deterministic research layer. It does not connect to MT5, import trading APIs, create TradeIntents, or place, modify, or close orders.
+
+## First implementation slice
+
+- Canonical single-instrument quote CSV ingestion with source sequence preservation.
+- A pure STR-03 micro-pullback continuation candidate detector.
+- Chronological train / validation / test partitions with timestamp-group boundaries and a configurable embargo.
+- Strict broker-specific cost-model validation. Missing cost inputs block cost-aware evaluation; no defaults are silently invented.
+- Append-only, hash-bound experiment events. An event is written once and cannot be overwritten.
+
+## Canonical quote CSV
+
+The header and order are exact:
+
+    time_msc,sequence,bid,ask,last,volume,volume_real,flags
+
+Each file contains exactly one instrument and one broker-server feed. Record instrument, broker, server, account currency, source range, symbol specification and export provenance in the experiment metadata. The source sequence is a monotonically increasing integer assigned from the original export order. It disambiguates records sharing the same millisecond.
+
+Identical quote rows are retained when their source sequence differs. Do not deduplicate by timestamp, price, or flags. This is essential for replay parity. Quote arrivals are not executed trade volume; STR-03 does not infer traded volume from quote count.
+
+## Cost model
+
+Provide a separate broker-specific JSON cost model with the full fields defined in costs.py and the schema. Ask/bid execution is the price convention, so the quoted spread is already represented by entry and exit sides and must not be subtracted a second time. Commission, other per-side fees, slippage and swap are explicit. A missing or unverified input makes the run incomplete; zero is a value only when supported by broker evidence.
+
+## Experiment provenance
+
+Every event binds the exact source commit, dataset SHA-256, cost-model SHA-256, configuration SHA-256 and strategy version. Events are stored as immutable files under one experiment directory with monotonically increasing sequence numbers. Record failed, rejected and incomplete runs too; do not overwrite them with later results.
+
+## Research protocol
+
+1. Freeze the baseline STR-01/02 build and record the matching DEMO build identity.
+2. Capture Tickmill-Demo observations separately from historical feeds or other brokers.
+3. Validate canonical data and broker cost evidence before calculating net performance.
+4. Use chronological splits. Set embargo_ms at least as large as the maximum feature/label overlap or holding horizon used by the evaluated model.
+5. Select parameters on training data, use validation for limited selection, and touch the final holdout only after the model/configuration is frozen.
+6. Compare STR-03 with STR-02 on identical instruments, data, periods, execution assumptions and cost snapshots.
+7. Keep all research output non-trading. Integration requires a separate review, tests, feature flag disabled by default, and the existing shared risk/execution controls.
+
+This first slice provides ingestion, candidate generation and provenance primitives. It is not yet a complete fill simulator or a profitability report. The next research increment must implement bid/ask fill simulation, explicit slippage/commission accounting, exits, MAE/MFE, net expectancy and drawdown before strategy performance can be judged.
