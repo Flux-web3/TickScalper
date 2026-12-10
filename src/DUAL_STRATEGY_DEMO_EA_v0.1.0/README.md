@@ -48,6 +48,8 @@ Each chart owns the following configurable limits:
 
 The daily-loss stop is based on the broker-server calendar day. It includes realised trade PnL and charges from this instance's positions, plus negative floating PnL from its still-open positions. It does not include another chart's trades, manual account cashflows, unrelated positions or another chart's floating gains/losses. A breach prevents additional entries from this instance; existing positions remain subject to their broker-side initial SL, trailing and max-hold management. The threshold is a risk stop, not a guaranteed maximum loss: gaps, slippage and broker execution can exceed the configured amount.
 
+**There is intentionally no combined account-wide daily-loss cap in this independent mode.** If two chart instances each have a 5% limit and both were bound to the same 100-unit equity reference, each has its own 5-unit stop; the combined account could therefore be down about 10 units before both chart stops have independently triggered. With three such charts, it could be about 15 units. The aggregate configured stop is the sum of the currency limits saved by all active instances, not one shared 5% limit. Set each chart's percentage and other risk budgets with that aggregate exposure in mind.
+
 Each instance stores its own equity reference when its policy is first bound. `InpResetRiskReferenceToCurrentEquity` resets only that instance's reference, and must be used as a one-time maintenance action with that instance's trading switch and MT5 global Algo Trading OFF and its own positions/orders/reservations flat. The ordinary `InpApplyUpdatedRiskSettings` action similarly rebinds only that chart's policy.
 
 ## Exits: no fixed take-profit
