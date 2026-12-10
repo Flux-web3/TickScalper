@@ -1145,7 +1145,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
      {
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
-                       "Account-wide policy maintenance is required while trading is OFF and the account is flat.");
+                       "This chart's policy maintenance is required while its entries are OFF and its own positions/orders are flat.");
       return;
      }
    if(!InpAllowDemoTrading)
@@ -1416,7 +1416,7 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
       return;
 
    // Trailing modifies an existing position only. It is deliberately allowed
-   // while the new-entry switch or shared account HALT is OFF/active, but still
+   // while this chart's new-entry switch is OFF or its instance HALT is active, but still
    // requires the terminal, chart and broker to permit trade modifications.
    string permission_reason="";
    if(!TerminalInfoInteger(TERMINAL_CONNECTED))
@@ -2311,7 +2311,7 @@ void OnTimer(void)
       else if(!InpBrokerCostsReviewed)
          SetTradingStatus("Broker costs for this symbol have not been reviewed on this chart.");
       else if(!g_instance_policy_ready)
-         SetTradingStatus("Shared account safety policy is not ready. Check the Experts log.");
+         SetTradingStatus("This chart's instance risk policy is not ready. Check the Experts log.");
      }
    UpdateStatusPanel();
   }
