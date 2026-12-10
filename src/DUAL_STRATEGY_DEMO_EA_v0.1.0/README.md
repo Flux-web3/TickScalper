@@ -72,7 +72,7 @@ Trailing updates are monotonic: a BUY stop can only move higher; a SELL stop can
 
 ## Migration from the previous shared-ledger build
 
-The older PR #22 build used fixed magic numbers `8600101` / `8600201` and a single account-wide ledger/HALT. The independent build deliberately refuses to start if it detects an unresolved legacy account-wide HALT, active reservation, or position/order carrying either old magic number. Do not delete the old `FILE_COMMON` files to bypass this check.
+The older PR #22 build used fixed magic numbers `8600101` / `8600201` and a single account-wide ledger/HALT. The independent build deliberately refuses to start if it detects an unresolved legacy account-wide HALT, active reservation, or position/order carrying either old magic number. Do not delete the old `FILE_COMMON` files to bypass this check. **Do not run the old PR #22 EA and the independent EA concurrently on the same broker account.** The new EA performs a one-time startup check; it cannot stop a still-running legacy EA from creating a new old-magic reservation after that check. Disable new entries on every old EA chart, allow or safely reconcile its existing positions to a flat state, then retire/remove every old PR #22 EA before enabling the independent instances.
 
 The owner guide describes the one-time legacy reconciliation inputs. Clearing the old account-wide HALT is permitted only after the old ledger has no active reservations and the broker account has no positions or pending orders. After that migration, each chart's new ledger and HALT are independent.
 
