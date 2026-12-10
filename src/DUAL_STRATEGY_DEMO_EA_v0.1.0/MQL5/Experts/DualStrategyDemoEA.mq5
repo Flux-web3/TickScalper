@@ -243,6 +243,111 @@ bool TradingPermissionsReady(string &reason)
    return(reason=="");
   }
 
+ulong TickScalperIdentityHash(const string value)
+  {
+   ulong hash=1469598103934665603;
+   for(int i=0;i<StringLen(value);i++)
+     {
+      hash^=(ulong)StringGetCharacter(value,i);
+      hash*=1099511628211;
+     }
+   return(hash);
+  }
+
+bool IsValidChartInstanceToken(const string value)
+  {
+   int length=StringLen(value);
+   if(value=="AUTO") return true;
+   if(length<3 || length>48) return false;
+   for(int i=0;i<length;i++)
+     {
+      ushort ch=StringGetCharacter(value,i);
+      bool allowed=((ch>='A' && ch<='Z') ||
+                    (ch>='a' && ch<='z') ||
+                    (ch>='0' && ch<='9') ||
+                    ch=='_' || ch=='-' || ch=='.');
+      if(!allowed) return false;
+     }
+   return true;
+  }
+
+bool ResolveChartInstanceIdentity(string &reason)
+  {
+   reason="";
+   if(!IsValidChartInstanceToken(InpChartInstanceId))
+     {
+      reason="CHART_INSTANCE_ID_MUST_BE_AUTO_OR_3_TO_48_SAFE_CHARACTERS";
+      return false;
+     }
+   g_instance_id=(InpChartInstanceId=="AUTO" ?
+                  "CHART_"+(string)ChartID() : InpChartInstanceId);
+   string account_identity=AccountInfoString(ACCOUNT_COMPANY)+"|"+
+                           AccountInfoString(ACCOUNT_SERVER)+"|"+
+                           (string)AccountInfoInteger(ACCOUNT_LOGIN)+"|"+
+                           AccountInfoString(ACCOUNT_CURRENCY);
+   string account_key=(string)TickScalperIdentityHash(account_identity);
+   g_instance_hash=TickScalperIdentityHash(account_key+"|"+g_instance_id);
+   ulong suffix=(g_instance_hash%1000000000)*2;
+   g_str01_magic_number=860000000000+suffix+1;
+   g_str02_magic_number=860000000000+suffix+2;
+   if(g_str01_magic_number==g_str02_magic_number ||
+      g_str01_magic_number==0 || g_str02_magic_number==0)
+     {
+      reason="CHART_INSTANCE_MAGIC_NUMBER_DERIVATION_FAILED";
+      return false;
+     }
+   g_instance_lease_path="TickScalper\\ChartInstances\\"+
+                         (string)g_instance_hash+".lease";
+   return true;
+  }
+
+bool AcquireChartInstanceLease(string &reason)
+  {
+   reason="";
+   if(g_instance_lease_handle!=INVALID_HANDLE)
+     {
+      reason="CHART_INSTANCE_LEASE_ALREADY_HELD_BY_THIS_EXPERT";
+      return false;
+     }
+   ResetLastError();
+   // FILE_COMMON plus the default exclusive open semantics prevents the same
+   // explicit instance ID being attached twice, including from another MT5
+   // terminal installation on this Windows host.
+   g_instance_lease_handle=FileOpen(g_instance_lease_path,
+                                     FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(g_instance_lease_handle==INVALID_HANDLE)
+     {
+      int error=GetLastError();
+      reason="CHART_INSTANCE_ALREADY_RUNNING_OR_LEASE_UNAVAILABLE error="+(string)error;
+      return false;
+     }
+   FileSeek(g_instance_lease_handle,0,SEEK_SET);
+   uint written=FileWriteString(g_instance_lease_handle,
+                                "TICKSCALPER_INSTANCE|"+g_instance_id+"|"+
+                                (string)ChartID()+"|"+(string)TimeTradeServer()+"\\r\\n");
+   FileFlush(g_instance_lease_handle);
+   if(written==0)
+     {
+      int error=GetLastError();
+      FileClose(g_instance_lease_handle);
+      g_instance_lease_handle=INVALID_HANDLE;
+      reason="CHART_INSTANCE_LEASE_WRITE_FAILED error="+(string)error;
+      return false;
+     }
+   PrintFormat("CHART INSTANCE IDENTITY: instance=%s STR01_magic=%I64u STR02_magic=%I64u lease=HELD",
+               g_instance_id,g_str01_magic_number,g_str02_magic_number);
+   return true;
+  }
+
+void ReleaseChartInstanceLease(void)
+  {
+   if(g_instance_lease_handle!=INVALID_HANDLE)
+     {
+      FileClose(g_instance_lease_handle);
+      g_instance_lease_handle=INVALID_HANDLE;
+     }
+  }
+
 int CountTickScalperPositions(void)
   {
    int count=0;
@@ -253,8 +358,8 @@ int CountTickScalperPositions(void)
          continue;
       string symbol=PositionGetString(POSITION_SYMBOL);
       ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
-      if((StringFind(symbol,"EURUSD")==0 || StringFind(symbol,"XAUUSD")==0) &&
-         (magic==InpSTR01MagicNumber || magic==InpSTR02MagicNumber))
+      if(symbol==_Symbol &&
+         (magic==g_str01_magic_number || magic==g_str02_magic_number))
          count++;
      }
    return(count);
@@ -262,46 +367,45 @@ int CountTickScalperPositions(void)
 
 void UpdateStatusPanel(void)
   {
-   string panel="TICKSCALPER — TICKMILL DEMO ONLY\n";
-   panel+="Account: "+(string)AccountInfoInteger(ACCOUNT_LOGIN)+" | "+g_server+" | "+g_currency+"\n";
-   panel+="Chart profile: "+_Symbol+" ("+EnumToString(_Period)+")";
-   panel+=" | New entries on this chart: "+(InpAllowDemoTrading ? "ON" : "OFF")+"\n";
-   panel+="STR-01 tick impulse: "+(InpEnableSTR01 ? "ON" : "OFF");
-   panel+=" | STR-02 tick pullback: "+(InpEnableSTR02 ? "ON" : "OFF")+"\n";
+   string panel="TICKSCALPER — TICKMILL DEMO ONLY\\n";
+   panel+="Account: "+(string)AccountInfoInteger(ACCOUNT_LOGIN)+" | "+g_server+" | "+g_currency+"\\n";
+   panel+="This chart instance: "+g_instance_id+" | "+_Symbol+" ("+EnumToString(_Period)+")\\n";
+   panel+="New entries on this chart: "+(InpAllowDemoTrading ? "ON" : "OFF");
+   panel+=" | STR-01: "+(InpEnableSTR01 ? "ON" : "OFF");
+   panel+=" | STR-02: "+(InpEnableSTR02 ? "ON" : "OFF")+"\\n";
    panel+="MT5 Algo Trading: "+(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "ON" : "OFF");
    panel+=" | Chart permission: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
-   panel+=" | Account permission: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
+   panel+=" | Broker permission: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\\n";
    panel+="This chart lot: "+DoubleToString(InpEntryVolumeLots,2);
-   panel+=" | This chart risk/trade: "+DoubleToString(InpRiskPerTradePercent,2)+"%";
-   panel+=" ("+DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")\n";
-   panel+="Account daily stop: "+DoubleToString(InpAccountDailyLossLimitPercent,2)+"%";
+   panel+=" | Risk/trade: "+DoubleToString(InpRiskPerTradePercent,2)+"%";
+   panel+=" ("+DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")\\n";
+   panel+="This chart daily loss stop: "+DoubleToString(InpInstanceDailyLossLimitPercent,2)+"%";
    panel+=" ("+DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")";
-   panel+=" | Equity reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency+"\n";
-   panel+="Shared max total risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
-   panel+=" | Max margin: "+DoubleToString(InpMaxMarginUsePercent,2)+"%";
-   panel+=" | Position cap: "+(string)InpMaxOpenPositions+"\n";
+   panel+=" | Equity reference: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency+"\\n";
+   panel+="This chart max total risk: "+DoubleToString(InpTotalOpenRiskPercent,2)+"%";
+   panel+=" | Symbol/strategy limits: "+DoubleToString(InpPerSymbolRiskPercent,1)+"% / "+DoubleToString(InpPerStrategyRiskPercent,1)+"%";
+   panel+=" | Margin budget: "+DoubleToString(InpMaxMarginUsePercent,1)+"%";
+   panel+=" | Position cap: "+(string)InpMaxOpenPositions+"\\n";
    panel+="This chart spread cap: "+DoubleToString(InpMaxSpreadTicks,1)+" ticks";
-   panel+=" | OnTick processing limit: "+(string)InpMaxEntryQuoteAgeMs+" ms";
-   panel+=" | Entry deviation: "+(string)InpMaxEntryDeviationPoints+" points\n";
+   panel+=" | Quote age: "+(string)InpMaxEntryQuoteAgeMs+" ms";
+   panel+=" | Entry deviation: "+(string)InpMaxEntryDeviationPoints+" points\\n";
    panel+="Initial SL: "+DoubleToString(g_initial_stop_ticks,1)+" trade ticks ("+(InpInitialStopTicks>0.0 ? "CHART OVERRIDE" : "SYMBOL AUTO")+")";
-   panel+=" | Trail: activate "+DoubleToString(InpTrailingActivationTicks,1);
-   panel+=" / distance "+DoubleToString(InpTrailingDistanceTicks,1);
-   panel+=" / step "+DoubleToString(InpTrailingStepTicks,1)+" ticks";
-   panel+=" | Reversal exit: "+(InpEnableReversalExit ? "ON" : "OFF")+" (lookback "+(string)InpReversalExitLookbackChanges+", adverse "+DoubleToString(InpReversalExitMinAdverseDisplacementTicks,1)+" ticks)";
-   panel+=" | Exit state: STR1="+(g_str01_reversal_exit_latched ? "REVERSAL PENDING" : "normal");
-   panel+=" / STR2="+(g_str02_reversal_exit_latched ? "REVERSAL PENDING" : "normal");
-   panel+=" | TP: NONE\n";
-   panel+="Broker costs reviewed for this symbol: "+(InpBrokerCostsReviewed ? "YES" : "NO");
-   panel+=" | Shared cost reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+"/lot\n";
-   panel+="STR-01 signal: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason);
-   panel+=" | pending fill: "+(g_str01_pending_confirmation.active ? "YES" : "NO")+"\n";
-   panel+="STR-02 signal: "+(g_str02_signal.active ? "CANDIDATE" : g_str02_signal.reason);
-   panel+=" | pending fill: "+(g_str02_pending_confirmation.active ? "YES" : "NO")+"\n";
-   panel+="Shared account safety ledger: "+(g_shared_policy_ready ? "READY" : "NOT READY");
-   panel+=" | Visible account positions: "+(string)PositionsTotal();
-   panel+=" | TickScalper positions: "+(string)CountTickScalperPositions();
+   panel+=" | Trail: "+DoubleToString(InpTrailingActivationTicks,1)+"/"+DoubleToString(InpTrailingDistanceTicks,1)+"/"+DoubleToString(InpTrailingStepTicks,1)+" ticks";
+   panel+=" | Reversal exit: "+(InpEnableReversalExit ? "ON" : "OFF");
+   panel+=" | TP: NONE\\n";
+   panel+="Costs reviewed for this chart: "+(InpBrokerCostsReviewed ? "YES" : "NO");
+   panel+=" | Cost reserve: "+DoubleToString(InpTradingCostReservePerLot,2)+" "+g_currency+"/lot\\n";
+   panel+="STR-01: "+(g_str01_signal.active ? "CANDIDATE" : g_str01_signal.reason);
+   panel+=" | pending fill: "+(g_str01_pending_confirmation.active ? "YES" : "NO")+"\\n";
+   panel+="STR-02: "+(g_str02_signal.active ? "CANDIDATE" : g_str02_signal.reason);
+   panel+=" | pending fill: "+(g_str02_pending_confirmation.active ? "YES" : "NO")+"\\n";
+   panel+="This chart risk policy: "+(g_instance_policy_ready ? "READY" : "NOT READY");
+   panel+=" | This chart positions: "+(string)CountTickScalperPositions();
+   panel+=" | Broker account positions (all owners): "+(string)PositionsTotal();
+   if(g_instance_lease_handle==INVALID_HANDLE)
+      panel+="\\nINSTANCE LEASE: LOST";
    if(g_last_trading_status!="")
-      panel+="\nTrading paused: "+g_last_trading_status;
+      panel+="\\nTrading paused: "+g_last_trading_status;
    Comment(panel);
   }
 
@@ -349,10 +453,9 @@ bool ValidInputs(string &reason)
   {
    reason="";
    if(InpRunId=="" || StringLen(InpRunId)>40 ||
-      InpSTR01MagicNumber==0 || InpSTR02MagicNumber==0 ||
-      InpSTR01MagicNumber==InpSTR02MagicNumber)
+      !IsValidChartInstanceToken(InpChartInstanceId))
      {
-      reason="The EA strategy identity is invalid. Restore the official build.";
+      reason="Run ID or chart instance ID is invalid. Use AUTO or a unique 3-48 character token.";
       return(false);
      }
    if(!MathIsValidNumber(InpEntryVolumeLots) || InpEntryVolumeLots<=0.0 ||
@@ -361,18 +464,20 @@ bool ValidInputs(string &reason)
       reason="This chart's requested volume and per-trade risk must both be positive.";
       return(false);
      }
-   if(!MathIsValidNumber(InpTradingCostReservePerLot) || InpTradingCostReservePerLot<0.0)
+   if(!MathIsValidNumber(InpTradingCostReservePerLot) || InpTradingCostReservePerLot<0.0 ||
+      !MathIsValidNumber(InpInstanceDailyLossLimitPercent) ||
+      InpInstanceDailyLossLimitPercent<=0.0 || InpInstanceDailyLossLimitPercent>100.0)
      {
-      reason="The shared account trading-cost reserve cannot be negative or invalid.";
+      reason="This chart's cost reserve or daily loss limit is invalid. Daily loss must be greater than 0 and no more than 100 percent.";
       return(false);
      }
    if(!MathIsValidNumber(InpMaxMarginUsePercent) || InpMaxMarginUsePercent<=0.0 ||
-      InpMaxOpenPositions<1 ||
-      !MathIsValidNumber(InpTotalOpenRiskPercent) || InpTotalOpenRiskPercent<=0.0 ||
-      !MathIsValidNumber(InpPerSymbolRiskPercent) || InpPerSymbolRiskPercent<=0.0 ||
-      !MathIsValidNumber(InpPerStrategyRiskPercent) || InpPerStrategyRiskPercent<=0.0)
+      InpMaxMarginUsePercent>100.0 || InpMaxOpenPositions<1 || InpMaxOpenPositions>100 ||
+      !MathIsValidNumber(InpTotalOpenRiskPercent) || InpTotalOpenRiskPercent<=0.0 || InpTotalOpenRiskPercent>100.0 ||
+      !MathIsValidNumber(InpPerSymbolRiskPercent) || InpPerSymbolRiskPercent<=0.0 || InpPerSymbolRiskPercent>100.0 ||
+      !MathIsValidNumber(InpPerStrategyRiskPercent) || InpPerStrategyRiskPercent<=0.0 || InpPerStrategyRiskPercent>100.0)
      {
-      reason="The fixed account-wide exposure ceilings are invalid. Restore the official EA build.";
+      reason="This chart's risk, margin or position-limit input is outside its allowed range.";
       return(false);
      }
    if(InpMaxEntryQuoteAgeMs<50 || InpMaxEntryDeviationPoints<0 ||
@@ -452,7 +557,9 @@ bool ValidInputs(string &reason)
    int maintenance_actions=(InpApplyUpdatedRiskSettings ? 1 : 0)+
                            (InpResetRiskReferenceToCurrentEquity ? 1 : 0)+
                            (InpClearPersistentEmergencyHalt ? 1 : 0)+
-                           (InpReconcileUnconfirmedSubmissions ? 1 : 0);
+                           (InpReconcileUnconfirmedSubmissions ? 1 : 0)+
+                           (InpReconcileLegacyAccountSubmissions ? 1 : 0)+
+                           (InpClearLegacyAccountHalt ? 1 : 0);
    if(maintenance_actions>1)
      {
       reason="Run only one one-time maintenance action per EA initialisation.";
@@ -507,7 +614,10 @@ void BuildRiskPolicy(const double reference_equity)
   {
    double equity=reference_equity;
    g_policy.reference_equity=reference_equity;
-   g_policy.policy_id="TS_DUAL_DEMO_V012";
+   g_policy.policy_id="TSI_"+(string)(g_instance_hash%1000000000);
+   g_policy.instance_id=g_instance_id;
+   g_policy.str01_magic_number=g_str01_magic_number;
+   g_policy.str02_magic_number=g_str02_magic_number;
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
    g_policy.expected_account_currency=g_currency;
@@ -520,7 +630,7 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.max_symbol_open_risk_currency=equity*InpPerSymbolRiskPercent/100.0;
    g_policy.max_strategy_open_risk_currency=equity*InpPerStrategyRiskPercent/100.0;
    g_policy.max_margin_use_percent_equity=InpMaxMarginUsePercent;
-   g_policy.max_daily_loss_currency=equity*InpAccountDailyLossLimitPercent/100.0;
+   g_policy.max_daily_loss_currency=equity*InpInstanceDailyLossLimitPercent/100.0;
    g_policy.max_open_positions=InpMaxOpenPositions;
    g_policy.commission_reserve_per_lot=InpTradingCostReservePerLot;
    g_policy.swap_reserve_per_lot=0.0;
@@ -944,23 +1054,23 @@ bool RefreshSharedRiskPolicy(void)
    if(g_policy_update_required || InpApplyUpdatedRiskSettings ||
       InpResetRiskReferenceToCurrentEquity)
      {
-      g_shared_policy_ready=false;
+      g_instance_policy_ready=false;
       return(false);
      }
    datetime now=TimeTradeServer();
    if(now<=0)
      {
-      g_shared_policy_ready=false;
+      g_instance_policy_ready=false;
       return(false);
      }
    // Shared FILE_COMMON policy reads are deliberately rate-limited. The
    // execution governor still validates the exact policy at reservation time.
    if(g_last_policy_refresh_time>0 && now>=g_last_policy_refresh_time &&
       now-g_last_policy_refresh_time<5)
-      return(g_shared_policy_ready);
+      return(g_instance_policy_ready);
 
    g_last_policy_refresh_time=now;
-   g_shared_policy_ready=false;
+   g_instance_policy_ready=false;
    double reference_equity=g_policy.reference_equity;
    bool binding_exists=false,legacy_policy=false;
    string reason="";
@@ -986,7 +1096,7 @@ bool RefreshSharedRiskPolicy(void)
       PrintFormat("SHARED RISK POLICY SYNCHRONISED: reference equity %.2f %s",
                   g_policy.reference_equity,g_currency);
      }
-   g_shared_policy_ready=true;
+   g_instance_policy_ready=true;
    if(StringFind(g_last_trading_status,"Shared risk policy")==0 ||
       StringFind(g_last_trading_status,"saved risk policy")==0)
       SetTradingStatus("");
@@ -1042,7 +1152,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                                 30000);
       return;
      }
-   if(!g_shared_policy_ready)
+   if(!g_instance_policy_ready)
      {
       SetTradingStatus("Shared account safety policy is not ready. New entries remain blocked.");
       return;
@@ -1447,9 +1557,9 @@ void UpdateTrailingStopsForChart(void)
   {
    // These calls intentionally do not require a VISIBLE ledger state. An
    // identified UNKNOWN fill is still eligible for risk-reducing stop tightening.
-   TryUpdateTrailingStop("STR1",InpSTR01MagicNumber,g_last_str01_trail_attempt_ms,
+   TryUpdateTrailingStop("STR1",g_str01_magic_number,g_last_str01_trail_attempt_ms,
                          g_str01_trailing_error);
-   TryUpdateTrailingStop("STR2",InpSTR02MagicNumber,g_last_str02_trail_attempt_ms,
+   TryUpdateTrailingStop("STR2",g_str02_magic_number,g_last_str02_trail_attempt_ms,
                          g_str02_trailing_error);
   }
 
@@ -1513,7 +1623,7 @@ void UpdateTickReversalExitSignals(void)
    ulong ticket=0,position_identifier=0;
    ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
    datetime opened_at=0;
-   bool has_str1=FindOwnedPosition(_Symbol,InpSTR01MagicNumber,ticket,position_identifier,side,opened_at);
+   bool has_str1=FindOwnedPosition(_Symbol,g_str01_magic_number,ticket,position_identifier,side,opened_at);
    if(has_str1 && !g_str01_reversal_exit_latched)
      {
       string reason="";
@@ -1528,7 +1638,7 @@ void UpdateTickReversalExitSignals(void)
      }
 
    ticket=0; position_identifier=0; opened_at=0;
-   bool has_str2=FindOwnedPosition(_Symbol,InpSTR02MagicNumber,ticket,position_identifier,side,opened_at);
+   bool has_str2=FindOwnedPosition(_Symbol,g_str02_magic_number,ticket,position_identifier,side,opened_at);
    if(has_str2 && !g_str02_reversal_exit_latched)
      {
       string reason="";
@@ -1708,11 +1818,11 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
 void ManageAllStrategyPositions(void)
   {
    int max_quote_age_seconds=(int)MathMax(1.0,MathCeil((double)InpMaxEntryQuoteAgeMs/1000.0));
-   ManageStrategyPosition("STR1",InpSTR01MagicNumber,g_str01_signal,
+   ManageStrategyPosition("STR1",g_str01_magic_number,g_str01_signal,
                           InpMaxHoldSeconds,max_quote_age_seconds,
                           g_last_str01_reservation_check_ms,g_str01_last_manager_error,
                           g_str01_pending_confirmation,g_str01_reversal_exit_latched);
-   ManageStrategyPosition("STR2",InpSTR02MagicNumber,g_str02_signal,
+   ManageStrategyPosition("STR2",g_str02_magic_number,g_str02_signal,
                           InpMaxHoldSeconds,max_quote_age_seconds,
                           g_last_str02_reservation_check_ms,g_str02_last_manager_error,
                           g_str02_pending_confirmation,g_str02_reversal_exit_latched);
@@ -1841,11 +1951,11 @@ int OnInit(void)
         {
          string str01_reason="",str02_reason="";
          bool str01_ok=g_governor.ReconcileUnconfirmedSubmission(
-                          _Symbol,InpSTR01MagicNumber,
+                          _Symbol,g_str01_magic_number,
                           "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
                           InpUnconfirmedSubmissionGraceSeconds,str01_reason);
          bool str02_ok=g_governor.ReconcileUnconfirmedSubmission(
-                          _Symbol,InpSTR02MagicNumber,
+                          _Symbol,g_str02_magic_number,
                           "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
                           InpUnconfirmedSubmissionGraceSeconds,str02_reason);
          PrintFormat("UNCONFIRMED SUBMISSION RECONCILIATION: symbol=%s STR1=%s (%s); STR2=%s (%s)",
@@ -1934,22 +2044,22 @@ int OnInit(void)
         }
      }
 
-   g_shared_policy_ready=(!legacy_policy && !g_policy_update_required) || risk_policy_rebound;
+   g_instance_policy_ready=(!legacy_policy && !g_policy_update_required) || risk_policy_rebound;
    if(!InpApplyUpdatedRiskSettings && !InpResetRiskReferenceToCurrentEquity &&
       policy_binding_exists && !legacy_policy)
      {
       if(!g_governor.CheckAccountRiskPolicyBinding(g_policy,reason))
         {
          g_policy_update_required=true;
-         g_shared_policy_ready=false;
+         g_instance_policy_ready=false;
          g_policy_update_message="The account-wide safety policy differs from the saved binding. With the account flat and trading OFF, apply the account-wide policy once. Per-chart lot/risk settings do not require a rebind.";
          if(reason!="")
             PrintFormat("RISK POLICY UPDATE REQUIRED: %s (%s)",g_policy_update_message,reason);
         }
      }
-   if(!g_governor.GetLastStrategyIntentTime(_Symbol,"STR1",InpSTR01MagicNumber,
+   if(!g_governor.GetLastStrategyIntentTime(_Symbol,"STR1",g_str01_magic_number,
                                            g_last_str01_entry,reason) ||
-      !g_governor.GetLastStrategyIntentTime(_Symbol,"STR2",InpSTR02MagicNumber,
+      !g_governor.GetLastStrategyIntentTime(_Symbol,"STR2",g_str02_magic_number,
                                            g_last_str02_entry,reason))
      {
       PrintFormat("DUAL EA INIT FAILED: prior strategy cooldown state could not be read: %s",reason);
@@ -2067,10 +2177,10 @@ void OnTick(void)
 
    // One submission opportunity per strategy per recovered batch. Signals
    // from intermediate quotes must still be fresh against the live snapshot.
-   TryOpenStrategyTrade("STR1",InpSTR01MagicNumber,g_str01_signal,
+   TryOpenStrategyTrade("STR1",g_str01_magic_number,g_str01_signal,
                         InpSTR01CooldownMilliseconds,g_last_str01_entry_local_ms,
                         g_str01_pending_confirmation);
-   TryOpenStrategyTrade("STR2",InpSTR02MagicNumber,g_str02_signal,
+   TryOpenStrategyTrade("STR2",g_str02_magic_number,g_str02_signal,
                         InpSTR02CooldownMilliseconds,g_last_str02_entry_local_ms,
                         g_str02_pending_confirmation);
   }
@@ -2110,7 +2220,7 @@ void OnTimer(void)
          SetTradingStatus(permission_reason);
       else if(!InpBrokerCostsReviewed)
          SetTradingStatus("Broker costs for this symbol have not been reviewed on this chart.");
-      else if(!g_shared_policy_ready)
+      else if(!g_instance_policy_ready)
          SetTradingStatus("Shared account safety policy is not ready. Check the Experts log.");
      }
    UpdateStatusPanel();
