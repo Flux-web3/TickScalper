@@ -194,7 +194,7 @@ class MatchedComparisonCliTests(unittest.TestCase):
                 code = run_comparison_cli([
                     "--quotes", str(quotes_path),
                     "--metadata", str(metadata_path),
-                    "--cost-model", str(cost_path)
+                    "--cost-model", str(cost_path),
                     "--config", str(config_path),
                     "--source-commit", "b" * 40,
                     "--output", str(output_path),
@@ -227,6 +227,7 @@ class MatchedComparisonCliTests(unittest.TestCase):
             with contextlib.redirect_stderr(stderr):
                 code = run_comparison_cli([
                     "--quotes", str(quotes_path),
+                    "--metadata", str(metadata_path),
                     "--cost-model", str(cost_path),
                     "--config", str(config_path),
                     "--source-commit", "b" * 40,
