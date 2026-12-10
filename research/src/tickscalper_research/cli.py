@@ -134,6 +134,8 @@ def _event(
     instrument: str,
     broker_server: str,
     details: str,
+    strategy_id: str = "STR-03",
+    strategy_version: str = "0.1.0",
 ) -> dict[str, Any]:
     return {
         "schema_version": "1.0",
@@ -143,8 +145,8 @@ def _event(
         "event_type": event_type,
         "status": status,
         "recorded_at_utc": recorded_at_utc,
-        "strategy_id": "STR-03",
-        "strategy_version": "0.1.0",
+        "strategy_id": strategy_id,
+        "strategy_version": strategy_version,
         "source_commit": source_commit,
         "dataset_sha256": dataset_sha256,
         "cost_model_sha256": cost_model_sha256,
