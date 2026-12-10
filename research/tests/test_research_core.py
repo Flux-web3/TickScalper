@@ -49,6 +49,11 @@ def str03_config(**overrides) -> STR03Config:
 
 
 class DatasetTests(unittest.TestCase):
+    def test_validate_tick_order_rejects_non_quote_objects(self):
+        from tickscalper_research.dataset import validate_tick_order
+        with self.assertRaisesRegex(ValueError, "invalid quote record type"):
+            validate_tick_order([object()])
+
     def test_csv_preserves_identical_records_with_distinct_source_sequences(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quotes.csv"
