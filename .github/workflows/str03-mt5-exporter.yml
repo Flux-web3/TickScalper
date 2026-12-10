@@ -1,0 +1,138 @@
+name: TickScalper Research MT5 Exporter Compile
+
+on:
+  push:
+    branches:
+      - feature/tickscalper-str03-research-foundation-2026-12-10
+    paths:
+      - "research/mt5/**"
+      - ".github/workflows/str03-mt5-exporter.yml"
+  pull_request:
+    branches:
+      - feature/tick-microstructure-per-chart-scalping-2026-12-09
+    paths:
+      - "research/mt5/**"
+      - ".github/workflows/str03-mt5-exporter.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-read-only-exporter:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install official MetaTrader 5 and initialise MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installRoot = "C:\MT5-Research"
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          Invoke-WebRequest "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe" -OutFile $installer
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "MetaQuotes") {
+            throw "MetaTrader installer signature is invalid or not signed by MetaQuotes: $($signature.Status)"
+          }
+
+          $setup = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -PassThru
+          $deadline = (Get-Date).AddMinutes(5)
+          $meta = $null
+          $terminal = $null
+          do {
+            if (Test-Path $installRoot) {
+              $meta = Get-ChildItem $installRoot -Filter "metaeditor64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+              $terminal = Get-ChildItem $installRoot -Filter "terminal64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if ($meta -and $terminal) { break }
+            Start-Sleep -Seconds 5
+          } while ((Get-Date) -lt $deadline)
+          if (-not $meta -or -not $terminal) {
+            throw "MetaTrader installation did not produce MetaEditor and Terminal executables."
+          }
+
+          # Portable first start creates the isolated standard MQL5 directory.
+          $terminalProcess = Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru
+          $mql5Root = Join-Path $installRoot "MQL5"
+          $scriptsRoot = Join-Path $mql5Root "Scripts\TickScalperResearch"
+          $deadline = (Get-Date).AddMinutes(3)
+          while (-not (Test-Path $mql5Root) -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 2
+          }
+          if (-not (Test-Path $mql5Root)) {
+            if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }
+            throw "MetaTrader first start did not initialise the MQL5 directory."
+          }
+          if (-not $terminalProcess.HasExited) {
+            Stop-Process -Id $terminalProcess.Id -Force
+            Wait-Process -Id $terminalProcess.Id -Timeout 20 -ErrorAction SilentlyContinue
+          }
+
+          New-Item -ItemType Directory -Force $scriptsRoot,build-artifacts | Out-Null
+          "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_MQL5_ROOT=$mql5Root" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "SCRIPT_TARGET=$scriptsRoot\ExportTickscalperTickHistory.mq5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          @(
+            "MetaEditor version: $($meta.VersionInfo.FileVersion)"
+            "Terminal version: $($terminal.VersionInfo.FileVersion)"
+            "Installer signer: $($signature.SignerCertificate.Subject)"
+            "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
+            "Source commit: $env:GITHUB_SHA"
+            "Account credentials: none"
+            "Trading permissions: none"
+          ) | Set-Content build-artifacts/build-environment.txt -Encoding utf8
+
+      - name: Compile the read-only history exporter
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $source = "research/mt5/Scripts/ExportTickscalperTickHistory.mq5"
+          if (-not (Test-Path $source)) { throw "Research exporter source is missing." }
+          Copy-Item $source $env:SCRIPT_TARGET -Force
+          Copy-Item $source build-artifacts/ -Force
+
+          $logPath = [System.IO.Path]::ChangeExtension($env:SCRIPT_TARGET,".log")
+          $ex5Path = [System.IO.Path]::ChangeExtension($env:SCRIPT_TARGET,".ex5")
+          Remove-Item $logPath,$ex5Path -Force -ErrorAction SilentlyContinue
+          $arguments = '/compile:"' + $env:SCRIPT_TARGET + '" /include:"' + $env:MT5_MQL5_ROOT + '" /log'
+          $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList $arguments -Wait -PassThru
+
+          $deadline = (Get-Date).AddMinutes(2)
+          $log = ""
+          do {
+            Start-Sleep -Seconds 2
+            if (Test-Path $logPath) {
+              $log = Get-Content $logPath -Raw -Encoding Unicode
+            }
+          } while (($log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") -and (Get-Date) -lt $deadline)
+
+          if (-not (Test-Path $logPath) -or $log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") {
+            throw "MetaEditor did not produce a complete compiler Result line for the research exporter."
+          }
+          Copy-Item $logPath build-artifacts/ExportTickscalperTickHistory.log -Force
+          $errors = [int][regex]::Match($log,"Result:\s*(\d+)\s+errors?").Groups[1].Value
+          $warnings = [int][regex]::Match($log,"Result:\s*\d+\s+errors?,\s*(\d+)\s+warnings?").Groups[1].Value
+          if ($errors -ne 0 -or $warnings -ne 0) {
+            throw "Research exporter compile failed acceptance: errors=$errors warnings=$warnings"
+          }
+          if (-not (Test-Path $ex5Path)) { throw "Clean compile reported but EX5 artifact is missing." }
+          Copy-Item $ex5Path build-artifacts/ -Force
+          @{
+            source_commit=$env:GITHUB_SHA
+            metaeditor_version=(Get-Item $env:METAEDITOR_PATH).VersionInfo.FileVersion
+            errors=$errors
+            warnings=$warnings
+            ex5_sha256=(Get-FileHash $ex5Path -Algorithm SHA256).Hash
+          } | ConvertTo-Json -Depth 4 | Set-Content build-artifacts/compile-manifest.json -Encoding utf8
+
+      - name: Upload exporter source, compiler log and EX5
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickScalper-ReadOnly-History-Exporter
+          path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 30
