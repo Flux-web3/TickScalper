@@ -1895,6 +1895,14 @@ int OnInit(void)
       PrintFormat("DUAL EA INIT FAILED: %s",input_error);
       return(INIT_PARAMETERS_INCORRECT);
      }
+   // Acquire the exclusive instance lease before touching any persistent
+   // ledger, policy, legacy migration or HALT state. A duplicate identity
+   // must not mutate the state owned by the already-running chart.
+   if(!AcquireChartInstanceLease(input_error))
+     {
+      PrintFormat("DUAL EA INIT FAILED: %s",input_error);
+      return(INIT_FAILED);
+     }
    ResetLastError();
    if(!SymbolSelect(_Symbol,true))
      {
@@ -2158,11 +2166,6 @@ int OnInit(void)
 
    ClearStrategySignal(g_str01_signal,"WARMING_UP_TICK_IMPULSE_BUFFER");
    ClearStrategySignal(g_str02_signal,"WARMING_UP_TICK_PULLBACK_BUFFER");
-   if(!AcquireChartInstanceLease(reason))
-     {
-      PrintFormat("DUAL EA INIT FAILED: %s",reason);
-      return(INIT_FAILED);
-     }
    if(!EventSetMillisecondTimer(InpManagementTimerIntervalMilliseconds))
      {
       PrintFormat("DUAL EA INIT FAILED: management timer could not start at %d ms error=%d",
