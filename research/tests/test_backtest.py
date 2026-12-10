@@ -174,7 +174,7 @@ class ReplayExecutionTests(unittest.TestCase):
             ticks,
             [signal(0)],
             costs=costs(),
-            config(max_holding_ms=10_000),
+            config=config(max_holding_ms=10_000),
         )
         self.assertEqual(result.trades, ())
         self.assertIsNotNone(result.open_position)
