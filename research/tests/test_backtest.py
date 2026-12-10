@@ -194,7 +194,7 @@ class ReplayExecutionTests(unittest.TestCase):
             ticks,
             [signal(0), signal(2, "SELL", "signal-2")],
             costs=costs(),
-            config(max_holding_ms=10_000),
+            config=config(max_holding_ms=10_000),
         )
         self.assertEqual(len(result.rejections), 1)
         self.assertEqual(result.rejections[0].reason, "POSITION_ALREADY_OPEN")
@@ -209,7 +209,7 @@ class ReplayExecutionTests(unittest.TestCase):
             ticks,
             [signal(0)],
             costs=costs(),
-            config(max_entry_gap_ms=100),
+            config=config(max_entry_gap_ms=100),
         )
         self.assertEqual(result.rejections[0].reason, "NEXT_QUOTE_GAP")
         self.assertIsNone(result.open_position)
@@ -223,7 +223,7 @@ class ReplayExecutionTests(unittest.TestCase):
             ticks,
             [signal(0)],
             costs=costs(),
-            config(max_spread_ticks=2.0),
+            config=config(max_spread_ticks=2.0),
         )
         self.assertEqual(result.rejections[0].reason, "ENTRY_SPREAD_GATE")
         self.assertEqual(result.trades, ())
@@ -283,7 +283,7 @@ class ReplayExecutionTests(unittest.TestCase):
             ticks,
             [signal(0)],
             costs=costs(slippage_ticks=0.0, commission=0.0, other_fees=0.0),
-            config(max_holding_ms=200, initial_stop_ticks=2.0),
+            config=config(max_holding_ms=200, initial_stop_ticks=2.0),
         )
         metrics = result.metrics
         self.assertEqual(metrics.closed_trade_count, 1)
