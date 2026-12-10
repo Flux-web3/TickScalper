@@ -42,4 +42,4 @@ Use the [baseline capture template](STR01_STR02_DEMO_BASELINE_CAPTURE_TEMPLATE.m
 6. Compare STR-03 with STR-02 on identical instruments, data, periods, execution assumptions and cost snapshots.
 7. Keep all research output non-trading. Integration requires a separate review, tests, feature flag disabled by default, and the existing shared risk/execution controls.
 
-This first slice provides ingestion, candidate generation and provenance primitives. It is not yet a complete fill simulator or a profitability report. The next research increment must implement bid/ask fill simulation, explicit slippage/commission accounting, exits, MAE/MFE, net expectancy and drawdown before strategy performance can be judged.
+The deterministic replay simulator is documented in [SIMULATOR_SPEC_v0.1.0.md](specs/SIMULATOR_SPEC_v0.1.0.md). It applies next-quote entry, bid/ask execution, adverse slippage, explicit fees, stop/trailing/max-hold exits, optional evidence-backed swap rollovers, MAE/MFE, net expectancy, net profit factor and realized-equity drawdown. It is a research fill approximation—not a broker-terminal emulator or a profitability claim.
