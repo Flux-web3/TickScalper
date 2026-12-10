@@ -9,10 +9,14 @@ from pathlib import Path
 from io import StringIO
 
 from tickscalper_research.cli import load_run_config, run_cli
-from tickscalper_research.pipeline import build_str03_research_report
+from tickscalper_research.pipeline import (
+    build_matched_strategy_comparison_report,
+    build_str03_research_report,
+)
 from tickscalper_research.dataset import CANONICAL_QUOTE_COLUMNS, QuoteTick
 from tickscalper_research.costs import CostModel
 from tickscalper_research.backtest import ReplayConfig
+from tickscalper_research.str02 import STR02Config
 from tickscalper_research.str03 import STR03Config
 
 
@@ -298,6 +302,54 @@ class PipelineTests(unittest.TestCase):
             event_dir = event_root / "existing-output-run"
             failed = json.loads((event_dir / "000003.json").read_text(encoding="utf-8"))
             self.assertEqual(failed["event_type"], "RUN_FAILED")
+
+
+    def test_matched_comparison_uses_identical_partitions_and_execution_config(self):
+        str02 = STR02Config(
+            lookback_changes=3,
+            min_impulse_ticks=6.0,
+            min_directional_persistence=0.70,
+            min_velocity_ticks_per_second=3.0,
+            max_spread_ticks=2.0,
+            max_intertick_gap_ms=500,
+            max_feature_horizon_ms=3_000,
+            min_pullback_ticks=2.0,
+            max_pullback_ticks=8.0,
+            resume_ticks=2.0,
+            setup_max_age_ms=3_000,
+        )
+        report = build_matched_strategy_comparison_report(
+            make_ticks(),
+            costs=make_costs(),
+            str02_config=str02,
+            str03_config=make_strategy(),
+            replay_config=make_replay(),
+            train_fraction=0.50,
+            validation_fraction=0.20,
+            embargo_ms=200,
+            experiment_id="matched-run-001",
+            source_commit="b" * 40,
+            dataset_sha256="c" * 64,
+            cost_model_sha256="d" * 64,
+            config_sha256="e" * 64,
+        )
+        self.assertEqual(
+            report["comparison_id"],
+            "STR-02-v0.1.6-vs-STR-03-v0.1.0",
+        )
+        for partition in ("train", "validation", "test"):
+            item = report["partitions"][partition]
+            self.assertEqual(item["STR-02"]["quote_count"], item["STR-03"]["quote_count"])
+            self.assertEqual(
+                item["STR-02"]["range_start_time_msc"],
+                item["STR-03"]["range_start_time_msc"],
+            )
+            self.assertEqual(
+                item["STR-02"]["range_end_time_msc"],
+                item["STR-03"]["range_end_time_msc"],
+            )
+            self.assertIn("net_profit_currency", item["delta_STR03_minus_STR02"])
+        self.assertEqual(report["matched_replay_config"], report["matched_replay_config"])
 
 
 if __name__ == "__main__":
