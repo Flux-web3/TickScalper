@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -54,9 +54,9 @@ def validate_experiment_event(event: dict[str, Any]) -> None:
             raise ValueError(f"{field} is not a safe identifier")
     if not isinstance(event["sequence"], int) or isinstance(event["sequence"], bool) or event["sequence"] < 1:
         raise ValueError("sequence must be a positive integer")
-    if event["event_type"] not in _EVENT_STATUS:
+    if not isinstance(event["event_type"], str) or event["event_type"] not in _EVENT_STATUS:
         raise ValueError("unsupported event_type")
-    if event["status"] != _EVENT_STATUS[event["event_type"]]:
+    if not isinstance(event["status"], str) or event["status"] != _EVENT_STATUS[event["event_type"]]:
         raise ValueError("event status does not match event_type")
     if not isinstance(event["recorded_at_utc"], str):
         raise ValueError("recorded_at_utc must be an ISO-8601 string")
@@ -64,8 +64,8 @@ def validate_experiment_event(event: dict[str, Any]) -> None:
         captured = datetime.fromisoformat(event["recorded_at_utc"].replace("Z", "+00:00"))
     except ValueError as exc:
         raise ValueError("recorded_at_utc must be ISO-8601") from exc
-    if captured.tzinfo is None or captured.utcoffset() is None:
-        raise ValueError("recorded_at_utc must include a UTC offset")
+    if captured.tzinfo is None or captured.utcoffset() != timedelta(0):
+        raise ValueError("recorded_at_utc must be expressed in UTC (Z or +00:00)")
     for field in ("strategy_id", "strategy_version", "instrument", "broker_server", "details"):
         if not isinstance(event[field], str) or not event[field].strip():
             raise ValueError(f"{field} is required")
@@ -90,6 +90,25 @@ def append_experiment_event(root: str | Path, event: dict[str, Any]) -> Path:
 
     # One file per sequence, opened exclusively. Existing evidence is never overwritten.
     target = experiment_dir / f"{event['sequence']:06d}.json"
+    if target.exists():
+        raise FileExistsError(f"experiment event already exists: {target.name}")
+
+    existing_sequences: list[int] = []
+    for existing_path in experiment_dir.glob("*.json"):
+        if not existing_path.stem.isdigit():
+            raise ValueError(f"unexpected file in experiment event directory: {existing_path.name}")
+        try:
+            previous_event = json.loads(existing_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"unreadable prior experiment event: {existing_path.name}") from exc
+        if previous_event.get("event_id") == event["event_id"]:
+            raise ValueError("event_id must be unique within an experiment")
+        existing_sequences.append(int(existing_path.stem))
+
+    expected_sequence = max(existing_sequences, default=0) + 1
+    if event["sequence"] != expected_sequence:
+        raise ValueError(f"event sequence must be the next value: {expected_sequence}")
+
     payload = (json.dumps(event, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
     descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
