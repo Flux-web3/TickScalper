@@ -617,5 +617,28 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         )
 
 
+    def test_instance_namespace_is_distinct_from_legacy_account_namespace(self):
+        identity = GOVERNOR.split("string BuildInstanceKey", 1)[1].split("bool IsPolicyMagic", 1)[0]
+        self.assertIn('BuildAccountKey()+"|"+instance_id', identity)
+        init = GOVERNOR.split("bool Init(const string instance_id", 1)[1].split("bool CheckLegacySharedState", 1)[0]
+        self.assertIn('"TickScalper\\\\ChartInstances"', init)
+        self.assertIn('".lock"', init)
+        self.assertIn('".events"', init)
+        self.assertIn('".kill"', init)
+        self.assertIn('".halt"', init)
+        self.assertIn('".policy"', init)
+        self.assertIn('return Init("LEGACY_SHARED",0,0,reason);', GOVERNOR)
+
+    def test_instance_magic_filters_and_legacy_state_checks_fail_closed(self):
+        policy_magic = GOVERNOR.split("bool IsPolicyMagic", 1)[1].split("bool IsGovernorMagic", 1)[0]
+        self.assertIn('policy.instance_id==""', policy_magic)
+        self.assertIn("magic==policy.str01_magic_number", policy_magic)
+        self.assertIn("magic==policy.str02_magic_number", policy_magic)
+        legacy = GOVERNOR.split("bool CheckLegacySharedState", 1)[1].split("bool IsInitialized", 1)[0]
+        self.assertIn("LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION", legacy)
+        self.assertIn("LEGACY_ACTIVE_RESERVATION_REQUIRES_RECONCILIATION", legacy)
+        self.assertIn("LEGACY_TICKSCALPER_POSITION_REQUIRES_RECONCILIATION", legacy)
+        self.assertIn("LEGACY_TICKSCALPER_ORDER_REQUIRES_RECONCILIATION", legacy)
+
 if __name__ == "__main__":
     unittest.main()
