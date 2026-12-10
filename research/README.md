@@ -69,3 +69,21 @@ Synthetic quotes used by unit tests are only fixtures. They are not Tickmill mar
 The research package now includes a non-trading mirror of the active v0.1.6 STR-02 tick-pullback candidate state machine. Its implementation contract and source mapping are recorded in [STR02_PARITY_SPEC_v0.1.0.md](specs/STR02_PARITY_SPEC_v0.1.0.md). The matched comparison API evaluates STR-02 and STR-03 on the same instrument data, chronological partitions, broker cost model, replay lot, stops, holding time and cooldown. Keep the same configuration fixed across the validation/test comparison; the API does not select a winning strategy or promote either strategy.
 
 The STR-02 candidate mirror is source-derived but is not yet certified by an MT5 per-tick golden-trace parity run. The next parity gate is to compare its armed/reset/candidate timestamps and reason codes against a captured exact-build EA trace before using its comparative statistics for a strategy decision.
+
+## Run the matched STR-02 vs STR-03 comparison
+
+The comparison runner reads the same canonical quote CSV, the same broker-specific cost model and a strict matched-comparison config. STR-02 uses the source-derived v0.1.6 candidate mirror; STR-03 uses the separately specified research candidate. Both receive identical chronological partitions and the same replay volume, execution prices, slippage, commissions, stops, trailing rules, maximum holding time and entry cooldown.
+
+~~~bash
+PYTHONPATH=research/src python -m tickscalper_research.compare_cli \
+  --quotes ./data/tickmill-eurusd-quotes.csv \
+  --cost-model ./data/tickmill-eurusd-costs.json \
+  --config ./configs/matched-str02-str03.json \
+  --source-commit FULL_40_CHARACTER_SOURCE_COMMIT \
+  --output ./reports/matched-str02-str03-001.json \
+  --experiment-dir ./experiments
+~~~
+
+Validate the JSON config against [matched-str02-str03-config.schema.json](schemas/matched-str02-str03-config.schema.json). The STR-02 values should reflect the exact reference EA Inputs and effective chart-wide spread gate for the captured build. The STR-03 configuration is a research parameter set, not an optimized default. Freeze it using training/validation evidence before interpreting the holdout test. Both candidate generators are non-trading; simulated fills are not MT5 execution evidence.
+
+The comparison report shows candidate counts, rejected signals, closed trades, any censored position, per-strategy costs and PnL metrics, and the STR-03-minus-STR-02 differences. The report is not a strategy promotion decision. A higher candidate count or training net PnL is not sufficient evidence of an incremental edge.
