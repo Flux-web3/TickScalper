@@ -4,7 +4,7 @@ import json
 import math
 import re
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 
@@ -34,7 +34,8 @@ class CostModel:
             "captured_at_utc",
             "source_evidence_sha256",
         ):
-            if not getattr(self, field).strip():
+            value = getattr(self, field)
+            if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field} is required")
         if self.execution_price_mode != "bid_ask":
             raise ValueError("execution_price_mode must be bid_ask")
@@ -64,8 +65,8 @@ class CostModel:
             captured = datetime.fromisoformat(self.captured_at_utc.replace("Z", "+00:00"))
         except ValueError as exc:
             raise ValueError("captured_at_utc must be an ISO-8601 timestamp") from exc
-        if captured.tzinfo is None or captured.utcoffset() is None:
-            raise ValueError("captured_at_utc must include a UTC offset")
+        if captured.tzinfo is None or captured.utcoffset() != timedelta(0):
+            raise ValueError("captured_at_utc must be expressed in UTC (Z or +00:00)")
 
 
 _REQUIRED = {
