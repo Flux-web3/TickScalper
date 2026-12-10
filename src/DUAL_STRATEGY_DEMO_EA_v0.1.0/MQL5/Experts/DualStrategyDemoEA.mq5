@@ -287,10 +287,12 @@ bool ResolveChartInstanceIdentity(string &reason)
                            AccountInfoString(ACCOUNT_CURRENCY);
    string account_key=(string)TickScalperIdentityHash(account_identity);
    g_instance_hash=TickScalperIdentityHash(account_key+"|"+g_instance_id);
-   // Use 63 bits of the full instance hash to make magic collisions
-   // negligibly unlikely across separately named charts on this account.
-   g_str01_magic_number=(g_instance_hash<<1)|1;
-   g_str02_magic_number=(g_instance_hash<<1)|2;
+   // Keep magic values within signed 64-bit range because MT5 exposes
+   // POSITION_MAGIC / ORDER_MAGIC through long-valued integer properties.
+   // The 52-bit hash leaves ample collision resistance for chart instances.
+   ulong magic_suffix=(g_instance_hash & 0x000FFFFFFFFFFFFF)*2;
+   g_str01_magic_number=860000000000+magic_suffix+1;
+   g_str02_magic_number=860000000000+magic_suffix+2;
    if(g_instance_hash==0 || g_str01_magic_number==g_str02_magic_number ||
       g_str01_magic_number==0 || g_str02_magic_number==0)
      {
@@ -615,7 +617,7 @@ void BuildRiskPolicy(const double reference_equity)
   {
    double equity=reference_equity;
    g_policy.reference_equity=reference_equity;
-   g_policy.policy_id="TSI_"+(string)(g_instance_hash%1000000000);
+   g_policy.policy_id="TSI_"+(string)g_instance_hash;
    g_policy.instance_id=g_instance_id;
    g_policy.str01_magic_number=g_str01_magic_number;
    g_policy.str02_magic_number=g_str02_magic_number;
@@ -1704,7 +1706,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          return;
         }
       if(last_manager_error!=reason)
-         PrintFormat("%s POSITION MANAGEMENT PAUSED: shared reservation ledger unavailable: %s",
+         PrintFormat("%s POSITION MANAGEMENT PAUSED: this chart's reservation ledger unavailable: %s",
                      strategy_id,reason);
       last_manager_error=reason;
       SetTradingStatus(strategy_id+" position safety check paused; broker-side SL/TP remain untouched. "+reason);
@@ -1933,7 +1935,7 @@ int OnInit(void)
                (entry_execution_compatible ? "YES" : "NO"));
    if(market_execution && entry_execution_compatible &&
       selected_fill_mode==ORDER_FILLING_IOC)
-      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported IOC because FOK is unavailable. IOC may partially fill; a partial entry or close remains UNKNOWN, latches shared HALT and requires operator reconciliation. No automatic retry or silent resizing is performed. Verify the server-side initial SL; no fixed TP is sent.");
+      Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported IOC because FOK is unavailable. IOC may partially fill; a partial entry or close remains UNKNOWN, latches this chart instance's HALT and requires operator reconciliation for this instance. No automatic retry or silent resizing is performed. Verify the server-side initial SL; no fixed TP is sent.");
    else if(market_execution && entry_execution_compatible)
       Print("BROKER SYMBOL EXECUTION NOTE: Market Execution uses broker-supported FOK. The broker chooses the fill price; this chart's entry-deviation guard is checked after execution and is not a guaranteed pre-fill cap. Any post-fill price/risk breach triggers persistent HALT and manual reconciliation; the server-side initial SL must be present.");
    else if(!entry_execution_compatible)
