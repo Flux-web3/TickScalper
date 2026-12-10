@@ -19,11 +19,12 @@ class ReadOnlyMT5ExporterPolicyTests(unittest.TestCase):
         self.assertIn("CopyTicksRange(g_symbol,ticks,COPY_TICKS_ALL", self.source)
         self.assertIn("InpFromUtcEpochMs", self.source)
         self.assertIn("InpToUtcEpochMs", self.source)
-        self.assertIn("time_msc, sequence, bid, ask, last, volume, volume_real, flags", self.source)
+        self.assertIn('"time_msc","sequence","bid","ask","last","volume","volume_real","flags"', self.source)
 
     def test_same_millisecond_records_are_preserved_with_disjoint_ranges(self):
         self.assertIn("midpoint+1", self.source)
-        self.assertIn("same-ms quote group", self.source)
+        self.assertIn("same-ms quote", self.source)
+        self.assertIn("group and cannot duplicate records", self.source)
         self.assertIn("sequence++", self.source)
         self.assertIn("same_millisecond_records_preserved", self.source)
 
