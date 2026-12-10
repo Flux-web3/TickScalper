@@ -3,9 +3,10 @@
 //| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.006"
-#property description "Per-chart tick scalping with editable stop and tick-reversal exits for Tickmill DEMO; owner-test revision 0.1.6."
-// Account-wide daily loss remains a fixed shared safeguard; strategy and execution controls are chart-local.
+#property version   "1.100"
+#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.0.0."
+// Each chart owns its risk limits, daily PnL, ledger, policy and HALT.
+// Broker permissions and actual free margin remain genuinely account-wide.
 
 // This compile-time bypass is intentionally defined only in this private
 // DEMO owner-test EA. It does not alter E0, the old observer, or other builds.
@@ -21,15 +22,22 @@
 #include <TickScalper/Strategies/TickMomentum.mqh>
 
 input group "01 - Basic Trading (Tickmill DEMO only)"
-input bool   InpAllowDemoTrading=false; // New trades from THIS chart only; account HALT remains shared.
+input string InpChartInstanceId="AUTO"; // AUTO = this chart's ID; use a unique explicit token for a stable identity.
+input bool   InpAllowDemoTrading=false; // New trades from THIS chart only.
 input bool   InpEnableSTR01=true;       // Tick impulse / momentum continuation.
 input bool   InpEnableSTR02=true;       // Tick pullback / continuation.
 input double InpEntryVolumeLots=0.01;   // Requested lot size for THIS chart instance.
-input double InpRiskPerTradePercent=0.25; // Maximum planned loss for THIS chart's trade.
+input double InpRiskPerTradePercent=0.25; // Maximum planned loss for one trade from THIS chart.
 
-input group "02 - Broker Costs (account-wide safety reserve)"
+input group "02 - This Chart Risk Limits"
 input bool   InpBrokerCostsReviewed=false; // Confirm actual Tickmill costs for THIS symbol before enabling entries.
-input double InpTradingCostReservePerLot=0.0; // Shared conservative account reserve per 1.00 lot; keep identical across chart instances.
+input double InpTradingCostReservePerLot=0.0; // Cost reserve used only by this chart instance.
+input double InpInstanceDailyLossLimitPercent=5.0; // Daily realised + negative floating PnL stop for this chart only.
+input double InpMaxMarginUsePercent=30.0; // This chart's planned margin budget as % of its saved equity reference.
+input int    InpMaxOpenPositions=8; // Maximum positions owned by this chart's two strategies.
+input double InpTotalOpenRiskPercent=20.0; // Combined open-risk limit for this chart instance.
+input double InpPerSymbolRiskPercent=20.0; // Per-symbol open-risk limit for this chart instance.
+input double InpPerStrategyRiskPercent=20.0; // Per-strategy open-risk limit for this chart instance.
 
 input group "03 - Tick Feed and Execution (per chart)"
 input int    InpMaxEntryQuoteAgeMs=500; // Maximum local processing age for an accepted live tick batch.
@@ -82,27 +90,17 @@ input long   InpReversalExitMaxIntertickGapMs=500;
 input long   InpReversalExitMaxFeatureHorizonMs=2000;
 input int    InpReversalExitRetryIntervalMs=250; // Retry risk-validated close checks at a bounded interval.
 
-input group "07 - Account Maintenance (normally leave OFF)"
-input bool   InpApplyUpdatedRiskSettings=false; // Rebind only account-wide cost reserve / safety policy while flat.
-input bool   InpResetRiskReferenceToCurrentEquity=false; // Separately reset the shared account equity baseline.
-input bool   InpClearPersistentEmergencyHalt=false; // Only after positions, orders and reservations are reconciled.
-input bool   InpReconcileUnconfirmedSubmissions=false; // Review broker history before recovering an uncertain submission.
+input group "07 - This Chart Maintenance (normally leave OFF)"
+input bool   InpApplyUpdatedRiskSettings=false; // Rebind this chart's policy while its own trades/orders are flat.
+input bool   InpResetRiskReferenceToCurrentEquity=false; // Reset only this chart's saved equity baseline.
+input bool   InpClearPersistentEmergencyHalt=false; // Clear only this chart's HALT after its own state is reconciled.
+input bool   InpReconcileUnconfirmedSubmissions=false; // Reconcile this chart's new-instance reservations.
+input bool   InpReconcileLegacyAccountSubmissions=false; // One-time migration: reconcile old fixed-magic reservations for this chart symbol.
+input bool   InpClearLegacyAccountHalt=false; // One-time migration: clear old shared HALT only after the entire old account state is flat.
 
-// These controls are account-wide by design, not per chart. They remain fixed
-// and identical for every chart instance sharing the account risk ledger.
-const double InpAccountDailyLossLimitPercent=10.00;
-const double InpMaxMarginUsePercent=30.00;
-const int    InpMaxOpenPositions=8;
-const double InpTotalOpenRiskPercent=20.00;
-const double InpPerSymbolRiskPercent=20.00;
-const double InpPerStrategyRiskPercent=20.00;
 const int    InpUnconfirmedSubmissionGraceSeconds=60;
 const int    InpMaxTickCopyCapacity=100000;
-
-// Run ID and strategy magic numbers identify EA-owned trades; they are not trading limits.
-const string InpRunId="OWNER_DEMO_TEST_02";
-const ulong  InpSTR01MagicNumber=8600101;
-const ulong  InpSTR02MagicNumber=8600201;
+const string InpRunId="OWNER_DEMO_TEST_03";
 
 struct SStrategySignal
   {
@@ -130,6 +128,7 @@ struct SPendingTradeConfirmation
   };
 
 CSTR1AccountRiskGovernor g_governor;
+CSTR1AccountRiskGovernor g_legacy_governor;
 CSTR1ExecutionAdapter    g_adapter;
 STR1_RiskPolicy          g_policy;
 CTickBuffer              g_tick_buffer;
@@ -169,6 +168,12 @@ long g_str02_setup_started_msc=0;
 string g_company="";
 string g_server="";
 string g_currency="";
+string g_instance_id="";
+string g_instance_lease_path="";
+int    g_instance_lease_handle=INVALID_HANDLE;
+ulong  g_instance_hash=0;
+ulong  g_str01_magic_number=0;
+ulong  g_str02_magic_number=0;
 double g_trade_tick_size=0.0;
 double g_initial_stop_ticks=0.0;
 ulong  g_quote_sequence=0;
@@ -176,7 +181,7 @@ ulong  g_intent_sequence=0;
 datetime g_last_str01_entry=0;
 datetime g_last_str02_entry=0;
 datetime g_last_policy_refresh_time=0;
-bool g_shared_policy_ready=false;
+bool g_instance_policy_ready=false;
 bool g_initialised=false;
 ulong g_last_str01_reservation_check_ms=0;
 ulong g_last_str02_reservation_check_ms=0;
