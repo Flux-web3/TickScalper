@@ -7,6 +7,8 @@
   "required": [
     "schema_version",
     "exporter_version",
+    "exporter_source_commit",
+    "exporter_ex5_sha256",
     "broker_company",
     "broker_server",
     "account_currency",
@@ -33,6 +35,8 @@
   "properties": {
     "schema_version": { "const": "1.0" },
     "exporter_version": { "type": "string", "minLength": 1 },
+    "exporter_source_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "exporter_ex5_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "broker_company": { "type": "string", "minLength": 1 },
     "broker_server": { "const": "Tickmill-Demo" },
     "account_currency": { "type": "string", "minLength": 1 },
