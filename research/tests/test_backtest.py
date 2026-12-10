@@ -294,7 +294,7 @@ class ReplayExecutionTests(unittest.TestCase):
             1_000.0 + metrics.net_profit_currency,
         )
         self.assertGreater(metrics.max_realized_drawdown_currency, 0)
-        self.assertIsNone(metrics.profit_factor)
+        self.assertEqual(metrics.profit_factor, 0.0)
 
 
 if __name__ == "__main__":
