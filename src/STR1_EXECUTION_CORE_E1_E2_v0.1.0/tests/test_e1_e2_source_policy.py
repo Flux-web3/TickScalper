@@ -605,5 +605,17 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE", activate)
 
 
+    def test_unreserved_position_risk_is_attributed_to_the_proposed_strategy_only(self):
+        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
+        self.assertIn(
+            '(proposed_strategy=="STR1" && magic==policy.str01_magic_number)',
+            measure,
+        )
+        self.assertIn(
+            '(proposed_strategy=="STR2" && magic==policy.str02_magic_number)',
+            measure,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
