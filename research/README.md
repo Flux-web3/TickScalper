@@ -28,6 +28,10 @@ Provide a separate broker-specific JSON cost model with the full fields defined 
 
 Every event binds the exact source commit, dataset SHA-256, cost-model SHA-256, configuration SHA-256 and strategy version. Events are stored as immutable files under one experiment directory with monotonically increasing sequence numbers. Record failed, rejected and incomplete runs too; do not overwrite them with later results.
 
+## STR-01 / STR-02 concurrent DEMO baseline
+
+Use the [baseline capture template](STR01_STR02_DEMO_BASELINE_CAPTURE_TEMPLATE.md) for every Tickmill-Demo run. Record each instrument and strategy independently, capture the exact EX5/build hashes, market/execution evidence and full reservation/HALT reconciliation. An unresolved reservation, pending order, unknown outcome, missing protective stop or latched HALT makes the run incomplete; never delete the ledger or force-clear HALT to manufacture a clean result.
+
 ## Research protocol
 
 1. Freeze the baseline STR-01/02 build and record the matching DEMO build identity.
