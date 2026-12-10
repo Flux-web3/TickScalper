@@ -6,6 +6,7 @@ on:
       - feature/tickscalper-str03-research-foundation-2026-12-10
     paths:
       - "research/mt5/**"
+      - "research/README.md"
       - ".github/workflows/str03-mt5-exporter.yml"
   pull_request:
     branches:
