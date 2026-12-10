@@ -22,24 +22,46 @@ class STR03Config:
     max_intertick_gap_ms: int
 
     def __post_init__(self) -> None:
+        for name in (
+            "impulse_lookback_changes",
+            "min_pullback_quotes",
+            "max_pullback_quotes",
+            "max_setup_age_ms",
+            "max_intertick_gap_ms",
+        ):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ValueError(f"{name} must be an integer")
         if self.impulse_lookback_changes < 2:
             raise ValueError("impulse_lookback_changes must be at least two")
         if self.min_pullback_quotes < 1 or self.max_pullback_quotes < self.min_pullback_quotes:
             raise ValueError("invalid pullback quote-count bounds")
         for name in (
             "min_impulse_displacement_ticks",
+            "min_impulse_persistence",
+            "min_pullback_depth_fraction",
+            "max_pullback_depth_fraction",
             "breakout_buffer_ticks",
             "max_spread_ticks",
         ):
             value = getattr(self, name)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive")
-        if not math.isfinite(self.min_impulse_persistence) or not 0 <= self.min_impulse_persistence <= 1:
-            raise ValueError("min_impulse_persistence must be within [0, 1]")
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{name} must be a finite number")
         if (
-            not math.isfinite(self.min_pullback_depth_fraction)
-            or not math.isfinite(self.max_pullback_depth_fraction)
-            or not 0 < self.min_pullback_depth_fraction < self.max_pullback_depth_fraction < 1
+            self.min_impulse_displacement_ticks <= 0
+            or self.breakout_buffer_ticks <= 0
+            or self.max_spread_ticks <= 0
+        ):
+            raise ValueError("displacement, breakout buffer and spread must be positive")
+        if not 0 <= self.min_impulse_persistence <= 1:
+            raise ValueError("min_impulse_persistence must be within [0, 1]")
+        if not (
+            0 < self.min_pullback_depth_fraction
+            < self.max_pullback_depth_fraction < 1
         ):
             raise ValueError("pullback-depth fractions must satisfy 0 < min < max < 1")
         if self.max_setup_age_ms <= 0 or self.max_intertick_gap_ms <= 0:
@@ -66,8 +88,13 @@ def evaluate_str03(
     trade_tick_size: float,
     config: STR03Config,
 ) -> tuple[STR03Signal, ...]:
-    if not math.isfinite(trade_tick_size) or trade_tick_size <= 0:
-        raise ValueError("trade_tick_size must be finite and positive")
+    if (
+        not isinstance(trade_tick_size, (int, float))
+        or isinstance(trade_tick_size, bool)
+        or not math.isfinite(trade_tick_size)
+        or trade_tick_size <= 0
+    ):
+        raise ValueError("trade_tick_size must be a finite positive number")
     ordered = validate_tick_order(ticks)
     emitted_pivots: set[tuple[int, int]] = set()
     signals: list[STR03Signal] = []
