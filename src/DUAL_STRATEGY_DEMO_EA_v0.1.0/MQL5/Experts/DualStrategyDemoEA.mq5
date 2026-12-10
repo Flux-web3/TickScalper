@@ -2019,8 +2019,8 @@ int OnInit(void)
          PrintFormat("UNCONFIRMED SUBMISSION RECONCILIATION: symbol=%s STR1=%s (%s); STR2=%s (%s)",
                      _Symbol,(str01_ok ? "ACTION_COMPLETE" : "NOT_RESOLVED"),str01_reason,
                      (str02_ok ? "ACTION_COMPLETE" : "NOT_RESOLVED"),str02_reason);
-         g_maintenance_action_message="Submission reconciliation attempted for "+_Symbol+
-                                      ". Read the Experts result for each strategy. Any located position/deal remains reserved until flat history is proven. Turn OFF Reconcile Unconfirmed Submissions and reinitialise.";
+         g_maintenance_action_message="This chart's submission reconciliation was attempted for "+_Symbol+
+                                      ". Read both strategy results. Any located position/deal remains reserved until flat history is proven. Turn OFF Reconcile Unconfirmed Submissions and reinitialise.";
         }
      }
 
@@ -2036,10 +2036,10 @@ int OnInit(void)
             (terminal_algo_enabled ? "ON" : "OFF"),
             (chart_algo_permission ? "ON" : "OFF"));
       else if(!g_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",reason))
-         g_maintenance_action_message="Emergency halt NOT cleared: "+reason+
-                                      ". Resolve the cause, flatten all positions/orders and reconcile all EA reservations first.";
+         g_maintenance_action_message="This chart's emergency HALT was NOT cleared: "+reason+
+                                      ". Resolve this instance's cause and reconcile its positions, orders and reservations first.";
       else
-         g_maintenance_action_message="Emergency halt cleared. Turn OFF Clear Persistent Emergency Halt and reinitialise every chart instance before enabling entries.";
+         g_maintenance_action_message="This chart's emergency HALT cleared. Turn OFF Clear Persistent Emergency Halt and reinitialise this chart before enabling its entries.";
       PrintFormat("EMERGENCY HALT MAINTENANCE: %s",g_maintenance_action_message);
      }
 
@@ -2071,7 +2071,7 @@ int OnInit(void)
       !InpResetRiskReferenceToCurrentEquity)
      {
       g_policy_update_required=true;
-      g_policy_update_message="The saved account risk policy is from an older format. With the account flat and trading OFF, apply the account-wide policy once.";
+      g_policy_update_message="This chart's saved risk policy uses an older format. Apply this chart's updated policy while its own positions/orders are flat and entries are OFF.";
      }
    bool risk_policy_rebound=false;
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity)
@@ -2087,18 +2087,19 @@ int OnInit(void)
                                                    "REBIND_STR1_ACCOUNT_RISK_POLICY",reason))
         {
          g_policy_update_required=true;
-         g_policy_update_message="Risk settings were NOT applied: "+reason+
-                                 ". The account must be flat, with no pending orders or active EA reservations.";
+         g_policy_update_message="This chart's risk settings were NOT applied: "+reason+
+                                 ". This chart must have no owned pending orders, positions or active reservations.";
          if(InpResetRiskReferenceToCurrentEquity)
             BuildRiskPolicy(previously_bound_reference_equity);
         }
       else
         {
          risk_policy_rebound=true;
-         g_policy_update_message="Account policy applied. Turn OFF both one-time maintenance checkboxes and reinitialise every chart instance before enabling entries.";
-         PrintFormat("ACCOUNT POLICY APPLIED: saved equity reference=%.2f %s; shared daily stop=%.2f%%; shared cost reserve=%.2f %s/lot. Chart-local volume/risk settings do not require a rebind.",
-                     g_policy.reference_equity,g_currency,InpAccountDailyLossLimitPercent,
-                     InpTradingCostReservePerLot,g_currency);
+         g_policy_update_message="This chart's policy applied. Turn OFF the one-time maintenance checkbox and reinitialise this chart before enabling entries.";
+         PrintFormat("CHART INSTANCE POLICY APPLIED: instance=%s equity reference=%.2f %s; daily stop=%.2f%%; max total risk=%.2f%%; margin budget=%.2f%%; cost reserve=%.2f %s/lot.",
+                     g_instance_id,g_policy.reference_equity,g_currency,
+                     InpInstanceDailyLossLimitPercent,InpTotalOpenRiskPercent,
+                     InpMaxMarginUsePercent,InpTradingCostReservePerLot,g_currency);
         }
      }
 
@@ -2110,9 +2111,9 @@ int OnInit(void)
         {
          g_policy_update_required=true;
          g_instance_policy_ready=false;
-         g_policy_update_message="The account-wide safety policy differs from the saved binding. With the account flat and trading OFF, apply the account-wide policy once. Per-chart lot/risk settings do not require a rebind.";
+         g_policy_update_message="This chart's risk settings differ from its saved policy binding. Apply this chart's policy while this instance's positions/orders are flat and entries are OFF.";
          if(reason!="")
-            PrintFormat("RISK POLICY UPDATE REQUIRED: %s (%s)",g_policy_update_message,reason);
+            PrintFormat("CHART INSTANCE POLICY UPDATE REQUIRED: %s (%s)",g_policy_update_message,reason);
         }
      }
    if(!g_governor.GetLastStrategyIntentTime(_Symbol,"STR1",g_str01_magic_number,
@@ -2140,23 +2141,33 @@ int OnInit(void)
 
    ClearStrategySignal(g_str01_signal,"WARMING_UP_TICK_IMPULSE_BUFFER");
    ClearStrategySignal(g_str02_signal,"WARMING_UP_TICK_PULLBACK_BUFFER");
+   if(!AcquireChartInstanceLease(reason))
+     {
+      PrintFormat("DUAL EA INIT FAILED: %s",reason);
+      return(INIT_FAILED);
+     }
    if(!EventSetMillisecondTimer(InpManagementTimerIntervalMilliseconds))
      {
       PrintFormat("DUAL EA INIT FAILED: management timer could not start at %d ms error=%d",
                   InpManagementTimerIntervalMilliseconds,GetLastError());
+      ReleaseChartInstanceLease();
       return(INIT_FAILED);
      }
 
    g_initialised=true;
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER TICK-SCALPING DEMO EA v0.1.6 READY run=%s symbol=%s company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s start=ON_LIVE_TICK_AFTER_WARMUP_AND_SAFETY_CHECKS",
-               InpRunId,_Symbol,g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
+   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.0.0 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
+               InpRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
+               g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpEnableSTR01 ? "ON" : "OFF"),(InpEnableSTR02 ? "ON" : "OFF"),
                (InpAllowDemoTrading ? "ON" : "OFF"));
-   Print("PRIVATE OWNER DEMO BUILD: Tickmill-Demo restrictions, hedging, account-wide exposure and daily-loss limits, broker checks, initial server-side SL and persistent emergency HALT remain enforced.");
-   PrintFormat("ACCOUNT DAILY LOSS STOP: %.2f%%; account-currency threshold: %.2f %s. This control is shared by every chart instance.",
-               InpAccountDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency);
-   PrintFormat("RISK REFERENCE EQUITY: %.2f %s. The shared currency risk limits remain fixed to this saved reference until an explicit rebind.",g_policy.reference_equity,g_currency);
+   Print("PRIVATE OWNER DEMO BUILD: Each chart owns its independent policy, daily loss limit, risk budgets, magic numbers, ledger and persistent HALT. Broker permissions and actual free margin remain account-wide.");
+   PrintFormat("CHART INSTANCE DAILY LOSS STOP: %.2f%%; threshold: %.2f %s. Instance=%s",
+               InpInstanceDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,g_instance_id);
+   PrintFormat("CHART INSTANCE RISK POLICY: equity reference=%.2f %s; max total risk=%.2f%%; symbol risk=%.2f%%; strategy risk=%.2f%%; margin budget=%.2f%%; max positions=%d; cost reserve=%.2f %s/lot",
+               g_policy.reference_equity,g_currency,InpTotalOpenRiskPercent,
+               InpPerSymbolRiskPercent,InpPerStrategyRiskPercent,
+               InpMaxMarginUsePercent,InpMaxOpenPositions,InpTradingCostReservePerLot,g_currency);
    PrintFormat("CHART-LOCAL SETTINGS: lot=%.2f; risk/trade=%.2f%% (%.2f %s); spread=%.1f trade ticks; quote age=%d ms; deviation=%d points; initial SL input=%.1f (0=AUTO), effective initial SL=%.1f trade ticks; trail activate/distance/step=%.1f/%.1f/%.1f trade ticks; max hold=%d sec; reversal exit=%s; costs reviewed=%s",
                InpEntryVolumeLots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpMaxSpreadTicks,InpMaxEntryQuoteAgeMs,InpMaxEntryDeviationPoints,
@@ -2172,9 +2183,8 @@ int OnInit(void)
                InpSTR01LookbackChanges,InpSTR01MinDisplacementTicks,InpSTR01MinDirectionalPersistence,
                InpSTR01MinVelocityTicksPerSecond,InpSTR02LookbackChanges,InpSTR02MinImpulseTicks,
                InpSTR02MinPullbackTicks,InpSTR02MaxPullbackTicks,InpSTR02ResumeTicks);
-   PrintFormat("SHARED ACCOUNT SAFETY: daily stop=%.2f%%; max total risk=%.2f%%; margin ceiling=%.2f%%; open position cap=%d; shared cost reserve=%.2f %s/lot",
-               InpAccountDailyLossLimitPercent,InpTotalOpenRiskPercent,InpMaxMarginUsePercent,
-               InpMaxOpenPositions,InpTradingCostReservePerLot,g_currency);
+   PrintFormat("INSTANCE IDENTIFIERS: id=%s magic_STR01=%I64u magic_STR02=%I64u; actual broker free-margin remains a common account constraint.",
+               g_instance_id,g_str01_magic_number,g_str02_magic_number);
    return(INIT_SUCCEEDED);
   }
 
@@ -2182,6 +2192,7 @@ void OnDeinit(const int reason)
   {
    EventKillTimer();
    g_initialised=false;
+   ReleaseChartInstanceLease();
    Comment("");
    if(g_str01_pending_confirmation.active || g_str02_pending_confirmation.active)
       PrintFormat("EA REMOVED WITH UNCONFIRMED SUBMISSION: STR1=%s intent=%s; STR2=%s intent=%s. Reconcile broker order/deal history before clearing the durable reservation.",
@@ -2235,6 +2246,11 @@ void OnTick(void)
 
    // One submission opportunity per strategy per recovered batch. Signals
    // from intermediate quotes must still be fresh against the live snapshot.
+   if(g_instance_lease_handle==INVALID_HANDLE)
+     {
+      SetTradingStatus("This chart's exclusive instance lease is unavailable. New entries remain disabled.");
+      return;
+     }
    TryOpenStrategyTrade("STR1",g_str01_magic_number,g_str01_signal,
                         InpSTR01CooldownMilliseconds,g_last_str01_entry_local_ms,
                         g_str01_pending_confirmation);
