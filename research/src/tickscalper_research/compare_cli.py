@@ -13,6 +13,7 @@ from .backtest import ReplayConfig, SwapRollover
 from .cli import _event, _require_exact_fields, _utc_now
 from .costs import load_cost_model
 from .dataset import load_quote_csv, sha256_file
+from .metadata import load_mt5_export_metadata, verify_mt5_export_metadata
 from .pipeline import build_matched_strategy_comparison_report
 from .registry import append_experiment_event
 from .str02 import STR02Config
@@ -139,6 +140,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
         description="Run a matched offline STR-02 vs STR-03 chronological replay."
     )
     parser.add_argument("--quotes", required=True, help="Canonical single-instrument quote CSV")
+    parser.add_argument("--metadata", required=True, help="Required MT5 exporter metadata sidecar JSON")
     parser.add_argument("--cost-model", required=True, help="Evidence-backed broker cost JSON")
     parser.add_argument("--config", required=True, help="Strict matched-comparison JSON")
     parser.add_argument("--source-commit", required=True, help="Full 40-character source commit SHA")
@@ -154,6 +156,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
             raise ValueError("--source-commit must be a full 40-character lowercase Git SHA")
 
         quotes_path = Path(args.quotes)
+        metadata_path = Path(args.metadata)
         cost_path = Path(args.cost_model)
         config_path = Path(args.config)
         output_path = Path(args.output)
@@ -161,6 +164,8 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
 
         ticks = load_quote_csv(quotes_path)
         costs = load_cost_model(cost_path)
+        export_metadata = load_mt5_export_metadata(metadata_path)
+        verify_mt5_export_metadata(ticks, export_metadata, costs)
         (
             experiment_id,
             train_fraction,
@@ -172,6 +177,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
         ) = load_comparison_config(config_path)
 
         dataset_hash = sha256_file(quotes_path)
+        metadata_hash = sha256_file(metadata_path)
         cost_hash = sha256_file(cost_path)
         config_hash = sha256_file(config_path)
         strategy_id = "STR-02-v0.1.6-vs-STR-03-v0.1.0"
@@ -197,7 +203,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
                 status="CREATED",
                 recorded_at_utc=_utc_now(),
                 result_sha256=None,
-                details="Matched STR-02/STR-03 chronological replay created.",
+                details=f"Matched STR-02/STR-03 chronological replay created; verified MT5 metadata sha256={metadata_hash}.",
             ),
         )
         append_experiment_event(
@@ -209,7 +215,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
                 status="RUNNING",
                 recorded_at_utc=_utc_now(),
                 result_sha256=None,
-                details="Matched replay inputs loaded; both strategies use identical cost and execution assumptions.",
+                details=f"Matched replay inputs loaded; verified MT5 metadata sha256={metadata_hash}; both strategies use identical cost and execution assumptions.",
             ),
         )
         events_started = True
@@ -229,6 +235,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
                 dataset_sha256=dataset_hash,
                 cost_model_sha256=cost_hash,
                 config_sha256=config_hash,
+                export_metadata_sha256=metadata_hash,
             )
             output_bytes = (
                 json.dumps(report, sort_keys=True, indent=2, allow_nan=False) + "\n"
@@ -266,7 +273,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
                     status="COMPLETE",
                     recorded_at_utc=_utc_now(),
                     result_sha256=result_hash,
-                    details=f"Matched STR-02/STR-03 report written; sha256={result_hash}.",
+                    details=f"Matched STR-02/STR-03 report written; metadata_sha256={metadata_hash}; result_sha256={result_hash}.",
                 ),
             )
         except Exception as exc:
@@ -290,6 +297,7 @@ def run_comparison_cli(argv: list[str] | None = None) -> int:
             "comparison_id": report["comparison_id"],
             "output": str(output_path),
             "result_sha256": result_hash,
+            "export_metadata_sha256": metadata_hash,
         }, sort_keys=True))
         return 0
     except Exception as exc:
