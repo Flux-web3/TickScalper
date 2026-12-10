@@ -87,7 +87,7 @@ class MT5MetadataTests(unittest.TestCase):
     def test_metadata_rejects_missing_or_extra_fields(self):
         with tempfile.TemporaryDirectory() as directory:
             payload = metadata_payload()
-            del payload["tick_size"]
+            del payload["trade_tick_size"]
             with self.assertRaisesRegex(ValueError, "fields mismatch"):
                 load_mt5_export_metadata(self.write_metadata(Path(directory), payload))
 
