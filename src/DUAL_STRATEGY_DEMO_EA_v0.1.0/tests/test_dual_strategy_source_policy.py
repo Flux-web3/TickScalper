@@ -65,25 +65,19 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_initial_stop_ticks=100.0;", resolver)
         self.assertIn("g_initial_stop_ticks=InpInitialStopTicks;", resolver)
 
-    def test_account_policy_fingerprint_excludes_chart_local_order_controls(self):
+    def test_chart_instance_policy_fingerprint_binds_all_instance_controls(self):
         fingerprint = section(
             self.governor,
             "string PolicyFingerprint(const STR1_RiskPolicy &policy)",
             "string IntentFingerprint(const STR1_TradeIntent &intent)",
         )
-        for local_field in (
-            "policy.master_enabled",
+        for field in (
+            "policy.instance_id",
+            "policy.str01_magic_number",
+            "policy.str02_magic_number",
             "policy.max_trade_risk_currency",
             "policy.max_order_volume_lots",
             "policy.max_entry_deviation_points",
-        ):
-            self.assertNotIn(local_field, fingerprint)
-        # Account identity, reference equity and shared exposure controls remain bound.
-        for shared_field in (
-            "policy.expected_company",
-            "policy.expected_server",
-            "policy.expected_account_login",
-            "policy.reference_equity",
             "policy.max_total_open_risk_currency",
             "policy.max_symbol_open_risk_currency",
             "policy.max_strategy_open_risk_currency",
@@ -92,48 +86,50 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "policy.max_open_positions",
             "policy.commission_reserve_per_lot",
         ):
-            self.assertIn(shared_field, fingerprint)
-
-    def test_daily_loss_and_combined_exposure_limits_remain_account_wide(self):
+            self.assertIn(field, fingerprint)
+        self.assertNotIn("policy.master_enabled", fingerprint)
+    def test_daily_loss_and_risk_limits_are_independent_per_chart(self):
         for declaration in (
-            "const double InpAccountDailyLossLimitPercent=10.00;",
-            "const double InpMaxMarginUsePercent=30.00;",
-            "const int    InpMaxOpenPositions=8;",
-            "const double InpTotalOpenRiskPercent=20.00;",
-            "const double InpPerSymbolRiskPercent=20.00;",
-            "const double InpPerStrategyRiskPercent=20.00;",
+            'input string InpChartInstanceId="AUTO";',
+            "input double InpInstanceDailyLossLimitPercent=5.0;",
+            "input double InpMaxMarginUsePercent=30.0;",
+            "input int    InpMaxOpenPositions=8;",
+            "input double InpTotalOpenRiskPercent=20.0;",
+            "input double InpPerSymbolRiskPercent=20.0;",
+            "input double InpPerStrategyRiskPercent=20.0;",
         ):
             self.assertIn(declaration, self.expert)
         self.assertIn(
-            "g_policy.max_daily_loss_currency=equity*InpAccountDailyLossLimitPercent/100.0;",
+            "g_policy.max_daily_loss_currency=equity*InpInstanceDailyLossLimitPercent/100.0;",
             self.expert,
         )
-        self.assertIn("KillSwitchExists()", self.governor)
+        self.assertIn("bool CalculateDailyNetPnl(const STR1_RiskPolicy &policy", self.governor)
+        self.assertIn("IsPolicyMagic(policy", self.governor)
+        self.assertIn('"TickScalper\\\\ChartInstances"', self.governor)
         self.assertIn("MeasureAccountExposure", self.governor)
-
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", self.governor)
     def test_chart_specific_risk_and_volume_are_applied_per_intent(self):
         self.assertIn("g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;", self.expert)
         self.assertIn("g_policy.max_order_volume_lots=InpEntryVolumeLots;", self.expert)
         self.assertIn("intent.requested_volume=InpEntryVolumeLots;", self.expert)
         self.assertIn("intent.max_risk_account_currency=risk_budget;", self.expert)
         self.assertIn("g_policy.max_entry_deviation_points=InpMaxEntryDeviationPoints;", self.expert)
-        self.assertIn('g_policy.policy_id="TS_DUAL_DEMO_V012";', self.expert)
-
-    def test_shared_account_policy_rebind_is_flat_and_trading_off_only(self):
+        self.assertIn('g_policy.policy_id="TSI_"', self.expert)
+        self.assertIn("g_policy.instance_id=g_instance_id;", self.expert)
+        self.assertIn("g_policy.str01_magic_number=g_str01_magic_number;", self.expert)
+        self.assertIn("g_policy.str02_magic_number=g_str02_magic_number;", self.expert)
+    def test_instance_policy_rebind_is_scoped_and_trading_off_only(self):
         self.assertIn("RebindAccountRiskPolicy", self.expert)
         self.assertIn("TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)", self.expert)
-        self.assertIn("POLICY_REBIND_REQUIRES_MASTER_TRADING_OFF", self.governor)
-        self.assertIn(
-            "POLICY_REBIND_REQUIRES_NO_ACTIVE_RESERVATIONS_POSITIONS_OR_ORDERS",
-            self.governor,
-        )
-        self.assertIn("Per-chart lot/risk settings do not require a rebind.", self.expert)
-
-    def test_shared_cost_reserve_is_explicitly_marked_account_wide(self):
+        self.assertIn("INSTANCE_POLICY_REBIND_REQUIRES_NO_OWNED_RESERVATIONS_POSITIONS_OR_ORDERS", self.governor)
+        self.assertIn("InspectPolicyPositionsAndOrders(policy,owned_exposure,reason)", self.governor)
+        self.assertIn("g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,reason)", self.expert)
+        self.assertIn("This chart's risk settings differ from its saved policy binding.", self.expert)
+    def test_cost_reserve_is_independent_per_chart(self):
         self.assertIn("input double InpTradingCostReservePerLot=0.0;", self.expert)
-        self.assertIn("Shared conservative account reserve", self.expert)
+        self.assertIn("Cost reserve used only by this chart instance.", self.expert)
         self.assertIn("policy.commission_reserve_per_lot", self.governor)
-
+        self.assertIn("policy.instance_id", self.governor)
     def test_complete_tick_history_is_recovered_with_duplicate_safe_cursor(self):
         self.assertIn('#include <TickScalper/MarketData/QuoteCursor.mqh>', self.expert)
         self.assertIn("CQuoteCursor", self.expert)
@@ -308,8 +304,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void UpdateTrailingStopsForChart",
             "void ManageStrategyPosition",
         )
-        self.assertIn("InpSTR01MagicNumber", manager)
-        self.assertIn("InpSTR02MagicNumber", manager)
+        self.assertIn("g_str01_magic_number", manager)
+        self.assertIn("g_str02_magic_number", manager)
 
     def test_trailing_quote_age_uses_second_resolution_safely(self):
         trailing = section(
@@ -398,12 +394,15 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("POST_FILL_STOP_RISK_CALCULATION_FAILED", self.governor)
         self.assertIn("POST_FILL_SINGLE_TRADE_RISK_OVERRUN", self.governor)
 
-    def test_shared_account_kill_switch_blocks_new_entries_across_charts(self):
+    def test_instance_halt_is_scoped_to_one_chart_and_its_strategy_magics(self):
         self.assertIn("KillSwitchExists()", self.governor)
         self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ACTIVE", self.governor)
         self.assertIn("g_governor.EvaluateAndReserve(intent,g_policy,decision,reason)", self.expert)
         self.assertIn("EnableMasterKillSwitch", self.expert)
-
+        self.assertIn("TickScalper\\\\ChartInstances", self.governor)
+        self.assertIn("m_instance_magic1", self.governor)
+        self.assertIn("m_instance_magic2", self.governor)
+        self.assertIn("IsGovernorMagic", self.governor)
     def test_max_hold_failsafe_is_in_seconds_and_position_exits_remain_reduced_risk(self):
         self.assertIn("input int    InpMaxHoldSeconds=60;", self.expert)
         self.assertIn("now-opened_at>(long)max_hold_seconds", self.expert)
