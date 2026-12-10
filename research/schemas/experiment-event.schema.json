@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tickscalper.invalid/schemas/experiment-event.schema.json",
+  "title": "TickScalper immutable experiment event",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "event_id",
+    "experiment_id",
+    "sequence",
+    "event_type",
+    "status",
+    "recorded_at_utc",
+    "strategy_id",
+    "strategy_version",
+    "source_commit",
+    "dataset_sha256",
+    "cost_model_sha256",
+    "config_sha256",
+    "result_sha256",
+    "instrument",
+    "broker_server",
+    "details"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "event_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
+    "experiment_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$" },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "event_type": {
+      "enum": ["EXPERIMENT_CREATED", "RUN_STARTED", "RUN_COMPLETED", "RUN_FAILED", "RUN_REJECTED", "RUN_INCOMPLETE"]
+    },
+    "status": {
+      "enum": ["CREATED", "RUNNING", "COMPLETE", "FAILED", "REJECTED", "INCOMPLETE"]
+    },
+    "recorded_at_utc": { "type": "string", "format": "date-time" },
+    "strategy_id": { "type": "string", "minLength": 1 },
+    "strategy_version": { "type": "string", "minLength": 1 },
+    "source_commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "cost_model_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "config_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "result_sha256": {
+      "oneOf": [
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        { "type": "null" }
+      ]
+    },
+    "instrument": { "type": "string", "minLength": 1 },
+    "broker_server": { "type": "string", "minLength": 1 },
+    "details": { "type": "string", "minLength": 1 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "event_type": { "const": "RUN_COMPLETED" } } },
+      "then": {
+        "properties": {
+          "status": { "const": "COMPLETE" },
+          "result_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      }
+    }
+  ]
+}
