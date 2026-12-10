@@ -147,6 +147,12 @@ class MatchedComparisonCliTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "JSON numbers"):
                 load_comparison_config(path)
 
+            payload = comparison_payload()
+            payload["str02"]["unreviewed_threshold"] = 99.0
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "str02 fields mismatch"):
+                load_comparison_config(path)
+
     def test_cli_writes_matched_report_and_immutable_completion_events(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
