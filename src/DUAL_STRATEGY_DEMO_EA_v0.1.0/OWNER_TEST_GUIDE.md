@@ -60,6 +60,8 @@ The 5% daily-loss stop means this chart stops accepting additional entries when 
 
 The daily-loss stop is calculated using the broker-server calendar day. It does not count another chart's trades, positions, commissions or floating losses. It blocks **new entries** from this chart; it does not automatically liquidate existing positions. Existing positions remain subject to their own broker-side initial SL, trailing and max-hold logic. The threshold is not a guaranteed maximum loss because gaps, slippage, partial fills and broker execution can exceed it.
 
+**There is no combined account-wide daily-loss cap in this independent mode.** For example, with two charts each set to 5% and each bound to a 100-unit equity reference, each chart independently stops at 5 units of its own measured loss. The account could therefore be down about 10 units before both chart stops have triggered. With three such charts it could be about 15 units. The combined configured stop is the sum of the currency limits saved by all active chart instances; it is not one shared 5% limit. Set each chart's percentage, per-trade risk and total-open-risk limits with the combined exposure in mind.
+
 ### Equity reference
 
 Each chart stores its own equity reference when that chart's policy is first established. A new chart uses the account balance snapshot available when its policy is first bound. The saved reference is then specific to that chart instance.
