@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - feature/tickscalper-str03-research-foundation-2026-12-10
+    paths:
+      - "research/**"
+      - ".github/workflows/str03-research.yml"
   pull_request:
     branches:
       - feature/tick-microstructure-per-chart-scalping-2026-12-09
