@@ -155,7 +155,7 @@ class ReplayExecutionTests(unittest.TestCase):
             ticks,
             [signal(0)],
             costs=costs(slippage_ticks=0.0, commission=0.0, other_fees=0.0),
-            config(
+            config=config(
                 initial_stop_ticks=10.0,
                 trailing_activation_ticks=2.0,
                 trailing_distance_ticks=2.0,
