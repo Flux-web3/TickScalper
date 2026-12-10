@@ -433,7 +433,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
             self.assertIn(token, filled)
         self.assertNotIn("CalculateDailyNetPnl", filled)
         presend = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
-        self.assertIn("CalculateDailyNetPnl(daily_net,daily_reason)", presend)
+        self.assertIn("CalculateDailyNetPnl(policy,daily_net,daily_reason)", presend)
         self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION", presend)
 
     def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_account(self):
