@@ -1049,7 +1049,7 @@ bool FindOwnedPosition(const string symbol,const ulong magic,
    return(false);
   }
 
-bool RefreshSharedRiskPolicy(void)
+bool RefreshInstanceRiskPolicy(void)
   {
    if(g_policy_update_required || InpApplyUpdatedRiskSettings ||
       InpResetRiskReferenceToCurrentEquity)
@@ -1063,8 +1063,8 @@ bool RefreshSharedRiskPolicy(void)
       g_instance_policy_ready=false;
       return(false);
      }
-   // Shared FILE_COMMON policy reads are deliberately rate-limited. The
-   // execution governor still validates the exact policy at reservation time.
+   // This instance's FILE_COMMON policy read is rate-limited. The execution
+   // governor still validates the exact per-instance policy at reservation time.
    if(g_last_policy_refresh_time>0 && now>=g_last_policy_refresh_time &&
       now-g_last_policy_refresh_time<5)
       return(g_instance_policy_ready);
@@ -1078,26 +1078,24 @@ bool RefreshSharedRiskPolicy(void)
                                                   binding_exists,
                                                   legacy_policy,reason))
      {
-      SetTradingStatus("Shared risk policy file is temporarily busy or unavailable: "+reason);
+      SetTradingStatus("This chart's risk policy file is temporarily busy or unavailable: "+reason);
       return(false);
      }
    if(legacy_policy)
      {
-      SetTradingStatus("The saved risk policy is an older format. Rebind the account policy while flat, with this chart entry switch and MT5 global Algo Trading OFF.");
+      SetTradingStatus("This chart's saved risk policy is an older format. Rebind this chart's policy while its own entries are OFF and MT5 global Algo Trading is OFF.");
       return(false);
      }
    if(binding_exists &&
       MathAbs(reference_equity-g_policy.reference_equity)>0.0000001)
      {
-      // Only the shared account equity reference is refreshed here. Local
-      // volume, per-trade risk, deviation and strategy settings are not part
-      // of the account fingerprint and may differ on every chart instance.
+      // Only this instance's saved equity reference is refreshed here.
       BuildRiskPolicy(reference_equity);
-      PrintFormat("SHARED RISK POLICY SYNCHRONISED: reference equity %.2f %s",
-                  g_policy.reference_equity,g_currency);
+      PrintFormat("CHART INSTANCE POLICY SYNCHRONISED: instance=%s reference equity %.2f %s",
+                  g_instance_id,g_policy.reference_equity,g_currency);
      }
    g_instance_policy_ready=true;
-   if(StringFind(g_last_trading_status,"Shared risk policy")==0 ||
+   if(StringFind(g_last_trading_status,"This chart's risk policy")==0 ||
       StringFind(g_last_trading_status,"saved risk policy")==0)
       SetTradingStatus("");
    return(true);
@@ -1154,7 +1152,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      }
    if(!g_instance_policy_ready)
      {
-      SetTradingStatus("Shared account safety policy is not ready. New entries remain blocked.");
+      SetTradingStatus("This chart's instance risk policy is not ready. New entries remain blocked.");
       return;
      }
 
@@ -1875,6 +1873,18 @@ int OnInit(void)
       Print("DUAL EA INIT FAILED: a hedging account is required so STR-01 and STR-02 can own separate positions on the same symbol.");
       return(INIT_FAILED);
      }
+   if(!ResolveChartInstanceIdentity(input_error))
+     {
+      PrintFormat("DUAL EA INIT FAILED: %s",input_error);
+      return(INIT_PARAMETERS_INCORRECT);
+     }
+   ResetLastError();
+   if(!SymbolSelect(_Symbol,true))
+     {
+      PrintFormat("DUAL EA INIT FAILED: could not select chart symbol %s in Market Watch, error=%d",
+                  _Symbol,GetLastError());
+      return(INIT_FAILED);
+     }
 
    g_trade_tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
    if(!MathIsValidNumber(g_trade_tick_size) || g_trade_tick_size<=0.0)
@@ -1930,9 +1940,57 @@ int OnInit(void)
    ResetSTR02TickSetup();
 
    string reason="";
-   if(!g_governor.Init(reason))
+   if(InpReconcileLegacyAccountSubmissions || InpClearLegacyAccountHalt)
      {
-      PrintFormat("DUAL EA INIT FAILED: shared risk ledger unavailable: %s",reason);
+      if(InpAllowDemoTrading || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
+        {
+         Print("LEGACY MIGRATION BLOCKED: turn OFF this chart's Allow DEMO Trading and the MT5 global Algo Trading button before running legacy account reconciliation.");
+         return(INIT_FAILED);
+        }
+      string legacy_reason="";
+      if(!g_legacy_governor.Init(legacy_reason))
+        {
+         PrintFormat("LEGACY MIGRATION FAILED: old account ledger could not be opened: %s",legacy_reason);
+         return(INIT_FAILED);
+        }
+      if(InpReconcileLegacyAccountSubmissions)
+        {
+         string old_str01_reason="",old_str02_reason="";
+         bool old_str01_ok=g_legacy_governor.ReconcileUnconfirmedSubmission(
+                              _Symbol,8600101,
+                              "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
+                              InpUnconfirmedSubmissionGraceSeconds,old_str01_reason);
+         bool old_str02_ok=g_legacy_governor.ReconcileUnconfirmedSubmission(
+                              _Symbol,8600201,
+                              "CONFIRM_UNCONFIRMED_SUBMISSION_HISTORY_REVIEWED",
+                              InpUnconfirmedSubmissionGraceSeconds,old_str02_reason);
+         PrintFormat("LEGACY RESERVATION MIGRATION: symbol=%s STR-01=%s (%s); STR-02=%s (%s)",
+                     _Symbol,(old_str01_ok?"ACTION_COMPLETE":"NOT_RESOLVED"),old_str01_reason,
+                     (old_str02_ok?"ACTION_COMPLETE":"NOT_RESOLVED"),old_str02_reason);
+         g_maintenance_action_message="Legacy reservations were checked for "+_Symbol+
+                                      ". Review both Experts results; visible positions or uncertain fills remain blocked until history is reconciled. Disable this migration input before continuing.";
+        }
+      if(InpClearLegacyAccountHalt)
+        {
+         string clear_legacy_reason="";
+         if(g_legacy_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",
+                                                    clear_legacy_reason))
+            g_maintenance_action_message="Legacy account-wide HALT cleared after the old ledger and broker account passed the legacy clear checks. Disable this migration input, then reattach.";
+         else
+            g_maintenance_action_message="Legacy account-wide HALT was NOT cleared: "+clear_legacy_reason;
+         PrintFormat("LEGACY HALT MIGRATION: %s",g_maintenance_action_message);
+        }
+     }
+
+   if(!g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,reason))
+     {
+      PrintFormat("DUAL EA INIT FAILED: chart-instance risk ledger unavailable: %s",reason);
+      return(INIT_FAILED);
+     }
+   if(!g_governor.CheckLegacySharedState(reason))
+     {
+      PrintFormat("DUAL EA INIT FAILED: legacy account-wide TickScalper state still needs reconciliation before this independent chart can start: %s. Do not delete the old ledger or force-clear HALT.",
+                  reason);
       return(INIT_FAILED);
      }
 
@@ -2200,7 +2258,7 @@ void OnTimer(void)
 
    if(TerminalInfoInteger(TERMINAL_CONNECTED))
      {
-      RefreshSharedRiskPolicy();
+      RefreshInstanceRiskPolicy();
       ManageAllStrategyPositions();
      }
 
