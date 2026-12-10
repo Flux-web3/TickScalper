@@ -349,7 +349,9 @@ class PipelineTests(unittest.TestCase):
                 item["STR-03"]["range_end_time_msc"],
             )
             self.assertIn("net_profit_currency", item["delta_STR03_minus_STR02"])
-        self.assertEqual(report["matched_replay_config"], report["matched_replay_config"])
+        self.assertEqual(report["matched_replay_config"]["volume_lots"], 0.1)
+        self.assertEqual(report["matched_replay_config"]["initial_stop_ticks"], 10.0)
+        self.assertEqual(report["matched_replay_config"]["entry_cooldown_ms"], 0)
 
 
 if __name__ == "__main__":
