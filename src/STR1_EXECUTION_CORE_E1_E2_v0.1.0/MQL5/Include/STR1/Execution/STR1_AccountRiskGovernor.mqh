@@ -12,6 +12,8 @@ private:
    string m_account_key;
    string m_instance_id;
    bool   m_is_instance_scoped;
+   ulong  m_instance_magic1;
+   ulong  m_instance_magic2;
    string m_lock_path;
    string m_ledger_path;
    string m_kill_path;
@@ -56,6 +58,12 @@ private:
          return true;
       return(magic==policy.str01_magic_number ||
              magic==policy.str02_magic_number);
+     }
+
+   bool IsGovernorMagic(const ulong magic)
+     {
+      if(!m_is_instance_scoped) return true;
+      return(magic==m_instance_magic1 || magic==m_instance_magic2);
      }
 
    bool InspectPolicyPositionsAndOrders(const STR1_RiskPolicy &policy,
@@ -1476,6 +1484,14 @@ public:
 
    bool Init(string &reason)
      {
+      // Compatibility entry point for the existing legacy account-scoped
+      // E0/E1/E2 and observer consumers.
+      return Init("LEGACY_SHARED",0,0,reason);
+     }
+
+   bool Init(const string instance_id,const ulong magic1,const ulong magic2,
+             string &reason)
+     {
       reason="";
       if(AccountInfoInteger(ACCOUNT_LOGIN)<=0 ||
          AccountInfoString(ACCOUNT_COMPANY)=="" ||
@@ -1485,9 +1501,23 @@ public:
          reason="ACCOUNT_IDENTITY_UNAVAILABLE";
          return false;
         }
-      m_account_key=BuildAccountKey();
-      string folder="TickScalper\\SharedRisk";
-      // FileOpen with FILE_WRITE creates the required subfolders in FILE_COMMON.
+      if(!STR1_IsSafeToken(instance_id,3,48) ||
+         ((magic1==0 || magic2==0) && instance_id!="LEGACY_SHARED") ||
+         (magic1>0 && magic1==magic2))
+        {
+         reason="CHART_INSTANCE_ID_OR_MAGIC_NUMBERS_INVALID";
+         return false;
+        }
+      m_instance_id=instance_id;
+      m_is_instance_scoped=(instance_id!="LEGACY_SHARED");
+      m_instance_magic1=magic1;
+      m_instance_magic2=magic2;
+      m_account_key=(m_is_instance_scoped ? BuildInstanceKey(instance_id) : BuildAccountKey());
+      string folder=(m_is_instance_scoped ?
+                     "TickScalper\\ChartInstances" :
+                     "TickScalper\\SharedRisk");
+      // Each chart instance gets a separate lock, append-only ledger, kill
+      // switch, HALT stream and policy binding in FILE_COMMON.
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_ledger_path=folder+"\\"+m_account_key+".events";
       m_kill_path=folder+"\\"+m_account_key+".kill";
@@ -1500,6 +1530,94 @@ public:
       EndTransaction(lock_handle,ledger_handle);
       m_initialized=ok;
       return ok;
+     }
+
+   bool CheckLegacySharedState(string &reason)
+     {
+      reason="";
+      if(!m_is_instance_scoped)
+         return true;
+
+      string legacy_key=BuildAccountKey();
+      string folder="TickScalper\\SharedRisk";
+      string events_path=folder+"\\"+legacy_key+".events";
+      string kill_path=folder+"\\"+legacy_key+".kill";
+      string halt_path=folder+"\\"+legacy_key+".halt";
+      if(FileIsExist(kill_path,FILE_COMMON) || FileIsExist(halt_path,FILE_COMMON))
+        {
+         reason="LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION";
+         return false;
+        }
+
+      bool prior_halt=m_persistent_halt;
+      if(FileIsExist(events_path,FILE_COMMON))
+        {
+         ResetLastError();
+         int handle=FileOpen(events_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(handle==INVALID_HANDLE)
+           {
+            reason="LEGACY_ACCOUNT_LEDGER_READ_FAILED error="+(string)GetLastError();
+            m_persistent_halt=prior_halt;
+            return false;
+           }
+         STR1_Reservation legacy_rows[];
+         bool loaded=LoadLedger(handle,legacy_rows,reason);
+         FileClose(handle);
+         bool legacy_halt=m_persistent_halt;
+         m_persistent_halt=prior_halt;
+         if(!loaded) return false;
+         if(legacy_halt)
+           {
+            reason="LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION";
+            return false;
+           }
+         for(int i=0;i<ArraySize(legacy_rows);i++)
+           {
+            if(legacy_rows[i].state!=STR1_RESERVATION_RELEASED)
+              {
+               reason="LEGACY_ACTIVE_RESERVATION_REQUIRES_RECONCILIATION symbol="+
+                      legacy_rows[i].symbol+" strategy="+legacy_rows[i].strategy_id+
+                      " state="+(string)legacy_rows[i].state;
+               return false;
+              }
+           }
+        }
+      else
+         m_persistent_halt=prior_halt;
+
+      // Protect existing positions created by the previous fixed-magic build.
+      // New chart instances must not silently abandon their broker-side SLs.
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         ulong ticket=PositionGetTicket(p);
+         if(ticket==0)
+           {
+            reason="LEGACY_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         if(magic==8600101 || magic==8600201)
+           {
+            reason="LEGACY_TICKSCALPER_POSITION_REQUIRES_RECONCILIATION";
+            return false;
+           }
+        }
+      for(int o=0;o<OrdersTotal();o++)
+        {
+         ulong ticket=OrderGetTicket(o);
+         if(ticket==0)
+           {
+            reason="LEGACY_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+         if(magic==8600101 || magic==8600201)
+           {
+            reason="LEGACY_TICKSCALPER_ORDER_REQUIRES_RECONCILIATION";
+            return false;
+           }
+        }
+      return true;
      }
 
    bool IsInitialized(void) { return m_initialized; }
