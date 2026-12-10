@@ -12,6 +12,8 @@ from .dataset import QuoteTick, validate_tick_order
 _REQUIRED = {
     "schema_version",
     "exporter_version",
+    "exporter_source_commit",
+    "exporter_ex5_sha256",
     "broker_company",
     "broker_server",
     "account_currency",
@@ -41,6 +43,8 @@ _REQUIRED = {
 class MT5ExportMetadata:
     schema_version: str
     exporter_version: str
+    exporter_source_commit: str
+    exporter_ex5_sha256: str
     broker_company: str
     broker_server: str
     account_currency: str
@@ -115,6 +119,10 @@ def load_mt5_export_metadata(path: str | Path) -> MT5ExportMetadata:
 
     if payload["schema_version"] != "1.0":
         raise ValueError("unsupported MT5 export metadata schema version")
+    if not isinstance(payload["exporter_source_commit"], str) or not re.fullmatch(r"[0-9a-f]{40}", payload["exporter_source_commit"]):
+        raise ValueError("metadata exporter_source_commit must be a lowercase 40-character Git SHA")
+    if not isinstance(payload["exporter_ex5_sha256"], str) or not re.fullmatch(r"[0-9a-f]{64}", payload["exporter_ex5_sha256"]):
+        raise ValueError("metadata exporter_ex5_sha256 must be a lowercase SHA-256")
     if payload["timestamp_unit"] != "unix_epoch_milliseconds_utc":
         raise ValueError("metadata timestamps must be UTC Unix epoch milliseconds")
     if payload["copy_mode"] != "COPY_TICKS_ALL":
