@@ -89,6 +89,22 @@ def signal(index: int, direction: str = "BUY", signal_id: str | None = None) -> 
 
 
 class ReplayExecutionTests(unittest.TestCase):
+
+    def test_replay_config_rejects_boolean_numbers_and_mutable_swap_schedule(self):
+        with self.assertRaisesRegex(ValueError, "volume_lots"):
+            config(volume_lots=True)
+        with self.assertRaisesRegex(ValueError, "swap_rollovers must be an immutable tuple"):
+            config(swap_rollovers=[SwapRollover(100_100)])
+
+    def test_signal_and_swap_records_reject_boolean_identity_fields(self):
+        with self.assertRaisesRegex(ValueError, "signal time and sequence"):
+            ReplaySignal("bad-sequence", 100_000, True, "BUY")
+        with self.assertRaisesRegex(ValueError, "time_msc must be a positive integer"):
+            SwapRollover(True)
+        with self.assertRaisesRegex(ValueError, "multiplier must be a finite positive number"):
+            SwapRollover(100_100, multiplier=True)
+
+
     def test_buy_uses_next_quote_bid_ask_and_adverse_slippage_once(self):
         ticks = [
             quote(0, 1.1000),
