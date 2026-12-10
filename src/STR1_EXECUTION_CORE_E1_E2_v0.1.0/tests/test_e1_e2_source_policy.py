@@ -206,7 +206,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", block)
         self.assertIn("double approved_volume=NormalizeDouble(intent.requested_volume,8)", block)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", block)
-        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_MARGIN_BUDGET", block)
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_THIS_INSTANCE_MARGIN_BUDGET", block)
         self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", block)
         self.assertNotIn("for(int step=steps;step>=0;step--)", block)
         stop_calc = GOVERNOR.split("bool CalculateStopRisk", 1)[1].split("bool CalculateExistingStopRisk", 1)[0]
