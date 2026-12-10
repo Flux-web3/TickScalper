@@ -126,6 +126,8 @@ Save each chart's Inputs using EA Properties → Inputs → **Save**. Use a dist
 
 The previous PR #22 build used fixed magic numbers `8600101` / `8600201` and one account-wide ledger/HALT. The new independent build deliberately refuses to start while it detects an unresolved legacy account-wide HALT, active old reservation, or open/pending order carrying either old magic number.
 
+**Do not leave any PR #22 EA attached and active while the independent build is operating.** Legacy detection is a startup migration guard, not a live cross-version mutex: an old EA that remains running could submit a new fixed-magic trade after a new chart has passed its one-time check. Turn OFF new entries on every old chart. Let old positions be managed to flat under their existing server-side protection or reconcile them safely, verify old orders/positions and durable reservations are resolved, then remove/retire every PR #22 EA before authorising the independent charts. If any old position or uncertain fill remains, stop the rollout; do not delete the legacy ledger or bypass its HALT.
+
 This is intentional. We must not strand an old position by making it invisible to the new per-chart ledger.
 
 ### Step A — reconcile legacy reservations, one symbol at a time
