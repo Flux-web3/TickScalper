@@ -90,7 +90,9 @@ The comparison report shows candidate counts, rejected signals, closed trades, a
 
 ## Capture broker-native Tickmill-Demo quote history from MT5
 
-The research-only Script source is [ExportTickscalperTickHistory.mq5](mt5/Scripts/ExportTickscalperTickHistory.mq5). It is not an Expert Advisor and has no order, position or trade-management functions. It runs only on a DEMO account whose company contains "Tickmill" and whose exact server is \`Tickmill-Demo\`.
+The research-only Script source is [ExportTickscalperTickHistory.mq5](mt5/Scripts/ExportTickscalperTickHistory.mq5).
+
+**Compiled Script artifact:** the [native MetaEditor exporter workflow](https://github.com/Flux-web3/TickScalper/actions/workflows/str03-mt5-exporter.yml) publishes the EX5, source, compiler log and SHA-256 manifest as `TickScalper-ReadOnly-History-Exporter`. Use the artifact from a successful run whose source commit matches the exporter source you intend to run. Local MetaEditor compilation is also supported. It is not an Expert Advisor and has no order, position or trade-management functions. It runs only on a DEMO account whose company contains "Tickmill" and whose exact server is \`Tickmill-Demo\`.
 
 1. Copy the \`.mq5\` file into \`MQL5/Scripts/TickScalperResearch/\` under the MT5 data folder, open it in MetaEditor, compile it and confirm **0 errors / 0 warnings**. Run it from Navigator → Scripts, not as an EA.
 2. Select the exact broker Market Watch symbol in \`InpSymbol\`. Leave it blank to use the chart symbol.
