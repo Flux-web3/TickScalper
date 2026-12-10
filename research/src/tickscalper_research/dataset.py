@@ -31,24 +31,37 @@ class QuoteTick:
     flags: int
 
     def __post_init__(self) -> None:
+        for name, value in (
+            ("time_msc", self.time_msc),
+            ("sequence", self.sequence),
+            ("volume", self.volume),
+            ("flags", self.flags),
+        ):
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise ValueError(f"{name} must be an integer")
         if self.time_msc <= 0:
             raise ValueError("time_msc must be positive")
         if self.sequence < 0:
             raise ValueError("sequence must be non-negative")
+        if self.volume < 0 or self.flags < 0:
+            raise ValueError("volume and flags must be non-negative")
+
         for name, value in (
             ("bid", self.bid),
             ("ask", self.ask),
             ("last", self.last),
             ("volume_real", self.volume_real),
         ):
-            if not math.isfinite(value):
-                raise ValueError(f"{name} must be finite")
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{name} must be a finite number")
         if self.bid <= 0 or self.ask < self.bid:
             raise ValueError("quote must have positive bid and ask >= bid")
-        if self.last < 0 or self.volume < 0 or self.volume_real < 0:
-            raise ValueError("last and volume fields must be non-negative")
-        if self.flags < 0:
-            raise ValueError("flags must be non-negative")
+        if self.last < 0 or self.volume_real < 0:
+            raise ValueError("last and volume_real must be non-negative")
 
     @property
     def mid(self) -> float:
