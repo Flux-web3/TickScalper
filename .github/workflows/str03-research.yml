@@ -1,0 +1,40 @@
+name: TickScalper Offline Research Tests
+
+on:
+  push:
+    branches:
+      - feature/tickscalper-str03-research-foundation-2026-12-10
+    paths:
+      - "research/**"
+      - ".github/workflows/str03-research.yml"
+  pull_request:
+    branches:
+      - feature/tick-microstructure-per-chart-scalping-2026-12-09
+    paths:
+      - "research/**"
+      - ".github/workflows/str03-research.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile research package and tests
+        env:
+          PYTHONPATH: research/src
+        run: python -m compileall -q research/src research/tests
+
+      - name: Run deterministic research tests
+        env:
+          PYTHONPATH: research/src
+        run: python -m unittest discover -s research/tests -v

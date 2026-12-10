@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tickscalper.invalid/schemas/str03-run-config.schema.json",
+  "title": "TickScalper STR-03 chronological replay configuration",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "experiment_id",
+    "train_fraction",
+    "validation_fraction",
+    "embargo_ms",
+    "strategy",
+    "replay"
+  ],
+  "properties": {
+    "experiment_id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,69}$" },
+    "train_fraction": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+    "validation_fraction": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1 },
+    "embargo_ms": { "type": "integer", "minimum": 0 },
+    "strategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "impulse_lookback_changes",
+        "min_impulse_displacement_ticks",
+        "min_impulse_persistence",
+        "min_pullback_quotes",
+        "max_pullback_quotes",
+        "min_pullback_depth_fraction",
+        "max_pullback_depth_fraction",
+        "breakout_buffer_ticks",
+        "max_setup_age_ms",
+        "max_spread_ticks",
+        "max_intertick_gap_ms"
+      ],
+      "properties": {
+        "impulse_lookback_changes": { "type": "integer", "minimum": 2 },
+        "min_impulse_displacement_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "min_impulse_persistence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "min_pullback_quotes": { "type": "integer", "minimum": 1 },
+        "max_pullback_quotes": { "type": "integer", "minimum": 1 },
+        "min_pullback_depth_fraction": { "type": "number", "exclusiveMinimum": 0 },
+        "max_pullback_depth_fraction": { "type": "number", "exclusiveMaximum": 1 },
+        "breakout_buffer_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "max_setup_age_ms": { "type": "integer", "minimum": 1 },
+        "max_spread_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "max_intertick_gap_ms": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "replay": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "instrument",
+        "broker_server",
+        "volume_lots",
+        "starting_equity_currency",
+        "initial_stop_ticks",
+        "trailing_activation_ticks",
+        "trailing_distance_ticks",
+        "trailing_step_ticks",
+        "max_holding_ms",
+        "max_spread_ticks",
+        "max_entry_gap_ms",
+        "entry_cooldown_ms",
+        "swap_rollovers",
+        "swap_schedule_complete"
+      ],
+      "properties": {
+        "instrument": { "type": "string", "minLength": 1 },
+        "broker_server": { "type": "string", "minLength": 1 },
+        "volume_lots": { "type": "number", "exclusiveMinimum": 0 },
+        "starting_equity_currency": { "type": "number", "exclusiveMinimum": 0 },
+        "initial_stop_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "trailing_activation_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "trailing_distance_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "trailing_step_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "max_holding_ms": { "type": "integer", "minimum": 1 },
+        "max_spread_ticks": { "type": "number", "exclusiveMinimum": 0 },
+        "max_entry_gap_ms": { "type": "integer", "minimum": 1 },
+        "entry_cooldown_ms": { "type": "integer", "minimum": 0 },
+        "swap_schedule_complete": { "type": "boolean" },
+        "swap_rollovers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["time_msc", "multiplier"],
+            "properties": {
+              "time_msc": { "type": "integer", "minimum": 1 },
+              "multiplier": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        }
+      }
+    }
+  }
+}
