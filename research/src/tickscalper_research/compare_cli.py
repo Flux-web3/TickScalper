@@ -29,6 +29,32 @@ _ROOT_FIELDS = {
     "str03",
     "replay",
 }
+_STR02_FIELDS = {
+    "lookback_changes",
+    "min_impulse_ticks",
+    "min_directional_persistence",
+    "min_velocity_ticks_per_second",
+    "max_spread_ticks",
+    "max_intertick_gap_ms",
+    "max_feature_horizon_ms",
+    "min_pullback_ticks",
+    "max_pullback_ticks",
+    "resume_ticks",
+    "setup_max_age_ms",
+}
+_STR03_FIELDS = {
+    "impulse_lookback_changes",
+    "min_impulse_displacement_ticks",
+    "min_impulse_persistence",
+    "min_pullback_quotes",
+    "max_pullback_quotes",
+    "min_pullback_depth_fraction",
+    "max_pullback_depth_fraction",
+    "breakout_buffer_ticks",
+    "max_setup_age_ms",
+    "max_spread_ticks",
+    "max_intertick_gap_ms",
+}
 _REPLAY_FIELDS = {
     "instrument",
     "broker_server",
@@ -77,9 +103,11 @@ def load_comparison_config(
     if not all(isinstance(item, dict) for item in (str02_payload, str03_payload, replay_payload)):
         raise ValueError("str02, str03 and replay must be JSON objects")
 
+    _require_exact_fields(str02_payload, _STR02_FIELDS, "str02")
+    _require_exact_fields(str03_payload, _STR03_FIELDS, "str03")
+    _require_exact_fields(replay_payload, _REPLAY_FIELDS, "replay")
     str02_config = STR02Config(**str02_payload)
     str03_config = STR03Config(**str03_payload)
-    _require_exact_fields(replay_payload, _REPLAY_FIELDS, "replay")
 
     replay_values = dict(replay_payload)
     rollover_payload = replay_values["swap_rollovers"]
