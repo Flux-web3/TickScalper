@@ -44,8 +44,8 @@ def config(**overrides) -> STR02Config:
 class STR02ParityTests(unittest.TestCase):
     def test_buy_impulse_pullback_resume_sequence_emits_one_candidate(self):
         mids = [
-            1.1000, 1.1002, 1.1004, 1.1006,
-            1.1005, 1.1004, 1.1005, 1.1006,
+            1.1000, 1.1003, 1.1006, 1.1009,
+            1.1008, 1.1006, 1.1007, 1.1009,
         ]
         signals = evaluate_str02(
             [quote(index, mid) for index, mid in enumerate(mids)],
@@ -56,8 +56,8 @@ class STR02ParityTests(unittest.TestCase):
         self.assertEqual(signals[0].direction, "BUY")
         self.assertEqual(signals[0].sequence, 7)
         self.assertEqual(signals[0].setup_started_msc, 3_000_300)
-        self.assertAlmostEqual(signals[0].pullback_depth_ticks, 2.0)
-        self.assertAlmostEqual(signals[0].continuation_ticks, 2.0)
+        self.assertAlmostEqual(signals[0].pullback_depth_ticks, 3.0)
+        self.assertAlmostEqual(signals[0].continuation_ticks, 3.0)
         self.assertEqual(
             signals[0].reason_code,
             "STR02_TICK_PULLBACK_CONTINUATION_CANDIDATE",
@@ -65,8 +65,8 @@ class STR02ParityTests(unittest.TestCase):
 
     def test_sell_impulse_pullback_resume_sequence_is_symmetric(self):
         mids = [
-            1.1006, 1.1004, 1.1002, 1.1000,
-            1.1001, 1.1002, 1.1001, 1.1000,
+            1.1009, 1.1006, 1.1003, 1.1000,
+            1.1001, 1.1003, 1.1002, 1.1000,
         ]
         signals = evaluate_str02(
             [quote(index, mid) for index, mid in enumerate(mids)],
@@ -76,13 +76,13 @@ class STR02ParityTests(unittest.TestCase):
         self.assertEqual(len(signals), 1)
         self.assertEqual(signals[0].direction, "SELL")
         self.assertEqual(signals[0].sequence, 7)
-        self.assertAlmostEqual(signals[0].pullback_depth_ticks, 2.0)
-        self.assertAlmostEqual(signals[0].continuation_ticks, 2.0)
+        self.assertAlmostEqual(signals[0].pullback_depth_ticks, 3.0)
+        self.assertAlmostEqual(signals[0].continuation_ticks, 3.0)
 
     def test_no_signal_before_resume_threshold_is_met(self):
         mids = [
-            1.1000, 1.1002, 1.1004, 1.1006,
-            1.1005, 1.1004, 1.1005,
+            1.1000, 1.1003, 1.1006, 1.1009,
+            1.1008, 1.1006, 1.1007,
         ]
         signals = evaluate_str02(
             [quote(index, mid) for index, mid in enumerate(mids)],
@@ -103,14 +103,14 @@ class STR02ParityTests(unittest.TestCase):
     def test_quality_gated_quote_does_not_advance_or_clear_setup(self):
         ticks = [
             quote(0, 1.1000),
-            quote(1, 1.1002),
-            quote(2, 1.1004),
-            quote(3, 1.1006),
-            quote(4, 1.1005),
-            quote(5, 1.1004, spread_ticks=20.0),
-            quote(6, 1.1004),
-            quote(7, 1.1005),
-            quote(8, 1.1006),
+            quote(1, 1.1003),
+            quote(2, 1.1006),
+            quote(3, 1.1009),
+            quote(4, 1.1008),
+            quote(5, 1.1006, spread_ticks=20.0),
+            quote(6, 1.1006),
+            quote(7, 1.1007),
+            quote(8, 1.1009),
         ]
         signals = evaluate_str02(
             ticks,
