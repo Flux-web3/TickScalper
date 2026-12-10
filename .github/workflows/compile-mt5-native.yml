@@ -38,6 +38,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Create source-policy diagnostic directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force test-artifacts | Out-Null
+
+
       - name: Set up Python for E1/E2 source-policy tests
         if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
         uses: actions/setup-python@v5
@@ -50,9 +57,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Set-Location "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0"
-          python -m compileall -q tests
-          python -m unittest discover -s tests -v
-
+          python -m compileall -q tests 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\e1-e2-compileall.log"
+          if ($LASTEXITCODE -ne 0) { throw "E1/E2 Python compileall failed; see test-artifacts/e1-e2-compileall.log" }
+          python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\e1-e2-unittest.log"
+          if ($LASTEXITCODE -ne 0) { throw "E1/E2 source-policy tests failed; see test-artifacts/e1-e2-unittest.log" }
       - name: Run STR-01 candidate source-policy regression suite
         if: hashFiles('src/STR1_STRATEGY_CANDIDATE_v0.1.0/tests/test_strategy_candidate_source_policy.py') != ''
         shell: pwsh
@@ -77,9 +85,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Set-Location "src/DUAL_STRATEGY_DEMO_EA_v0.1.0"
-          python -m compileall -q tests
-          python -m unittest discover -s tests -v
-
+          python -m compileall -q tests 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\dual-ea-compileall.log"
+          if ($LASTEXITCODE -ne 0) { throw "Dual-EA Python compileall failed; see test-artifacts/dual-ea-compileall.log" }
+          python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\dual-ea-unittest.log"
+          if ($LASTEXITCODE -ne 0) { throw "Dual-EA source-policy tests failed; see test-artifacts/dual-ea-unittest.log" }
       - name: Run offline licence issuer tests
         if: hashFiles('tools/tickscalper_license/tests/test_license_issuer.py') != ''
         shell: pwsh
@@ -416,5 +425,14 @@ jobs:
         with:
           name: TickScalper-MetaEditor-build
           path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload source-policy test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickScalper-Independent-Chart-Test-Logs
+          path: test-artifacts/
           if-no-files-found: warn
           retention-days: 30
