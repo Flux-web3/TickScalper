@@ -14,7 +14,13 @@ from .backtest import (
 )
 from .str03 import STR03Config, STR03Signal, evaluate_str03
 from .splits import ChronologicalSplit, split_chronologically
-from .pipeline import build_str03_research_report, run_str03_partition
+from .pipeline import (
+    build_matched_strategy_comparison_report,
+    build_str03_research_report,
+    run_str02_partition,
+    run_str03_partition,
+)
+from .str02 import STR02Config, STR02Signal, evaluate_str02
 
 __all__ = [
     "QuoteTick",
@@ -32,7 +38,12 @@ __all__ = [
     "STR03Config",
     "STR03Signal",
     "evaluate_str03",
+    "build_matched_strategy_comparison_report",
     "build_str03_research_report",
+    "run_str02_partition",
+    "STR02Config",
+    "STR02Signal",
+    "evaluate_str02",
     "run_str03_partition",
     "ChronologicalSplit",
     "split_chronologically",
