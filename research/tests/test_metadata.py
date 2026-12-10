@@ -24,7 +24,9 @@ def ticks() -> tuple[QuoteTick, ...]:
 def metadata_payload() -> dict:
     return {
         "schema_version": "1.0",
-        "exporter_version": "1.0.0",
+        "exporter_version": "1.1.0",
+        "exporter_source_commit": "b" * 40,
+        "exporter_ex5_sha256": "c" * 64,
         "broker_company": "Tickmill Group",
         "broker_server": "Tickmill-Demo",
         "account_currency": "USD",
@@ -106,6 +108,19 @@ class MT5MetadataTests(unittest.TestCase):
             payload = metadata_payload()
             payload["same_millisecond_records_preserved"] = False
             with self.assertRaisesRegex(ValueError, "preservation"):
+                load_mt5_export_metadata(self.write_metadata(Path(directory), payload))
+
+
+    def test_metadata_rejects_invalid_exporter_source_and_binary_hashes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            payload = metadata_payload()
+            payload["exporter_source_commit"] = "not-a-commit"
+            with self.assertRaisesRegex(ValueError, "exporter_source_commit"):
+                load_mt5_export_metadata(self.write_metadata(Path(directory), payload))
+
+            payload = metadata_payload()
+            payload["exporter_ex5_sha256"] = "bad-hash"
+            with self.assertRaisesRegex(ValueError, "exporter_ex5_sha256"):
                 load_mt5_export_metadata(self.write_metadata(Path(directory), payload))
 
     def test_metadata_must_match_broker_symbol_currency_and_tick_spec(self):
