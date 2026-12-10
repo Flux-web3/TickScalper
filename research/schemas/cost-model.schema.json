@@ -33,7 +33,7 @@
     "slippage_ticks_per_side": { "type": "number", "minimum": 0 },
     "swap_long_per_lot_per_day": { "type": "number" },
     "swap_short_per_lot_per_day": { "type": "number" },
-    "captured_at_utc": { "type": "string", "format": "date-time", "pattern": "(Z|\\\\+00:00)$" },
+    "captured_at_utc": { "type": "string", "format": "date-time", "pattern": "(Z|\\+00:00)$" },
     "source_evidence_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
   }
 }
