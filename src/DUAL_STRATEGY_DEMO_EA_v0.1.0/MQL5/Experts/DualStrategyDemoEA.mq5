@@ -1728,15 +1728,15 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          // confirmation (e.g. after terminal restart) raises the account HALT.
          if(pending.active && pending.intent.intent_id==reservation.intent_id)
             return;
-         string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. The account is halted; review broker history and reconcile before any new trading.";
+         string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. This chart instance is halted; review broker history and reconcile this instance before allowing new entries.";
          if(last_manager_error!=unconfirmed)
            {
-            PrintFormat("%s UNCONFIRMED SUBMISSION REQUIRES ACCOUNT HALT AND RECONCILIATION intent=%s state=%d",
+            PrintFormat("%s UNCONFIRMED SUBMISSION REQUIRES THIS CHART'S HALT AND RECONCILIATION intent=%s state=%d",
                         strategy_id,reservation.intent_id,(int)reservation.state);
             string halt_reason="";
             bool halt_set=g_governor.EnableMasterKillSwitch(
                              "UNCONFIRMED_SUBMISSION_REQUIRES_OPERATOR_REVIEW",halt_reason);
-            PrintFormat("%s ORPHAN SUBMISSION ACCOUNT HALT: persisted=%s reason=%s",
+            PrintFormat("%s ORPHAN SUBMISSION INSTANCE HALT: persisted=%s reason=%s",
                         strategy_id,(halt_set ? "YES" : "NO"),halt_reason);
             if(halt_set)
                last_manager_error=unconfirmed;
