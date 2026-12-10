@@ -65,6 +65,15 @@ class DatasetTests(unittest.TestCase):
             self.assertNotEqual(ticks[0].sequence, ticks[1].sequence)
             self.assertEqual(len(sha256_file(path)), 64)
 
+
+    def test_quote_tick_rejects_boolean_and_fractional_identity_fields(self):
+        with self.assertRaisesRegex(ValueError, "time_msc must be an integer"):
+            QuoteTick(True, 0, 1.1, 1.1001, 0.0, 0, 0.0, 0)
+        with self.assertRaisesRegex(ValueError, "sequence must be an integer"):
+            QuoteTick(1_000_000, 1.5, 1.1, 1.1001, 0.0, 0, 0.0, 0)
+        with self.assertRaisesRegex(ValueError, "volume must be an integer"):
+            QuoteTick(1_000_000, 0, 1.1, 1.1001, 0.0, True, 0.0, 0)
+
     def test_csv_rejects_out_of_order_or_non_increasing_sequence(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "quotes.csv"
@@ -78,6 +87,26 @@ class DatasetTests(unittest.TestCase):
 
 
 class STR03Tests(unittest.TestCase):
+
+    def test_str03_config_rejects_boolean_counts_and_fractional_time_limits(self):
+        values = {
+            "impulse_lookback_changes": 3,
+            "min_impulse_displacement_ticks": 3.0,
+            "min_impulse_persistence": 0.70,
+            "min_pullback_quotes": 2,
+            "max_pullback_quotes": 3,
+            "min_pullback_depth_fraction": 0.20,
+            "max_pullback_depth_fraction": 0.75,
+            "breakout_buffer_ticks": 0.5,
+            "max_setup_age_ms": 2_000,
+            "max_spread_ticks": 2.0,
+            "max_intertick_gap_ms": 200,
+        }
+        with self.assertRaisesRegex(ValueError, "impulse_lookback_changes"):
+            STR03Config(**{**values, "impulse_lookback_changes": True})
+        with self.assertRaisesRegex(ValueError, "max_setup_age_ms"):
+            STR03Config(**{**values, "max_setup_age_ms": 2000.5})
+
     def test_long_micro_pullback_emits_one_non_trading_candidate(self):
         mids = [1.1000, 1.1001, 1.1002, 1.1004, 1.1003, 1.1002, 1.1005, 1.1006]
         ticks = [quote(index, mid) for index, mid in enumerate(mids)]
@@ -132,6 +161,31 @@ class SplitTests(unittest.TestCase):
             len(ticks),
         )
 
+
+
+    def test_split_rejects_boolean_nan_and_fractional_embargo_inputs(self):
+        ticks = [quote(index, 1.1000 + index * TICK_SIZE) for index in range(12)]
+        with self.assertRaisesRegex(ValueError, "train_fraction"):
+            split_chronologically(
+                ticks,
+                train_fraction=True,
+                validation_fraction=0.25,
+                embargo_ms=0,
+            )
+        with self.assertRaisesRegex(ValueError, "validation_fraction"):
+            split_chronologically(
+                ticks,
+                train_fraction=0.50,
+                validation_fraction=float("nan"),
+                embargo_ms=0,
+            )
+        with self.assertRaisesRegex(ValueError, "embargo_ms"):
+            split_chronologically(
+                ticks,
+                train_fraction=0.50,
+                validation_fraction=0.25,
+                embargo_ms=1.5,
+            )
 
     def test_timestamp_groups_are_not_split_across_partitions(self):
         ticks = []
@@ -193,6 +247,16 @@ class CostAndRegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing cost-model fields"):
                 load_cost_model(path)
 
+
+
+    def test_cost_model_rejects_boolean_numeric_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "costs.json"
+            payload = self.valid_cost_payload()
+            payload["tick_size"] = True
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "tick_size must be a finite number"):
+                load_cost_model(path)
 
     def test_non_utc_cost_timestamp_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
