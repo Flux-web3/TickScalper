@@ -133,6 +133,36 @@ class SplitTests(unittest.TestCase):
         )
 
 
+    def test_timestamp_groups_are_not_split_across_partitions(self):
+        ticks = []
+        for index in range(12):
+            time_msc = 2_000_000 + (index // 2) * 1_000
+            ticks.append(
+                QuoteTick(
+                    time_msc=time_msc,
+                    sequence=index,
+                    bid=1.1000 + index * TICK_SIZE,
+                    ask=1.1001 + index * TICK_SIZE,
+                    last=0.0,
+                    volume=0,
+                    volume_real=0.0,
+                    flags=0,
+                )
+            )
+        split = split_chronologically(
+            ticks,
+            train_fraction=0.42,
+            validation_fraction=0.25,
+            embargo_ms=0,
+        )
+        train_times = {tick.time_msc for tick in split.train}
+        validation_times = {tick.time_msc for tick in split.validation}
+        test_times = {tick.time_msc for tick in split.test}
+        self.assertFalse(train_times & validation_times)
+        self.assertFalse(validation_times & test_times)
+        self.assertFalse(train_times & test_times)
+
+
 class CostAndRegistryTests(unittest.TestCase):
     def valid_cost_payload(self):
         return {
