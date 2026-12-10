@@ -444,8 +444,10 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
     def test_chart_instance_identity_lease_and_legacy_migration_are_fail_closed(self):
         self.assertIn('input string InpChartInstanceId="AUTO";', self.expert)
         self.assertIn("ResolveChartInstanceIdentity", self.expert)
-        self.assertIn("g_str01_magic_number=(g_instance_hash<<1)|1;", self.expert)
-        self.assertIn("g_str02_magic_number=(g_instance_hash<<1)|2;", self.expert)
+        self.assertIn("ulong magic_suffix=(g_instance_hash & 0x000FFFFFFFFFFFFF)*2;", self.expert)
+        self.assertIn("g_str01_magic_number=860000000000+magic_suffix+1;", self.expert)
+        self.assertIn("g_str02_magic_number=860000000000+magic_suffix+2;", self.expert)
+        self.assertIn('g_policy.policy_id="TSI_"+(string)g_instance_hash;', self.expert)
         self.assertIn("AcquireChartInstanceLease", self.expert)
         self.assertIn("ReleaseChartInstanceLease", self.expert)
         self.assertIn("CheckLegacySharedState", self.expert)
