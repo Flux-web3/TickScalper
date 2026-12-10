@@ -37,7 +37,7 @@ class CostModel:
             value = getattr(self, field)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field} is required")
-        if self.execution_price_mode != "bid_ask":
+        if not isinstance(self.execution_price_mode, str) or self.execution_price_mode != "bid_ask":
             raise ValueError("execution_price_mode must be bid_ask")
         for field in (
             "tick_size",
@@ -48,8 +48,13 @@ class CostModel:
             "swap_long_per_lot_per_day",
             "swap_short_per_lot_per_day",
         ):
-            if not math.isfinite(getattr(self, field)):
-                raise ValueError(f"{field} must be finite")
+            value = getattr(self, field)
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+            ):
+                raise ValueError(f"{field} must be a finite number")
         if self.tick_size <= 0 or self.tick_value_per_lot <= 0:
             raise ValueError("tick_size and tick_value_per_lot must be positive")
         for field in (
