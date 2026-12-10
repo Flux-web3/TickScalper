@@ -42,4 +42,24 @@ Use the [baseline capture template](STR01_STR02_DEMO_BASELINE_CAPTURE_TEMPLATE.m
 6. Compare STR-03 with STR-02 on identical instruments, data, periods, execution assumptions and cost snapshots.
 7. Keep all research output non-trading. Integration requires a separate review, tests, feature flag disabled by default, and the existing shared risk/execution controls.
 
-The deterministic replay simulator is documented in [SIMULATOR_SPEC_v0.1.0.md](specs/SIMULATOR_SPEC_v0.1.0.md). It applies next-quote entry, bid/ask execution, adverse slippage, explicit fees, stop/trailing/max-hold exits, optional evidence-backed swap rollovers, MAE/MFE, net expectancy, net profit factor and realized-equity drawdown. It is a research fill approximation—not a broker-terminal emulator or a profitability claim.
+The command-line runner composes candidate generation, chronological splitting and replay; see the run instructions below. The deterministic replay simulator is documented in [SIMULATOR_SPEC_v0.1.0.md](specs/SIMULATOR_SPEC_v0.1.0.md). It applies next-quote entry, bid/ask execution, adverse slippage, explicit fees, stop/trailing/max-hold exits, optional evidence-backed swap rollovers, MAE/MFE, net expectancy, net profit factor and realized-equity drawdown. It is a research fill approximation—not a broker-terminal emulator or a profitability claim.
+
+## Run the complete chronological STR-03 replay
+
+The command-line runner consumes one canonical quote CSV, one evidence-backed broker cost JSON and one strict run-config JSON. It creates an immutable event sequence and refuses to overwrite an existing report or experiment event.
+
+~~~bash
+PYTHONPATH=research/src python -m tickscalper_research.cli \
+  --quotes ./data/tickmill-eurusd-quotes.csv \
+  --cost-model ./data/tickmill-eurusd-costs.json \
+  --config ./configs/str03-run.json \
+  --source-commit FULL_40_CHARACTER_SOURCE_COMMIT \
+  --output ./reports/str03-run-001.json \
+  --experiment-dir ./experiments
+~~~
+
+Validate the run configuration against the str03-run-config.schema.json schema. All replay and strategy parameters are explicit; there are no hidden strategy defaults in the CLI configuration. Use a unique experiment ID for every run. Reusing an ID is rejected because experiment events are append-only.
+
+The runner evaluates the same frozen STR-03 configuration separately on train, validation and test partitions. Do not tune parameters against the test partition and rerun until it looks favourable. Freeze the strategy configuration using training/validation evidence before treating the test partition as a final holdout. The report includes sample counts, candidates, rejected signals, closed trades, any censored open position and metric definitions described in the simulator specification.
+
+Synthetic quotes used by unit tests are only fixtures. They are not Tickmill market data, broker cost evidence or strategy performance evidence.
