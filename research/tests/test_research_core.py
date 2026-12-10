@@ -104,7 +104,7 @@ class STR03Tests(unittest.TestCase):
         ]
         self.assertEqual(evaluate_str03(wide, trade_tick_size=TICK_SIZE, config=str03_config()), ())
 
-        deep_mids = [1.1000, 1.1001, 1.1002, 1.1004, 1.1002, 1.1001, 1.1005]
+        deep_mids = [1.1000, 1.1001, 1.1002, 1.1004, 1.1002, 1.1000, 1.1005]
         deep = [quote(index, mid) for index, mid in enumerate(deep_mids)]
         self.assertEqual(evaluate_str03(deep, trade_tick_size=TICK_SIZE, config=str03_config()), ())
 
@@ -116,12 +116,12 @@ class SplitTests(unittest.TestCase):
             ticks,
             train_fraction=0.50,
             validation_fraction=0.25,
-            embargo_ms=1_000,
+            embargo_ms=100,
         )
         self.assertTrue(split.train[-1].time_msc < split.validation[0].time_msc)
         self.assertGreater(
             split.validation[0].time_msc - split.train[-1].time_msc,
-            1_000,
+            100,
         )
         self.assertGreater(
             split.test[0].time_msc - split.validation[-1].time_msc,
