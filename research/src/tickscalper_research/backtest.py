@@ -19,7 +19,7 @@ class ReplaySignal:
     direction: Direction
 
     def __post_init__(self) -> None:
-        if not self.signal_id.strip():
+        if not isinstance(self.signal_id, str) or not self.signal_id.strip():
             raise ValueError("signal_id is required")
         if (
             not isinstance(self.time_msc, int) or isinstance(self.time_msc, bool)
@@ -39,10 +39,19 @@ class SwapRollover:
     multiplier: float = 1.0
 
     def __post_init__(self) -> None:
-        if self.time_msc <= 0:
-            raise ValueError("swap rollover time_msc must be positive")
-        if not math.isfinite(self.multiplier) or self.multiplier <= 0:
-            raise ValueError("swap rollover multiplier must be finite and positive")
+        if (
+            not isinstance(self.time_msc, int)
+            or isinstance(self.time_msc, bool)
+            or self.time_msc <= 0
+        ):
+            raise ValueError("swap rollover time_msc must be a positive integer")
+        if (
+            not isinstance(self.multiplier, (int, float))
+            or isinstance(self.multiplier, bool)
+            or not math.isfinite(self.multiplier)
+            or self.multiplier <= 0
+        ):
+            raise ValueError("swap rollover multiplier must be a finite positive number")
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,8 +87,13 @@ class ReplayConfig:
             "max_spread_ticks",
         ):
             value = getattr(self, name)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError(f"{name} must be finite and positive")
+            if (
+                not isinstance(value, (int, float))
+                or isinstance(value, bool)
+                or not math.isfinite(value)
+                or value <= 0
+            ):
+                raise ValueError(f"{name} must be a finite positive number")
         for name in ("max_holding_ms", "max_entry_gap_ms"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
@@ -90,8 +104,12 @@ class ReplayConfig:
             or self.entry_cooldown_ms < 0
         ):
             raise ValueError("entry_cooldown_ms must be a non-negative integer")
+        if not isinstance(self.swap_rollovers, tuple):
+            raise ValueError("swap_rollovers must be an immutable tuple")
         previous = 0
         for rollover in self.swap_rollovers:
+            if not isinstance(rollover, SwapRollover):
+                raise ValueError("swap_rollovers may only contain SwapRollover records")
             if rollover.time_msc <= previous:
                 raise ValueError("swap rollover timestamps must be strictly increasing")
             previous = rollover.time_msc
