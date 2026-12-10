@@ -126,7 +126,7 @@ jobs:
             metaeditor_version=(Get-Item $env:METAEDITOR_PATH).VersionInfo.FileVersion
             errors=$errors
             warnings=$warnings
-            ex5_sha256=(Get-FileHash $ex5Path -Algorithm SHA256).Hash
+            ex5_sha256=(Get-FileHash $ex5Path -Algorithm SHA256).Hash.ToLowerInvariant()
           } | ConvertTo-Json -Depth 4 | Set-Content build-artifacts/compile-manifest.json -Encoding utf8
 
       - name: Upload exporter source, compiler log and EX5
