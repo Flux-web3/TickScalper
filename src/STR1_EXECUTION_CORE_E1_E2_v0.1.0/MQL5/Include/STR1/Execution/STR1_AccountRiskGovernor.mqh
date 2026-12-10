@@ -876,9 +876,8 @@ private:
            {
             total_risk+=actual_risk;
             if(symbol==proposed_symbol) symbol_risk+=actual_risk;
-            if(magic==policy.str01_magic_number)
-               strategy_risk+=actual_risk;
-            else if(magic==policy.str02_magic_number)
+            if((proposed_strategy=="STR1" && magic==policy.str01_magic_number) ||
+               (proposed_strategy=="STR2" && magic==policy.str02_magic_number))
                strategy_risk+=actual_risk;
             margin_used+=position_margin;
             open_position_count++;
