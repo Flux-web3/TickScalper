@@ -26,6 +26,7 @@ on:
       - "docs/GITHUB_WORKFLOW.md"
       - "tools/tickscalper_license/**"
       - ".github/workflows/compile-mt5-native.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
