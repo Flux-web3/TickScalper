@@ -91,7 +91,7 @@ def comparison_payload(experiment_id: str = "matched-cli-001") -> dict:
     }
 
 
-def write_inputs(root: Path, experiment_id: str) -> tuple[Path, Path, Path]:
+def write_inputs(root: Path, experiment_id: str) -> tuple[Path, Path, Path, Path]:
     quotes_path = root / "quotes.csv"
     with quotes_path.open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
@@ -126,9 +126,38 @@ def write_inputs(root: Path, experiment_id: str) -> tuple[Path, Path, Path]:
         "source_evidence_sha256": "a" * 64,
     }), encoding="utf-8")
 
+    metadata_path = root / "quotes.meta.json"
+    ticks = make_ticks()
+    metadata_path.write_text(json.dumps({
+        "schema_version": "1.0",
+        "exporter_version": "1.0.0",
+        "broker_company": "Tickmill Group",
+        "broker_server": "Tickmill-Demo",
+        "account_currency": "USD",
+        "instrument": "EURUSD",
+        "timestamp_unit": "unix_epoch_milliseconds_utc",
+        "from_utc_epoch_ms": ticks[0].time_msc,
+        "to_utc_epoch_ms": ticks[-1].time_msc,
+        "first_tick_time_msc": ticks[0].time_msc,
+        "last_tick_time_msc": ticks[-1].time_msc,
+        "record_count": len(ticks),
+        "copy_mode": "COPY_TICKS_ALL",
+        "same_millisecond_records_preserved": True,
+        "trade_tick_size": TICK_SIZE,
+        "tick_value_per_lot": 10.0,
+        "contract_size": 100000.0,
+        "digits": 5,
+        "volume_min": 0.01,
+        "volume_step": 0.01,
+        "volume_max": 100.0,
+        "execution_mode": 1,
+        "filling_mode_flags": 3,
+        "terminal_build": 6380,
+    }), encoding="utf-8")
+
     config_path = root / "comparison.json"
     config_path.write_text(json.dumps(comparison_payload(experiment_id)), encoding="utf-8")
-    return quotes_path, cost_path, config_path
+    return quotes_path, metadata_path, cost_path, config_path
 
 
 class MatchedComparisonCliTests(unittest.TestCase):
@@ -156,7 +185,7 @@ class MatchedComparisonCliTests(unittest.TestCase):
     def test_cli_writes_matched_report_and_immutable_completion_events(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            quotes_path, cost_path, config_path = write_inputs(root, "matched-cli-001")
+            quotes_path, metadata_path, cost_path, config_path = write_inputs(root, "matched-cli-001")
             output_path = root / "reports" / "matched.json"
             event_root = root / "events"
 
@@ -164,7 +193,8 @@ class MatchedComparisonCliTests(unittest.TestCase):
             with contextlib.redirect_stdout(stdout):
                 code = run_comparison_cli([
                     "--quotes", str(quotes_path),
-                    "--cost-model", str(cost_path),
+                    "--metadata", str(metadata_path),
+                    "--cost-model", str(cost_path)
                     "--config", str(config_path),
                     "--source-commit", "b" * 40,
                     "--output", str(output_path),
@@ -188,7 +218,7 @@ class MatchedComparisonCliTests(unittest.TestCase):
     def test_cli_preserves_existing_report_and_records_failed_run(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            quotes_path, cost_path, config_path = write_inputs(root, "matched-cli-existing")
+            quotes_path, metadata_path, cost_path, config_path = write_inputs(root, "matched-cli-existing")
             output_path = root / "existing.json"
             output_path.write_text("KEEP", encoding="utf-8")
             event_root = root / "events"
