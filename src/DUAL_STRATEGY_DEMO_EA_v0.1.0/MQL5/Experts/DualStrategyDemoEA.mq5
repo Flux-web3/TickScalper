@@ -287,10 +287,11 @@ bool ResolveChartInstanceIdentity(string &reason)
                            AccountInfoString(ACCOUNT_CURRENCY);
    string account_key=(string)TickScalperIdentityHash(account_identity);
    g_instance_hash=TickScalperIdentityHash(account_key+"|"+g_instance_id);
-   ulong suffix=(g_instance_hash%1000000000)*2;
-   g_str01_magic_number=860000000000+suffix+1;
-   g_str02_magic_number=860000000000+suffix+2;
-   if(g_str01_magic_number==g_str02_magic_number ||
+   // Use 63 bits of the full instance hash to make magic collisions
+   // negligibly unlikely across separately named charts on this account.
+   g_str01_magic_number=(g_instance_hash<<1)|1;
+   g_str02_magic_number=(g_instance_hash<<1)|2;
+   if(g_instance_hash==0 || g_str01_magic_number==g_str02_magic_number ||
       g_str01_magic_number==0 || g_str02_magic_number==0)
      {
       reason="CHART_INSTANCE_MAGIC_NUMBER_DERIVATION_FAILED";
