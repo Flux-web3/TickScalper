@@ -427,5 +427,32 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("NON_MONOTONIC_TICK_TIME", self.features)
 
 
+    def test_zero_spread_live_quotes_are_valid_and_invalid_quotes_are_diagnosable(self):
+        collector = section(
+            self.expert,
+            "bool CollectFreshTickBatch",
+            "bool ProcessFreshTickBatch",
+        )
+        self.assertIn("latest.ask<latest.bid", collector)
+        self.assertNotIn("latest.ask<=latest.bid", collector)
+        self.assertIn("latest.bid=%.10f ask=%.10f", collector)
+        self.assertIn("time_msc=%I64d", collector)
+        self.assertIn("SYMBOL_SELECT", collector)
+        self.assertIn("SYMBOL_TRADE_TICK_SIZE", collector)
+        self.assertIn("SymbolSelect(_Symbol,true)", self.expert)
+
+    def test_chart_instance_identity_lease_and_legacy_migration_are_fail_closed(self):
+        self.assertIn('input string InpChartInstanceId="AUTO";', self.expert)
+        self.assertIn("ResolveChartInstanceIdentity", self.expert)
+        self.assertIn("g_str01_magic_number=(g_instance_hash<<1)|1;", self.expert)
+        self.assertIn("g_str02_magic_number=(g_instance_hash<<1)|2;", self.expert)
+        self.assertIn("AcquireChartInstanceLease", self.expert)
+        self.assertIn("ReleaseChartInstanceLease", self.expert)
+        self.assertIn("CheckLegacySharedState", self.expert)
+        self.assertIn("InpReconcileLegacyAccountSubmissions", self.expert)
+        self.assertIn("InpClearLegacyAccountHalt", self.expert)
+        self.assertIn("LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION", self.governor)
+
+
 if __name__ == "__main__":
     unittest.main()
