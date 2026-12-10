@@ -4,9 +4,11 @@
 //+------------------------------------------------------------------+
 #property strict
 #property script_show_inputs
-#property version "1.000"
-#property description "Read-only Tickmill-Demo COPY_TICKS_ALL export to canonical TickScalper research CSV."
+#property version "1.001"
+#property description "Read-only Tickmill-Demo COPY_TICKS_ALL export with build-bound research provenance."
 
+input string InpExporterSourceCommit=""; // Copy source_commit from the matching native compile manifest.
+input string InpExporterEx5Sha256="";     // Copy ex5_sha256 from that manifest.
 input string InpSymbol="";
 input ulong  InpFromUtcEpochMs=0;       // Inclusive UTC Unix epoch milliseconds.
 input ulong  InpToUtcEpochMs=0;         // Inclusive UTC Unix epoch milliseconds.
@@ -33,6 +35,21 @@ string JsonEscape(string value)
    StringReplace(value,"\n","\\n");
    StringReplace(value,"\t","\\t");
    return(value);
+  }
+
+bool IsLowerHex(const string value,const int expected_length)
+  {
+   if(StringLen(value)!=expected_length)
+      return(false);
+   for(int i=0;i<expected_length;i++)
+     {
+      ushort ch=StringGetCharacter(value,i);
+      bool is_digit=(ch>='0' && ch<='9');
+      bool is_lower=(ch>='a' && ch<='f');
+      if(!is_digit && !is_lower)
+         return(false);
+     }
+   return(true);
   }
 
 bool SafeBaseName(const string value)
@@ -257,7 +274,9 @@ string BuildMetadataJson(const ulong record_count,
    string json=StringFormat(
       "{\r\n"
       "  \"schema_version\": \"1.0\",\r\n"
-      "  \"exporter_version\": \"1.0.0\",\r\n"
+      "  \"exporter_version\": \"1.1.0\",\r\n"
+      "  \"exporter_source_commit\": \"%s\",\r\n"
+      "  \"exporter_ex5_sha256\": \"%s\",\r\n"
       "  \"broker_company\": \"%s\",\r\n"
       "  \"broker_server\": \"%s\",\r\n"
       "  \"account_currency\": \"%s\",\r\n"
@@ -281,6 +300,7 @@ string BuildMetadataJson(const ulong record_count,
       "  \"filling_mode_flags\": %I64d,\r\n"
       "  \"terminal_build\": %I64d\r\n"
       "}\r\n",
+      InpExporterSourceCommit,InpExporterEx5Sha256,
       company,server,currency,symbol,
       InpFromUtcEpochMs,InpToUtcEpochMs,
       first_tick_msc,last_tick_msc,record_count,
@@ -323,6 +343,12 @@ void OnStart(void)
    if(!SafeBaseName(InpOutputBaseName))
      {
       Print("EXPORT BLOCKED: output base name may contain only letters, digits, dot, dash and underscore.");
+      return;
+     }
+   if(!IsLowerHex(InpExporterSourceCommit,40) ||
+      !IsLowerHex(InpExporterEx5Sha256,64))
+     {
+      Print("EXPORT BLOCKED: supply the lowercase source_commit and ex5_sha256 from the matching native MetaEditor compile-manifest.json.");
       return;
      }
    if(!ValidateAccountAndSymbol())
