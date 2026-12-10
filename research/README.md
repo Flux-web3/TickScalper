@@ -46,11 +46,12 @@ The command-line runner composes candidate generation, chronological splitting a
 
 ## Run the complete chronological STR-03 replay
 
-The command-line runner consumes one canonical quote CSV, one evidence-backed broker cost JSON and one strict run-config JSON. It creates an immutable event sequence and refuses to overwrite an existing report or experiment event.
+The command-line runner consumes one canonical quote CSV, its mandatory MT5 exporter metadata sidecar, one evidence-backed broker cost JSON and one strict run-config JSON. Before any candidate generation it verifies the sidecar against the CSV and cost model: Tickmill-Demo server, symbol, account currency, exact record count, first/last timestamp, trade tick size and tick value. It pins the sidecar SHA-256 in the report and experiment event details. A missing or mismatched sidecar blocks the run.
 
 ~~~bash
 PYTHONPATH=research/src python -m tickscalper_research.cli \
   --quotes ./data/tickmill-eurusd-quotes.csv \
+  --metadata ./data/tickmill-eurusd-quotes.meta.json \
   --cost-model ./data/tickmill-eurusd-costs.json \
   --config ./configs/str03-run.json \
   --source-commit FULL_40_CHARACTER_SOURCE_COMMIT \
@@ -72,11 +73,12 @@ The STR-02 candidate mirror is source-derived but is not yet certified by an MT5
 
 ## Run the matched STR-02 vs STR-03 comparison
 
-The comparison runner reads the same canonical quote CSV, the same broker-specific cost model and a strict matched-comparison config. STR-02 uses the source-derived v0.1.6 candidate mirror; STR-03 uses the separately specified research candidate. Both receive identical chronological partitions and the same replay volume, execution prices, slippage, commissions, stops, trailing rules, maximum holding time and entry cooldown.
+The comparison runner reads the same canonical quote CSV, its mandatory MT5 exporter metadata sidecar, the same broker-specific cost model and a strict matched-comparison config. The sidecar must match the CSV and cost-model instrument, Tickmill-Demo server, account currency, record count, actual time bounds, tick size and tick value. Its SHA-256 is pinned in the comparison report. STR-02 uses the source-derived v0.1.6 candidate mirror; STR-03 uses the separately specified research candidate. Both receive identical chronological partitions and the same replay volume, execution prices, slippage, commissions, stops, trailing rules, maximum holding time and entry cooldown.
 
 ~~~bash
 PYTHONPATH=research/src python -m tickscalper_research.compare_cli \
   --quotes ./data/tickmill-eurusd-quotes.csv \
+  --metadata ./data/tickmill-eurusd-quotes.meta.json \
   --cost-model ./data/tickmill-eurusd-costs.json \
   --config ./configs/matched-str02-str03.json \
   --source-commit FULL_40_CHARACTER_SOURCE_COMMIT \
