@@ -251,6 +251,7 @@ def run_cli(argv: list[str] | None = None) -> int:
 
             output_path.parent.mkdir(parents=True, exist_ok=True)
             descriptor = None
+            output_created = False
             try:
                 import os
                 descriptor = os.open(
@@ -258,6 +259,7 @@ def run_cli(argv: list[str] | None = None) -> int:
                     os.O_WRONLY | os.O_CREAT | os.O_EXCL,
                     0o600,
                 )
+                output_created = True
                 with os.fdopen(descriptor, "wb") as handle:
                     descriptor = None
                     handle.write(output_bytes)
@@ -266,7 +268,8 @@ def run_cli(argv: list[str] | None = None) -> int:
             except Exception:
                 if descriptor is not None:
                     os.close(descriptor)
-                output_path.unlink(missing_ok=True)
+                if output_created:
+                    output_path.unlink(missing_ok=True)
                 raise
 
             import hashlib
