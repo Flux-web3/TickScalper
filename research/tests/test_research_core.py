@@ -193,6 +193,16 @@ class CostAndRegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missing cost-model fields"):
                 load_cost_model(path)
 
+
+    def test_non_utc_cost_timestamp_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "costs.json"
+            payload = self.valid_cost_payload()
+            payload["captured_at_utc"] = "2026-12-10T01:00:00+01:00"
+            path.write_text(json.dumps(payload), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "expressed in UTC"):
+                load_cost_model(path)
+
     def test_experiment_event_is_immutable_and_hash_bound(self):
         event = {
             "schema_version": "1.0",
@@ -219,6 +229,36 @@ class CostAndRegistryTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 append_experiment_event(directory, event)
             self.assertEqual(json.loads(written.read_text(encoding="utf-8"))["source_commit"], "b" * 40)
+
+
+    def test_registry_requires_contiguous_sequence_and_unique_event_ids(self):
+        first = {
+            "schema_version": "1.0",
+            "event_id": "str03-run-003-start",
+            "experiment_id": "str03-run-003",
+            "sequence": 1,
+            "event_type": "RUN_STARTED",
+            "status": "RUNNING",
+            "recorded_at_utc": "2026-12-10T00:00:00Z",
+            "strategy_id": "STR-03",
+            "strategy_version": "0.1.0",
+            "source_commit": "b" * 40,
+            "dataset_sha256": "c" * 64,
+            "cost_model_sha256": "d" * 64,
+            "config_sha256": "e" * 64,
+            "result_sha256": None,
+            "instrument": "EURUSD",
+            "broker_server": "Tickmill-Demo",
+            "details": "start",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            append_experiment_event(directory, first)
+            skipped = {**first, "event_id": "str03-run-003-skipped", "sequence": 3}
+            with self.assertRaisesRegex(ValueError, "next value"):
+                append_experiment_event(directory, skipped)
+            duplicate = {**first, "sequence": 2}
+            with self.assertRaisesRegex(ValueError, "event_id must be unique"):
+                append_experiment_event(directory, duplicate)
 
     def test_completed_experiment_requires_result_hash(self):
         event = {
