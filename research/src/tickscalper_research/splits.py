@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from .dataset import QuoteTick, validate_tick_order
@@ -21,14 +22,25 @@ def split_chronologically(
     embargo_ms: int,
 ) -> ChronologicalSplit:
     ordered = validate_tick_order(ticks)
-    if not 0.0 < train_fraction < 1.0:
-        raise ValueError("train_fraction must be between zero and one")
-    if not 0.0 < validation_fraction < 1.0:
-        raise ValueError("validation_fraction must be between zero and one")
+    for name, value in (
+        ("train_fraction", train_fraction),
+        ("validation_fraction", validation_fraction),
+    ):
+        if (
+            not isinstance(value, (int, float))
+            or isinstance(value, bool)
+            or not math.isfinite(value)
+            or not 0.0 < value < 1.0
+        ):
+            raise ValueError(f"{name} must be a finite number between zero and one")
     if train_fraction + validation_fraction >= 1.0:
         raise ValueError("train and validation fractions must leave a test partition")
-    if embargo_ms < 0:
-        raise ValueError("embargo_ms must be non-negative")
+    if (
+        not isinstance(embargo_ms, int)
+        or isinstance(embargo_ms, bool)
+        or embargo_ms < 0
+    ):
+        raise ValueError("embargo_ms must be a non-negative integer")
 
     count = len(ordered)
     train_target = int(count * train_fraction)
