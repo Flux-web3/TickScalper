@@ -1121,10 +1121,11 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
       return;
      }
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
+      InpReconcileLegacyAccountSubmissions || InpClearLegacyAccountHalt ||
       g_maintenance_action_message!="")
      {
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
-                       "One-time account maintenance is active. Disable the maintenance action before trading.");
+                       "One-time maintenance is active for this chart. Disable its maintenance input before allowing entries.");
       return;
      }
    if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
@@ -2279,12 +2280,13 @@ void OnTimer(void)
      }
 
    if(InpClearPersistentEmergencyHalt || InpReconcileUnconfirmedSubmissions ||
+      InpReconcileLegacyAccountSubmissions || InpClearLegacyAccountHalt ||
       g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
-                       "One-time account maintenance is active. Disable the maintenance action before trading.");
+                       "One-time maintenance is active for this chart. Disable its maintenance input before allowing entries.");
    else if(InpApplyUpdatedRiskSettings || InpResetRiskReferenceToCurrentEquity || g_policy_update_required)
       SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
-                       "Account-wide policy maintenance is required with trading OFF and the account flat.");
+                       "This chart's policy maintenance is required with this chart's entries OFF and its own positions/orders flat.");
    else if(!InpAllowDemoTrading)
       SetTradingStatus("New entries are OFF on this chart instance. Existing positions continue to be managed.");
    else
