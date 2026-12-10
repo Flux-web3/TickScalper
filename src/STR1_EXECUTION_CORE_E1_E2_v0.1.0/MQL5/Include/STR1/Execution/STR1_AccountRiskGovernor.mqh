@@ -10,6 +10,8 @@ class CSTR1AccountRiskGovernor
   {
 private:
    string m_account_key;
+   string m_instance_id;
+   bool   m_is_instance_scoped;
    string m_lock_path;
    string m_ledger_path;
    string m_kill_path;
@@ -40,6 +42,62 @@ private:
       return (string)AccountHash(identity);
      }
 
+   string BuildInstanceKey(const string instance_id)
+     {
+      return (string)AccountHash(BuildAccountKey()+"|"+instance_id);
+     }
+
+   bool IsPolicyMagic(const STR1_RiskPolicy &policy,const ulong magic)
+     {
+      // Older execution-core consumers have no instance scope; retain their
+      // legacy account-scoped behaviour. The dual-chart EA always sets both.
+      if(policy.instance_id=="" &&
+         policy.str01_magic_number==0 && policy.str02_magic_number==0)
+         return true;
+      return(magic==policy.str01_magic_number ||
+             magic==policy.str02_magic_number);
+     }
+
+   bool InspectPolicyPositionsAndOrders(const STR1_RiskPolicy &policy,
+                                        bool &found,string &reason)
+     {
+      found=false;
+      reason="";
+      for(int i=0;i<PositionsTotal();i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0)
+           {
+            reason="INSTANCE_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         if(IsPolicyMagic(policy,magic))
+            found=true;
+        }
+      for(int i=0;i<OrdersTotal();i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason="INSTANCE_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+         if(IsPolicyMagic(policy,magic))
+            found=true;
+        }
+      return true;
+     }
+
+   bool ContainsPositionIdentifier(ulong &identifiers[],const ulong identifier)
+     {
+      if(identifier==0) return false;
+      for(int i=0;i<ArraySize(identifiers);i++)
+         if(identifiers[i]==identifier) return true;
+      return false;
+     }
+
    bool SupportedSymbol(const string symbol)
      {
       // E1/E2 v0.1 scope: only Tickmill EURUSD/XAUUSD families, with suffixes.
@@ -48,12 +106,14 @@ private:
 
    string PolicyFingerprint(const STR1_RiskPolicy &policy)
      {
-      // This fingerprint binds only account-wide safety settings. Chart-local
-      // controls (requested volume, per-trade risk and entry deviation) are
-      // deliberately excluded so each symbol chart can run its own profile.
-      // The shared exposure ceilings, daily stop, reference equity and cost
-      // reserve remain identical across every instance on this account.
+      // In scoped mode every chart has its own policy binding. Its risk
+      // controls, equity baseline, cost reserve and strategy magics therefore
+      // belong in the fingerprint. Legacy unscoped callers retain their
+      // previous account-wide policy behaviour.
       string serialized=policy.policy_id+"|"+
+         policy.instance_id+"|"+
+         (string)policy.str01_magic_number+"|"+
+         (string)policy.str02_magic_number+"|"+
          policy.expected_company+"|"+
          policy.expected_server+"|"+
          policy.expected_account_currency+"|"+
@@ -66,6 +126,9 @@ private:
          DoubleToString(policy.max_margin_use_percent_equity,12)+"|"+
          DoubleToString(policy.max_daily_loss_currency,12)+"|"+
          (string)policy.max_open_positions+"|"+
+         DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+         DoubleToString(policy.max_order_volume_lots,12)+"|"+
+         (string)policy.max_entry_deviation_points+"|"+
          DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
          DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
          DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
@@ -517,7 +580,15 @@ private:
    bool ValidatePolicy(const STR1_RiskPolicy &policy,string &reason)
      {
       reason="";
-      if(!STR1_IsSafeToken(policy.policy_id,3,32) ||
+      bool any_instance_field=(policy.instance_id!="" ||
+                               policy.str01_magic_number>0 ||
+                               policy.str02_magic_number>0);
+      bool valid_instance_fields=(!any_instance_field) ||
+         (STR1_IsSafeToken(policy.instance_id,3,48) &&
+          policy.str01_magic_number>0 && policy.str02_magic_number>0 &&
+          policy.str01_magic_number!=policy.str02_magic_number);
+      if(!valid_instance_fields ||
+         !STR1_IsSafeToken(policy.policy_id,3,32) ||
          policy.expected_company=="" || policy.expected_server=="" ||
          policy.expected_account_currency=="" || policy.expected_account_login<=0 ||
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
