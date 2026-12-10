@@ -13,7 +13,7 @@ from tickscalper_research.pipeline import (
     build_matched_strategy_comparison_report,
     build_str03_research_report,
 )
-from tickscalper_research.dataset import CANONICAL_QUOTE_COLUMNS, QuoteTick
+from tickscalper_research.dataset import CANONICAL_QUOTE_COLUMNS, QuoteTick, sha256_file
 from tickscalper_research.costs import CostModel
 from tickscalper_research.backtest import ReplayConfig
 from tickscalper_research.str02 import STR02Config
@@ -153,6 +153,36 @@ def write_quotes(path: Path, ticks: tuple[QuoteTick, ...]) -> None:
             ])
 
 
+def write_metadata(path: Path, ticks: tuple[QuoteTick, ...]) -> None:
+    metadata = {
+        "schema_version": "1.0",
+        "exporter_version": "1.0.0",
+        "broker_company": "Tickmill Group",
+        "broker_server": "Tickmill-Demo",
+        "account_currency": "USD",
+        "instrument": "EURUSD",
+        "timestamp_unit": "unix_epoch_milliseconds_utc",
+        "from_utc_epoch_ms": ticks[0].time_msc,
+        "to_utc_epoch_ms": ticks[-1].time_msc,
+        "first_tick_time_msc": ticks[0].time_msc,
+        "last_tick_time_msc": ticks[-1].time_msc,
+        "record_count": len(ticks),
+        "copy_mode": "COPY_TICKS_ALL",
+        "same_millisecond_records_preserved": True,
+        "trade_tick_size": TICK_SIZE,
+        "tick_value_per_lot": 10.0,
+        "contract_size": 100000.0,
+        "digits": 5,
+        "volume_min": 0.01,
+        "volume_step": 0.01,
+        "volume_max": 100.0,
+        "execution_mode": 1,
+        "filling_mode_flags": 3,
+        "terminal_build": 6380,
+    }
+    path.write_text(json.dumps(metadata), encoding="utf-8")
+
+
 class PipelineTests(unittest.TestCase):
     def test_report_has_independent_chronological_partitions(self):
         ticks = make_ticks()
@@ -208,6 +238,7 @@ class PipelineTests(unittest.TestCase):
             root = Path(directory)
             quotes_path = root / "quotes.csv"
             cost_path = root / "costs.json"
+            metadata_path = root / "quotes.meta.json"
             config_path = root / "run.json"
             output_path = root / "output" / "report.json"
             event_root = root / "events"
@@ -229,12 +260,14 @@ class PipelineTests(unittest.TestCase):
                 "captured_at_utc": "2026-12-10T00:00:00Z",
                 "source_evidence_sha256": "a" * 64,
             }), encoding="utf-8")
+            write_metadata(metadata_path, make_ticks())
             config_path.write_text(json.dumps(run_config_payload()), encoding="utf-8")
 
             output = StringIO()
             with contextlib.redirect_stdout(output):
                 code = run_cli([
                     "--quotes", str(quotes_path),
+                    "--metadata", str(metadata_path),
                     "--cost-model", str(cost_path),
                     "--config", str(config_path),
                     "--source-commit", "b" * 40,
@@ -245,6 +278,8 @@ class PipelineTests(unittest.TestCase):
             self.assertTrue(output_path.exists())
             report = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(report["experiment_id"], "pipeline-run-001")
+            self.assertEqual(report["export_metadata_sha256"], sha256_file(metadata_path))
+            self.assertEqual(report["export_metadata_sha256"], sha256_file(metadata_path))
 
             event_dir = event_root / "pipeline-run-001"
             events = sorted(event_dir.glob("*.json"))
@@ -262,6 +297,7 @@ class PipelineTests(unittest.TestCase):
             cost_path = root / "costs.json"
             config_path = root / "run.json"
             output_path = root / "keep.json"
+            metadata_path = root / "quotes.meta.json"
             event_root = root / "events"
 
             write_quotes(quotes_path, make_ticks())
@@ -281,6 +317,7 @@ class PipelineTests(unittest.TestCase):
                 "captured_at_utc": "2026-12-10T00:00:00Z",
                 "source_evidence_sha256": "a" * 64,
             }), encoding="utf-8")
+            write_metadata(metadata_path, make_ticks())
             config_path.write_text(
                 json.dumps(run_config_payload("existing-output-run")),
                 encoding="utf-8",
