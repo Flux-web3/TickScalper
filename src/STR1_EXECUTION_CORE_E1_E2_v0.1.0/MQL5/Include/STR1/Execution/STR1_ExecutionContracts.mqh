@@ -83,6 +83,12 @@ struct STR1_TradeIntent
 struct STR1_RiskPolicy
   {
    string              policy_id;
+   // Empty instance_id and zero magic values preserve legacy account-scoped
+   // behaviour for older E0/E1/E2 and observer consumers. The dual-strategy
+   // EA always supplies a non-empty chart instance and two unique magics.
+   string              instance_id;
+   ulong               str01_magic_number;
+   ulong               str02_magic_number;
    string              expected_company;
    string              expected_server;
    string              expected_account_currency;
