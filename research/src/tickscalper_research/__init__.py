@@ -21,9 +21,17 @@ from .pipeline import (
     run_str03_partition,
 )
 from .str02 import STR02Config, STR02Signal, evaluate_str02
+from .metadata import (
+    MT5ExportMetadata,
+    load_mt5_export_metadata,
+    verify_mt5_export_metadata,
+)
 
 __all__ = [
     "QuoteTick",
+    "MT5ExportMetadata",
+    "load_mt5_export_metadata",
+    "verify_mt5_export_metadata",
     "OpenPositionSnapshot",
     "ReplayConfig",
     "ReplayMetrics",
