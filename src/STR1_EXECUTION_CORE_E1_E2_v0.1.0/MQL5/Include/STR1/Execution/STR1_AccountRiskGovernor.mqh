@@ -876,6 +876,10 @@ private:
            {
             total_risk+=actual_risk;
             if(symbol==proposed_symbol) symbol_risk+=actual_risk;
+            if(magic==policy.str01_magic_number)
+               strategy_risk+=actual_risk;
+            else if(magic==policy.str02_magic_number)
+               strategy_risk+=actual_risk;
             margin_used+=position_margin;
             open_position_count++;
            }
@@ -1535,6 +1539,10 @@ public:
    CSTR1AccountRiskGovernor(void)
      {
       m_account_key="";
+      m_instance_id="";
+      m_is_instance_scoped=false;
+      m_instance_magic1=0;
+      m_instance_magic2=0;
       m_lock_path="";
       m_ledger_path="";
       m_kill_path="";
