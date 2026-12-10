@@ -279,7 +279,6 @@ class PipelineTests(unittest.TestCase):
             report = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(report["experiment_id"], "pipeline-run-001")
             self.assertEqual(report["export_metadata_sha256"], sha256_file(metadata_path))
-            self.assertEqual(report["export_metadata_sha256"], sha256_file(metadata_path))
 
             event_dir = event_root / "pipeline-run-001"
             events = sorted(event_dir.glob("*.json"))
@@ -328,6 +327,7 @@ class PipelineTests(unittest.TestCase):
             with contextlib.redirect_stderr(errors):
                 code = run_cli([
                     "--quotes", str(quotes_path),
+                    "--metadata", str(metadata_path),
                     "--cost-model", str(cost_path),
                     "--config", str(config_path),
                     "--source-commit", "b" * 40,
