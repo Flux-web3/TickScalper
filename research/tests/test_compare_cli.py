@@ -130,7 +130,9 @@ def write_inputs(root: Path, experiment_id: str) -> tuple[Path, Path, Path, Path
     ticks = make_ticks()
     metadata_path.write_text(json.dumps({
         "schema_version": "1.0",
-        "exporter_version": "1.0.0",
+        "exporter_version": "1.1.0",
+        "exporter_source_commit": "b" * 40,
+        "exporter_ex5_sha256": "c" * 64,
         "broker_company": "Tickmill Group",
         "broker_server": "Tickmill-Demo",
         "account_currency": "USD",
