@@ -3031,9 +3031,9 @@ public:
                                  total_risk,symbol_risk,strategy_risk,
                                  margin_used,open_count,reason))
         {
-         reason="POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE_"+reason;
+         reason="POST_FILL_INSTANCE_EXPOSURE_UNMEASURABLE_"+reason;
          string halt_error="";
-         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_ACCOUNT_EXPOSURE_UNMEASURABLE",halt_error);
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_INSTANCE_EXPOSURE_UNMEASURABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -3052,9 +3052,9 @@ public:
          !MathIsValidNumber(strategy_risk) ||
          !MathIsValidNumber(margin_limit))
         {
-         reason="POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE";
+         reason="POST_FILL_INSTANCE_LIMITS_UNMEASURABLE";
          string halt_error="";
-         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_ACCOUNT_LIMITS_UNMEASURABLE",halt_error);
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_INSTANCE_LIMITS_UNMEASURABLE",halt_error);
          string event_reason="";
          bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
          reason+=" kill_switch_written="+(kill_written?"true":"false")+
@@ -3068,13 +3068,13 @@ public:
          actual_position_risk>policy.max_trade_risk_currency+0.01)
          breach="POST_FILL_SINGLE_TRADE_RISK_OVERRUN";
       else if(total_risk>policy.max_total_open_risk_currency+0.01)
-         breach="POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN";
+         breach="POST_FILL_INSTANCE_RISK_LIMIT_OVERRUN";
       else if(symbol_risk>policy.max_symbol_open_risk_currency+0.01)
          breach="POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN";
       else if(strategy_risk>policy.max_strategy_open_risk_currency+0.01)
          breach="POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN";
       else if(margin_used>margin_limit+0.01)
-         breach="POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN";
+         breach="POST_FILL_INSTANCE_MARGIN_LIMIT_OVERRUN";
       else if(open_count>policy.max_open_positions)
          breach="POST_FILL_MAX_POSITION_COUNT_OVERRUN";
       // Daily P&L is a new-entry gate, not an execution-integrity breach.
