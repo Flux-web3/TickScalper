@@ -80,6 +80,8 @@ def validate_tick_order(ticks: Iterable[QuoteTick]) -> tuple[QuoteTick, ...]:
     previous_time = 0
     previous_sequence = -1
     for index, tick in enumerate(materialized):
+        if not isinstance(tick, QuoteTick):
+            raise ValueError(f"invalid quote record type at row {index + 1}")
         if tick.time_msc < previous_time:
             raise ValueError(f"non-monotonic time_msc at row {index + 1}")
         if tick.sequence <= previous_sequence:
