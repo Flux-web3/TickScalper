@@ -38,7 +38,7 @@ When using an explicit ID, use a unique 3–48 character token containing only l
 
 Keep the same explicit ID when replacing the EX5 or reattaching the same logical chart. Changing the ID creates a new independent ledger; it does not inherit the previous chart's reservations or risk history.
 
-The lease coordinates terminals sharing this Windows host's `FILE_COMMON` folder. It is not a distributed lock across different computers or VPSs. Do not run separate independent installations on different computers against the same account and assume their files coordinate.
+The lease coordinates terminals sharing this Windows host's `FILE_COMMON` folder. It is not a distributed lock across different computers or VPSs. When the same broker account is used from multiple computers/VPSs, assign a globally unique explicit instance token to each chart; AUTO is based on ChartID and is not globally unique across terminals. Each host keeps separate ledgers, daily-loss calculations and HALT state, so there is no cross-host combined risk governor. Do not assume files on separate computers coordinate.
 
 ## 2. Per-chart risk settings
 
