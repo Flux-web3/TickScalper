@@ -268,10 +268,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "live_take_profit", "intent.take_profit_price",
                       "POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT",
                       "POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
-                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_RISK_LIMIT_OVERRUN",
                       "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
                       "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_MARGIN_LIMIT_OVERRUN",
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN"):
             self.assertIn(token, filled)
 
@@ -439,10 +439,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_account(self):
         filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
         for token in ("POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
-                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_RISK_LIMIT_OVERRUN",
                       "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
                       "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_MARGIN_LIMIT_OVERRUN",
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
                       "PersistAccountHalt(ledger_handle,breach,halt_error)"):
             self.assertIn(token, filled)
