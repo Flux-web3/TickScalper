@@ -297,5 +297,34 @@ class ReplayExecutionTests(unittest.TestCase):
         self.assertEqual(metrics.profit_factor, 0.0)
 
 
+    def test_entry_cooldown_starts_at_entry_attempt_not_position_close(self):
+        ticks = [
+            quote(0, 1.1000),
+            quote(1, 1.1000),
+            quote(2, 1.0990),
+            quote(3, 1.0990),
+            quote(4, 1.0990),
+            quote(5, 1.0990),
+            quote(6, 1.0990),
+            quote(7, 1.0990),
+        ]
+        result = simulate_signals(
+            ticks,
+            [signal(0, "BUY", "first"), signal(6, "BUY", "second")],
+            costs=costs(slippage_ticks=0.0, commission=0.0, other_fees=0.0),
+            config=config(
+                initial_stop_ticks=1.0,
+                trailing_activation_ticks=100.0,
+                max_holding_ms=10_000,
+                entry_cooldown_ms=500,
+            ),
+        )
+        self.assertEqual(len(result.trades), 1)
+        self.assertEqual(result.trades[0].signal_id, "first")
+        self.assertIsNotNone(result.open_position)
+        self.assertEqual(result.open_position.signal_id, "second")
+        self.assertEqual(result.rejections, ())
+
+
 if __name__ == "__main__":
     unittest.main()
