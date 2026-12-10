@@ -442,7 +442,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("SymbolSelect(_Symbol,true)", self.expert)
 
     def test_instance_lease_is_acquired_before_any_persistent_state_mutation(self):
-        init = section(self.expert, "int OnInit(void)", "void OnDeinit(void)")
+        init = section(self.expert, "int OnInit(void)", "void OnDeinit(const int reason)")
         self.assertLess(
             init.index("ResolveChartInstanceIdentity(input_error)"),
             init.index("AcquireChartInstanceLease(input_error)"),
@@ -451,7 +451,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertLess(lease_index, init.index("InpReconcileLegacyAccountSubmissions"))
         self.assertLess(lease_index, init.index("g_legacy_governor.Init"))
         self.assertLess(lease_index, init.index("g_governor.Init"))
-        self.assertIn("ReleaseChartInstanceLease();", self.expert.split("void OnDeinit(void)", 1)[1])
+        self.assertIn("ReleaseChartInstanceLease();", self.expert.split("void OnDeinit(const int reason)", 1)[1])
 
     def test_chart_instance_identity_lease_and_legacy_migration_are_fail_closed(self):
         self.assertIn('input string InpChartInstanceId="AUTO";', self.expert)
