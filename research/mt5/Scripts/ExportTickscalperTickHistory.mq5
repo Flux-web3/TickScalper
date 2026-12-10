@@ -196,9 +196,9 @@ bool ExportRange(const ulong from_msc,
          DoubleToString(ticks[i].bid,g_digits),
          DoubleToString(ticks[i].ask,g_digits),
          DoubleToString(ticks[i].last,g_digits),
-         (long)ticks[i].volume,
-         DoubleToString(ticks[i].volume_real,8),
-         (long)ticks[i].flags
+         StringFormat("%I64u",ticks[i].volume),
+         DoubleToString(ticks[i].volume_real,16),
+         StringFormat("%u",ticks[i].flags)
       );
       if(written==0)
         {
