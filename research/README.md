@@ -98,7 +98,7 @@ The research-only Script source is [ExportTickscalperTickHistory.mq5](mt5/Script
 
 1. Copy the \`.mq5\` file into \`MQL5/Scripts/TickScalperResearch/\` under the MT5 data folder, open it in MetaEditor, compile it and confirm **0 errors / 0 warnings**. Run it from Navigator → Scripts, not as an EA.
 2. Select the exact broker Market Watch symbol in \`InpSymbol\`. Leave it blank to use the chart symbol.
-3. Set inclusive UTC Unix epoch-millisecond values for \`InpFromUtcEpochMs\` and \`InpToUtcEpochMs\`. Do not enter local time or broker-server wall time. Example conversion in PowerShell:
+3. Set `InpExporterSourceCommit` and `InpExporterEx5Sha256` from the matching compile manifest as described below. Set inclusive UTC Unix epoch-millisecond values for \`InpFromUtcEpochMs\` and \`InpToUtcEpochMs\`. Do not enter local time or broker-server wall time. Example conversion in PowerShell:
 
 ~~~powershell
 ([DateTimeOffset]::Parse("2026-12-01T00:00:00Z")).ToUnixTimeMilliseconds()
@@ -119,3 +119,5 @@ Get-FileHash .\\<base>.meta.json -Algorithm SHA256
 The export contains the full quote snapshots supplied by \`CopyTicksRange(..., COPY_TICKS_ALL, ...)\`. Record count is **quote/tick-record count**, not executed trade volume or order-book depth. The exporter does not calculate commission, other fees, slippage, swap or historical cost schedules. Populate the separate cost model only from broker/account evidence; the current tick-value snapshot in the metadata must not be assumed constant over history without verification. See the official [CopyTicksRange reference](https://www.mql5.com/en/docs/series/copyticksrange) and [MQL5 file sandbox reference](https://www.mql5.com/en/docs/files).
 
 If MT5 or Windows is forcibly closed during export, partial files may remain. Do not feed a \`.partial.csv\` file into the research runner. Verify the failed run, then use a new output base name; never rename a partial file to appear complete.
+
+**Exporter build identity is required.** In the Script inputs, set `InpExporterSourceCommit` to `source_commit` and `InpExporterEx5Sha256` to `ex5_sha256` from the `compile-manifest.json` in the exact successful native exporter artifact you installed. Do not use the artifact ZIP digest in place of the EX5 hash. The Script refuses to export unless both lowercase hashes are valid, and writes them into the metadata sidecar. This binds each dataset to the actual compiled exporter source and binary without hard-coding a self-referential hash into the EX5.
