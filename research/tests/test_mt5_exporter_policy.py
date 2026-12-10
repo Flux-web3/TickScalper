@@ -18,6 +18,12 @@ class ReadOnlyMT5ExporterPolicyTests(unittest.TestCase):
         self.assertIn("#property script_show_inputs", self.source)
         self.assertIn("CopyTicksRange(g_symbol,ticks,COPY_TICKS_ALL", self.source)
         self.assertIn("InpFromUtcEpochMs", self.source)
+        self.assertIn("InpExporterSourceCommit", self.source)
+        self.assertIn("InpExporterEx5Sha256", self.source)
+        self.assertIn("exporter_source_commit", self.source)
+        self.assertIn("exporter_ex5_sha256", self.source)
+        self.assertIn("IsLowerHex(InpExporterSourceCommit,40)", self.source)
+        self.assertIn("IsLowerHex(InpExporterEx5Sha256,64)", self.source)
         self.assertIn("InpToUtcEpochMs", self.source)
         self.assertIn('"time_msc","sequence","bid","ask","last","volume","volume_real","flags"', self.source)
 
