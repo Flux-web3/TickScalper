@@ -63,3 +63,9 @@ Validate the run configuration against the str03-run-config.schema.json schema. 
 The runner evaluates the same frozen STR-03 configuration separately on train, validation and test partitions. Do not tune parameters against the test partition and rerun until it looks favourable. Freeze the strategy configuration using training/validation evidence before treating the test partition as a final holdout. The report includes sample counts, candidates, rejected signals, closed trades, any censored open position and metric definitions described in the simulator specification.
 
 Synthetic quotes used by unit tests are only fixtures. They are not Tickmill market data, broker cost evidence or strategy performance evidence.
+
+## Matched STR-02 baseline
+
+The research package now includes a non-trading mirror of the active v0.1.6 STR-02 tick-pullback candidate state machine. Its implementation contract and source mapping are recorded in [STR02_PARITY_SPEC_v0.1.0.md](specs/STR02_PARITY_SPEC_v0.1.0.md). The matched comparison API evaluates STR-02 and STR-03 on the same instrument data, chronological partitions, broker cost model, replay lot, stops, holding time and cooldown. Keep the same configuration fixed across the validation/test comparison; the API does not select a winning strategy or promote either strategy.
+
+The STR-02 candidate mirror is source-derived but is not yet certified by an MT5 per-tick golden-trace parity run. The next parity gate is to compare its armed/reset/candidate timestamps and reason codes against a captured exact-build EA trace before using its comparative statistics for a strategy decision.
