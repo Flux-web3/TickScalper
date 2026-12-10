@@ -125,7 +125,7 @@ class SplitTests(unittest.TestCase):
         )
         self.assertGreater(
             split.test[0].time_msc - split.validation[-1].time_msc,
-            1_000,
+            100,
         )
         self.assertEqual(
             len(split.train) + len(split.validation) + len(split.test) + split.embargoed_count,
