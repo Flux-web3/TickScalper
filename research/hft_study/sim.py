@@ -33,6 +33,11 @@ class ExitRules:
     trail_start_ticks: float = 0.0   # 0 = no trailing
     trail_dist_ticks: float = 0.0
     max_hold_ms: int = 60_000
+    # Amendment A1 (STR-16 only): trail from the first quote with no profit
+    # threshold, and/or apply the EA->server modify latency to the trailing level
+    # (the level in force at a quote uses only quotes at least trail_lag_ms older).
+    trail_always: bool = False
+    trail_lag_ms: int = 0
 
 
 @dataclass(frozen=True)
@@ -70,7 +75,10 @@ EXIT_NAMES = {0: "stop", 1: "target", 2: "time", 3: "thesis"}
 
 def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRules, ex: Execution,
              exit_long_flag: np.ndarray | None = None, exit_short_flag: np.ndarray | None = None,
-             sl_arr: np.ndarray | None = None, tp_arr: np.ndarray | None = None) -> Trades:
+             sl_arr: np.ndarray | None = None, tp_arr: np.ndarray | None = None,
+             entry_px: np.ndarray | None = None) -> Trades:
+    """entry_px (optional, per signal): a server-side pending order already
+    triggered on the signal quote at this price; no entry latency is added."""
     tick = TRADE_TICK[tk.symbol]
     t, bid, ask = tk.t, tk.bid, tk.ask
     n = len(t)
@@ -81,16 +89,21 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
     sig_idx = sig_idx[order]; sig_dir = sig_dir[order]
     sls = sl_arr[order] if sl_arr is not None else np.full(len(sig_idx), rules.sl_ticks)
     tps = tp_arr[order] if tp_arr is not None else np.full(len(sig_idx), rules.tp_ticks)
-    for i, d, sl_t, tp_t in zip(sig_idx, sig_dir, sls, tps):
+    eps = entry_px[order] if entry_px is not None else np.full(len(sig_idx), np.nan)
+    for i, d, sl_t, tp_t, epx in zip(sig_idx, sig_dir, sls, tps, eps):
         st = t[i]
         if st < busy_until or st - last_signal_t < ex.cooldown_ms or d == 0:
             continue
-        e = int(np.searchsorted(t, st + ex.latency_ms, side="left"))
+        server_entry = np.isfinite(epx)
+        e = i if server_entry else int(np.searchsorted(t, st + ex.latency_ms, side="left"))
         if e >= n or tk.day[e] != tk.day[i]:
             continue  # no fill inside the session/day: order not executed
         last_signal_t = st
         slip = ex.extra_slip_ticks * tick
-        entry = (ask[e] + slip) if d > 0 else (bid[e] - slip)
+        if server_entry:
+            entry = (epx + slip) if d > 0 else (epx - slip)
+        else:
+            entry = (ask[e] + slip) if d > 0 else (bid[e] - slip)
         et = t[e]
         hi = int(np.searchsorted(t, et + rules.max_hold_ms + 5 * ex.latency_ms + 60_000, side="right"))
         hi = min(hi, n)
@@ -103,9 +116,15 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
         fav = (mark - entry) * d                      # favourable excursion in price, per quote
         sl_lvl = -sl_t * tick              # relative to entry, in favourable units
         stop_rel = np.full(len(tb), sl_lvl)
-        if rules.trail_start_ticks > 0 and rules.trail_dist_ticks > 0:
-            peak_prev = np.maximum.accumulate(np.r_[-np.inf, fav[:-1]])  # completed quotes only
-            active = peak_prev >= rules.trail_start_ticks * tick
+        if rules.trail_dist_ticks > 0 and (rules.trail_start_ticks > 0 or rules.trail_always):
+            if rules.trail_lag_ms > 0:
+                pm = np.maximum.accumulate(fav)
+                k_known = np.searchsorted(tb, tb - rules.trail_lag_ms, side="right") - 1
+                peak_prev = np.where(k_known >= 0, pm[np.clip(k_known, 0, None)], -np.inf)
+            else:
+                peak_prev = np.maximum.accumulate(np.r_[-np.inf, fav[:-1]])  # completed quotes only
+            active = np.ones(len(tb), bool) if rules.trail_always else \
+                peak_prev >= rules.trail_start_ticks * tick
             trail = peak_prev - rules.trail_dist_ticks * tick
             stop_rel = np.where(active, np.maximum(sl_lvl, trail), sl_lvl)
         stop_hit = np.flatnonzero(fav <= stop_rel)
@@ -148,4 +167,4 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
 
 def run(tk: Ticks, sig, ex: Execution) -> Trades:
     return simulate(tk, sig.idx, sig.direction, sig.rules, ex, sig.exit_long, sig.exit_short,
-                    sig.sl_ticks, sig.tp_ticks)
+                    sig.sl_ticks, sig.tp_ticks, getattr(sig, "entry_px", None))

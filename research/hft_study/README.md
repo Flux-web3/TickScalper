@@ -23,3 +23,13 @@ Limitations (also stated in RESULTS.md): Dukascopy quotes are a proxy for Tickmi
 feed; spreads, quote timing and fill behaviour differ. No broker rejections, requotes or
 partial fills are simulated beyond the stress latency/slippage case. Simulation results are
 **backtest** evidence only — never demo or live evidence.
+
+## Amendment A1 catalogue families (`catalog.py`)
+
+`run_study.run_family()` dispatches all 11 seconds-horizon families: the 6 original ones and `STR03_BRK`, `STR04_NORM`, `STR05_SNAP`, `STR06_IMB` and `STR16_ENV`. `STR13_TOD` is reported separately, as `str13_diagnostic`. Rules and grids are in `PREREGISTRATION.md` amendment A1. Unit tests are in `tests/test_hft_catalog.py`.
+
+**STR-04 port equivalence (verified 2026-12-13).**
+- **Method.** The numba port `_str04_scan` was run against PR #23's reference `tickscalper_research.str03.evaluate_str03`. The data was real Dukascopy EURUSD quotes from 2026-10-06 and 2026-10-07, the first 60,000 quotes of each day. There were 4 configurations: lookback 5–12, minimum impulse 1–4 ticks, persistence 0.3–0.6, depth bands 0.05–0.95.
+- **Tick-integer prices.** When the reference is given tick-integer prices, the two implementations emit **identical** signals: 449 of 449, with the same quote indices and directions.
+- **Raw float prices.** When the reference is given raw float prices, it misses a few signals, for example 62 against 65. Every missed signal sits exactly on a threshold. The reference computes displacement as `2.0000000000131024` or `1.9999999999908977` ticks for an exact 2-tick move, and spread as `4.000000000004` for a 4-tick spread.
+- **Cause.** This is the same floating-point fragility that `TS_PriceToTicks` fixes in the EA (commit 33470f4). It is recorded as a defect finding in PR #23's reference. The port rounds prices to 1e-6 tick first, on purpose.

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import catalog as C
 from . import strategies as S
 from .data import TRADE_TICK, load_cached, week_of
 from .sim import Execution, Trades, run
@@ -21,6 +22,8 @@ BASE = Execution(latency_ms=150, extra_slip_ticks=0.0, commission_ticks=6.0, coo
 STRESS_SLIP = {"EURUSD": 1.0, "XAUUSD": 5.0}
 SPREAD_CAP = {"EURUSD": 12.0, "XAUUSD": 60.0}
 MIN_TRAIN_TRADES = 150
+N_FAMILIES = 12          # 6 original + 6 amendment-A1 families (Bonferroni flag)
+STR13_TMIN = 2.0
 
 _TK: dict = {}
 
@@ -69,6 +72,8 @@ def stats(tr: Trades, boot=0, seed=7) -> dict:
             arr = np.concatenate([by[i] for i in pick])
             means.append(arr.mean() if len(arr) else 0.0)
         out["net_mean_ci95"] = [float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))]
+        # amendment A1 robustness flag: Bonferroni over 12 families, one-sided 5% -> 0.4167% quantile
+        out["net_mean_bonferroni_low"] = float(np.percentile(means, 100 * 0.05 / N_FAMILIES))
     return out
 
 
@@ -91,12 +96,59 @@ def make_signals(sym, family, params):
     raise ValueError(family)
 
 
+def _prior_move(tk, w_ms: int, span_ms: int = 60_000) -> np.ndarray:
+    """Mid move (trade ticks) over [t-w-span, t-w]: the span *before* the shock window."""
+    tick = TRADE_TICK[tk.symbol]
+    j1 = np.searchsorted(tk.t, tk.t - w_ms, side="right") - 1
+    j2 = np.searchsorted(tk.t, tk.t - w_ms - span_ms, side="right") - 1
+    ok = (j2 >= 0) & (j1 >= 0)
+    a, b = np.clip(j1, 0, None), np.clip(j2, 0, None)
+    out = np.where(ok, (tk.mid[a] - tk.mid[b]) / tick, np.nan)
+    out[(tk.day[a] != tk.day) | (tk.day[b] != tk.day)] = np.nan
+    return out
+
+
+CATALOG = ("STR03_BRK", "STR04_NORM", "STR05_SNAP", "STR06_IMB", "STR16_ENV")
+
+
+def run_family(sym, family, params, ex):
+    """Simulated trades for one configuration under execution model `ex`.
+    Returns (Trades, raw_signal_count). STR16 needs `ex` inside signal generation
+    (pending-order modify latency), so all families go through this one entry point."""
+    tk = _TK[sym]
+    cap = SPREAD_CAP[sym]
+    if family not in CATALOG:
+        sig = make_signals(sym, family, params)
+        return run(tk, sig, ex), int(len(sig.idx))
+    if family == "STR16_ENV":
+        tr = C.run_str16(tk, ex, spread_cap=cap, **params)
+        return tr, int(len(tr))
+    if family == "STR05_SNAP":
+        p = dict(params); w = p.pop("w")
+        sig = C.str05_snap(tk, S._window_move(tk, w), S.rolling_sigma(tk, w), _prior_move(tk, w),
+                           S.rolling_sigma(tk, 60_000), spread_cap=cap, **p)
+    else:
+        sigma = S.rolling_sigma(tk, 1000)
+        p = dict(params)
+        if family == "STR03_BRK":
+            sig = C.str03_breakout(tk, sigma, spread_cap=cap, **p)
+        elif family == "STR04_NORM":
+            p["fr"] = tuple(p["fr"])
+            sig = C.str04_norm(tk, sigma, spread_cap=cap, **p)
+        else:
+            sig = C.str06_imbalance(tk, sigma, spread_cap=cap, **p)
+    return run(tk, sig, ex), int(len(sig.idx))
+
+
+def all_grids():
+    return {**S.GRID, **C.GRID}
+
+
 def eval_config(args):
     sym, family, params = args
-    sig = make_signals(sym, family, params)
-    tr = run(_TK[sym], sig, BASE)
+    tr, nsig = run_family(sym, family, params, BASE)
     res = {"symbol": sym, "family": family, "params": params,
-           "raw_signals": int(len(sig.idx))}
+           "raw_signals": nsig}
     for name, wk in (("train", TRAIN), ("valid", VALID), ("test", TEST)):
         res[name] = stats(subset(tr, wk))
     res["weekly_net_mean"] = {int(w): (float(subset(tr, (w,)).net_ticks.mean()) if len(subset(tr, (w,))) else None)
@@ -128,7 +180,7 @@ def main(raw, cache, outdir):
     for sym in ("EURUSD", "XAUUSD"):
         jobs.append((sym, "S1_EXISTING", {}))
         jobs.append((sym, "S2_EXISTING", {}))
-        for fam, grid in S.GRID.items():
+        for fam, grid in all_grids().items():
             for p in grid:
                 jobs.append((sym, fam, p))
     with ProcessPoolExecutor(4, initializer=_init, initargs=(raw, cache)) as ex:
@@ -138,7 +190,7 @@ def main(raw, cache, outdir):
     # ---- selection: train -> top 3 (min trades) -> best on validation -> test once
     selected = []
     for sym in ("EURUSD", "XAUUSD"):
-        for fam in ["S1_EXISTING", "S2_EXISTING", *S.GRID]:
+        for fam in ["S1_EXISTING", "S2_EXISTING", *all_grids()]:
             rs = [r for r in results if r["symbol"] == sym and r["family"] == fam]
             elig = [r for r in rs if r["train"].get("trades", 0) >= MIN_TRAIN_TRADES]
             if not elig:
@@ -166,9 +218,8 @@ def main(raw, cache, outdir):
         if s["status"] != "SELECTED":
             final.append(s); continue
         sym, fam, params = s["symbol"], s["family"], s["config"]["params"]
-        sig = make_signals(sym, fam, params)
-        base = run(_TK[sym], sig, BASE)
-        strs = run(_TK[sym], sig, stress(sym))
+        base, _ = run_family(sym, fam, params, BASE)
+        strs, _ = run_family(sym, fam, params, stress(sym))
         test_b = stats(subset(base, TEST), boot=5000)
         test_s = stats(subset(strs, TEST))
         wf_pos = sum(1 for v in s["walk_forward"].values() if (v["net_mean_ticks"] or -1) > 0)
@@ -184,7 +235,17 @@ def main(raw, cache, outdir):
         final.append({**s, "test_base": test_b, "test_stress": test_s, "walk_forward_positive_weeks": wf_pos,
                       "criteria": crit, "PASSED": all(crit.values()),
                       "all_weeks_base": stats(base)})
-    report = {"data": data_summary, "execution_base": BASE.__dict__, "stress_slip": STRESS_SLIP,
+    # ---- STR-13 diagnostic (not eligible for seconds-horizon selection; A1 item 5)
+    str13 = {}
+    for sym in ("EURUSD", "XAUUSD"):
+        tk = _TK[sym]
+        train_days = np.unique(tk.day[np.isin(week_of(tk.day), TRAIN)])
+        tr, sign_map = C.str13_tod(tk, train_days, tmin=STR13_TMIN, ex=BASE)
+        str13[sym] = {"slots_with_sign": {str(k): v for k, v in sign_map.items()},
+                      "train": stats(subset(tr, TRAIN)), "valid": stats(subset(tr, VALID)),
+                      "test": stats(subset(tr, TEST), boot=5000),
+                      "note": "diagnostic only; holds a full 30-min slot so criterion 6 cannot be met"}
+    report = {"data": data_summary, "str13_diagnostic": str13, "execution_base": BASE.__dict__, "stress_slip": STRESS_SLIP,
               "spread_cap": SPREAD_CAP, "runtime_s": round(time.time() - t0, 1), "selected": final}
     (out / "study_report.json").write_text(json.dumps(report, indent=1, default=str))
     print(json.dumps({"runtime_s": report["runtime_s"],
