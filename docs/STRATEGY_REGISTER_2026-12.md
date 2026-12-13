@@ -1,0 +1,77 @@
+# TickScalper master strategy register (13 December 2026)
+
+This register covers every strategy identifier found in the TickScalper project. It is compiled from these sources:
+
+- **Notion, TickScalper Engineering Home v1.5:**
+  - "03 — Strategy Research & Tick-Momentum Specification" (sections 8 and 16–18);
+  - "08 — Research Register, Decision Log & Open Questions";
+  - "11 — WayGrowLite-Derived Reversal Scalper";
+  - "STR-02 — Session-Conditioned / Intraday Momentum — Research Specification v0.1.0".
+- **The repository:** all 26 remote branches, all commit messages, and every PR and issue (#1–#24).
+- **PR #23** (`research/specs/STR03_MICRO_PULLBACK_SPEC_v0.1.0.md`).
+
+The search found TickScalper IDs **STR-01 to STR-16 only**. There is no STR-17 or higher.
+
+> **Project separation.** The Notion workspace also has a three-digit registry, STR-001 to STR-074, which includes "STR-016 — DEX-DEX same-chain pool" and "STR-071 — Multi-Venue Triangular Arbitrage". That registry belongs to the separate **Abrigator** product (crypto/DEX arbitrage). It is **not** TickScalper scope, and none of its strategies are included here. TickScalper's STR-16 is the WayGrowLite-derived reversal scalper.
+
+## Approval status as documented (before 13 December 2026)
+
+The documents are consistent on approval status:
+
+- "V1 allow-list remains STR-01 only."
+- "STR-13–STR-16 are not enabled in live or demo execution by virtue of being documented."
+- STR-02 was implemented in PR #19 by owner direction.
+
+No other strategy carries a documented approval. STR-11 and STR-12 are explicit **no-go**.
+
+**Owner direction, 13 December 2026.** You directed that STR-03, STR-04, STR-05 and STR-16 ("and others") be researched and implemented in the EA. This log treats that as **approval to research and implement them as independently selectable modules, disabled by default unless validated**. It is not evidence that any of them is profitable.
+
+The direction does **not** extend to the no-go strategies:
+
+- **STR-11** is latency arbitrage, which Tickmill's terms exclude.
+- **STR-12** is grid/martingale, an uncontrolled tail risk.
+
+Implementing either would breach the "do not weaken risk controls" and broker-terms constraints. They are recorded as rejected, with that reason.
+
+## Numbering conflict that must be understood
+
+| Name | Notion catalogue | PR #23 (10 Dec) | Current EA (PR #22/#24) |
+|---|---|---|---|
+| Tick momentum continuation | STR-01 | STR-01 | `STR1`: tick impulse (20-change displacement + persistence) |
+| Session-conditioned momentum (closed M1 bars) | **STR-02** | "STR-02 parity" | Replaced in PR #22. You have rejected the M1/session approach. |
+| Volatility compression → expansion breakout | **STR-03** | not present | not present |
+| Micro-pullback continuation | **STR-04** | **"STR-03"** (impulse-normalised pullback) | `STR2` is an absolute-tick impulse → pullback → resume, which is a micro-pullback variant |
+| Post-shock mean reversion | STR-05 | not present | not present |
+
+Two consequences follow:
+
+1. The current EA's "STR2" is no longer the catalogue's STR-02. It is a micro-pullback strategy from the STR-04 family.
+2. PR #23's "STR-03" is also STR-04 family.
+
+The research therefore tests both pullback variants, the existing absolute-tick one (`S2_EXISTING`) and PR #23's normalised one (`STR04_NORM`), under the catalogue IDs. The final EA labels each strategy with its catalogue ID, so the names stop colliding.
+
+## Register
+
+| ID | Name | Documented hypothesis | Original entry / exit | Data / horizon | Documented status | Class after 13 Dec | Research (this study) | EA status (start of work) |
+|---|---|---|---|---|---|---|---|---|
+| STR-01 | Tick momentum continuation | A directional tick impulse persists long enough to cover costs | 20-change displacement ≥ 10 ticks, persistence ≥ 0.65 (historical: ATR stops, 10-min hold). Current EA: tick stops 10/100, trail 12/8, 60 s max | Bid/ask ticks; seconds | V1 baseline; "not production-approved" | **Approved** (baseline) | `S1_EXISTING` + `MOM_VOL` variants | Implemented (`STR1`) |
+| STR-02 | Session-conditioned intraday momentum | Session-scale intraday momentum | Closed M1 bars, session windows | Minutes to session | Overlay research; implemented in PR #19 | **Retired** in favour of the tick pullback (owner rejected M1/session) | Not a seconds strategy; not re-tested | Replaced by the micro-pullback `STR2` |
+| STR-03 | Volatility compression → expansion breakout | Breakout after compression continues | Compression measure, breakout level, confirmation, invalidation (not numerically specified) | Ticks; seconds–minutes | Research-only | **Approved for research + implementation** (owner, 13 Dec) | New family `STR03_BRK` (spec reconstructed; see amendment) | Not implemented |
+| STR-04 | Micro-pullback continuation | Re-acceleration after a shallow retracement in an impulse | Impulse → bounded retracement → pivot break (PR #23 spec) | Ticks; seconds | Research-only; ablation vs STR-01 required | **Approved for research + implementation** | `S2_EXISTING` (absolute) + `PULLBACK_VOL` + `STR04_NORM` (PR #23 port) | Implemented as `STR2` (absolute variant) |
+| STR-05 | Post-shock mean reversion / snapback | A transient liquidity shock partly reverts | Shock + regime gate; block news, wide spreads, strong trends (not numerically specified) | Ticks; seconds | Research-only; hard regime gate | **Approved for research + implementation** | `MR_VOL` + new `STR05_SNAP` (stall-confirmed, spread/trend gated) | Not implemented |
+| STR-06 | Signed tick-direction imbalance proxy | Imbalance of up and down quote changes predicts direction | Count of signed mid changes over a window | Ticks; seconds | "Feature experiment only" | **Experimental** | New family `STR06_IMB` (tested as a standalone signal so it can be classified) | Not implemented |
+| STR-07 | True order-flow imbalance | LOB order-flow predicts returns | Needs queue/depth/order events | LOB | Blocked: data unavailable | **Blocked** (MT5 retail FX/CFD quotes have no order book) | Not testable | No |
+| STR-08 | Participant FX order-flow | Customer flow is informative | Needs participant flow data | — | Not implementable | **Blocked** (data) | Not testable | No |
+| STR-09 | Cointegration pairs | Mean-reverting spread | Two-leg; pair not chosen | Minutes–days | Later research; no pair approved | **Proposed / deferred** (EURUSD–XAUUSD is not an established cointegrated pair; not seconds-horizon) | Not tested | No |
+| STR-10 | Market making / spread capture | Earn the spread | Passive quotes, queue priority | Sub-second | Not suitable for V1 | **Rejected** (retail CFD has no queue or rebates) | Not tested | No |
+| STR-11 | Latency / stale-price arbitrage | Exploit feed latency | — | — | **No-go** | **Rejected** (broker terms) | Not tested | Never |
+| STR-12 | Grid / martingale / recovery | — | — | — | **No-go** | **Rejected** (tail risk) | Not tested | Never |
+| STR-13 | FX time-of-day seasonality | Local-session EUR/USD bias (Breedon & Ranaldo) | Pre-registered time windows | Hours | Research overlay, EURUSD first | **Experimental** (overlay, not seconds-horizon) | `STR13_TOD` diagnostic: does a train-period hour-of-day sign persist out of sample? | No |
+| STR-14 | Adaptive rule discovery (GP) | Evolved rules beat baselines | Offline grammar search | 1-minute | Offline research only | **Experimental** (offline only; not a fixed EA strategy) | Not run: needs a separate experiment registry and nested walk-forward. Blocked by scope | No |
+| STR-15 | Bayesian model averaging | Combining screened rules adds value | Meta-model over validated rules | — | "Follows, not precedes, validated candidates" | **Experimental** (meta-model) | Only meaningful if ≥ 2 candidates validate | No |
+| STR-16 | WayGrowLite-derived Envelope-extension reversal | Extension beyond a short Envelope is followed by a tradable retracement | Bid beyond the Envelope band + current-bar range > Filter → trailing Buy Stop / Sell Stop at Ask+Limit / Bid−Limit; SL; trailing stop Distance; no TP | Chart bars (shift-0) + ticks; seconds | Research-only; "separate, disabled-by-default module"; modified-EX4 logic unresolved | **Approved for research + implementation** (owner, 13 Dec) | New family `STR16_ENV`: public-reference logic, hardened (pending expiry, spread revalidation), M1 | Not implemented |
+
+## What remains unknowable from the records
+
+- **STR-03 and STR-05:** the documents give the concept and the gates, not numeric rules. The study uses a minimal, explicitly labelled reconstruction (amendment A1). The original approval did not include these rules.
+- **STR-16:** the owner's modified EX4 and its full input screen are unavailable. Its Envelope period and deviation, the meaning of `TrailingStop=1`, and the chart timeframe are unknown. The study implements the **public WayGrowLite v1.2 reference logic** on M1, with hardened pending-order controls, and labels it that way. Parity with the modified EX4 is **not** claimed.

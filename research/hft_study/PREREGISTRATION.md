@@ -54,3 +54,67 @@ Each family has a small fixed grid, declared in `strategies.py`.
 6. Median holding time ≤ 30 s.
 
 A candidate that fails any criterion is reported as **not validated**. It must not be described as profitable. If no candidate passes, the study reports that. The EA's strategies are then not replaced on the strength of this study, and any retained strategy stays labelled *unvalidated*.
+
+---
+
+## Amendment A1 (2026-12-13, written before any study result was seen)
+
+**Reason.** On 13 December 2026 the owner directed that the strategy study cover the whole TickScalper catalogue (STR-03, STR-04, STR-05, STR-16 and others), not only STR1, STR2 and the four alternative families. See `docs/STRATEGY_REGISTER_2026-12.md`.
+
+**What had been seen before this amendment.** No evaluation result exists for the original six families. The only numbers produced so far came from a pipeline smoke test: the first grid configuration of five families, on about one day of partial EURUSD train data, run to check for bugs. Every one was net-negative. Those numbers were not used for any choice below.
+
+**Unchanged.** Data, splits, cost model, latency model, the selection procedure (top 3 on train, then best on validation, then the holdout test once) and all six pass criteria are unchanged. They apply identically to the new families.
+
+### New families
+
+Every family's grid is fixed in `strategies.py` (`GRID`) in the same commit as this amendment.
+
+Trade-tick thresholds use a per-symbol scale `s`: EURUSD 1, XAUUSD 10. This is the ratio of the EA's default stops (10 and 100 ticks).
+
+1. **`STR03_BRK`: compression → expansion breakout (STR-03, rules reconstructed).**
+   - `sigma` is the causal RMS of 1-second mid moves over the previous 10 minutes.
+   - The market is *compressed* when the mid range over the previous `Wc` (∈ {30 s, 60 s}, excluding the current quote) is ≤ `c`·`sigma`, with `c` ∈ {4, 6}.
+   - A breakout fires on the first quote after compression whose mid exceeds the range high by `b`·`sigma` (buy), or falls below the range low by `b`·`sigma` (sell), with `b` ∈ {0.5, 1.0}.
+   - Exits are server stop and target: (TP, SL) ∈ {(2,1), (1,1)}·`sigma`, max hold ∈ {10 s, 30 s}. Spread cap as in the other families.
+2. **`STR04_NORM`: impulse-normalised micro-pullback (STR-04).** This is PR #23's `evaluate_str03` rule set, ported with the same inequalities and epsilon.
+   - Grid: impulse lookback ∈ {12, 20} changes; minimum impulse ∈ {4, 8}·`s` ticks.
+   - Fixed: persistence ≥ 0.6; pullback depth fraction ∈ {(0.2, 0.5), (0.3, 0.7)}; 1–6 pullback quotes; buffer 1·`s` tick; setup age ≤ 3000 ms; inter-quote gap ≤ 500 ms.
+   - Exits are either the EA's (stop 10·`s`, trail 12/8·`s`, 60 s hold) or the `sigma` rule (TP 1·`sigma`, SL 1·`sigma`, 30 s). 16 configurations.
+3. **`STR05_SNAP`: post-shock snapback (STR-05).**
+   - A shock is |mid move over `w`| ≥ `k`·`sigma_w`, with `w` ∈ {1000, 2000} ms and `k` ∈ {4, 6}.
+   - Regime gate: the move over the 60 s *before* the shock window is < 3 `sigma_60s` (not a trending regime), and spread ≤ cap.
+   - Entry fades the shock at the first quote within 2 s where the mid has retraced ≥ 20% of the shock from its running extreme.
+   - Exits: TP = `f`·shock size (`f` ∈ {0.5, 1.0}); SL = distance to the shock extreme + 25% of the shock; max hold ∈ {10 s, 30 s}. 16 configurations.
+4. **`STR06_IMB`: signed quote-change imbalance (STR-06; a proxy, not order flow).**
+   - imbalance = (up mid-changes − down mid-changes) / `N` over the last `N` changes, `N` ∈ {20, 50}.
+   - Entry on the first crossing of |imbalance| ≥ θ, θ ∈ {0.5, 0.7}, in its sign.
+   - Exits: (TP, SL) ∈ {(1,1), (2,1)}·`sigma`, hold ∈ {5 s, 30 s}. 16 configurations.
+5. **`STR13_TOD`: time-of-day seasonality (STR-13). Diagnostic, not a seconds strategy.**
+   - The sign of each 30-minute UTC slot's mean mid return is estimated on the train weeks.
+   - The rule trades the next slot in that sign only where the train t-stat |t| ≥ 2, held to the slot end.
+   - It cannot meet criterion 6 by design. It is reported as an overlay diagnostic and is not eligible for seconds-horizon selection.
+6. **`STR16_ENV`: WayGrowLite v1.2 public-reference Envelope reversal (STR-16). M1 chart assumed; the owner's modified EX4 is unavailable.**
+   - **Bands.** Built from bid-based M1 bars, including the forming bar (shift 0). The lower band is SMA(5) of bar highs × (1 − dev/100); the upper band is SMA(5) of bar lows × (1 + dev/100).
+   - **Setup.** The forming bar's high−low exceeds Filter ticks, and bid is below the lower band (buy setup) or above the upper band (sell setup).
+   - **Entry.**
+     - A Buy Stop is placed at ask + Limit and moved down whenever ask + Limit is lower. A Sell Stop mirrors this.
+     - The order's server-side level lags the EA's computed level by the latency (modify round trip).
+     - The order triggers at the first quote whose ask reaches the buy stop (or whose bid reaches the sell stop), and fills at that quote's price.
+     - The initial SL is the stop price ∓ StopLoss.
+   - **Exit.** A trailing SL at bid − Distance (buy) / ask + Distance (sell), raised from the first tick, also lagged by the latency. No TP. One order or position at a time.
+   - **Cost gate.** The mean of the last 30 spreads + 6 commission ticks ≤ MaxSpreadPlusCommission.
+   - **Parameter sets.**
+     - Public defaults: Filter 150, SL 60, Limit 20, Distance 30, gate 12.
+     - Owner's supplied set: Filter 15, SL 5, Limit 2, Distance 2, gate off.
+     - Intermediate: Filter 50, SL 20, Limit 5, Distance 10, gate 12.
+     - Ticks = MT5 points for both symbols. Each set is crossed with dev ∈ {0.02, 0.05}.
+   - **Modes.**
+     - `REF`: GTC, no time exit; a 30-minute simulation cap.
+     - `HARD`: the pending order is cancelled after 10 s or when spread > cap, and max hold is 60 s.
+   - 12 configurations. The latency-lagged trailing used here is an execution-model refinement specific to STR-16's pending/modify design. It does not change the original families' model.
+
+### Reporting additions
+
+- **Multiple testing.** With 12 families, each family's holdout result is also reported with a Bonferroni-adjusted bootstrap bound (lower 0.42% quantile, i.e. 95% family-wise). This is a robustness flag. The six gating criteria are unchanged.
+- **Not run.** STR-14 (GP rule discovery) needs a separate experiment registry and nested walk-forward. STR-15 (Bayesian combination) is meaningful only once at least two candidates validate. Both are recorded as not run, with these reasons.
+- **Not tested.** STR-07, STR-08, STR-09, STR-10, STR-11 and STR-12 are blocked, deferred or no-go, for the reasons given in the register.
