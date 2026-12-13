@@ -118,3 +118,34 @@ Trade-tick thresholds use a per-symbol scale `s`: EURUSD 1, XAUUSD 10. This is t
 - **Multiple testing.** With 12 families, each family's holdout result is also reported with a Bonferroni-adjusted bootstrap bound (lower 0.42% quantile, i.e. 95% family-wise). This is a robustness flag. The six gating criteria are unchanged.
 - **Not run.** STR-14 (GP rule discovery) needs a separate experiment registry and nested walk-forward. STR-15 (Bayesian combination) is meaningful only once at least two candidates validate. Both are recorded as not run, with these reasons.
 - **Not tested.** STR-07, STR-08, STR-09, STR-10, STR-11 and STR-12 are blocked, deferred or no-go, for the reasons given in the register.
+
+## Amendment A2 (2026-12-13 ~23:20 UTC, written before any study result was seen)
+
+**Reason.** The owner supplied the modified STR-16 EA (`HFT_2.ex4`; its logic is encrypted and unreadable) and its input file `Bam_SingleuserLicence.set`:
+
+```
+MagicNumber=1  FixedLots=200  StopLoss=5  TrailingStop=1  UseMM=false  Risk=1.0
+MinLots=0.01  MaxLots=100000  MaxSpreadPlusCommission=19000  Limit=2  Distance=2
+Filter=15  MAPeriod=3  MAMethod=3  StartHour=0 StartMinute=0 EndHour=23 EndMinute=59
+```
+
+**What the set file implies.**
+- **It has no `Env_period`, `Env_deviation` or `Env_shift` inputs.** Those are the Envelope inputs of public v1.2. It does have `MAPeriod`/`MAMethod`.
+  - In public v1.2, `iMA(MAPeriod, MAMethod, PRICE_LOW/PRICE_HIGH)` is computed but never used: it is a leftover of the original 2013 WayGrow logic.
+  - Hypothesis (unverifiable without source): the modified EA uses MA bands rather than Envelopes. Buy-stop setup when bid < LWMA(3) of bar LOWs; sell-stop setup when bid > LWMA(3) of bar HIGHs. `MAMethod=3` is MT4 `MODE_LWMA`.
+- **`MaxSpreadPlusCommission=19000` points makes the spread gate inactive.**
+- **Lot size.** The v1.2 code computes lots = FixedLots / MODE_LOTSIZE when `UseMM=false`, then clamps to `[MinLots, MaxLots]`.
+  - EURUSD (100,000 contract): 0.002, clamped to 0.01 lot.
+  - XAUUSD (100 oz contract): **2.0 lots**.
+  - This is independent of TickScalper's risk engine. TickScalper never uses it and keeps 0.25% risk per trade.
+- **`TrailingStop=1` is read as "trailing enabled".** That matches public v1.2, which always trails while `Distance >= 0`.
+- **The chart timeframe is still unknown**, so M1 and M5 are both tested.
+
+**New family `STR16_MA` (4 configurations).**
+- Bands: LWMA(3) of bid-based bar LOW and HIGH (shift 0, forming bar included, MT4 weights 3/2/1) on M1 or M5.
+- Parameters: Filter 15, SL 5, Limit 2, Distance 2, gate off.
+- Mode `REF` or `HARD`, as in A1.
+- Everything else (pending trailing, lagged server levels, trailing stop, costs, selection, criteria) is identical to `STR16_ENV`.
+- The Bonferroni flag now covers 13 families.
+
+**What had been seen.** Only plumbing checks on one train-week day: signal and trade counts, and median holds. No P&L for any family. `STR16_ENV` still includes the owner set (15/5/2/2/off) under Envelope bands, so both band hypotheses are tested.

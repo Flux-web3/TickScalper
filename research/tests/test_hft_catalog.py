@@ -153,6 +153,16 @@ class Str16Tests(unittest.TestCase):
         self.assertEqual(st, 2)
         self.assertEqual(tk.t[nxt], 1100 + 200)              # cancel at t=1100, effective after latency
 
+    def test_lwma_bands_mt4_weights_forming_bar(self):
+        # M1 bars (bid): bar0 lo/hi 1.0/1.3, bar1 1.1/1.2, forming bar2 first quote 1.15
+        t = np.array([0, 30_000, 60_000, 90_000, 120_000], np.int64)
+        bid = np.array([1.0, 1.3, 1.1, 1.2, 1.15]); ask = bid + 2 * TICK
+        tk = Ticks("EURUSD", t, bid, ask, np.full(5, 20261006, np.int32))
+        lower, upper, rng = C.lwma_bands(tk, period=3, tf_min=1)
+        self.assertTrue(np.isnan(lower[3]))
+        self.assertAlmostEqual(lower[4], (3 * 1.15 + 2 * 1.1 + 1 * 1.0) / 6)   # LWMA of LOW
+        self.assertAlmostEqual(upper[4], (3 * 1.15 + 2 * 1.2 + 1 * 1.3) / 6)   # LWMA of HIGH
+
     def test_m1_envelope_forming_bar(self):
         t = np.array([0, 30_000, 60_000], np.int64)
         bid = np.array([1.0, 1.2, 1.1]); ask = bid + 2 * TICK

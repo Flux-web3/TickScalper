@@ -22,7 +22,7 @@ BASE = Execution(latency_ms=150, extra_slip_ticks=0.0, commission_ticks=6.0, coo
 STRESS_SLIP = {"EURUSD": 1.0, "XAUUSD": 5.0}
 SPREAD_CAP = {"EURUSD": 12.0, "XAUUSD": 60.0}
 MIN_TRAIN_TRADES = 150
-N_FAMILIES = 12          # 6 original + 6 amendment-A1 families (Bonferroni flag)
+N_FAMILIES = 13          # 6 original + 6 amendment-A1 + 1 amendment-A2 family (Bonferroni flag)
 STR13_TMIN = 2.0
 
 _TK: dict = {}
@@ -72,7 +72,7 @@ def stats(tr: Trades, boot=0, seed=7) -> dict:
             arr = np.concatenate([by[i] for i in pick])
             means.append(arr.mean() if len(arr) else 0.0)
         out["net_mean_ci95"] = [float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))]
-        # amendment A1 robustness flag: Bonferroni over 12 families, one-sided 5% -> 0.4167% quantile
+        # amendment A1 robustness flag: Bonferroni over N_FAMILIES families, one-sided 5%
         out["net_mean_bonferroni_low"] = float(np.percentile(means, 100 * 0.05 / N_FAMILIES))
     return out
 
@@ -108,7 +108,7 @@ def _prior_move(tk, w_ms: int, span_ms: int = 60_000) -> np.ndarray:
     return out
 
 
-CATALOG = ("STR03_BRK", "STR04_NORM", "STR05_SNAP", "STR06_IMB", "STR16_ENV")
+CATALOG = ("STR03_BRK", "STR04_NORM", "STR05_SNAP", "STR06_IMB", "STR16_ENV", "STR16_MA")
 
 
 def run_family(sym, family, params, ex):
@@ -120,7 +120,7 @@ def run_family(sym, family, params, ex):
     if family not in CATALOG:
         sig = make_signals(sym, family, params)
         return run(tk, sig, ex), int(len(sig.idx))
-    if family == "STR16_ENV":
+    if family in ("STR16_ENV", "STR16_MA"):
         tr = C.run_str16(tk, ex, spread_cap=cap, **params)
         return tr, int(len(tr))
     if family == "STR05_SNAP":

@@ -360,11 +360,49 @@ def _str16_pending(start, t, bid, ask, day, setup, gate, limit_px, lag, hard, ex
     return 2, -1, 0, 0.0, 0.0, j   # day ended: order cancelled (no overnight data)
 
 
+def lwma_bands(tk: Ticks, period: int, tf_min: int = 1):
+    """MT4 iMA(MODE_LWMA, shift 0) of bid-based bar LOW (lower band) and HIGH (upper
+    band) on tf_min-minute bars, including the forming bar (weight `period`; the
+    bar k back has weight period-k). Requires period-1 completed bars of the same day.
+    Returns (lower, upper, forming_range)."""
+    t, bid = tk.t, tk.bid
+    n = len(t)
+    b_ix = t // (tf_min * 60_000)
+    new_bar = np.r_[True, (b_ix[1:] != b_ix[:-1]) | (tk.day[1:] != tk.day[:-1])]
+    bar_id = np.cumsum(new_bar) - 1
+    starts = np.flatnonzero(new_bar); ends = np.r_[starts[1:], n]
+    nb = len(starts)
+    fh = np.empty(n); fl = np.empty(n)
+    bar_hi = np.empty(nb); bar_lo = np.empty(nb); bar_day = tk.day[starts]
+    for b, (a, e) in enumerate(zip(starts, ends)):
+        seg = bid[a:e]
+        fh[a:e] = np.maximum.accumulate(seg); fl[a:e] = np.minimum.accumulate(seg)
+        bar_hi[b] = seg.max(); bar_lo[b] = seg.min()
+    wsum = period * (period + 1) / 2.0
+    ph = np.full(nb, np.nan); pl = np.full(nb, np.nan)   # weighted sum of the period-1 completed bars
+    for b in range(period - 1, nb):
+        if bar_day[b - (period - 1)] != bar_day[b]:
+            continue
+        sh = sl_ = 0.0
+        for k in range(1, period):
+            w = period - k
+            sh += w * bar_hi[b - k]; sl_ += w * bar_lo[b - k]
+        ph[b] = sh; pl[b] = sl_
+    lower = (pl[bar_id] + period * fl) / wsum
+    upper = (ph[bar_id] + period * fh) / wsum
+    return lower, upper, fh - fl
+
+
 def run_str16(tk: Ticks, ex: Execution, filt: float, sl: float, limit: float, dist: float,
               gate: float | None, dev: float, mode: str, spread_cap: float,
-              period: int = 5) -> Trades:
+              period: int = 5, bands: str = "ENV", tf_min: int = 1) -> Trades:
+    """bands='ENV': public v1.2 Envelope bands (SMA period, dev %) on M1.
+    bands='LWMA': owner .set (HFT_2) hypothesis - LWMA(period) of bar LOW/HIGH on tf_min bars."""
     tick = TRADE_TICK[tk.symbol]
-    lower, upper, rng = m1_envelope(tk, period, dev)
+    if bands == "ENV":
+        lower, upper, rng = m1_envelope(tk, period, dev)
+    else:
+        lower, upper, rng = lwma_bands(tk, period, tf_min)
     ok = np.isfinite(lower) & np.isfinite(upper)
     setup = np.zeros(len(tk), np.int64)
     big = ok & (rng > filt * tick)
@@ -473,4 +511,9 @@ GRID = {
     "STR16_ENV": [dict(filt=f, sl=s_, limit=l, dist=d, gate=g, dev=dev, mode=mode)
                   for (f, s_, l, d, g) in ((150, 60, 20, 30, 12), (15, 5, 2, 2, None), (50, 20, 5, 10, 12))
                   for dev in (0.02, 0.05) for mode in ("REF", "HARD")],
+    # Amendment A2: owner-supplied .set for HFT_2.ex4 (MAPeriod=3, MAMethod=3=LWMA, Filter 15,
+    # SL 5, Limit 2, Distance 2, spread gate 19000 = effectively off); timeframe unknown -> M1, M5.
+    "STR16_MA": [dict(filt=15, sl=5, limit=2, dist=2, gate=None, dev=0.0, mode=mode, period=3,
+                      bands="LWMA", tf_min=tf)
+                 for tf in (1, 5) for mode in ("REF", "HARD")],
 }
