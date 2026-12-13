@@ -34,7 +34,9 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn('EXEC_FOLDER+"\\\\T_"+InpTesterId', SOURCE)
 
     def test_risk_budget_and_volume_are_bounded(self):
-        self.assertIn("InpRiskBudgetAccountCurrency<=0.0", SOURCE)
+        self.assertIn("#define STR1_HARD_MAX_RISK_PERCENT 2.0", SOURCE)
+        self.assertIn("InpRiskPercentPerTrade<=0.0", SOURCE)
+        self.assertIn("InpRiskPercentPerTrade>STR1_HARD_MAX_RISK_PERCENT", SOURCE)
         self.assertIn("InpMaxVolumeLots>0.01", SOURCE)
         self.assertIn("MathFloor(candidate/vstep", SOURCE)
         self.assertIn("OrderCalcProfit", SOURCE)
@@ -70,7 +72,7 @@ class HarnessSourcePolicyTests(unittest.TestCase):
     def test_unarmed_preflight_does_not_require_trade_risk_inputs(self):
         validator=SOURCE.split("bool ValidateInputs",1)[1].split("bool ExistingExposure",1)[0]
         unarmed=validator.index("if(!InpArmExecution)")
-        risk=validator.index("InpRiskBudgetAccountCurrency")
+        risk=validator.index("InpRiskPercentPerTrade")
         self.assertLess(unarmed,risk)
         self.assertIn("return true;",validator[unarmed:unarmed+80])
         self.assertIn("SYMBOL_TRADE_TICK_SIZE",validator)
@@ -80,7 +82,7 @@ class HarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpArmExecution && InpMagicNumber==0",validator)
         self.assertIn("NONZERO_MAGIC_REQUIRED_FOR_ARMED_EXECUTION",validator)
         unarmed_index=validator.index("if(!InpArmExecution)")
-        risk_index=validator.index("InpRiskBudgetAccountCurrency")
+        risk_index=validator.index("InpRiskPercentPerTrade")
         unarmed_branch=validator[unarmed_index: risk_index]
         self.assertIn("return true;",unarmed_branch)
         self.assertLess(unarmed_index,risk_index)

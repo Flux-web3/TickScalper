@@ -1,81 +1,70 @@
-# TickScalper Independent Chart DEMO EA v1.0.0
+# TickScalper Independent Chart DEMO EA v1.1.0
 
-Private MT5 owner-test build for a Tickmill-Demo retail-hedging account. This release changes the risk architecture so every attached chart instance has an independent risk policy and state namespace. It is not approved for LIVE use and has no demonstrated profitability.
+Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, risk policy, daily-loss count, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
 
-## Strategy model
+## Strategies
 
-- **STR-01 — Tick impulse continuation.** Evaluates recent Bid/Ask updates for directional displacement, persistence, velocity, spread and inter-tick timing.
-- **STR-02 — Tick pullback continuation.** Detects a short tick impulse, waits for a bounded pullback, then looks for a continuation move before the setup expires.
+- **STR1 — tick momentum (impulse continuation).** On each new Bid/Ask quote it measures, over the last 12 quote changes, net displacement (≥ 4 trade ticks), directional persistence (≥ 0.72), velocity (≥ 4 ticks/s), spread, inter-tick gap (≤ 500 ms) and horizon (≤ 3 s). A signal is only acted on if it belongs to the newest quote. Cooldown 750 ms.
+- **STR2 — pullback then continuation.** A state machine: an impulse (≥ 6 ticks, persistence ≥ 0.70, ≥ 3 ticks/s) arms a setup; price must pull back 2–8 ticks, then resume 2 ticks in the impulse direction within 3 s. A pullback deeper than 8 ticks or an expired setup resets it. Cooldown 1000 ms.
 
-Both strategies are evaluated on each newly recovered Bid/Ask tick, in timestamp order. MT5 can coalesce `OnTick` notifications while an EA is busy, so the EA uses `CopyTicksRange(COPY_TICKS_ALL)` and a millisecond/within-millisecond cursor to recover the available terminal tick sequence. If history synchronization, ordering, cursor reconciliation or batch processing is uncertain, new entries fail closed. It does not infer missing ticks.
+Ticks are recovered with `CopyTicksRange(COPY_TICKS_ALL)` and a duplicate-safe millisecond cursor, because MT5 can coalesce `OnTick` events. If history, ordering or cursor state is uncertain, new entries fail closed. This is retail MT5 tick scalping, not colocated HFT.
 
-This is **retail MT5 tick scalping**, not exchange-colocated institutional HFT. Entry latency and fill quality remain broker-, terminal-, VPS- and market-dependent.
+Each strategy can hold at most **one position per chart**. Entries use the fixed lot you set; a lot that breaches broker volume rules or the risk limit is **blocked, never resized**. Every entry carries a broker-side stop-loss and **no take-profit**. Exits: trailing stop, tick-reversal exit, opposite signal, maximum hold time, and the server stop-loss.
 
-## Independent chart-instance architecture
+## Inputs (what the owner sees)
 
-Every EA attachment is a separate instance. By default, `InpChartInstanceId=AUTO` creates an identity from that chart's MT5 ChartID. The identity creates two unique strategy magic numbers (one for STR-01 and one for STR-02) and its own state namespace under MT5 `FILE_COMMON`:
+| # | Shown as | Default | Allowed | Notes |
+|---|---|---:|---|---|
+| 1 | Allow NEW trades on this chart | false | on/off | Existing trades are always managed |
+| 2 | Use strategy STR1 - tick momentum | true | on/off | |
+| 3 | Use strategy STR2 - pullback then continuation | true | on/off | |
+| 4 | Lot size for each trade | 0.01 | broker min/max/step | Never changed automatically |
+| 5 | Daily loss limit, % of this chart's starting equity | **5.0** | >0 to 100 | Blocks new entries only |
+| 6 | Maximum loss per trade, % of starting equity | **0.25** | >0 to 5, ≤ daily limit | Trade blocked if lot × stop exceeds it |
+| 7 | Maximum margin this chart may use, % of starting equity | 30 | >0 to 100 | Also capped by real account free margin |
+| 8 | I have checked this symbol's commission and fees | false | on/off | Entries blocked until ON |
+| 9 | Commission + fees per 1.00 lot | 0.0 | ≥ 0 | Added to per-trade risk |
+| 10 | Skip new trades when spread is wider than (ticks) | 12 | >0 to 1000 | Single spread control for both strategies |
+| 11 | Close any trade after this many seconds | 60 | 1 to 86400 | Failsafe time exit |
+| 12 | Stop-loss distance in price ticks | 0 (auto) | ≥ 0 | 0 = EURUSD 10 / XAUUSD 100 trade ticks |
+| 13 | Start trailing after this profit (ticks) | 12 | > 0 | |
+| 14 | Trailing distance (ticks) | 8 | > 0 | Stop only ever tightens |
+| 15 | Exit early when price reverses sharply | true | on/off | |
+| 16 | Chart ID | AUTO | AUTO or 3–48 of `A-Z a-z 0-9 _ - .` | AUTO = one instance per symbol |
+| 17 | One-time maintenance action | None | list | Set back to None afterwards |
 
-- Risk-policy binding and saved equity reference.
-- Daily PnL measurement and daily-loss threshold.
-- Per-trade, total-open-risk, per-symbol and per-strategy risk limits.
-- Planned margin budget and open-position cap.
-- Trading-cost reserve and cost-review state.
-- Append-only reservation ledger and transaction lock.
-- Persistent emergency HALT / new-entry kill switch.
-- Cooldown and pending-fill reconciliation state.
+"Ticks" are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips. Old `.set` preset files from v0.1.x/v1.0.0 **do not apply**: every input was renamed or regrouped.
 
-A HALT, daily-loss stop, reservation, or risk-policy change in one chart instance does not block a different chart instance. Positions, pending orders, daily PnL and risk reservations belonging to another chart's magic numbers are excluded from this instance's calculations.
+Everything else (strategy thresholds, timeouts, buffer sizes, reversal sensitivity, trailing step, open-risk ceilings, position cap) is an internal constant in the `INTERNAL` section of the source, with the same values the previous inputs had. See the owner guide for the full list and reasons.
 
-**Use a different explicit `InpChartInstanceId` for every chart when you need a stable operator-assigned identity.** Otherwise keep `AUTO` for charts within one terminal. Never reuse an explicit ID on two charts. An exclusive lease prevents the same instance ID from being attached twice on terminals sharing the same Windows MT5 `FILE_COMMON` host. It is not a distributed lock across separate computers or VPSs. When the same broker account is used on multiple computers/VPSs, assign a globally unique explicit token to each chart; `AUTO` uses ChartID, which is not globally unique across terminals. State files and daily-loss/HALT accounting do not synchronize across hosts.
+## Per-chart protection
 
-The actual broker account is still one real account. The terminal-wide Algo Trading switch, broker trade permissions, account balance/equity and actual available/free margin are shared external facts. The EA performs a final check against the broker's actual `ACCOUNT_MARGIN_FREE` before reserving a trade. This does not combine chart risk budgets; it prevents any one chart from requesting more margin than the broker account currently has available.
+- **Starting equity.** Saved when the chart's policy is first bound (account balance at that moment). It changes only with the maintenance action *Reset starting equity*.
+- **Daily loss.** Today's realised PnL of this chart's trades (profit + commission + swap + fee) since **broker-server midnight** (`TimeTradeServer`), plus negative floating PnL of this chart's open positions. When it reaches the limit, new entries stop until the next broker-server day. Stops, trailing, reversal exits and time exits keep running. A restart does not reset it: the figure is recomputed from broker deal history.
+- **Open-risk ceilings** are derived from the per-trade limit: one trade's risk per strategy, two per chart, max 2 positions.
+- **HALT.** Latched per chart on partial fills, unconfirmed closes, post-fill risk breaches or uncertain outcomes. It blocks new entries on that chart only.
+- **Margin.** Each chart has its own margin budget, and every reservation must also fit the account's real free margin **minus margin admitted by any chart in the last 15 s** (shared `FILE_COMMON` register). This prevents two charts from passing the free-margin check simultaneously before either fill is visible.
 
-## Per-chart risk inputs
+**There is no combined account-wide daily-loss cap.** Two charts at 5% each can lose about 10% of a common equity base before both stop.
 
-Each chart owns the following configurable limits:
+## Identity
 
-| Input | Default | Scope |
-|---|---:|---|
-| `InpInstanceDailyLossLimitPercent` | **5.0%** | Realised daily PnL plus negative floating PnL for this instance only |
-| `InpRiskPerTradePercent` | 0.25% | Planned stop risk for one trade from this instance |
-| `InpTotalOpenRiskPercent` | 20% | Combined open risk of this instance's STR-01 and STR-02 positions/reservations |
-| `InpPerSymbolRiskPercent` | 20% | Symbol exposure ceiling for this instance |
-| `InpPerStrategyRiskPercent` | 20% | Separate strategy exposure ceiling for this instance |
-| `InpMaxMarginUsePercent` | 30% | This instance's planned margin budget against its own equity reference |
-| `InpMaxOpenPositions` | 8 | Maximum positions/reservations owned by this instance |
-| `InpTradingCostReservePerLot` | 0.0 | Cost reserve used only by this instance |
-| `InpBrokerCostsReviewed` | false | Per-chart acknowledgement after reviewing that symbol's charges |
+`AUTO` resolves to `AUTO_<symbol>`. It is stable across EA, chart and terminal restarts, so a reopened chart continues the same daily-loss count and still manages its positions. A second chart on the same symbol must use a unique explicit Chart ID (e.g. `EURUSD_2`); the exclusive lease rejects duplicates.
 
-The daily-loss stop is based on the broker-server calendar day. It includes realised trade PnL and charges from this instance's positions, plus negative floating PnL from its still-open positions. It does not include another chart's trades, manual account cashflows, unrelated positions or another chart's floating gains/losses. A breach prevents additional entries from this instance; existing positions remain subject to their broker-side initial SL, trailing and max-hold management. The threshold is a risk stop, not a guaranteed maximum loss: gaps, slippage and broker execution can exceed the configured amount.
+*Upgrading from v1.0.0 (PR #24 before this change):* v1.0.0 AUTO identities were `CHART_<ChartID>`. To manage positions left open by such an instance, attach the EA with Chart ID set to that exact `CHART_<number>` (shown in the old Experts log line `CHART INSTANCE IDENTITY`), let them close, then switch back to AUTO. The changed defaults also change the policy fingerprint: run *Apply changed protection settings* once on each flat chart.
 
-**There is intentionally no combined account-wide daily-loss cap in this independent mode.** If two chart instances each have a 5% limit and both were bound to the same 100-unit equity reference, each has its own 5-unit stop; the combined account could therefore be down about 10 units before both chart stops have independently triggered. With three such charts, it could be about 15 units. The aggregate configured stop is the sum of the currency limits saved by all active instances, not one shared 5% limit. Set each chart's percentage and other risk budgets with that aggregate exposure in mind.
+## Shared, and limits
 
-Each instance stores its own equity reference when its policy is first bound. `InpResetRiskReferenceToCurrentEquity` resets only that instance's reference, and must be used as a one-time maintenance action with that instance's trading switch and MT5 global Algo Trading OFF and its own positions/orders/reservations flat. The ordinary `InpApplyUpdatedRiskSettings` action similarly rebinds only that chart's policy.
+- Shared account facts: MT5 Algo Trading button, broker trade permission, balance/equity, real free margin.
+- **Netting accounts are blocked** at start-up (hedging is required).
+- With STR1 and STR2 both on one chart, opposite-direction positions can coexist (hedging).
+- `FILE_COMMON` coordinates terminals of one Windows user on **one host only**. Separate VPSs/computers do not share leases, ledgers, HALT or the margin register. Use globally unique Chart IDs and do not rely on cross-host protection.
+- Account-level commission deals without a position ID are not attributed to any chart. Floating loss on a position opened yesterday counts in full today.
+- The daily limit is a stop on new entries, not a guaranteed maximum loss (gaps, slippage).
+- Permissions: the build needs no WebRequest, sockets or shell. The shared execution core includes the offline-licence module, which declares `advapi32.dll` CryptoAPI imports. In this DEMO build the licence bypass removes every call path to them, but MT5 may still list the DLL dependency.
 
-## Exits: no fixed take-profit
+## Legacy (PR #22) state
 
-The EA sends **no fixed TP**. Each accepted entry must have a broker-side initial SL. The editable `InpInitialStopTicks` input is chart-local: `0` selects starting defaults (EURUSD: **10 trade ticks**; XAUUSD: **100 trade ticks**), while any positive value overrides that chart's default. These are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips.
+The build refuses to start while an old account-wide HALT, an active old reservation, or any position/order with old magic `8600101`/`8600201` exists. Never delete the old `FILE_COMMON` files to bypass this. Use the maintenance actions *Old v0.1.x upgrade: reconcile* and *clear old account-wide stop* as described in [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md).
 
-A separate tick-reversal exit evaluates recent quote displacement, adverse velocity, directional persistence, spread and inter-tick quality. When confirmed, the EA latches the exit and attempts a close after validating the matching reservation. New entries pause for that instance until the close is reconciled. Reversal exits can close at a loss or produce false exits.
-
-Trailing updates are monotonic: a BUY stop can only move higher; a SELL stop can only move lower. The EA preserves an existing TP rather than adding one, checks broker stop/freeze distances, verifies modified position values and continues risk-reducing trailing for an identified UNKNOWN fill when trade permissions and a fresh quote are available. Maximum holding time is a failsafe; the broker-side initial SL remains primary protection.
-
-## Execution and safety behaviour
-
-- One EA attachment has one unique instance identity and two distinct strategy magic numbers.
-- Requested volume is validated against the live broker minimum, maximum and volume step. It is never silently resized.
-- Planned risk to the initial SL is calculated for the exact requested volume before the instance ledger reserves the intent.
-- Position, order, risk, daily PnL and reservation checks are filtered to the current instance's magic numbers.
-- Market Execution may use broker-supported IOC when FOK is unavailable. Partial or ambiguous execution remains UNKNOWN and latches only this instance's HALT; it is never auto-retried.
-- A missing/wrong server SL, volume/identity mismatch, unmeasurable risk or uncertain order history requires manual reconciliation of this instance.
-- The global MT5 Algo Trading button and actual broker account free margin remain shared terminal/account controls. Turning the global switch OFF disables all chart instances' trading permissions, but it does not combine their policy files or daily-loss accounting.
-
-## Migration from the previous shared-ledger build
-
-The older PR #22 build used fixed magic numbers `8600101` / `8600201` and a single account-wide ledger/HALT. The independent build deliberately refuses to start if it detects an unresolved legacy account-wide HALT, active reservation, or position/order carrying either old magic number. Do not delete the old `FILE_COMMON` files to bypass this check. **Do not run the old PR #22 EA and the independent EA concurrently on the same broker account.** The new EA performs a one-time startup check; it cannot stop a still-running legacy EA from creating a new old-magic reservation after that check. Disable new entries on every old EA chart, allow or safely reconcile its existing positions to a flat state, then retire/remove every old PR #22 EA before enabling the independent instances.
-
-The owner guide describes the one-time legacy reconciliation inputs. Clearing the old account-wide HALT is permitted only after the old ledger has no active reservations and the broker account has no positions or pending orders. After that migration, each chart's new ledger and HALT are independent.
-
-See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) for the exact install steps, instance-ID rules, risk settings, migration procedure and DEMO acceptance sequence.
-
-**Release boundary:** private Tickmill-Demo testing only. Native MetaEditor compilation, source-policy tests, broker-side stop verification and observed DEMO execution evidence are required before owner acceptance. No profitability or LIVE-readiness claim is made.
+**Release boundary:** private Tickmill-Demo testing only. Native MetaEditor compilation of the exact commit, source-policy tests and observed DEMO execution are all required before owner acceptance.

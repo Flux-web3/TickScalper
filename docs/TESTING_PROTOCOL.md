@@ -1,5 +1,7 @@
 # TickScalper — current DEMO testing protocol
 
+> **Superseded for the independent-chart EA v1.1.0 (PR #24).** Sections that mention the shared account-wide ledger, policy `TS_DUAL_DEMO_V012`, "Allow DEMO Trading" or separate maintenance checkboxes describe the PR #22 build. For v1.1.0 use [OWNER_TEST_GUIDE.md](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md): the switch is *Allow NEW trades on this chart* and maintenance is a single *One-time maintenance action* list.
+
 **Build:** Dual Strategy DEMO EA v0.1.6, PR #22  
 **Stage:** controlled owner DEMO testing only  
 **Account:** dedicated Tickmill-Demo retail-hedging account, one terminal/host  

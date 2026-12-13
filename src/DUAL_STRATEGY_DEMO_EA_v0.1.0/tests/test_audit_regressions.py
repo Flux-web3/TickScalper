@@ -1,0 +1,233 @@
+"""Regression tests for defects found in the 2026-12 STR1/STR2 completion audit.
+
+Each test names the defect it guards. These are source-policy tests: they
+prove the code contains (or no longer contains) specific constructs. They do
+not replace native MetaEditor compilation or Tickmill DEMO execution evidence.
+"""
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+REPO = ROOT.parent.parent
+EXPERT = ROOT / "MQL5" / "Experts" / "DualStrategyDemoEA.mq5"
+EXEC = REPO / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution"
+GOVERNOR = EXEC / "STR1_AccountRiskGovernor.mqh"
+ADAPTER = EXEC / "STR1_ExecutionAdapter.mqh"
+
+# Exact, ordered list of owner-visible inputs: (type, name, default).
+EXPECTED_INPUTS = [
+    ("bool", "InpAllowNewTrades", "false"),
+    ("bool", "InpUseSTR1", "true"),
+    ("bool", "InpUseSTR2", "true"),
+    ("double", "InpLotSize", "0.01"),
+    ("double", "InpDailyLossLimitPercent", "5.0"),
+    ("double", "InpRiskPerTradePercent", "0.25"),
+    ("double", "InpMaxMarginPercent", "30.0"),
+    ("bool", "InpCostsChecked", "false"),
+    ("double", "InpCostAllowancePerLot", "0.0"),
+    ("double", "InpMaxSpreadTicks", "12.0"),
+    ("int", "InpMaxHoldSeconds", "60"),
+    ("double", "InpStopLossTicks", "0.0"),
+    ("double", "InpTrailStartTicks", "12.0"),
+    ("double", "InpTrailDistanceTicks", "8.0"),
+    ("bool", "InpExitOnReversal", "true"),
+    ("string", "InpChartId", '"AUTO"'),
+    ("ENUM_TS_MAINTENANCE_ACTION", "InpMaintenanceAction", "TS_MAINT_NONE"),
+]
+
+EXPECTED_GROUPS = [
+    "1. Basic operation (Tickmill DEMO only)",
+    "2. Account protection (this chart only)",
+    "3. Trade limits",
+    "4. Exits",
+    "5. Chart identity and one-time maintenance",
+]
+
+REMOVED_INPUTS = [
+    "InpAllowDemoTrading", "InpEnableSTR01", "InpEnableSTR02", "InpEntryVolumeLots",
+    "InpChartInstanceId", "InpInstanceDailyLossLimitPercent", "InpMaxMarginUsePercent",
+    "InpBrokerCostsReviewed", "InpTradingCostReservePerLot", "InpMaxOpenPositions",
+    "InpTotalOpenRiskPercent", "InpPerSymbolRiskPercent", "InpPerStrategyRiskPercent",
+    "InpSTR01MaxSpreadTicks", "InpSTR02MaxSpreadTicks", "InpInitialStopTicks",
+    "InpTrailingActivationTicks", "InpTrailingDistanceTicks", "InpTrailingStepTicks",
+    "InpEnableReversalExit", "InpApplyUpdatedRiskSettings",
+    "InpResetRiskReferenceToCurrentEquity", "InpClearPersistentEmergencyHalt",
+    "InpReconcileUnconfirmedSubmissions", "InpReconcileLegacyAccountSubmissions",
+    "InpClearLegacyAccountHalt",
+]
+
+
+def section(source: str, start: str, end: str) -> str:
+    start_index = source.index(start)
+    body = source[start_index:source.index(end, start_index + len(start))]
+    assert len(body) > len(start) + 20, f"section {start!r}..{end!r} is empty"
+    return body
+
+
+class AuditRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.expert = EXPERT.read_text(encoding="utf-8")
+        cls.governor = GOVERNOR.read_text(encoding="utf-8")
+        cls.adapter = ADAPTER.read_text(encoding="utf-8")
+
+    # --- Defect 1: double-escaped string literals (PR #24 commit 7286037) ---
+    def test_no_double_escaped_newlines_in_mql_string_literals(self):
+        for name, text in (("EA", self.expert), ("governor", self.governor), ("adapter", self.adapter)):
+            for literal in re.findall(r'"(?:[^"\\\n]|\\.)*"', text):
+                self.assertNotRegex(literal, r'(?<!\\)\\\\[rn]',
+                                    f"{name}: literal backslash-escape (shows as text) in {literal}")
+        lease = section(self.expert, "bool AcquireChartInstanceLease", "void ReleaseChartInstanceLease")
+        self.assertIn('(string)TimeTradeServer()+"\\r\\n")', lease)
+
+    # --- Defect 2: AUTO identity bound to volatile ChartID() ---
+    def test_auto_identity_is_symbol_based_and_stable_across_chart_reopen(self):
+        resolver = section(self.expert, "bool ResolveChartInstanceIdentity", "bool AcquireChartInstanceLease")
+        self.assertIn('"AUTO_"+SanitiseIdentityToken(_Symbol)', resolver)
+        self.assertNotIn('"CHART_"+(string)ChartID()', resolver)
+        self.assertNotIn('"CHART_"+', resolver)
+
+    def test_duplicate_identity_is_rejected_by_exclusive_lease(self):
+        lease = section(self.expert, "bool AcquireChartInstanceLease", "void ReleaseChartInstanceLease")
+        self.assertIn("CHART_ID_ALREADY_IN_USE_OR_LEASE_UNAVAILABLE", lease)
+        self.assertIn("FILE_COMMON", lease)
+
+    # --- Defect 3: cross-chart free-margin race ---
+    def test_account_free_margin_admission_counts_recent_in_flight_reservations(self):
+        self.assertIn("#define STR1_INFLIGHT_MARGIN_WINDOW_SECONDS 15", self.governor)
+        admit = section(self.governor, "bool AdmitAccountFreeMargin", "public:")
+        self.assertIn("TickScalper\\\\AccountMargin", self.governor)
+        self.assertIn("FILE_COMMON", admit)
+        self.assertIn("ACCOUNT_MARGIN_FREE", admit)
+        self.assertIn("inflight", admit)
+        self.assertIn("BROKER_ACCOUNT_FREE_MARGIN_INSUFFICIENT", admit)
+        evaluate = section(self.governor, "bool EvaluateAndReserve", "bool ValidateSubmittedIntent")
+        self.assertIn("AdmitAccountFreeMargin(intent.intent_id,approved_margin,reason)", evaluate)
+        self.assertIn("STR1_RISK_MARGIN_LIMIT", evaluate)
+
+    def test_margin_admission_fails_closed_on_lock_or_io_failure(self):
+        admit = section(self.governor, "bool AdmitAccountFreeMargin", "public:")
+        self.assertIn("INVALID_HANDLE", admit)
+        self.assertGreaterEqual(admit.count("return false"), 3)
+
+    # --- Defect 4: IOC partial fill reported as DONE with lower volume ---
+    def test_done_with_lower_volume_is_treated_as_partial_for_entry_and_close(self):
+        helper = section(self.adapter, "bool IsReportedPartialFill", "public:")
+        self.assertIn("TRADE_RETCODE_DONE_PARTIAL", helper)
+        self.assertIn("result.volume<requested_volume-tolerance", helper)
+        submit = section(self.adapter, "bool SubmitMarketOnce", "bool ConfirmPositionVisible")
+        self.assertIn("!partial_entry", submit)
+        self.assertLess(submit.index("if(partial_entry)"), submit.index("ReleaseDefinitiveRejection"))
+        close = section(self.adapter, "bool CloseOwnedPositionOnce", "bool ReleaseAfterFlatHistory")
+        self.assertIn("!partial_close", close)
+        self.assertIn("if(partial_close)", close)
+
+    # --- Defect 5: CLOSING reservation stuck while position stays open ---
+    def test_unconfirmed_close_with_open_position_latches_chart_halt(self):
+        manager = section(self.expert, "void ManageStrategyPosition", "int OnInit(void)")
+        closing = section(manager, "reservation.state==STR1_RESERVATION_CLOSING", "STR1_RESERVATION_VISIBLE")
+        self.assertIn("CfgCloseConfirmationTimeoutSeconds", closing)
+        self.assertIn('EnableMasterKillSwitch("CLOSE_NOT_CONFIRMED_POSITION_STILL_OPEN"', closing)
+        self.assertNotIn("CloseOwnedPositionOnce", closing)  # never a second close
+
+    # --- Defect 6: deal-history window could exclude a just-closed deal ---
+    def test_history_windows_tolerate_server_clock_drift(self):
+        self.assertIn("HistorySelect(0,now+86400)", self.governor)
+        self.assertIn("HistorySelect(row.created_at-2,now+86400)", self.governor)
+        self.assertNotRegex(self.governor, r"HistorySelect\([^)]*,\s*now\)")
+
+    # --- Defect 7: unmatched-reservation log spam ---
+    def test_unmatched_position_message_is_logged_once_and_status_throttled(self):
+        manager = section(self.expert, "void ManageStrategyPosition", "int OnInit(void)")
+        block = section(manager, "OWNED_POSITION_WITHOUT_MATCHING_RESERVATION", "last_manager_error=\"\";")
+        self.assertIn("if(last_manager_error!=unmatched)", block)
+        self.assertIn("SetTradingStatusThrottled", block)
+
+    # --- Defect 8: redundant / non-binding inputs ---
+    def test_inputs_page_is_exactly_the_reviewed_list_in_order_with_labels(self):
+        declared = re.findall(r"^input\s+(\w+)\s+(\w+)=([^;]+);\s*//\s*(\S.*)$", self.expert, re.M)
+        self.assertEqual([(t, n, d) for t, n, d, _ in declared], EXPECTED_INPUTS)
+        for _, name, _, label in declared:
+            self.assertGreater(len(label.strip()), 10, f"{name} needs a plain-language label")
+        self.assertEqual(len(re.findall(r"^input\s+(?!group)", self.expert, re.M)), len(EXPECTED_INPUTS))
+        self.assertEqual(len(re.findall(r"^sinput\b", self.expert, re.M)), 0)
+        self.assertEqual(re.findall(r'^input group "([^"]+)"', self.expert, re.M), EXPECTED_GROUPS)
+
+    def test_removed_inputs_do_not_reappear(self):
+        for name in REMOVED_INPUTS:
+            self.assertIsNone(re.search(r"\b" + name + r"\b", self.expert), name)
+
+    def test_open_risk_limits_are_derived_from_per_trade_risk_and_bind(self):
+        policy = section(self.expert, "void BuildRiskPolicy", "bool CollectFreshTickBatch")
+        self.assertIn("double per_trade=equity*InpRiskPerTradePercent/100.0;", policy)
+        self.assertIn("per_trade*CfgTotalRiskMultiple", policy)
+        self.assertIn("per_trade*CfgPerStrategyRiskMultiple", policy)
+        self.assertIn("const int    CfgMaxOpenPositions=2;", self.expert)
+        self.assertIn("const double CfgTotalRiskMultiple=2.0;", self.expert)
+        self.assertIn("const double CfgPerStrategyRiskMultiple=1.0;", self.expert)
+
+    def test_single_visible_spread_control_drives_both_strategies(self):
+        self.assertNotIn("CfgSTR01MaxSpreadTicks", self.expert)
+        self.assertNotIn("CfgSTR02MaxSpreadTicks", self.expert)
+        self.assertIn("config.max_spread_ticks=InpMaxSpreadTicks;", self.expert)
+        self.assertIn("g_str02_features.spread_ticks>InpMaxSpreadTicks", self.expert)
+
+    def test_input_validation_bounds(self):
+        valid = section(self.expert, "bool ValidInputs", "void BuildRiskPolicy")
+        self.assertIn("InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>100.0", valid)
+        self.assertIn("InpRiskPerTradePercent>InpDailyLossLimitPercent", valid)
+        self.assertIn("InpMaxSpreadTicks>1000.0", valid)
+        self.assertIn("InpMaxHoldSeconds<1 || InpMaxHoldSeconds>86400", valid)
+        self.assertIn("InpMaintenanceAction>TS_MAINT_LEGACY_CLEAR_HALT", valid)
+
+    def test_maintenance_actions_are_a_single_enum_not_independent_checkboxes(self):
+        for member in ("TS_MAINT_NONE=0", "TS_MAINT_APPLY_SETTINGS=1", "TS_MAINT_RESET_EQUITY=2",
+                       "TS_MAINT_CLEAR_HALT=3", "TS_MAINT_RECONCILE_UNCONFIRMED=4",
+                       "TS_MAINT_LEGACY_RECONCILE=5", "TS_MAINT_LEGACY_CLEAR_HALT=6"):
+            self.assertIn(member, self.expert)
+        self.assertIsNone(re.search(r"^input bool\s+Inp(Apply|Reset|Clear|Reconcile)", self.expert, re.M))
+
+    # --- Safety properties that the refactor must preserve ---
+    def test_daily_loss_blocks_entries_but_never_protective_actions(self):
+        evaluate = section(self.governor, "bool EvaluateAndReserve", "bool ValidateSubmittedIntent")
+        self.assertIn("CalculateDailyNetPnl(policy,daily_net,reason)", evaluate)
+        presend = section(self.governor, "bool ValidateReservedIntent", "bool MarkBrokerVisible")
+        self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION", presend)
+        for protective in (
+            section(self.governor, "bool ValidateVisiblePosition", "bool ReleasePreSend"),
+            section(self.adapter, "bool CloseOwnedPositionOnce", "bool ReleaseAfterFlatHistory"),
+            section(self.expert, "void TryUpdateTrailingStop", "void ManageStrategyPosition"),
+        ):
+            self.assertNotIn("CalculateDailyNetPnl", protective)
+            self.assertNotIn("DailyLossLimitReached", protective)
+            self.assertNotIn("KillSwitchExists", protective)
+
+    def test_netting_accounts_are_blocked_at_init(self):
+        init = section(self.expert, "int OnInit(void)", "void OnDeinit(const int reason)")
+        self.assertIn("ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", init)
+
+    def test_lease_precedes_every_ledger_or_legacy_access(self):
+        init = section(self.expert, "int OnInit(void)", "void OnDeinit(const int reason)")
+        lease = init.index("AcquireChartInstanceLease(input_error)")
+        for later in ("g_legacy_governor.Init", "g_governor.Init", "TS_MAINT_LEGACY_RECONCILE"):
+            self.assertLess(lease, init.index(later), later)
+
+    def test_status_panel_reports_daily_pnl_halt_and_margin_mode(self):
+        panel = section(self.expert, "void UpdateStatusPanel", "bool ValidInputs")
+        self.assertIn("Today on this chart:", panel)
+        self.assertIn("LIMIT REACHED", panel)
+        self.assertIn("NOT HEDGING (blocked)", panel)
+        refresh = section(self.expert, "void RefreshStatusRiskView", "bool DailyLossLimitReachedForStatus")
+        self.assertIn("CfgStatusPnlRefreshSeconds", refresh)
+        self.assertIn("g_governor.GetDailyNetPnl", refresh)
+        self.assertIn("g_governor.IsHaltActive()", refresh)
+
+    def test_no_network_or_shell_surface_in_demo_ea_or_execution_core(self):
+        for text in (self.expert, self.governor, self.adapter):
+            for token in ("WebRequest", "SocketCreate", "ShellExecute", "#import"):
+                self.assertNotIn(token, text)
+
+
+if __name__ == "__main__":
+    unittest.main()

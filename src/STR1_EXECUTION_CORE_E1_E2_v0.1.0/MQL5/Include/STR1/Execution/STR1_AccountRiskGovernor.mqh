@@ -5,6 +5,7 @@
 #include <STR1/Access/STR1_LocalLicense.mqh>
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
+#define STR1_INFLIGHT_MARGIN_WINDOW_SECONDS 15
 
 class CSTR1AccountRiskGovernor
   {
@@ -19,6 +20,8 @@ private:
    string m_kill_path;
    string m_halt_path;
    string m_policy_path;
+   string m_admission_lock_path;
+   string m_admission_data_path;
    bool   m_initialized;
    bool   m_persistent_halt;
 
@@ -922,9 +925,11 @@ private:
       ResetLastError();
       // Select all available history so a close today can be attributed to a
       // chart-owned position opened before today's broker-server midnight.
-      if(!HistorySelect(0,now))
+      // Use a future upper bound: TimeTradeServer() is a local estimate and a
+      // just-closed losing deal must never be excluded by clock drift.
+      if(!HistorySelect(0,now+86400))
         {
-         reason="INSTANCE_DEAL_HISTORY_UNAVAILABLE error="+(string)GetLastError();
+         reason="INSTANCE_DAILY_DEAL_HISTORY_UNAVAILABLE error="+(string)GetLastError();
          return false;
         }
 
@@ -1043,6 +1048,116 @@ private:
       if(!MathIsValidNumber(daily_net))
         {
          reason="INSTANCE_DAILY_NET_PNL_NONFINITE";
+         return false;
+        }
+      return true;
+     }
+
+   // Account-wide in-flight margin register (see Init). Each admitted entry
+   // records its margin for STR1_INFLIGHT_MARGIN_WINDOW_SECONDS. During that
+   // window the amount is subtracted from broker free margin by every chart,
+   // which is conservative: a filled position may be counted twice briefly,
+   // never zero times. Returns false (fail closed) if the register is busy.
+   bool AdmitAccountFreeMargin(const string intent_id,const double margin,
+                               string &reason)
+     {
+      reason="";
+      if(!MathIsValidNumber(margin) || margin<=0.0 || intent_id=="")
+        {
+         reason="ACCOUNT_MARGIN_ADMISSION_INPUT_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE;
+      int lock_error=0;
+      for(int attempt=0;attempt<4;attempt++)
+        {
+         ResetLastError();
+         lock_handle=FileOpen(m_admission_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(lock_handle!=INVALID_HANDLE)
+            break;
+         lock_error=GetLastError();
+         if(lock_error!=5004 || attempt==3)
+            break;
+         Sleep(5*(attempt+1));
+        }
+      if(lock_handle==INVALID_HANDLE)
+        {
+         reason="ACCOUNT_MARGIN_REGISTER_BUSY_OR_UNAVAILABLE error="+(string)lock_error;
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0)
+        {
+         FileClose(lock_handle);
+         reason="ACCOUNT_MARGIN_REGISTER_SERVER_TIME_UNAVAILABLE";
+         return false;
+        }
+      string kept[];
+      double inflight=0.0;
+      if(FileIsExist(m_admission_data_path,FILE_COMMON))
+        {
+         ResetLastError();
+         int data=FileOpen(m_admission_data_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(data==INVALID_HANDLE)
+           {
+            FileClose(lock_handle);
+            reason="ACCOUNT_MARGIN_REGISTER_READ_FAILED error="+(string)GetLastError();
+            return false;
+           }
+         while(!FileIsEnding(data))
+           {
+            string line=FileReadString(data);
+            if(line=="") continue;
+            string f[];
+            if(StringSplit(line,(ushort)StringGetCharacter("|",0),f)!=3)
+               continue; // A malformed line cannot reduce the measured margin below zero.
+            datetime admitted=(datetime)StringToInteger(f[2]);
+            double value=StringToDouble(f[1]);
+            if(!MathIsValidNumber(value) || value<=0.0 || admitted<=0)
+               continue;
+            // Future-dated rows (clock adjustment) are kept and counted.
+            if(admitted<now-STR1_INFLIGHT_MARGIN_WINDOW_SECONDS)
+               continue;
+            inflight+=value;
+            int n=ArraySize(kept);
+            ArrayResize(kept,n+1);
+            kept[n]=line;
+           }
+         FileClose(data);
+        }
+      double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+      if(!MathIsValidNumber(free_margin) || free_margin<0.0)
+        {
+         FileClose(lock_handle);
+         reason="BROKER_ACCOUNT_FREE_MARGIN_UNAVAILABLE_OR_INVALID";
+         return false;
+        }
+      if(margin+inflight>free_margin)
+        {
+         FileClose(lock_handle);
+         reason=StringFormat("BROKER_ACCOUNT_FREE_MARGIN_INSUFFICIENT required=%.2f inflight_recent_admissions=%.2f free=%.2f",
+                             margin,inflight,free_margin);
+         return false;
+        }
+      ResetLastError();
+      int out=FileOpen(m_admission_data_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(out==INVALID_HANDLE)
+        {
+         FileClose(lock_handle);
+         reason="ACCOUNT_MARGIN_REGISTER_WRITE_FAILED error="+(string)GetLastError();
+         return false;
+        }
+      bool ok=true;
+      for(int i=0;i<ArraySize(kept);i++)
+         if(FileWriteString(out,kept[i]+"\r\n")==0) ok=false;
+      if(FileWriteString(out,intent_id+"|"+DoubleToString(margin,8)+"|"+
+                         StringFormat("%I64d",(long)now)+"\r\n")==0) ok=false;
+      FileFlush(out);
+      FileClose(out);
+      FileClose(lock_handle);
+      if(!ok)
+        {
+         reason="ACCOUNT_MARGIN_REGISTER_WRITE_INCOMPLETE";
          return false;
         }
       return true;
@@ -1592,6 +1707,14 @@ public:
       m_kill_path=folder+"\\"+m_account_key+".kill";
       m_halt_path=folder+"\\"+m_account_key+".halt";
       m_policy_path=folder+"\\"+m_account_key+".policy";
+      // Broker free margin is genuinely account-wide. Every chart instance on
+      // this terminal host shares one short-lived admission register so two
+      // charts cannot both spend the same free margin before either fill is
+      // reflected in ACCOUNT_MARGIN_FREE. FILE_COMMON is per Windows user and
+      // host: it does not coordinate separate machines or VPS instances.
+      string account_folder="TickScalper\\AccountMargin";
+      m_admission_lock_path=account_folder+"\\"+BuildAccountKey()+".lock";
+      m_admission_data_path=account_folder+"\\"+BuildAccountKey()+".inflight";
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
       STR1_Reservation rows[];
@@ -1690,6 +1813,21 @@ public:
      }
 
    bool IsInitialized(void) { return m_initialized; }
+
+   // Read-only view of this instance's broker-day net PnL for the status
+   // panel. Admission always recomputes it under the ledger lock.
+   bool GetDailyNetPnl(const STR1_RiskPolicy &policy,double &daily_net,string &reason)
+     {
+      daily_net=0.0;
+      if(!m_initialized)
+        {
+         reason="GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      return CalculateDailyNetPnl(policy,daily_net,reason);
+     }
+
+   bool IsHaltActive(void) { return KillSwitchExists(); }
 
    // Resolve one strategy-owned reservation without confusing another strategy
    // that may own a position on the same symbol on a hedging account.
@@ -1876,7 +2014,7 @@ public:
            }
         }
 
-      if(!HistorySelect(row.created_at-2,now))
+      if(!HistorySelect(row.created_at-2,now+86400))
         {
          reason="UNCONFIRMED_RECOVERY_BROKER_HISTORY_UNAVAILABLE";
          EndTransaction(lock_handle,ledger_handle);
@@ -2649,20 +2787,11 @@ public:
          return false;
         }
       // Per-instance margin ceilings do not partition the broker's real
-      // account. Always check actual available margin as the final shared
-      // broker constraint, without counting another chart's PnL or risk.
-      double broker_free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
-      if(!MathIsValidNumber(broker_free_margin) || broker_free_margin<0.0)
+      // account. Always check actual broker free margin, net of margin that
+      // other charts on this host admitted moments ago and that the broker
+      // may not yet reflect, as the final shared constraint.
+      if(!AdmitAccountFreeMargin(intent.intent_id,approved_margin,reason))
         {
-         reason="BROKER_ACCOUNT_FREE_MARGIN_UNAVAILABLE_OR_INVALID";
-         decision.reason_code=STR1_RISK_MARGIN_LIMIT;
-         decision.reason=reason;
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
-      if(approved_margin>broker_free_margin)
-        {
-         reason="BROKER_ACCOUNT_FREE_MARGIN_INSUFFICIENT";
          decision.reason_code=STR1_RISK_MARGIN_LIMIT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);

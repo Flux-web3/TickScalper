@@ -327,6 +327,23 @@ private:
       return false;
      }
 
+   // Some brokers report an IOC market order that filled only part of the
+   // requested volume as TRADE_RETCODE_DONE with a smaller result.volume
+   // instead of TRADE_RETCODE_DONE_PARTIAL. Treat both as partial fills.
+   // A zero result.volume is not evidence of a partial fill; the post-fill
+   // position volume check remains the authoritative backstop.
+   bool IsReportedPartialFill(const MqlTradeResult &result,const string symbol,
+                              const double requested_volume)
+     {
+      if(result.retcode==TRADE_RETCODE_DONE_PARTIAL)
+         return true;
+      if(result.retcode!=TRADE_RETCODE_DONE || result.volume<=0.0)
+         return false;
+      double step=SymbolInfoDouble(symbol,SYMBOL_VOLUME_STEP);
+      double tolerance=(MathIsValidNumber(step) && step>0.0 ? step*0.5 : 0.000000005);
+      return(result.volume<requested_volume-tolerance);
+     }
+
 public:
    CSTR1ExecutionAdapter(void) {}
 
@@ -433,17 +450,19 @@ public:
       report.filled_volume=result.volume;
       report.fill_price=result.price;
 
-      if(api_ok && result.retcode==TRADE_RETCODE_DONE)
+      bool partial_entry=IsReportedPartialFill(result,intent.symbol,decision.approved_volume);
+      if(api_ok && result.retcode==TRADE_RETCODE_DONE && !partial_entry)
         {
          report.state=STR1_EXEC_SUBMITTED;
          report.reconciliation_note="SERVER_REPORTED_DONE_AWAIT_POSITION_AND_HISTORY_RECONCILIATION";
          return true;
         }
 
-      if(result.retcode==TRADE_RETCODE_DONE_PARTIAL)
+      if(partial_entry)
         {
          // A partial IOC execution is not a successful full order. Preserve
-         // the reservation, halt both charts and require operator review.
+         // the reservation, latch THIS chart instance's HALT and require
+         // operator review. The remaining volume is never re-sent.
          string state_reason="",halt_reason="";
          bool unknown_saved=governor.MarkUnknown(intent.intent_id,state_reason);
          bool halt_saved=governor.EnableMasterKillSwitch(
@@ -451,7 +470,7 @@ public:
                             halt_reason);
          report.state=STR1_EXEC_UNKNOWN;
          report.reconciliation_note="IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION_NO_AUTOMATIC_RETRY";
-         reason=StringFormat("IOC entry partially filled: requested=%.8f filled=%.8f; reservation retained; UNKNOWN=%s (%s); shared HALT=%s (%s). Inspect actual position and server-side SL/TP; do not retry.",
+         reason=StringFormat("IOC entry partially filled: requested=%.8f filled=%.8f; reservation retained; UNKNOWN=%s (%s); chart HALT=%s (%s). Inspect actual position and server-side SL/TP; do not retry.",
                              report.requested_volume,report.filled_volume,
                              (unknown_saved?"true":"false"),state_reason,
                              (halt_saved?"true":"false"),halt_reason);
@@ -697,7 +716,8 @@ public:
       report.deal_ticket=result.deal;
       report.filled_volume=result.volume;
       report.fill_price=result.price;
-      if(sent && result.retcode==TRADE_RETCODE_DONE)
+      bool partial_close=IsReportedPartialFill(result,symbol,request.volume);
+      if(sent && result.retcode==TRADE_RETCODE_DONE && !partial_close)
         {
          // CLOSING was persisted before OrderCheck/OrderSend. Keep that lock
          // until flat position history is independently reconciled.
@@ -705,9 +725,10 @@ public:
          report.reconciliation_note="CLOSE_DONE_RECONCILE_POSITION_AND_HISTORY";
          return true;
         }
-      if(result.retcode==TRADE_RETCODE_DONE_PARTIAL)
+      if(partial_close)
         {
-         // Keep the partial close locked as UNKNOWN and halt both charts.
+         // Keep the partial close locked as UNKNOWN and latch this chart's
+         // HALT. The remaining open volume keeps its server-side SL.
          // The remaining volume must be measured before any operator action.
          string state_reason="",halt_reason="";
          bool unknown_saved=governor.MarkUnknown(intent_id,state_reason,
@@ -717,7 +738,7 @@ public:
                             halt_reason);
          report.state=STR1_EXEC_UNKNOWN;
          report.reconciliation_note="IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION_NO_AUTOMATIC_RETRY";
-         reason=StringFormat("IOC close partially filled: requested=%.8f filled=%.8f; reservation retained; UNKNOWN=%s (%s); shared HALT=%s (%s). Inspect remaining position/history; do not retry automatically.",
+         reason=StringFormat("IOC close partially filled: requested=%.8f filled=%.8f; reservation retained; UNKNOWN=%s (%s); chart HALT=%s (%s). Inspect remaining position/history; do not retry automatically.",
                              request.volume,report.filled_volume,
                              (unknown_saved?"true":"false"),state_reason,
                              (halt_saved?"true":"false"),halt_reason);

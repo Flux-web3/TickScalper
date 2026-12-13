@@ -405,11 +405,17 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("request.price=(price_bounded_execution ? entry : 0.0)", request)
         self.assertIn("policy.max_entry_deviation_points : 0", request)
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
-        self.assertIn("TRADE_RETCODE_DONE_PARTIAL", submit)
+        helper = ADAPTER.split("bool IsReportedPartialFill", 1)[1].split("public:", 1)[0]
+        self.assertIn("result.retcode==TRADE_RETCODE_DONE_PARTIAL", helper)
+        self.assertIn("result.volume<requested_volume-tolerance", helper)
+        self.assertIn("partial_entry=IsReportedPartialFill(result,intent.symbol,decision.approved_volume)", submit)
+        self.assertIn("result.retcode==TRADE_RETCODE_DONE && !partial_entry", submit)
         self.assertIn("IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION", submit)
         self.assertIn("governor.EnableMasterKillSwitch", submit)
         self.assertNotIn("for(", submit)
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("partial_close=IsReportedPartialFill(result,symbol,request.volume)", close)
+        self.assertIn("result.retcode==TRADE_RETCODE_DONE && !partial_close", close)
         self.assertIn("IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION", close)
         self.assertIn("governor.EnableMasterKillSwitch", close)
         self.assertIn("POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION", GOVERNOR)

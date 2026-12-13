@@ -43,27 +43,27 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
 
     def test_chart_local_inputs_exist_for_each_open_symbol_instance(self):
         for declaration in (
-            "input bool   InpAllowDemoTrading=false;",
-            "input bool   InpEnableSTR01=true;",
-            "input bool   InpEnableSTR02=true;",
-            "input double InpEntryVolumeLots=0.01;",
+            "input bool   InpAllowNewTrades=false;",
+            "input bool   InpUseSTR1=true;",
+            "input bool   InpUseSTR2=true;",
+            "input double InpLotSize=0.01;",
             "input double InpRiskPerTradePercent=0.25;",
-            "input int    InpMaxEntryQuoteAgeMs=500;",
-            "input int    InpMaxEntryDeviationPoints=5;",
+            "const int    CfgMaxEntryQuoteAgeMs=500;",
+            "const int    CfgMaxEntryDeviationPoints=5;",
             "input double InpMaxSpreadTicks=12.0;",
-            "input int    InpOrderIntentLifetimeSeconds=2;",
-            "input int    InpPositionConfirmationTimeoutSeconds=3;",
-            "input int    InpManagementTimerIntervalMilliseconds=100;",
-            "input double InpInitialStopTicks=0.0;",
-            "input double InpTrailingActivationTicks=12.0;",
-            "input double InpTrailingDistanceTicks=8.0;",
-            "input double InpTrailingStepTicks=2.0;",
+            "const int    CfgOrderIntentLifetimeSeconds=2;",
+            "const int    CfgPositionConfirmationTimeoutSeconds=3;",
+            "const int    CfgManagementTimerIntervalMilliseconds=100;",
+            "input double InpStopLossTicks=0.0;",
+            "input double InpTrailStartTicks=12.0;",
+            "input double InpTrailDistanceTicks=8.0;",
+            "const double CfgTrailingStepTicks=2.0;",
         ):
             self.assertIn(declaration, self.expert)
         resolver = section(self.expert, "bool ResolveInitialStopTicks", "bool ValidInputs")
         self.assertIn("g_initial_stop_ticks=10.0;", resolver)
         self.assertIn("g_initial_stop_ticks=100.0;", resolver)
-        self.assertIn("g_initial_stop_ticks=InpInitialStopTicks;", resolver)
+        self.assertIn("g_initial_stop_ticks=InpStopLossTicks;", resolver)
 
     def test_chart_instance_policy_fingerprint_binds_all_instance_controls(self):
         fingerprint = section(
@@ -90,17 +90,23 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("policy.master_enabled", fingerprint)
     def test_daily_loss_and_risk_limits_are_independent_per_chart(self):
         for declaration in (
-            'input string InpChartInstanceId="AUTO";',
-            "input double InpInstanceDailyLossLimitPercent=5.0;",
-            "input double InpMaxMarginUsePercent=30.0;",
-            "input int    InpMaxOpenPositions=8;",
-            "input double InpTotalOpenRiskPercent=20.0;",
-            "input double InpPerSymbolRiskPercent=20.0;",
-            "input double InpPerStrategyRiskPercent=20.0;",
+            'input string InpChartId="AUTO";',
+            "input double InpDailyLossLimitPercent=5.0;",
+            "input double InpMaxMarginPercent=30.0;",
+            "const int    CfgMaxOpenPositions=2;",
+            "const double CfgPerStrategyRiskMultiple=1.0;",
+            "const double CfgTotalRiskMultiple=2.0;",
         ):
             self.assertIn(declaration, self.expert)
+        # Open-risk limits are derived from the per-trade limit so they bind:
+        # one position per strategy, two strategies per chart.
+        policy = section(self.expert, "void BuildRiskPolicy", "bool CollectFreshTickBatch")
+        self.assertIn("g_policy.max_total_open_risk_currency=per_trade*CfgTotalRiskMultiple;", policy)
+        self.assertIn("g_policy.max_symbol_open_risk_currency=per_trade*CfgTotalRiskMultiple;", policy)
+        self.assertIn("g_policy.max_strategy_open_risk_currency=per_trade*CfgPerStrategyRiskMultiple;", policy)
+        self.assertIn("g_policy.max_open_positions=CfgMaxOpenPositions;", policy)
         self.assertIn(
-            "g_policy.max_daily_loss_currency=equity*InpInstanceDailyLossLimitPercent/100.0;",
+            "g_policy.max_daily_loss_currency=equity*InpDailyLossLimitPercent/100.0;",
             self.expert,
         )
         self.assertIn("bool CalculateDailyNetPnl(const STR1_RiskPolicy &policy", self.governor)
@@ -110,10 +116,10 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", self.governor)
     def test_chart_specific_risk_and_volume_are_applied_per_intent(self):
         self.assertIn("g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;", self.expert)
-        self.assertIn("g_policy.max_order_volume_lots=InpEntryVolumeLots;", self.expert)
-        self.assertIn("intent.requested_volume=InpEntryVolumeLots;", self.expert)
+        self.assertIn("g_policy.max_order_volume_lots=InpLotSize;", self.expert)
+        self.assertIn("intent.requested_volume=InpLotSize;", self.expert)
         self.assertIn("intent.max_risk_account_currency=risk_budget;", self.expert)
-        self.assertIn("g_policy.max_entry_deviation_points=InpMaxEntryDeviationPoints;", self.expert)
+        self.assertIn("g_policy.max_entry_deviation_points=CfgMaxEntryDeviationPoints;", self.expert)
         self.assertIn('g_policy.policy_id="TSI_"', self.expert)
         self.assertIn("g_policy.instance_id=g_instance_id;", self.expert)
         self.assertIn("g_policy.str01_magic_number=g_str01_magic_number;", self.expert)
@@ -126,8 +132,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,reason)", self.expert)
         self.assertIn("This chart's risk settings differ from its saved policy binding.", self.expert)
     def test_cost_reserve_is_independent_per_chart(self):
-        self.assertIn("input double InpTradingCostReservePerLot=0.0;", self.expert)
-        self.assertIn("Cost reserve used only by this chart instance.", self.expert)
+        self.assertIn("input double InpCostAllowancePerLot=0.0;", self.expert)
+        self.assertIn("g_policy.commission_reserve_per_lot=InpCostAllowancePerLot;", self.expert)
         self.assertIn("policy.commission_reserve_per_lot", self.governor)
         self.assertIn("policy.instance_id", self.governor)
     def test_complete_tick_history_is_recovered_with_duplicate_safe_cursor(self):
@@ -184,21 +190,21 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
 
     def test_str01_is_a_tick_impulse_strategy_with_speed_and_microstructure_gates(self):
         self.assertIn("void EvaluateSTR01(void)", self.expert)
-        self.assertIn("InpSTR01LookbackChanges", self.expert)
-        self.assertIn("InpSTR01MinDisplacementTicks", self.expert)
-        self.assertIn("InpSTR01MinDirectionalPersistence", self.expert)
-        self.assertIn("InpSTR01MinVelocityTicksPerSecond", self.expert)
-        self.assertIn("InpSTR01MaxIntertickGapMs", self.expert)
+        self.assertIn("CfgSTR01LookbackChanges", self.expert)
+        self.assertIn("CfgSTR01MinDisplacementTicks", self.expert)
+        self.assertIn("CfgSTR01MinDirectionalPersistence", self.expert)
+        self.assertIn("CfgSTR01MinVelocityTicksPerSecond", self.expert)
+        self.assertIn("CfgSTR01MaxIntertickGapMs", self.expert)
         self.assertIn("TICK_IMPULSE_VELOCITY_GATE", self.expert)
         self.assertIn("velocity_ticks_per_second", self.features)
         self.assertIn("max_intertick_gap_ms", self.features)
 
     def test_str02_is_a_tick_impulse_pullback_and_continuation_strategy(self):
-        self.assertIn("InpSTR02MinImpulseTicks", self.expert)
-        self.assertIn("InpSTR02MinPullbackTicks", self.expert)
-        self.assertIn("InpSTR02MaxPullbackTicks", self.expert)
-        self.assertIn("InpSTR02ResumeTicks", self.expert)
-        self.assertIn("InpSTR02SetupMaxAgeMilliseconds", self.expert)
+        self.assertIn("CfgSTR02MinImpulseTicks", self.expert)
+        self.assertIn("CfgSTR02MinPullbackTicks", self.expert)
+        self.assertIn("CfgSTR02MaxPullbackTicks", self.expert)
+        self.assertIn("CfgSTR02ResumeTicks", self.expert)
+        self.assertIn("CfgSTR02SetupMaxAgeMilliseconds", self.expert)
         self.assertIn("STR02_WAITING_FOR_BULLISH_PULLBACK", self.expert)
         self.assertIn("STR02_WAITING_FOR_BEARISH_PULLBACK", self.expert)
         self.assertIn("STR02_TICK_PULLBACK_CONTINUATION_CANDIDATE", self.expert)
@@ -211,14 +217,14 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_str02_signal.source_tick_time_msc=g_latest_tick.time_msc;", self.expert)
         self.assertIn("source_quote_sequence=g_quote_sequence;", self.expert)
         self.assertIn("signal.source_quote_sequence!=g_quote_sequence", self.expert)
-        self.assertIn("signal_age_msc>InpMaxEntryQuoteAgeMs", self.expert)
+        self.assertIn("signal_age_msc>CfgMaxEntryQuoteAgeMs", self.expert)
         self.assertIn("TICK_BATCH_QUOTE_COUNT_CHANGED_DURING_PROCESSING", self.expert)
 
     def test_symbol_default_initial_stop_ticks_are_editable_per_chart(self):
-        self.assertIn("input double InpInitialStopTicks=0.0;", self.expert)
+        self.assertIn("input double InpStopLossTicks=0.0;", self.expert)
         resolver = section(self.expert, "bool ResolveInitialStopTicks", "bool ValidInputs")
-        self.assertIn("InpInitialStopTicks>0.0", resolver)
-        self.assertIn("g_initial_stop_ticks=InpInitialStopTicks;", resolver)
+        self.assertIn("InpStopLossTicks>0.0", resolver)
+        self.assertIn("g_initial_stop_ticks=InpStopLossTicks;", resolver)
         self.assertIn('StringFind(_Symbol,"EURUSD")==0', resolver)
         self.assertIn("g_initial_stop_ticks=10.0;", resolver)
         self.assertIn('StringFind(_Symbol,"XAUUSD")==0', resolver)
@@ -228,11 +234,11 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
 
     def test_tick_reversal_exit_is_independent_and_uses_confirmed_adverse_microstructure(self):
         for declaration in (
-            "input bool   InpEnableReversalExit=true;",
-            "input int    InpReversalExitLookbackChanges=6;",
-            "input double InpReversalExitMinAdverseDisplacementTicks=4.0;",
-            "input double InpReversalExitMinDirectionalPersistence=0.65;",
-            "input double InpReversalExitMinAdverseVelocityTicksPerSecond=2.0;",
+            "input bool   InpExitOnReversal=true;",
+            "const int    CfgReversalExitLookbackChanges=6;",
+            "const double CfgReversalExitMinAdverseDisplacementTicks=4.0;",
+            "const double CfgReversalExitMinDirectionalPersistence=0.65;",
+            "const double CfgReversalExitMinAdverseVelocityTicksPerSecond=2.0;",
         ):
             self.assertIn(declaration, self.expert)
         detector = section(self.expert, "bool IsAdverseTickReversal", "void ManageStrategyPosition")
@@ -251,7 +257,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("TICK_REVERSAL_CONFIRMED", manager)
         self.assertIn("CloseOwnedPositionOnce", manager)
         self.assertIn("force_exit_check", manager)
-        self.assertIn("InpReversalExitRetryIntervalMs", manager)
+        self.assertIn("CfgReversalExitRetryIntervalMs", manager)
 
     def test_reversal_exit_latches_until_flat_history_is_reconciled_and_blocks_entries(self):
         entry = section(self.expert, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
@@ -278,9 +284,9 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void TryUpdateTrailingStop",
             "void UpdateTrailingStopsForChart",
         )
-        self.assertIn("profit_ticks<InpTrailingActivationTicks", trailing)
-        self.assertIn("proposed_sl<=current_sl+InpTrailingStepTicks*tick_size", trailing)
-        self.assertIn("proposed_sl>=current_sl-InpTrailingStepTicks*tick_size", trailing)
+        self.assertIn("profit_ticks<InpTrailStartTicks", trailing)
+        self.assertIn("proposed_sl<=current_sl+CfgTrailingStepTicks*tick_size", trailing)
+        self.assertIn("proposed_sl>=current_sl-CfgTrailingStepTicks*tick_size", trailing)
         self.assertIn("request.action=TRADE_ACTION_SLTP;", trailing)
         self.assertIn("request.tp=current_tp;", trailing)
         self.assertIn("PositionGetDouble(POSITION_SL)", trailing)
@@ -297,7 +303,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("MQL_TRADE_ALLOWED", trailing)
         self.assertIn("ACCOUNT_TRADE_ALLOWED", trailing)
         self.assertIn("ACCOUNT_TRADE_EXPERT", trailing)
-        self.assertNotIn("InpAllowDemoTrading", trailing)
+        self.assertNotIn("InpAllowNewTrades", trailing)
         self.assertNotIn("KillSwitchExists", trailing)
         manager = section(
             self.expert,
@@ -376,8 +382,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("SYMBOL_VOLUME_MIN", entry)
         self.assertIn("SYMBOL_VOLUME_MAX", entry)
         self.assertIn("SYMBOL_VOLUME_STEP", entry)
-        self.assertIn("intent.requested_volume=InpEntryVolumeLots;", entry)
-        self.assertIn("OrderCalcProfit(requested_order_type,_Symbol,InpEntryVolumeLots", entry)
+        self.assertIn("intent.requested_volume=InpLotSize;", entry)
+        self.assertIn("OrderCalcProfit(requested_order_type,_Symbol,InpLotSize", entry)
         self.assertIn("Lot size is never silently reduced.", entry)
         governor_entry = section(
             self.governor,
@@ -435,7 +441,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         )
         self.assertIn("latest.ask<latest.bid", collector)
         self.assertNotIn("latest.ask<=latest.bid", collector)
-        self.assertIn("latest.bid=%.10f ask=%.10f", collector)
+        self.assertIn("LIVE_SYMBOL_SNAPSHOT_INVALID symbol=%s bid=%.10f ask=%.10f", collector)
         self.assertIn("time_msc=%I64d", collector)
         self.assertIn("SYMBOL_SELECT", collector)
         self.assertIn("SYMBOL_TRADE_TICK_SIZE", collector)
@@ -448,13 +454,13 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             init.index("AcquireChartInstanceLease(input_error)"),
         )
         lease_index = init.index("AcquireChartInstanceLease(input_error)")
-        self.assertLess(lease_index, init.index("InpReconcileLegacyAccountSubmissions"))
+        self.assertLess(lease_index, init.index("TS_MAINT_LEGACY_RECONCILE"))
         self.assertLess(lease_index, init.index("g_legacy_governor.Init"))
         self.assertLess(lease_index, init.index("g_governor.Init"))
         self.assertIn("ReleaseChartInstanceLease();", self.expert.split("void OnDeinit(const int reason)", 1)[1])
 
     def test_chart_instance_identity_lease_and_legacy_migration_are_fail_closed(self):
-        self.assertIn('input string InpChartInstanceId="AUTO";', self.expert)
+        self.assertIn('input string InpChartId="AUTO";', self.expert)
         self.assertIn("ResolveChartInstanceIdentity", self.expert)
         self.assertIn("ulong magic_suffix=(g_instance_hash & 0x000FFFFFFFFFFFFF)*2;", self.expert)
         self.assertIn("g_str01_magic_number=860000000000+magic_suffix+1;", self.expert)
@@ -463,8 +469,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("AcquireChartInstanceLease", self.expert)
         self.assertIn("ReleaseChartInstanceLease", self.expert)
         self.assertIn("CheckLegacySharedState", self.expert)
-        self.assertIn("InpReconcileLegacyAccountSubmissions", self.expert)
-        self.assertIn("InpClearLegacyAccountHalt", self.expert)
+        self.assertIn("(InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE)", self.expert)
+        self.assertIn("(InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT)", self.expert)
         self.assertIn("LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION", self.governor)
 
 
