@@ -74,4 +74,10 @@ The research therefore tests both pullback variants, the existing absolute-tick 
 ## What remains unknowable from the records
 
 - **STR-03 and STR-05:** the documents give the concept and the gates, not numeric rules. The study uses a minimal, explicitly labelled reconstruction (amendment A1). The original approval did not include these rules.
-- **STR-16:** the owner's modified EX4 and its full input screen are unavailable. Its Envelope period and deviation, the meaning of `TrailingStop=1`, and the chart timeframe are unknown. The study implements the **public WayGrowLite v1.2 reference logic** on M1, with hardened pending-order controls, and labels it that way. Parity with the modified EX4 is **not** claimed.
+- **STR-16, update 13 December 2026, 23:08 UTC.** The owner supplied the modified EX4 as `HFT_2.ex4`.
+  - **File:** 50,344 bytes; sha256 `f29de31b2c68c0d5cb2c44c7878ddbcb63e54a09f845faaf0147f4ab05237cdf`.
+  - **What can be read:** only the UTF-16 header, "Copyright 2013 waygrow. Modified by Invisible Trader / http://www.waygrow.com". This confirms that it is the modified WayGrowLite variant.
+  - **What cannot be read:** the format is MT4 EX4 (`EX-` magic, header field 0x0641). The body is encrypted or compressed, with 7.997 bits/byte of entropy. No input names, defaults or logic can be recovered statically. It was not decompiled: the code is third-party and protected, and decompiling it would circumvent that protection.
+  - **Platform:** it is an MT4 binary and cannot run on the MT5 target.
+  - **How parity could be established:** only with (a) the `.mq4` source, (b) its Inputs tab or `.set` file, or (c) black-box MT4 Strategy Tester runs compared with the study's model on the same bars. The binary is not committed to the repository.
+- **STR-16 (earlier):** the owner's modified EX4 and its full input screen were unavailable. Its Envelope period and deviation, the meaning of `TrailingStop=1`, and the chart timeframe are unknown. The study implements the **public WayGrowLite v1.2 reference logic** on M1, with hardened pending-order controls, and labels it that way. Parity with the modified EX4 is **not** claimed.
