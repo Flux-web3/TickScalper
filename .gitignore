@@ -27,3 +27,4 @@ secrets.*
 *.cache
 __pycache__/
 *.pyc
+.ci-local/
