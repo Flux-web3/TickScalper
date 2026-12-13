@@ -23,7 +23,7 @@ EXPECTED_INPUTS = [
     ("bool", "InpUseSTR2", "true"),
     ("double", "InpLotSize", "0.01"),
     ("double", "InpDailyLossLimitPercent", "5.0"),
-    ("double", "InpRiskPerTradePercent", "0.25"),
+    ("double", "InpRiskPerTradePercent", "2.0"),
     ("double", "InpMaxMarginPercent", "30.0"),
     ("bool", "InpCostsChecked", "false"),
     ("double", "InpCostAllowancePerLot", "0.0"),

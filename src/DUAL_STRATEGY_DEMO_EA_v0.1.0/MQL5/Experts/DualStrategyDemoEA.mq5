@@ -51,7 +51,7 @@ input double InpLotSize=0.01;                // Lot size for each trade (never c
 
 input group "2. Account protection (this chart only)"
 input double InpDailyLossLimitPercent=5.0;   // Daily loss limit, % of this chart's starting equity
-input double InpRiskPerTradePercent=0.25;    // Maximum loss per trade, % of this chart's starting equity
+input double InpRiskPerTradePercent=2.0;     // Maximum loss per trade, % of this chart's starting equity (editable)
 input double InpMaxMarginPercent=30.0;       // Maximum margin this chart may use, % of starting equity
 input bool   InpCostsChecked=false;          // I have checked this symbol's commission and fees
 input double InpCostAllowancePerLot=0.0;     // Commission + fees to allow per 1.00 lot (account currency)

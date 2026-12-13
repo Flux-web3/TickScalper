@@ -21,7 +21,7 @@ These are starting values, not optimized parameters or code-level performance cl
 | Control | Default | Scope |
 |---|---:|---|
 | Requested lot | 0.01 | Exact chart request; broker min/max/step apply |
-| Risk per trade | 0.25% | Chart-local budget against saved equity reference |
+| Risk per trade | 2% (editable, >0–5%) | Chart-local budget against saved equity reference |
 | Max entry quote age | 500 ms | Chart-local |
 | Max entry deviation | 5 points | Chart-local; Market Execution is checked after fill |
 | Max entry spread | 12 trade ticks | Chart-local |

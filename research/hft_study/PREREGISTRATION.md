@@ -149,3 +149,5 @@ Filter=15  MAPeriod=3  MAMethod=3  StartHour=0 StartMinute=0 EndHour=23 EndMinut
 - The Bonferroni flag now covers 13 families.
 
 **What had been seen.** Only plumbing checks on one train-week day: signal and trade counts, and median holds. No P&L for any family. `STR16_ENV` still includes the owner set (15/5/2/2/off) under Envelope bands, so both band hypotheses are tested.
+
+> **Correction note (13 Dec 2026, no effect on any criterion or rule).** Amendment A2's remark "keeps 0.25% risk per trade" is out of date. The owner has set the EA's default per-trade risk limit to 2%, editable (decision D7). The study measures results in ticks per trade and does not depend on this setting.

@@ -34,7 +34,7 @@ Shared, because they are real account facts:
 | | Use strategy STR2 - pullback then continuation | true | |
 | | Lot size for each trade | 0.01 | Fixed. Blocked (not resized) if it breaks broker or risk rules. |
 | 2. Account protection | Daily loss limit, % of starting equity | **5.0** | Range >0–100. Stops new entries for the rest of the broker day. |
-| | Maximum loss per trade, % of starting equity | **0.25** | Range >0–5, and no more than the daily limit. |
+| | Maximum loss per trade, % of starting equity | **2.0** (editable) | Range >0–5, and no more than the daily limit. |
 | | Maximum margin this chart may use, % | 30 | Range >0–100. |
 | | I have checked this symbol's commission and fees | false | Entries are blocked until ON. |
 | | Commission + fees per 1.00 lot | 0.0 | Account currency. Added to every trade's risk. |

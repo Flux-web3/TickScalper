@@ -33,7 +33,7 @@ The redesign brief asks for a default of 8 open positions per chart, "subject to
   - pyramiding within a strategy, which would need new state, attribution and exit logic per sub-position; or
   - eight concurrent strategies, of which only two exist.
 - **No validation supports it.** The seconds-horizon study (D4) simulates one position at a time per strategy. No evidence exists that a second simultaneous position on the same signal has positive expectancy. On a tick horizon it is usually the same bet taken twice, so cost and adverse selection double.
-- **Risk.** At 0.25% per trade, 8 positions is 2% of open risk per chart before gaps. Several charts multiply this. The daily-loss stop acts only after the loss.
+- **Risk.** At the new 2% default (see D7), 8 positions is 16% of open risk per chart before gaps. Under the earlier 0.25% default it was 2%. Several charts multiply this. The daily-loss stop acts only after the loss.
 - **The condition in the brief is not met.** No strategy-specific validation of 8 exists.
 
 **Status:** decision documented. The internal constant `CfgMaxOpenPositions=2` is unchanged.
@@ -77,3 +77,32 @@ The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds 
 ## D6. STR1/STR2 retain / improve / replace
 
 Pending the D4 results.
+
+
+## D7 — Default per-trade risk changed from 0.25% to 2% (owner direction, 13 Dec 2026)
+
+**Direction.** The owner said: "TickScalper was never 0.25 per trade but rather 2% per trade by default which is not a hardcap and is editable."
+
+**Record before the change.**
+- The EA default had been `0.25` since commit e8e3e9a (8 Dec 2026). At that time the allowed input range was 0–1%.
+- `docs/TESTING_PROTOCOL.md` and the E1/E2 spec listed 0.25%.
+- The 10 Dec brief also listed "Risk per trade 0.25%" as a default to keep.
+- The owner's direction supersedes all of these.
+
+**What changed.** `InpRiskPerTradePercent` now defaults to `2.0`. It is still an ordinary input that the owner can edit.
+
+**What did not change.**
+- **The 5% input ceiling.** The EA still refuses to start if the input is above 5%, or above the daily loss limit (default 5%).
+- **What the input does.** It is the *maximum loss allowed for one trade*. A trade is blocked when lot × stop distance + costs would exceed it.
+- **Position sizing.** The EA still trades the fixed `InpLotSize` (0.01). It does **not** size positions to 2%.
+
+**Consequences at the defaults.**
+- **Open risk per chart:** up to 4%, from 2 positions × 2%. The per-strategy limit is 2%.
+- **Daily loss:** two full stop-losses (4%) plus costs and gap slippage can reach the 5% daily limit. In practice, the daily limit will usually halt a chart after 2–3 losing trades.
+- **Lot size:** with a fixed 0.01 lot, the 2% ceiling rarely binds on a typical account. It binds only with small equity or wide stops.
+
+**Open questions for the owner.**
+1. Should the 5% input ceiling stay?
+2. Should the EA size positions *to* the risk % instead of using a fixed lot?
+
+Both would be changes to risk controls, so neither has been made without explicit direction.

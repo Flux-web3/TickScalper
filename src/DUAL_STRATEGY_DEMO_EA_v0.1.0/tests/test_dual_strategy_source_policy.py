@@ -47,7 +47,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "input bool   InpUseSTR1=true;",
             "input bool   InpUseSTR2=true;",
             "input double InpLotSize=0.01;",
-            "input double InpRiskPerTradePercent=0.25;",
+            "input double InpRiskPerTradePercent=2.0;",
             "const int    CfgMaxEntryQuoteAgeMs=500;",
             "const int    CfgMaxEntryDeviationPoints=5;",
             "input double InpMaxSpreadTicks=12.0;",
