@@ -1,0 +1,79 @@
+# STR1/STR2 completion: decision and status log (PR #24, 2026-12)
+
+A running record of decisions made during the PR #24 completion work. Each entry gives the decision, the reasons, the evidence and the status. Entries are added as the work happens. The final report and the PR description summarise this log.
+
+Status labels: implemented / tested locally / natively compiled / DEMO-verified / not attempted / blocked.
+
+## Safety boundary (unchanged)
+
+- Tickmill DEMO only.
+- No live trading, no PR merge, and no deletion of PR #22 state.
+- No risk control was weakened.
+
+## D1. Audit fixes, cross-chart margin admission, simplified Inputs page (commit 6c92619)
+
+**What changed**
+
+- String escape defects fixed.
+- AUTO identity made stable (`AUTO_<symbol>`).
+- Cross-chart in-flight margin register added (`FILE_COMMON`, 15 s window, fails closed).
+- Partial fills now go to UNKNOWN and latch a chart HALT.
+- An unconfirmed close latches a chart HALT.
+- 17 owner inputs in 5 groups.
+
+**Status:** implemented, tested locally (299 tests), natively compiled (MetaEditor 5.0.0.6410, 0 errors / 0 warnings).
+
+## D2. Maximum open positions: 2 per chart, not the requested 8 (challenge)
+
+The redesign brief asks for a default of 8 open positions per chart, "subject to strategy-specific validation". **I recommend keeping the effective maximum at 2 per chart (one per strategy) and have not implemented 8.**
+
+**Evidence and reasons**
+
+- **The architecture does not stack positions.** Each strategy has exactly one magic number and one position slot per chart (`FindOwnedPosition` blocks a second entry). Each slot has its own reservation, its own trailing state and its own reversal latch. Eight positions would require either:
+  - pyramiding within a strategy, which would need new state, attribution and exit logic per sub-position; or
+  - eight concurrent strategies, of which only two exist.
+- **No validation supports it.** The seconds-horizon study (D4) simulates one position at a time per strategy. No evidence exists that a second simultaneous position on the same signal has positive expectancy. On a tick horizon it is usually the same bet taken twice, so cost and adverse selection double.
+- **Risk.** At 0.25% per trade, 8 positions is 2% of open risk per chart before gaps. Several charts multiply this. The daily-loss stop acts only after the loss.
+- **The condition in the brief is not met.** No strategy-specific validation of 8 exists.
+
+**Status:** decision documented. The internal constant `CfgMaxOpenPositions=2` is unchanged.
+
+**Owner decision available:** if you still want stacking, it needs a new per-sub-position design and its own study. It should not be a default change.
+
+## D3. Numerical robustness of tick thresholds (commit 33470f4)
+
+`(price difference)/tick_size` can evaluate to N−1e-12 for an exact N-tick move. When that happens, `>= N ticks` gates silently fail:
+
+- STR2 pullback/resume;
+- STR1 displacement;
+- spread gates;
+- trailing profit.
+
+The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds to 1e-6 tick.
+
+**Status:** implemented, regression-tested (mutation-checked), natively compiled.
+
+## D4. Strategy research: pre-registered, out-of-sample (commit e87b904 + f692909)
+
+- **Pre-registration** (`research/hft_study/PREREGISTRATION.md`) was committed before any evaluation. It covers data, costs, splits, candidate families and pass criteria.
+- **Costs:** Tickmill Raw commission of $3 per lot per side ($6 round turn) on FX and metals, from tickmill.com account pages. Latency is 150 ms base, with a 400 ms stress case plus extra slippage.
+- **Candidates:** the current STR1 and STR2 compete on identical data and costs against four researched families: volatility-scaled momentum, mean reversion, EURUSD↔XAUUSD lead-lag and volatility pullback.
+- **Data:** Dukascopy ticks are a proxy for Tickmill's feed, which is a stated limitation.
+
+**Status:** harness implemented and unit-tested. Full run pending the data download. Results and the retain/replace decision will be recorded in `research/hft_study/RESULTS.md` and in D6 below.
+
+## D5. Execution latency measurement (commit 33470f4)
+
+- The EA logs every entry and exit attempt to a per-chart CSV in the terminal's local Files sandbox. Each row has:
+  - tick→signal, signal→send, OrderCheck, OrderSend round-trip and send→position-visible times (µs);
+  - retcode, outcome, slippage, spread and volumes.
+- `tools/latency_report.py` produces the p50/p90/p99 latencies, rejection rate, partial-fill rate and slippage that the HFT verification checklist requires.
+
+**Status:**
+
+- Instrumentation: implemented, tested and compiled.
+- Actual Tickmill DEMO latencies: **not measured**. This environment has no Tickmill terminal login, and the terminal is never started here. The owner obtains them by running the acceptance sequence and the report tool.
+
+## D6. STR1/STR2 retain / improve / replace
+
+Pending the D4 results.
