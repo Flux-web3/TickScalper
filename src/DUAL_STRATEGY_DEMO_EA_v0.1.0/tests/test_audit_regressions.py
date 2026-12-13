@@ -14,6 +14,7 @@ EXPERT = ROOT / "MQL5" / "Experts" / "DualStrategyDemoEA.mq5"
 EXEC = REPO / "src" / "STR1_EXECUTION_CORE_E1_E2_v0.1.0" / "MQL5" / "Include" / "STR1" / "Execution"
 GOVERNOR = EXEC / "STR1_AccountRiskGovernor.mqh"
 ADAPTER = EXEC / "STR1_ExecutionAdapter.mqh"
+FEATURES = REPO / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "TickScalper" / "Features" / "FeatureEngine.mqh"
 
 # Exact, ordered list of owner-visible inputs: (type, name, default).
 EXPECTED_INPUTS = [
@@ -227,6 +228,28 @@ class AuditRegressionTests(unittest.TestCase):
         for text in (self.expert, self.governor, self.adapter):
             for token in ("WebRequest", "SocketCreate", "ShellExecute", "#import"):
                 self.assertNotIn(token, text)
+
+    # Defect: (price difference)/tick_size can give N-1e-12 for an exact N-tick move,
+    # so ">= N ticks" gates (STR2 pullback/resume, STR1 displacement, spread) silently fail.
+    def test_tick_conversions_are_rounded(self):
+        features = FEATURES.read_text(encoding="utf-8")
+        self.assertIn("MathRound(price_difference/trade_tick_size*1000000.0)/1000000.0", features)
+        self.assertIn("out.displacement_ticks=TS_PriceToTicks(", features)
+        self.assertIn("out.spread_ticks=TS_PriceToTicks(", features)
+        src = EXPERT.read_text(encoding="utf-8")
+        self.assertNotRegex(src, r"(adverse|favourable|profit_ticks|spread_ticks)=\([^;]*\)/(g_trade_)?tick_size;")
+        self.assertGreaterEqual(src.count("TS_PriceToTicks("), 9)
+
+    # Requirement: signal->order, order->ack and order->fill latency must be measurable on DEMO.
+    def test_latency_log_covers_entry_outcomes_and_exits(self):
+        src = EXPERT.read_text(encoding="utf-8")
+        body = section(src, "void WriteExecutionLatencyRow(", "void ClearStrategySignal(")
+        self.assertNotIn("FILE_COMMON", body)
+        for column in ("tick_to_signal_us", "signal_to_send_us", "order_send_us", "send_to_visible_us", "slippage_ticks"):
+            self.assertIn(column, body)
+        for outcome in ('"ENTRY","NOT_CONFIRMED"', '"ENTRY","FILLED"', '"ENTRY","UNKNOWN"', '"EXIT",'):
+            self.assertIn(outcome, src)
+        self.assertEqual(src.count("signal_local_us=GetMicrosecondCount();"), 2)
 
 
 if __name__ == "__main__":

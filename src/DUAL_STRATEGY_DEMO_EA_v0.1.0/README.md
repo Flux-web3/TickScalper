@@ -47,6 +47,11 @@ Everything else (strategy thresholds, timeouts, buffer sizes, reversal sensitivi
 
 **There is no combined account-wide daily-loss cap.** Two charts at 5% each can lose about 10% of a common equity base before both stop.
 
+## Measurement and numerical safety
+
+- **Latency log.** One CSV row per entry/exit attempt in `MQL5/Files/TickScalper/Latency/`, with tick→signal, signal→send, OrderSend round-trip and send→position-visible times in µs, retcode, outcome, slippage and spread. `tools/latency_report.py` turns it into p50/p90/p99 and rejection/partial-fill rates. See the owner guide, section 7.
+- **Tick conversions are rounded to 1e-6 tick** (`TS_PriceToTicks`). Plain `(price difference)/tick_size` can give 1.9999999999 for an exact 2-tick move, so `>= 2 ticks` gates could silently miss. This affected the STR2 pullback/resume gates, STR1 displacement, spread gates and trailing profit.
+
 ## Identity
 
 `AUTO` resolves to `AUTO_<symbol>`. It is stable across EA, chart and terminal restarts, so a reopened chart continues the same daily-loss count and still manages its positions. A second chart on the same symbol must use a unique explicit Chart ID (e.g. `EURUSD_2`); the exclusive lease rejects duplicates.

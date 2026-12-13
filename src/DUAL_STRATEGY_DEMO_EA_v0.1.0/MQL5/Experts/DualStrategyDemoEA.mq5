@@ -134,6 +134,8 @@ struct SStrategySignal
    datetime signal_time;
    long     source_tick_time_msc;
    ulong    source_quote_sequence;
+   ulong    tick_callback_us;      // Local monotonic time the source tick batch was received.
+   ulong    signal_local_us;       // Local monotonic time the signal was raised.
    string   reason;
   };
 
@@ -147,6 +149,15 @@ struct SPendingTradeConfirmation
    double             take_profit;
    ulong              started_ms;
    ulong              last_poll_ms;
+   ulong              tick_callback_us;
+   ulong              signal_local_us;
+   ulong              submit_start_us;
+   ulong              send_end_us;
+   ulong              order_check_call_us;
+   ulong              order_send_call_us;
+   double             request_price;
+   double             fill_price;
+   double             spread_ticks;
    STR1_TradeIntent   intent;
    STR1_RiskPolicy    policy;
    STR1_RiskDecision  decision;
@@ -492,6 +503,60 @@ void UpdateStatusPanel(void)
    Comment(panel);
   }
 
+// Per-trade execution latency log (DEMO measurement evidence). One CSV row per entry/exit
+// attempt in this terminal's own MQL5\Files\TickScalper\Latency folder (never FILE_COMMON).
+// Timing columns are local monotonic microseconds (GetMicrosecondCount):
+//   tick_to_signal_us  = tick batch received -> strategy signal raised
+//   signal_to_send_us  = signal raised -> risk checks done and OrderSend about to start
+//   order_check_us     = OrderCheck call duration
+//   order_send_us      = OrderSend round trip (synchronous: request -> trade server result = order->ack)
+//   send_to_visible_us = OrderSend returned -> position visible to this EA (order->fill confirmation)
+// A logging failure never blocks or alters trading; it only prints once per session.
+bool g_latency_log_error_reported=false;
+
+void WriteExecutionLatencyRow(const string strategy_id,const string intent_id,
+                              const string event_type,const string outcome,
+                              const int direction,const string detail,const uint retcode,
+                              const ulong tick_callback_us,const ulong signal_local_us,
+                              const ulong submit_start_us,const ulong order_check_us,
+                              const ulong order_send_us,const ulong send_to_visible_us,
+                              const double request_price,const double fill_price,
+                              const double spread_ticks,const double requested_volume,
+                              const double filled_volume)
+  {
+   string path="TickScalper\\Latency\\"+SanitiseIdentityToken(g_instance_id)+"_"+_Symbol+".csv";
+   int handle=FileOpen(path,FILE_READ|FILE_WRITE|FILE_BIN|FILE_ANSI|FILE_SHARE_READ);
+   if(handle==INVALID_HANDLE)
+     {
+      if(!g_latency_log_error_reported)
+         PrintFormat("LATENCY LOG UNAVAILABLE: %s error=%d (trading is unaffected)",path,GetLastError());
+      g_latency_log_error_reported=true;
+      return;
+     }
+   if(FileSize(handle)==0)
+      FileWriteString(handle,"local_time,server_time,symbol,strategy,intent_id,event,outcome,side,detail,retcode,"
+                      "tick_to_signal_us,signal_to_send_us,order_check_us,order_send_us,send_to_visible_us,"
+                      "request_price,fill_price,slippage_ticks,spread_ticks,requested_volume,filled_volume\r\n");
+   FileSeek(handle,0,SEEK_END);
+   double slippage_ticks=0.0;
+   if(fill_price>0.0 && request_price>0.0 && g_trade_tick_size>0.0)
+      slippage_ticks=TS_PriceToTicks((double)direction*(fill_price-request_price),g_trade_tick_size);
+   string clean_detail=detail;
+   StringReplace(clean_detail,",",";");
+   string row=StringFormat("%s,%s,%s,%s,%s,%s,%s,%s,%s,%u,%I64u,%I64u,%I64u,%I64u,%I64u,%.*f,%.*f,%.2f,%.2f,%.2f,%.2f\r\n",
+                           TimeToString(TimeLocal(),TIME_DATE|TIME_SECONDS),
+                           TimeToString(TimeTradeServer(),TIME_DATE|TIME_SECONDS),
+                           _Symbol,strategy_id,intent_id,event_type,outcome,
+                           (direction>0 ? "BUY" : "SELL"),clean_detail,retcode,
+                           (signal_local_us>=tick_callback_us && tick_callback_us>0 ? signal_local_us-tick_callback_us : 0),
+                           (submit_start_us>=signal_local_us && signal_local_us>0 ? submit_start_us-signal_local_us : 0),
+                           order_check_us,order_send_us,send_to_visible_us,
+                           _Digits,request_price,_Digits,fill_price,slippage_ticks,spread_ticks,
+                           requested_volume,filled_volume);
+   FileWriteString(handle,row);
+   FileClose(handle);
+  }
+
 void ClearStrategySignal(SStrategySignal &signal,const string reason)
   {
    signal.active=false;
@@ -499,6 +564,8 @@ void ClearStrategySignal(SStrategySignal &signal,const string reason)
    signal.signal_time=0;
    signal.source_tick_time_msc=0;
    signal.source_quote_sequence=0;
+   signal.tick_callback_us=0;
+   signal.signal_local_us=0;
    signal.reason=reason;
   }
 
@@ -986,6 +1053,8 @@ void EvaluateSTR01(void)
    g_str01_signal.signal_time=TimeTradeServer();
    g_str01_signal.source_tick_time_msc=g_latest_tick.time_msc;
    g_str01_signal.source_quote_sequence=g_quote_sequence;
+   g_str01_signal.tick_callback_us=g_last_tick_callback_us;
+   g_str01_signal.signal_local_us=GetMicrosecondCount();
    g_str01_signal.reason="STR01_TICK_IMPULSE_CANDIDATE";
   }
 
@@ -1056,7 +1125,7 @@ void EvaluateSTR02(void)
         {
          if(mid>g_str02_impulse_extreme)
             g_str02_impulse_extreme=mid;
-         adverse=(g_str02_impulse_extreme-mid)/g_trade_tick_size;
+         adverse=TS_PriceToTicks(g_str02_impulse_extreme-mid,g_trade_tick_size);
          if(adverse>CfgSTR02MaxPullbackTicks)
            {
             ResetSTR02TickSetup();
@@ -1076,8 +1145,8 @@ void EvaluateSTR02(void)
         }
       if(mid<g_str02_pullback_extreme)
          g_str02_pullback_extreme=mid;
-      adverse=(g_str02_impulse_extreme-g_str02_pullback_extreme)/g_trade_tick_size;
-      favourable=(mid-g_str02_pullback_extreme)/g_trade_tick_size;
+      adverse=TS_PriceToTicks(g_str02_impulse_extreme-g_str02_pullback_extreme,g_trade_tick_size);
+      favourable=TS_PriceToTicks(mid-g_str02_pullback_extreme,g_trade_tick_size);
      }
    else
      {
@@ -1085,7 +1154,7 @@ void EvaluateSTR02(void)
         {
          if(mid<g_str02_impulse_extreme)
             g_str02_impulse_extreme=mid;
-         adverse=(mid-g_str02_impulse_extreme)/g_trade_tick_size;
+         adverse=TS_PriceToTicks(mid-g_str02_impulse_extreme,g_trade_tick_size);
          if(adverse>CfgSTR02MaxPullbackTicks)
            {
             ResetSTR02TickSetup();
@@ -1105,8 +1174,8 @@ void EvaluateSTR02(void)
         }
       if(mid>g_str02_pullback_extreme)
          g_str02_pullback_extreme=mid;
-      adverse=(g_str02_pullback_extreme-g_str02_impulse_extreme)/g_trade_tick_size;
-      favourable=(g_str02_pullback_extreme-mid)/g_trade_tick_size;
+      adverse=TS_PriceToTicks(g_str02_pullback_extreme-g_str02_impulse_extreme,g_trade_tick_size);
+      favourable=TS_PriceToTicks(g_str02_pullback_extreme-mid,g_trade_tick_size);
      }
 
    if(adverse>CfgSTR02MaxPullbackTicks)
@@ -1119,9 +1188,11 @@ void EvaluateSTR02(void)
      {
       g_str02_signal.active=true;
       g_str02_signal.direction=g_str02_setup_direction;
-         g_str02_signal.signal_time=TimeTradeServer();
+      g_str02_signal.signal_time=TimeTradeServer();
       g_str02_signal.source_tick_time_msc=g_latest_tick.time_msc;
       g_str02_signal.source_quote_sequence=g_quote_sequence;
+      g_str02_signal.tick_callback_us=g_last_tick_callback_us;
+      g_str02_signal.signal_local_us=GetMicrosecondCount();
       g_str02_signal.reason="STR02_TICK_PULLBACK_CONTINUATION_CANDIDATE";
       ResetSTR02TickSetup();
       return;
@@ -1298,7 +1369,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                                 2000);
       return;
      }
-   double spread_ticks=(tick.ask-tick.bid)/g_trade_tick_size;
+   double spread_ticks=TS_PriceToTicks(tick.ask-tick.bid,g_trade_tick_size);
    if(!MathIsValidNumber(spread_ticks) || spread_ticks>InpMaxSpreadTicks)
      {
       SetTradingStatusThrottled("ENTRY_SPREAD_GATE_"+strategy_id,
@@ -1408,6 +1479,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 
    STR1_RiskDecision decision;
    string reason="";
+   ulong submit_start_us=GetMicrosecondCount();
    if(!g_governor.EvaluateAndReserve(intent,g_policy,decision,reason))
      {
       SetTradingStatus(strategy_id+" entry denied by account safety checks: "+reason);
@@ -1415,8 +1487,18 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      }
 
    STR1_ExecutionReport report;
-   if(!g_adapter.SubmitMarketOnce(intent,g_policy,decision,g_governor,report,reason))
+   bool submitted=g_adapter.SubmitMarketOnce(intent,g_policy,decision,g_governor,report,reason);
+   ulong send_end_us=GetMicrosecondCount();
+   double request_price=(signal.direction>0 ? tick.ask : tick.bid);
+   double entry_spread_ticks=TS_PriceToTicks(tick.ask-tick.bid,g_trade_tick_size);
+   if(!submitted)
      {
+      WriteExecutionLatencyRow(strategy_id,intent.intent_id,"ENTRY","NOT_CONFIRMED",
+                               signal.direction,reason,report.trade_retcode,
+                               signal.tick_callback_us,signal.signal_local_us,submit_start_us,
+                               report.order_check_call_us,report.order_send_call_us,0,
+                               request_price,report.fill_price,entry_spread_ticks,
+                               report.requested_volume,report.filled_volume);
       last_entry_local_ms=GetTickCount64();
       SetTradingStatus(strategy_id+" order was not confirmed; no automatic retry was made. "+reason);
       return;
@@ -1434,6 +1516,15 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    pending.intent=intent;
    pending.policy=g_policy;
    pending.decision=decision;
+   pending.tick_callback_us=signal.tick_callback_us;
+   pending.signal_local_us=signal.signal_local_us;
+   pending.submit_start_us=submit_start_us;
+   pending.send_end_us=send_end_us;
+   pending.order_check_call_us=report.order_check_call_us;
+   pending.order_send_call_us=report.order_send_call_us;
+   pending.request_price=request_price;
+   pending.fill_price=report.fill_price;
+   pending.spread_ticks=entry_spread_ticks;
    PrintFormat("%s TICK ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec SL=%.*f TP=NONE",
                strategy_id,intent.intent_id,CfgPositionConfirmationTimeoutSeconds,_Digits,stop_loss);
   }
@@ -1461,6 +1552,14 @@ void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
                   pending.magic_number,position_identifier,
                   pending.decision.approved_volume,
                   _Digits,pending.stop_loss,(pending.take_profit>0.0 ? "SET" : "NONE"));
+      ulong visible_us=GetMicrosecondCount();
+      WriteExecutionLatencyRow(pending.strategy_id,pending.intent.intent_id,"ENTRY","FILLED",
+                               pending.direction,"POSITION_CONFIRMED",0,
+                               pending.tick_callback_us,pending.signal_local_us,pending.submit_start_us,
+                               pending.order_check_call_us,pending.order_send_call_us,
+                               (visible_us>=pending.send_end_us ? visible_us-pending.send_end_us : 0),
+                               pending.request_price,pending.fill_price,pending.spread_ticks,
+                               pending.decision.approved_volume,pending.decision.approved_volume);
       pending.active=false;
       SetTradingStatus("");
       return;
@@ -1476,6 +1575,12 @@ void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
                                               state_reason,position_identifier);
    bool halt_saved=g_governor.EnableMasterKillSwitch(
                       "DUAL_EA_FILL_CONFIRMATION_NOT_COMPLETED",halt_reason);
+   WriteExecutionLatencyRow(pending.strategy_id,pending.intent.intent_id,"ENTRY","UNKNOWN",
+                            pending.direction,(reason!="" ? reason : "POSITION_CONFIRMATION_TIMEOUT"),0,
+                            pending.tick_callback_us,pending.signal_local_us,pending.submit_start_us,
+                            pending.order_check_call_us,pending.order_send_call_us,0,
+                            pending.request_price,pending.fill_price,pending.spread_ticks,
+                            pending.decision.approved_volume,0.0);
    PrintFormat("%s FILL REQUIRES MANUAL RECONCILIATION intent=%s position_id=%I64u reason=%s unknown_saved=%s state_reason=%s halt_saved=%s halt_reason=%s",
                pending.strategy_id,pending.intent.intent_id,position_identifier,
                (reason!="" ? reason : "POSITION_CONFIRMATION_TIMEOUT"),
@@ -1581,7 +1686,7 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    double minimum_distance=((double)MathMax(stops_level,freeze_level)+1.0)*point;
    if(side==POSITION_TYPE_BUY)
      {
-      profit_ticks=(tick.bid-open_price)/tick_size;
+      profit_ticks=TS_PriceToTicks(tick.bid-open_price,tick_size);
       if(profit_ticks<InpTrailStartTicks)
          return;
       double desired=tick.bid-InpTrailDistanceTicks*tick_size;
@@ -1594,7 +1699,7 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
      }
    else
      {
-      profit_ticks=(open_price-tick.ask)/tick_size;
+      profit_ticks=TS_PriceToTicks(open_price-tick.ask,tick_size);
       if(profit_ticks<InpTrailStartTicks)
          return;
       double desired=tick.ask+InpTrailDistanceTicks*tick_size;
@@ -1937,14 +2042,27 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
 
    STR1_ExecutionReport report;
    string close_reason="";
-   if(g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
-                                       ticket,(ulong)CfgMaxEntryDeviationPoints,
-                                       max_quote_age_seconds,
-                                       g_governor,report,close_reason))
+   string exit_trigger=(time_exit ? "MAX_HOLD" :
+                        (tick_reversal_exit ? "TICK_REVERSAL_CONFIRMED" : "OPPOSITE_SIGNAL"));
+   ulong exit_decision_us=GetMicrosecondCount();
+   MqlTick exit_tick=g_latest_tick;
+   double exit_request_price=(side==POSITION_TYPE_BUY ? exit_tick.bid : exit_tick.ask);
+   bool close_accepted=g_adapter.CloseOwnedPositionOnce(reservation.intent_id,g_policy,_Symbol,magic,
+                                                        ticket,(ulong)CfgMaxEntryDeviationPoints,
+                                                        max_quote_age_seconds,
+                                                        g_governor,report,close_reason);
+   WriteExecutionLatencyRow(strategy_id,reservation.intent_id,"EXIT",
+                            (close_accepted ? "ACCEPTED" : "NOT_CONFIRMED"),
+                            (side==POSITION_TYPE_BUY ? -1 : 1),
+                            (close_accepted ? exit_trigger : exit_trigger+":"+close_reason),
+                            report.trade_retcode,g_last_tick_callback_us,exit_decision_us,
+                            exit_decision_us,0,report.order_send_call_us,0,
+                            exit_request_price,report.fill_price,
+                            TS_PriceToTicks(exit_tick.ask-exit_tick.bid,g_trade_tick_size),
+                            report.requested_volume,report.filled_volume);
+   if(close_accepted)
       PrintFormat("%s EXIT REQUEST ACCEPTED intent=%s ticket=%I64u reason=%s",
-                  strategy_id,reservation.intent_id,ticket,
-                  (time_exit ? "MAX_HOLD" :
-                   (tick_reversal_exit ? "TICK_REVERSAL_CONFIRMED" : "OPPOSITE_SIGNAL")));
+                  strategy_id,reservation.intent_id,ticket,exit_trigger);
    else
       PrintFormat("%s EXIT NOT CONFIRMED intent=%s state=%d reason=%s",
                   strategy_id,reservation.intent_id,(int)report.state,close_reason);

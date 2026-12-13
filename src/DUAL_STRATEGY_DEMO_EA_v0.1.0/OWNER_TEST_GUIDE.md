@@ -154,6 +154,33 @@ Never delete old `FILE_COMMON` files to get past this. Never run a PR #22 EA at 
 - Trailing, reversal and time exits continue while new entries are off, while the daily limit is reached and while the chart is HALTed, provided Algo Trading is on and the quote is fresh.
 - STR1 and STR2 on the same chart can hold opposite positions at the same time. That is possible only on hedging accounts and is expected.
 
+### Execution latency log (DEMO measurement)
+
+Each entry and exit attempt appends one row to
+`<MT5 data folder>/MQL5/Files/TickScalper/Latency/<ChartID>_<symbol>.csv`. This is the terminal's own
+sandbox, not `FILE_COMMON`. Logging never blocks or alters trading. If the file cannot be opened, the
+Experts tab prints `LATENCY LOG UNAVAILABLE` once.
+
+| Column | Meaning |
+|---|---|
+| `tick_to_signal_us` | Tick batch received → strategy signal raised |
+| `signal_to_send_us` | Signal raised → risk checks done and OrderSend starting |
+| `order_check_us`, `order_send_us` | `OrderCheck` duration; `OrderSend` round trip (request → trade-server result, i.e. order → acknowledgement) |
+| `send_to_visible_us` | OrderSend returned → position visible to the EA (order → fill confirmation) |
+| `outcome` | ENTRY: `FILLED`, `NOT_CONFIRMED` (rejected or not sent; `retcode`/`detail` say why) or `UNKNOWN` (halted). EXIT: `ACCEPTED` or `NOT_CONFIRMED` |
+| `slippage_ticks` | Fill vs. the quote used for the request; positive = worse for the EA |
+
+Summarise a DEMO session with:
+
+```
+python3 tools/latency_report.py <path>/TickScalper/Latency/*.csv
+```
+
+It reports p50/p90/p99 per strategy and event, rejection and unknown rates, the partial-fill rate and
+slippage. These are measurements of your terminal and VPS on Tickmill DEMO only, not live evidence.
+Broker-side stop and trailing exits are not sent by the EA, so they have no row. Read them from the
+MT5 deal history.
+
 ## 8. DEMO acceptance sequence
 
 1. Keep Algo Trading OFF. Attach EURUSD and XAUUSD charts, both with *Allow NEW trades* false. Confirm different instance IDs and magic numbers.
