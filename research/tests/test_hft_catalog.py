@@ -125,11 +125,25 @@ class Str06Tests(unittest.TestCase):
 
 
 class Str16Tests(unittest.TestCase):
-    def _pending(self, tk, lag, hard=False, expiry=10_000):
+    def _pending(self, tk, lag, hard=False, expiry=10_000, allowed=None, setup_at=0):
         n = len(tk)
-        setup = np.zeros(n, np.int64); setup[0] = 1
+        setup = np.zeros(n, np.int64); setup[setup_at] = 1
+        allowed = np.ones(n, np.bool_) if allowed is None else allowed
         return C._str16_pending(0, tk.t, tk.bid, tk.ask, tk.day, setup, np.ones(n, bool), 10 * TICK, lag,
-                                hard, expiry, 1.0, np.empty(n, np.int64), np.empty(n))
+                                hard, expiry, 1.0, np.empty(n, np.int64), np.empty(n), allowed)
+
+    def test_no_order_placed_outside_session(self):
+        tk = make([0, 20, 20])
+        allowed = np.array([False, True, True])
+        st, *_ = self._pending(tk, lag=150, allowed=allowed)
+        self.assertEqual(st, 0)                              # the only setup quote is outside the session
+
+    def test_resting_order_cancelled_when_session_ends(self):
+        tk = make([0] * 10 + [30, 30, 30])                  # trigger move after the session has ended
+        allowed = np.r_[np.ones(5, bool), np.zeros(8, bool)]
+        st, j, d, px, lvl, nxt = self._pending(tk, lag=150, allowed=allowed)
+        self.assertEqual(st, 2)                              # cancelled at q5 (t=500), effective t>=650
+        self.assertEqual(tk.t[nxt], 700)
 
     def test_buy_stop_trails_down_and_server_level_lags(self):
         # ask: q0 A, q1 A-5 (EA trails order to A+5), q2..: A+6

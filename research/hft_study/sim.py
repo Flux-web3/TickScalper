@@ -16,6 +16,10 @@ Conventions (see PREREGISTRATION.md):
   closed and the cooldown elapsed since the previous entry signal.
 - Commission is charged in trade ticks per round turn.
 - Full fills assumed (no partial fills/rejections): this is optimistic.
+- A position never runs into another day/segment's quotes (amendment A4):
+  if no exit has triggered by the last quote of the entry's `day` segment,
+  it is closed at that quote (exit reason 4, "data_end"). Earlier studies
+  used separate 07-17 UTC days, where this boundary is essentially never hit.
 """
 from __future__ import annotations
 
@@ -70,7 +74,7 @@ class Trades:
         return (self.exit_t - self.entry_t) / 1000.0
 
 
-EXIT_NAMES = {0: "stop", 1: "target", 2: "time", 3: "thesis"}
+EXIT_NAMES = {0: "stop", 1: "target", 2: "time", 3: "thesis", 4: "data_end"}
 
 
 def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRules, ex: Execution,
@@ -90,6 +94,7 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
     sls = sl_arr[order] if sl_arr is not None else np.full(len(sig_idx), rules.sl_ticks)
     tps = tp_arr[order] if tp_arr is not None else np.full(len(sig_idx), rules.tp_ticks)
     eps = entry_px[order] if entry_px is not None else np.full(len(sig_idx), np.nan)
+    seg_ends = np.r_[np.flatnonzero(np.diff(tk.day) != 0), n - 1] if n else np.zeros(0, np.int64)
     for i, d, sl_t, tp_t, epx in zip(sig_idx, sig_dir, sls, tps, eps):
         st = t[i]
         if st < busy_until or st - last_signal_t < ex.cooldown_ms or d == 0:
@@ -106,7 +111,8 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
             entry = (ask[e] + slip) if d > 0 else (bid[e] - slip)
         et = t[e]
         hi = int(np.searchsorted(t, et + rules.max_hold_ms + 5 * ex.latency_ms + 60_000, side="right"))
-        hi = min(hi, n)
+        seg_end = int(seg_ends[np.searchsorted(seg_ends, e)])
+        hi = min(hi, seg_end + 1)
         w = slice(e + 1, hi)
         tb, bb, aa = t[w], bid[w], ask[w]
         if len(tb) == 0:
@@ -140,16 +146,19 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
         if len(time_hit): cands.append((tb[time_hit[0]], 2, time_hit[0]))
         if len(thesis_hit): cands.append((tb[thesis_hit[0]], 3, thesis_hit[0]))
         if not cands:
-            continue  # cannot happen with a finite window unless data ends; skip trade
+            # data for this segment ends first: close at its last quote (no later quote exists)
+            cands.append((tb[-1], 4, len(tb) - 1))
         trig_t, why, j = min(cands, key=lambda c: (c[0], c[1]))
-        if why == 0:      # server stop: fill at the crossing quote
+        if why == 4:
+            px = bb[j] if d > 0 else aa[j]; xt = tb[j]
+        elif why == 0:      # server stop: fill at the crossing quote
             px = bb[j] if d > 0 else aa[j]; xt = tb[j]
         elif why == 1:    # server limit: fill at TP price
             px = entry + d * tp_t * tick; xt = tb[j]
         else:             # EA-side close with latency
             k = int(np.searchsorted(t, trig_t + ex.latency_ms, side="left"))
-            if k >= n:
-                k = n - 1
+            if k > seg_end:
+                k = seg_end
             px = bid[k] if d > 0 else ask[k]; xt = t[k]
         px = px - slip if d > 0 else px + slip
         gross = (px - entry) * d / tick + 2 * ex.extra_slip_ticks  # report gross before stress slip

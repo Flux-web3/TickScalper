@@ -314,15 +314,18 @@ def m1_envelope(tk: Ticks, period: int, dev: float):
 
 @njit(cache=True)
 def _str16_pending(start, t, bid, ask, day, setup, gate, limit_px, lag, hard, expiry_ms, cap_px,
-                   hist_t, hist_l):
+                   hist_t, hist_l, allowed):
     """From quote `start` (strategy flat), place a pending stop on the first
     eligible setup quote and follow it until trigger/cancel. Returns
     (status, trigger_idx, dir, fill_px, order_level, next_start).
-    status 1 = triggered, 0 = no more setups, 2 = cancelled (resume at next_start)."""
+    status 1 = triggered, 0 = no more setups, 2 = cancelled (resume at next_start).
+    `allowed` (amendment A4 session gating): orders are only placed on allowed
+    quotes, and the EA cancels a resting order on the first quote outside the
+    allowed set (the cancel reaches the server `lag` ms later)."""
     n = len(t)
     i = start
     while i < n:
-        if setup[i] != 0 and gate[i]:
+        if setup[i] != 0 and gate[i] and allowed[i]:
             break
         i += 1
     if i >= n:
@@ -349,7 +352,7 @@ def _str16_pending(start, t, bid, ask, day, setup, gate, limit_px, lag, hard, ex
                 return 1, j, d, bid[j], lvl, j + 1
         # EA side on quote j: trail the pending order (only toward price)
         if cancel_t < 0:
-            if hard and (t[j] - t[i] > expiry_ms or ask[j] - bid[j] > cap_px):
+            if (hard and (t[j] - t[i] > expiry_ms or ask[j] - bid[j] > cap_px)) or not allowed[j]:
                 cancel_t = t[j]
             else:
                 nd = ask[j] + limit_px if d > 0 else bid[j] - limit_px
@@ -395,7 +398,8 @@ def lwma_bands(tk: Ticks, period: int, tf_min: int = 1):
 
 def run_str16(tk: Ticks, ex: Execution, filt: float, sl: float, limit: float, dist: float,
               gate: float | None, dev: float, mode: str, spread_cap: float,
-              period: int = 5, bands: str = "ENV", tf_min: int = 1) -> Trades:
+              period: int = 5, bands: str = "ENV", tf_min: int = 1,
+              allowed: np.ndarray | None = None) -> Trades:
     """bands='ENV': public v1.2 Envelope bands (SMA period, dev %) on M1.
     bands='LWMA': owner .set (HFT_2) hypothesis - LWMA(period) of bar LOW/HIGH on tf_min bars."""
     tick = TRADE_TICK[tk.symbol]
@@ -423,10 +427,11 @@ def run_str16(tk: Ticks, ex: Execution, filt: float, sl: float, limit: float, di
     start = 0
     n = len(tk)
     hist_t = np.empty(n, np.int64); hist_l = np.empty(n)
+    allowed = np.ones(n, np.bool_) if allowed is None else np.asarray(allowed, np.bool_)
     while start < n:
         st, j, d, px, lvl, nxt = _str16_pending(start, tk.t, tk.bid, tk.ask, tk.day, setup, gate_ok,
                                                  limit * tick, ex.latency_ms, hard, 10_000,
-                                                 spread_cap * tick, hist_t, hist_l)
+                                                 spread_cap * tick, hist_t, hist_l, allowed)
         if st == 0:
             break
         if st == 2:

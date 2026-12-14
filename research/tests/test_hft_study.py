@@ -22,6 +22,17 @@ def make(mids, times=None, spread_ticks=2, day=20261006):
 
 
 class SimTests(unittest.TestCase):
+    def test_position_closed_at_segment_end_never_uses_next_segment(self):
+        # two segments (days); the long would hit TP only on the second one
+        mids = [0, 0, 1, 1, 1, 50, 50]
+        tk = make(mids)
+        tk.day[:5] = 1; tk.day[5:] = 2
+        ex = Execution(latency_ms=0, commission_ticks=0, cooldown_ms=0)
+        tr = simulate(tk, np.array([0]), np.array([1]), ExitRules(sl_ticks=50, tp_ticks=10, max_hold_ms=60_000), ex)
+        self.assertEqual(len(tr), 1)
+        self.assertEqual(tr.exit_reason[0], 4)           # data_end, not the next segment's TP
+        self.assertEqual(tr.exit_t[0], 400)
+
     def test_long_entry_after_latency_at_ask_and_tp_at_price(self):
         tk = make([0, 0, 0, 1, 2, 3, 4, 5, 20, 20])
         ex = Execution(latency_ms=150, commission_ticks=6, cooldown_ms=0)
