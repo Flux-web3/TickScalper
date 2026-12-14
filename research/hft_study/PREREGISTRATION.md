@@ -293,3 +293,18 @@ Given A1–A3 (gross skill below commission on EURUSD; XAUUSD STR-04/STR-16 clos
 - The EA computes each session window from rule-based UK/US daylight-saving dates and fixed Tokyo time.
 - It derives UTC from broker time using the observed broker-to-GMT offset, and refuses new entries if that offset is not a whole number of hours or half-hours, or changes unexpectedly.
 - Outside a strategy's sessions it blocks new entries only. Open positions keep full protective management.
+
+### A4.10 Consistency of time frames (owner request, 14 Dec 2026; added before any A4 data was downloaded)
+
+The owner asked that per-session testing record the **most consistently profitable time frames**. "Time frame" covers two things.
+
+1. **Chart timeframe** for bar-based logic: STR-16 bands on M1 vs M5 (owner: M1 production, M5 alternative). Both stay in the grid. Every session report shows M1 and M5 side by side with the same other parameters.
+2. **Time-of-day sub-windows.** Each session is split into fixed 30-minute buckets, aligned to the local session start (for example LDN_OPEN 08:00–08:30 London time and so on).
+
+**Consistency metric, per strategy × symbol × session × time frame:**
+- the share of PRIMARY weeks with positive BASELINE net, separately in DEV, VAL and TEST;
+- net mean and day-block CI in each split.
+
+A time frame is **consistent** only if its net is positive in **all three** splits independently, with at least 30 trades in each. Results are ranked by the minimum of the three splits' week-positive shares.
+
+**Use.** This is a reported finding. It does not change A4.6 pass/fail. A sub-window or timeframe that is consistent but sits inside a session that did not PASS is recorded as a hypothesis for a future pre-registered study. It is not used to rescue that session. A consistent M1-vs-M5 choice inside a PASSED combination may set the EA default timeframe for that strategy.
