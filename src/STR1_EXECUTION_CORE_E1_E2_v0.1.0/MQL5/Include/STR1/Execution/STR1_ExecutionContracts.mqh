@@ -59,6 +59,8 @@ enum ENUM_STR1_EXECUTION_STATE
    STR1_EXEC_MANUAL_INTERVENTION
   };
 
+#define STR1_MAX_EXTRA_STRATEGIES 8
+
 struct STR1_TradeIntent
   {
    string              intent_id;
@@ -89,6 +91,13 @@ struct STR1_RiskPolicy
    string              instance_id;
    ulong               str01_magic_number;
    ulong               str02_magic_number;
+   // Strategy registry extension (D10). Additional chart-owned strategies,
+   // each with its own unique magic and strategy_id, sharing this chart's one
+   // risk budget, position ceiling and ledger. Zero count = the original
+   // two-strategy behaviour and an unchanged policy fingerprint.
+   int                 extra_strategy_count;
+   ulong               extra_magic_numbers[STR1_MAX_EXTRA_STRATEGIES];
+   string              extra_strategy_ids[STR1_MAX_EXTRA_STRATEGIES];
    string              expected_company;
    string              expected_server;
    string              expected_account_currency;

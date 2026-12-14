@@ -774,6 +774,10 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.instance_id=g_instance_id;
    g_policy.str01_magic_number=g_str01_magic_number;
    g_policy.str02_magic_number=g_str02_magic_number;
+   // Strategy registry (D10): further strategies register here with their own
+   // magic and id; until a module is registered the count stays zero and the
+   // policy fingerprint is identical to the two-strategy binding.
+   g_policy.extra_strategy_count=0;
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
    g_policy.expected_account_currency=g_currency;

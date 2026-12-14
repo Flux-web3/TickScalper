@@ -174,3 +174,33 @@ Both would be changes to risk controls, so neither has been made without explici
 - A strategy that passes only under `tickmill_scaled` is a *conditional pass*. It is enabled by default only after the EA's DEMO execution log confirms the spreads Tickmill actually fills at.
 
 **Challenge.** The owner's note says spreads are "zero most times". The published *typical* figures (0.1 pip and $0.09) do not support this, so the scenario uses the typical spread, not zero. Assuming zero spread would overstate results for live trading.
+
+## D10 — Strategy registry in the risk governor (14 Dec 2026)
+
+**Problem.** The governor knew exactly two chart strategies: `str01_magic_number`/`str02_magic_number`, and STR1/STR2 hard-coded in strategy-risk attribution. Adding STR-03/04/05/16 modules on the same chart would have left their positions invisible to this chart's risk budget, position ceiling and kill-switch-clear checks.
+
+**Change (E1/E2 core).**
+- `STR1_RiskPolicy` gains `extra_strategy_count`, `extra_magic_numbers[8]` and `extra_strategy_ids[8]`.
+- `IsPolicyMagic`, `IsGovernorMagic` and the new `StrategyIdForMagic` recognise every registered magic. Each extra strategy's open positions therefore count toward:
+  - this chart's total and symbol risk;
+  - its position ceiling (still 2 per chart, decision D2);
+  - its daily loss;
+  - the "no owned positions" check before clearing the kill switch.
+- Strategy-risk attribution for unreserved positions goes through the magic→strategy map. STR1/STR2 are checked first, so legacy magic-0 behaviour is unchanged.
+- `ValidatePolicy` and the new `Init(instance, m1, m2, extra_magics[])` reject:
+  - zero magics;
+  - duplicate magics;
+  - magics that collide with STR1/STR2;
+  - unsafe or duplicate strategy ids;
+  - the ids "STR1" and "STR2";
+  - extras on a legacy unscoped policy;
+  - more than 8 extras.
+- The policy fingerprint appends extras **only when present**. Saved two-strategy chart bindings, ledgers and HALT state therefore keep their exact fingerprint. No migration is needed and no state is deleted.
+
+**What does not change.** All risk, margin, free-margin, daily-loss and position-count checks run unchanged for every strategy. Each new strategy draws on the chart's one shared budget. Enabling a strategy adds no risk allowance (owner requirement).
+
+**Evidence.**
+- E1/E2 suite: 71 tests (the updated attribution pin plus a new registry-validation test).
+- Full local CI mirror passed.
+- Native MetaEditor compile: 2 targets, 0 errors / 0 warnings. DualStrategyDemoEA.ex5 sha256 `d901c19e…`.
+- The EA registers no extra strategies yet (`extra_strategy_count=0`). The modules follow the research results.

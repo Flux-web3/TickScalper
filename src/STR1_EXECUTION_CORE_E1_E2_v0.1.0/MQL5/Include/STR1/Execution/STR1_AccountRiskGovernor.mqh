@@ -15,6 +15,7 @@ private:
    bool   m_is_instance_scoped;
    ulong  m_instance_magic1;
    ulong  m_instance_magic2;
+   ulong  m_instance_extra_magics[];
    string m_lock_path;
    string m_ledger_path;
    string m_kill_path;
@@ -59,14 +60,33 @@ private:
       if(policy.instance_id=="" &&
          policy.str01_magic_number==0 && policy.str02_magic_number==0)
          return true;
-      return(magic==policy.str01_magic_number ||
-             magic==policy.str02_magic_number);
+      if(magic==policy.str01_magic_number ||
+         magic==policy.str02_magic_number)
+         return true;
+      int n=MathMin(MathMax(policy.extra_strategy_count,0),STR1_MAX_EXTRA_STRATEGIES);
+      for(int k=0;k<n;k++)
+         if(magic==policy.extra_magic_numbers[k]) return true;
+      return false;
+     }
+
+   // Strategy id that owns a chart magic under this policy, or "" if none.
+   string StrategyIdForMagic(const STR1_RiskPolicy &policy,const ulong magic)
+     {
+      if(magic==policy.str01_magic_number) return "STR1";
+      if(magic==policy.str02_magic_number) return "STR2";
+      int n=MathMin(MathMax(policy.extra_strategy_count,0),STR1_MAX_EXTRA_STRATEGIES);
+      for(int k=0;k<n;k++)
+         if(magic==policy.extra_magic_numbers[k]) return policy.extra_strategy_ids[k];
+      return "";
      }
 
    bool IsGovernorMagic(const ulong magic)
      {
       if(!m_is_instance_scoped) return true;
-      return(magic==m_instance_magic1 || magic==m_instance_magic2);
+      if(magic==m_instance_magic1 || magic==m_instance_magic2) return true;
+      for(int k=0;k<ArraySize(m_instance_extra_magics);k++)
+         if(magic==m_instance_extra_magics[k]) return true;
+      return false;
      }
 
    bool InspectPolicyPositionsAndOrders(const STR1_RiskPolicy &policy,
@@ -145,6 +165,12 @@ private:
          DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
          DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
          DoubleToString(policy.other_fee_reserve_per_lot,12);
+      // Registry extension: appended only when used, so two-strategy
+      // bindings saved before D10 keep their exact fingerprint.
+      int extra_n=MathMin(MathMax(policy.extra_strategy_count,0),STR1_MAX_EXTRA_STRATEGIES);
+      for(int k=0;k<extra_n;k++)
+         serialized+="|X"+(string)k+"="+policy.extra_strategy_ids[k]+":"+
+                     (string)policy.extra_magic_numbers[k];
       return (string)AccountHash(serialized);
      }
 
@@ -599,6 +625,22 @@ private:
          (STR1_IsSafeToken(policy.instance_id,3,48) &&
           policy.str01_magic_number>0 && policy.str02_magic_number>0 &&
           policy.str01_magic_number!=policy.str02_magic_number);
+      if(valid_instance_fields &&
+         (policy.extra_strategy_count<0 ||
+          policy.extra_strategy_count>STR1_MAX_EXTRA_STRATEGIES ||
+          (policy.extra_strategy_count>0 && !any_instance_field)))
+         valid_instance_fields=false;
+      for(int k=0;valid_instance_fields && k<policy.extra_strategy_count;k++)
+        {
+         ulong mk=policy.extra_magic_numbers[k];
+         string idk=policy.extra_strategy_ids[k];
+         if(mk==0 || mk==policy.str01_magic_number || mk==policy.str02_magic_number ||
+            !STR1_IsSafeToken(idk,3,16) || idk=="STR1" || idk=="STR2")
+            valid_instance_fields=false;
+         for(int q=0;valid_instance_fields && q<k;q++)
+            if(policy.extra_magic_numbers[q]==mk || policy.extra_strategy_ids[q]==idk)
+               valid_instance_fields=false;
+        }
       if(!valid_instance_fields ||
          !STR1_IsSafeToken(policy.policy_id,3,32) ||
          policy.expected_company=="" || policy.expected_server=="" ||
@@ -941,8 +983,8 @@ private:
            {
             total_risk+=actual_risk;
             if(symbol==proposed_symbol) symbol_risk+=actual_risk;
-            if((proposed_strategy=="STR1" && magic==policy.str01_magic_number) ||
-               (proposed_strategy=="STR2" && magic==policy.str02_magic_number))
+            if(proposed_strategy!="" &&
+               StrategyIdForMagic(policy,magic)==proposed_strategy)
                strategy_risk+=actual_risk;
             margin_used+=position_margin;
             open_position_count++;
@@ -1738,7 +1780,37 @@ public:
    bool Init(const string instance_id,const ulong magic1,const ulong magic2,
              string &reason)
      {
+      ulong none[];
+      return Init(instance_id,magic1,magic2,none,reason);
+     }
+
+   // Registry entry point: the chart's two original strategy magics plus any
+   // additional registered strategy magics (each unique, non-zero).
+   bool Init(const string instance_id,const ulong magic1,const ulong magic2,
+             const ulong &extra_magics[],string &reason)
+     {
       reason="";
+      int extra_n=ArraySize(extra_magics);
+      if(extra_n>STR1_MAX_EXTRA_STRATEGIES ||
+         (extra_n>0 && instance_id=="LEGACY_SHARED"))
+        {
+         reason="CHART_INSTANCE_ID_OR_MAGIC_NUMBERS_INVALID";
+         return false;
+        }
+      for(int k=0;k<extra_n;k++)
+        {
+         if(extra_magics[k]==0 || extra_magics[k]==magic1 || extra_magics[k]==magic2)
+           {
+            reason="CHART_INSTANCE_ID_OR_MAGIC_NUMBERS_INVALID";
+            return false;
+           }
+         for(int q=0;q<k;q++)
+            if(extra_magics[q]==extra_magics[k])
+              {
+               reason="CHART_INSTANCE_ID_OR_MAGIC_NUMBERS_INVALID";
+               return false;
+              }
+        }
       if(AccountInfoInteger(ACCOUNT_LOGIN)<=0 ||
          AccountInfoString(ACCOUNT_COMPANY)=="" ||
          AccountInfoString(ACCOUNT_SERVER)=="" ||
@@ -1758,6 +1830,8 @@ public:
       m_is_instance_scoped=(instance_id!="LEGACY_SHARED");
       m_instance_magic1=magic1;
       m_instance_magic2=magic2;
+      ArrayResize(m_instance_extra_magics,extra_n);
+      for(int k=0;k<extra_n;k++) m_instance_extra_magics[k]=extra_magics[k];
       m_account_key=(m_is_instance_scoped ? BuildInstanceKey(instance_id) : BuildAccountKey());
       string folder=(m_is_instance_scoped ?
                      "TickScalper\\ChartInstances" :

@@ -616,14 +616,30 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_unreserved_position_risk_is_attributed_to_the_proposed_strategy_only(self):
         measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
-        self.assertIn(
-            '(proposed_strategy=="STR1" && magic==policy.str01_magic_number)',
-            measure,
-        )
-        self.assertIn(
-            '(proposed_strategy=="STR2" && magic==policy.str02_magic_number)',
-            measure,
-        )
+        # D10 registry: attribution goes through the magic->strategy map, which
+        # keeps STR1/STR2 first (legacy magic-0 behaviour preserved) and adds
+        # registered extra strategies.
+        self.assertIn('StrategyIdForMagic(policy,magic)==proposed_strategy', measure)
+        mapping = GOVERNOR.split("string StrategyIdForMagic", 1)[1].split("bool IsGovernorMagic", 1)[0]
+        self.assertLess(mapping.index('if(magic==policy.str01_magic_number) return "STR1";'),
+                        mapping.index('if(magic==policy.str02_magic_number) return "STR2";'))
+        self.assertIn('return policy.extra_strategy_ids[k];', mapping)
+
+    def test_strategy_registry_extension_is_validated_and_fingerprint_stable(self):
+        validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
+        for token in ("policy.extra_strategy_count>STR1_MAX_EXTRA_STRATEGIES",
+                      "mk==0 || mk==policy.str01_magic_number || mk==policy.str02_magic_number",
+                      'idk=="STR1" || idk=="STR2"',
+                      "policy.extra_magic_numbers[q]==mk || policy.extra_strategy_ids[q]==idk"):
+            self.assertIn(token, validate)
+        fp = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        # Extras are appended after the pre-D10 serialisation only when present.
+        self.assertLess(fp.index("policy.other_fee_reserve_per_lot,12);"), fp.index("for(int k=0;k<extra_n;k++)"))
+        init = GOVERNOR.split("const ulong &extra_magics[],string &reason)", 1)[1].split("bool CheckLegacySharedState", 1)[0]
+        self.assertIn("extra_magics[k]==0 || extra_magics[k]==magic1 || extra_magics[k]==magic2", init)
+        self.assertIn("extra_magics[q]==extra_magics[k]", init)
+        owned = GOVERNOR.split("bool IsGovernorMagic", 1)[1].split("bool InspectPolicyPositionsAndOrders", 1)[0]
+        self.assertIn("m_instance_extra_magics[k]", owned)
 
 
     def test_instance_namespace_is_distinct_from_legacy_account_namespace(self):
