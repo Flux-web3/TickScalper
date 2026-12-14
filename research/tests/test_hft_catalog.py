@@ -174,5 +174,17 @@ class Str16Tests(unittest.TestCase):
         self.assertAlmostEqual(rng[2], 0.0)
 
 
+class SpreadScenarioTests(unittest.TestCase):
+    def test_tickmill_scaled_keeps_mid_and_scales_spread(self):
+        from hft_study import run_study as rs
+        tk = make([0, 5, -3], spread_ticks=3)
+        out = rs.apply_spread_model(tk, "tickmill_scaled")
+        np.testing.assert_allclose((out.bid + out.ask) / 2, (tk.bid + tk.ask) / 2, rtol=0, atol=1e-15)
+        np.testing.assert_allclose((out.ask - out.bid) / TICK, 1.0, atol=1e-9)   # 3 ticks * 1/3
+        self.assertIs(rs.apply_spread_model(tk, "dukascopy"), tk)
+        with self.assertRaises(ValueError):
+            rs.apply_spread_model(tk, "zero")
+
+
 if __name__ == "__main__":
     unittest.main()

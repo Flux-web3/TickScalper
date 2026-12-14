@@ -133,7 +133,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,reason)", self.expert)
         self.assertIn("This chart's risk settings differ from its saved policy binding.", self.expert)
     def test_cost_reserve_is_independent_per_chart(self):
-        self.assertIn("input double InpCostAllowancePerLot=0.0;", self.expert)
+        self.assertIn("input double InpCostAllowancePerLot=6.0;", self.expert)
         self.assertIn("g_policy.commission_reserve_per_lot=InpCostAllowancePerLot;", self.expert)
         self.assertIn("policy.commission_reserve_per_lot", self.governor)
         self.assertIn("policy.instance_id", self.governor)

@@ -54,7 +54,7 @@ input double InpDailyLossLimitPercent=5.0;   // Daily loss limit, % of this char
 input double InpRiskPerTradePercent=2.0;     // Risk per trade, % of this chart's starting equity (lot is sized to it)
 input double InpMaxMarginPercent=30.0;       // Maximum margin this chart may use, % of starting equity
 input bool   InpCostsChecked=false;          // I have checked this symbol's commission and fees
-input double InpCostAllowancePerLot=0.0;     // Commission + fees to allow per 1.00 lot (account currency)
+input double InpCostAllowancePerLot=6.0;     // Commission + fees per 1.00 lot, round turn (Tickmill Raw: 6 USD)
 
 input group "3. Trade limits"
 input double InpMaxSpreadTicks=12.0;         // Skip new trades when spread is wider than (price ticks)

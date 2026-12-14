@@ -154,3 +154,23 @@ Both would be changes to risk controls, so neither has been made without explici
 - Mutation check: replacing the floor with `MathRound` fails 3 tests.
 - Source-policy tests were updated deliberately.
 - Native compile: 0 errors / 0 warnings.
+
+## D9 — Tickmill Raw costs (owner-supplied, 14 Dec 2026)
+
+**Tickmill Raw account conditions, as supplied by the owner:**
+- EURUSD: typical spread 0.1 pip (minimum 0.0).
+- XAUUSD: typical spread $0.09 (minimum 0.00–0.08).
+- Commission: $3 per lot per side, $6 round turn, on both symbols.
+- Classic account, for comparison: no commission; spreads from 1.6 pips on EURUSD and $0.25–0.40 on gold.
+
+**Changes.**
+- `InpCostAllowancePerLot` now defaults to **6.0**, not 0. Lot sizing therefore includes the real commission.
+- The "I have checked this symbol's commission and fees" switch still blocks entries until the owner confirms the costs.
+- On a Classic account, set the allowance to 0.
+- Spread needs no allowance. The planned loss is already measured from the entry ask/bid to the stop.
+
+**Research.** PREREGISTRATION amendment A3 adds a `tickmill_scaled` spread scenario.
+- Dukascopy's median spreads are about 3× Tickmill's typical spread on EURUSD and about 5.6× on XAUUSD.
+- A strategy that passes only under `tickmill_scaled` is a *conditional pass*. It is enabled by default only after the EA's DEMO execution log confirms the spreads Tickmill actually fills at.
+
+**Challenge.** The owner's note says spreads are "zero most times". The published *typical* figures (0.1 pip and $0.09) do not support this, so the scenario uses the typical spread, not zero. Assuming zero spread would overstate results for live trading.

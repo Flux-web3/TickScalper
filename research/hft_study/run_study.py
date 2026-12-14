@@ -5,6 +5,7 @@ Usage: python -m hft_study.run_study <raw_dir> <cache_dir> <out_dir>
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -14,7 +15,7 @@ import numpy as np
 
 from . import catalog as C
 from . import strategies as S
-from .data import TRADE_TICK, load_cached, week_of
+from .data import TRADE_TICK, Ticks, load_cached, week_of
 from .sim import Execution, Trades, run
 
 TRAIN, VALID, TEST = (1, 2, 3, 4), (5, 6), (7, 8)
@@ -157,9 +158,27 @@ def eval_config(args):
     return res
 
 
+# Amendment A3: Tickmill Raw spread scenario (secondary; primary uses Dukascopy quotes as recorded).
+# Each quote keeps its Dukascopy mid; its spread is multiplied by the ratio of Tickmill Raw's
+# published typical spread to Dukascopy's full-sample median spread, so widening events keep
+# their relative shape. EURUSD: 1 tick (0.1 pip) / 3.0 ticks. XAUUSD: 9 ticks ($0.09) / 50.7 ticks.
+TICKMILL_SPREAD_SCALE = {"EURUSD": 1.0 / 3.0, "XAUUSD": 9.0 / 50.7}
+SPREAD_MODEL = os.environ.get("HFT_SPREAD_MODEL", "dukascopy")
+
+
+def apply_spread_model(tk, model):
+    if model == "dukascopy":
+        return tk
+    if model != "tickmill_scaled":
+        raise ValueError(model)
+    mid = (tk.bid + tk.ask) / 2.0
+    half = (tk.ask - tk.bid) * TICKMILL_SPREAD_SCALE[tk.symbol] / 2.0
+    return Ticks(tk.symbol, tk.t, mid - half, mid + half, tk.day)
+
+
 def _init(raw, cache):
     for sym in ("EURUSD", "XAUUSD"):
-        _TK[sym] = load_cached(Path(raw), Path(cache), sym)
+        _TK[sym] = apply_spread_model(load_cached(Path(raw), Path(cache), sym), SPREAD_MODEL)
 
 
 def main(raw, cache, outdir):
@@ -245,7 +264,7 @@ def main(raw, cache, outdir):
                       "train": stats(subset(tr, TRAIN)), "valid": stats(subset(tr, VALID)),
                       "test": stats(subset(tr, TEST), boot=5000),
                       "note": "diagnostic only; holds a full 30-min slot so criterion 6 cannot be met"}
-    report = {"data": data_summary, "str13_diagnostic": str13, "execution_base": BASE.__dict__, "stress_slip": STRESS_SLIP,
+    report = {"spread_model": SPREAD_MODEL, "data": data_summary, "str13_diagnostic": str13, "execution_base": BASE.__dict__, "stress_slip": STRESS_SLIP,
               "spread_cap": SPREAD_CAP, "runtime_s": round(time.time() - t0, 1), "selected": final}
     (out / "study_report.json").write_text(json.dumps(report, indent=1, default=str))
     print(json.dumps({"runtime_s": report["runtime_s"],

@@ -151,3 +151,23 @@ Filter=15  MAPeriod=3  MAMethod=3  StartHour=0 StartMinute=0 EndHour=23 EndMinut
 **What had been seen.** Only plumbing checks on one train-week day: signal and trade counts, and median holds. No P&L for any family. `STR16_ENV` still includes the owner set (15/5/2/2/off) under Envelope bands, so both band hypotheses are tested.
 
 > **Correction note (13 Dec 2026, no effect on any criterion or rule).** Amendment A2's remark "keeps 0.25% risk per trade" is out of date. The owner has set the EA's default per-trade risk limit to 2%, editable (decision D7). The study measures results in ticks per trade and does not depend on this setting.
+
+## Amendment A3 (2026-12-14 ~01:20 UTC, written while the primary run was in progress and before any of its output existed)
+
+**Reason.** The owner supplied Tickmill's published Raw-account conditions:
+- EURUSD: minimum 0.0, typical 0.1 pip.
+- XAUUSD: minimum 0.00–0.08, typical $0.09.
+- Commission: $3 per lot per side ($6 round turn) for both.
+
+The full-sample Dukascopy median spreads are 3.0 ticks for EURUSD (0.3 pip) and 50.7 ticks for XAUUSD ($0.507). This is a data property, measured during the data-quality check before the study ran. Dukascopy spreads are therefore about 3× (EURUSD) and 5.6× (XAUUSD) Tickmill's typical spreads. The primary run overstates spread cost for Tickmill execution, by a large margin on XAUUSD.
+
+**Secondary scenario `tickmill_scaled`.**
+- Every quote keeps its Dukascopy mid. Its spread is multiplied by 1/3 (EURUSD) or 9/50.7 (XAUUSD), so news-time widening keeps its shape.
+- Everything else is identical to the primary run: commission 6 ticks, latency 150/400 ms, stress slippage, spread caps, grids, the selection procedure and all six criteria.
+- Run as `HFT_SPREAD_MODEL=tickmill_scaled python -m hft_study.run_study ...` into a separate output directory.
+- The scaling uses the *typical* spread, not the minimum. The "0.0 most of the time" claim is not supported by the published typical figures, so it is not assumed.
+
+**How the two runs are used.**
+- **Primary (Dukascopy spreads)** remains the gating result.
+- **A strategy that passes only under `tickmill_scaled`** is labelled *conditional pass, pending Tickmill DEMO spread verification*. The EA's latency/execution CSV log records real entry spreads and slippage, so the scaling assumption can be checked on DEMO before any such strategy is enabled by default.
+- **A strategy that fails under `tickmill_scaled`** fails outright.

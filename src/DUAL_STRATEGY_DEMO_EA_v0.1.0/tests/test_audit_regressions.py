@@ -26,7 +26,7 @@ EXPECTED_INPUTS = [
     ("double", "InpRiskPerTradePercent", "2.0"),
     ("double", "InpMaxMarginPercent", "30.0"),
     ("bool", "InpCostsChecked", "false"),
-    ("double", "InpCostAllowancePerLot", "0.0"),
+    ("double", "InpCostAllowancePerLot", "6.0"),
     ("double", "InpMaxSpreadTicks", "12.0"),
     ("int", "InpMaxHoldSeconds", "60"),
     ("double", "InpStopLossTicks", "0.0"),
