@@ -11,10 +11,10 @@
 
 Each EA attachment is one independent instance. It has its own:
 
-- New-trade switch, STR1/STR2 switches, largest lot per trade.
+- New-trade switch, per-strategy switches and session presets, largest lot per trade.
 - Starting equity, daily-loss limit and today's PnL.
 - Per-trade risk, margin budget and cost allowance.
-- Two magic numbers (STR1, STR2) derived from the Chart ID.
+- One magic number per strategy (STR1, STR2, STR-03, STR-04, STR-05), all derived from the Chart ID.
 - Reservation ledger, emergency HALT and maintenance state, stored under `FILE_COMMON\TickScalper\ChartInstances\<hash>.*`.
 
 A HALT, daily-loss stop or settings change on one chart does not affect another chart.
@@ -27,25 +27,53 @@ Shared, because they are real account facts:
 
 ## 2. Inputs page
 
-| Group | Shown as | Default | What it does |
-|---|---|---:|---|
-| 1. Basic operation | Allow NEW trades on this chart | false | Master switch for new entries. Existing trades are always managed. |
-| | Use strategy STR1 - tick momentum | true | |
-| | Use strategy STR2 - pullback then continuation | true | |
-| | Largest lot per trade | 0 (= broker maximum) | Upper cap only. The lot is **sized to the risk %** (see below). |
-| 2. Account protection | Daily loss limit, % of starting equity | **5.0** | Range >0–100. Stops new entries for the rest of the broker day. |
-| | Risk per trade, % of starting equity | **2.0** (editable) | Range >0–2 (owner hard cap, D12), and no more than the daily limit. The lot is the largest broker-step lot whose stop loss + cost allowance fits this %; it is never rounded up. |
-| | Maximum margin this chart may use, % | 30 | Range >0–100. |
-| | I have checked this symbol's commission and fees | false | Entries are blocked until ON. |
-| | Commission + fees per 1.00 lot | **6.0** | Account currency, round turn. Tickmill Raw: $3/side = 6 USD (EURUSD and XAUUSD). Use 0 on a Classic (no-commission) account. Added to every trade's risk and lot sizing. |
-| 3. Trade limits | Skip new trades when spread is wider than (ticks) | 12 | Applies to both strategies. |
-| | Close any trade after this many seconds | 60 | 1–86400. |
-| 4. Exits | Stop-loss distance in price ticks | 0 | 0 = automatic: EURUSD 10, XAUUSD 100 trade ticks. |
-| | Start trailing after this profit (ticks) | 12 | |
-| | Trailing distance (ticks) | 8 | |
-| | Exit early when price reverses sharply | true | |
-| 5. Identity & maintenance | Chart ID | AUTO | See section 3. |
-| | One-time maintenance action | None | See section 5. Always set back to None. |
+Every input, its default, the accepted range, and what it does. `ValidInputs` refuses to start the EA when any value is outside its range.
+
+| Group | Shown as | Default | Range | What it does |
+|---|---|---:|---|---|
+| 1. Basic operation | Allow NEW trades on this chart | false | on/off | Master switch for new entries. Existing trades are always managed. |
+| | Largest lot per trade | 0 (= broker maximum) | ≥0 | Upper cap only. The lot is **sized to the risk %** (see below). |
+| 2. Account protection | Daily loss limit, % of starting equity | **5.0** | >0–100 | Stops new entries for the rest of the broker day. |
+| | Risk per trade, % of starting equity | **2.0** | >0–2 (hard cap, D12), and ≤ daily limit | The lot is the largest broker-step lot whose stop loss plus cost allowance fits this %. It is never rounded up. Enabling more strategies does not add risk (D12). |
+| | Maximum margin this chart may use, % | 30 | >0–100 | |
+| | I have checked this symbol's commission and fees | false | on/off | Entries are blocked until this is ON. |
+| | Commission + fees per 1.00 lot | **6.0** | ≥0 | Account currency, round turn. Tickmill Raw: $3/side = 6 USD (EURUSD and XAUUSD). Use 0 on a Classic account. Added to every trade's risk and lot sizing. |
+| 3. Trading limits | Skip new trades when spread is wider than (ticks) | 12 | >0–1000 | Applies to every strategy. The STR-03/04/05 modules also have a fixed research cap of 12 (EURUSD) or 60 (XAUUSD) ticks; the tighter of the two applies. |
+| | Close any trade after this many seconds | 60 | 1–86400 | A strategy's own hold limit can be shorter, never longer. |
+| 4. Strategy selection | STR-01 tick momentum | **false** | on/off | Each strategy is independent and **off by default**. None has passed research (D13). |
+| | STR-02 pullback then continuation | **false** | on/off | |
+| | STR-03 quiet-market breakout | **false** | on/off | |
+| | STR-04 measured pullback continuation | **false** | on/off | |
+| | STR-05 shock fade | **false** | on/off | |
+| 5. Strategy-specific settings | STR-01/STR-02 stop-loss (ticks) | 0 | ≥0 | 0 = automatic: EURUSD 10, XAUUSD 100 trade ticks. STR-03/04/05 set their own stops from the research rules. |
+| | STR-01/STR-02 start trailing after (ticks) | 12 | ≥0 | |
+| | STR-01/STR-02 trailing distance (ticks) | 8 | >0 | |
+| | STR-01/STR-02 exit early on sharp reversal | true | on/off | |
+| 6. Trading sessions | STR-01 … STR-05 may open trades during | Research windows | preset list | Per-strategy session preset (below). It affects **new entries only**; stops, trailing and closes run at any time. |
+| | Open trades on Tuesday–Thursday only | true | on/off | Tue–Thu is the primary research cohort. Mon/Fri were tested for robustness only. |
+| | Avoid US news times | true | on/off | No new trades from 10 min before to 10 min after 08:30 and 10:00 New York time on weekdays, or around 14:00 New York on 2026 FOMC days. |
+| 7. Identity & maintenance | Chart ID | AUTO | letters, digits, `_-` | See section 3. |
+| | One-time maintenance action | None | list | See section 6. Always set it back to None afterwards. |
+
+### Session presets
+
+All times are local exchange time. Daylight-saving time is handled per zone and per date: UK rules for London, US rules for New York, and Tokyo has none. Weekends never trade.
+
+| Preset | Window(s) |
+|---|---|
+| Research windows (default) | Any of the five windows below |
+| Tokyo | 09:00–12:00 Tokyo (00:00–03:00 UTC) |
+| London open | 08:00–11:00 London |
+| London–New York overlap | max(08:00 London, 08:00 NY) – min(17:00 London, 17:00 NY) |
+| New York open | 08:00–11:00 New York |
+| New York late morning | 11:00–14:00 New York |
+| London and New York | London open + overlap + NY open + NY late |
+| Any time | No session filter (weekend, Tue–Thu and news settings still apply) |
+
+**Broker clock and fail-safe behaviour.** The EA derives the broker's UTC offset as `TimeTradeServer() − TimeGMT()`, rounded to 30 minutes.
+- If the raw offset is more than 120 s from a half-hour step, new entries are blocked.
+- After any change in the offset (for example a DST switch), new entries are blocked for 300 s.
+- Either way, the status line shows the reason, and protective management carries on.
 
 ### Settings hidden from the Inputs page
 
@@ -68,6 +96,9 @@ These are fixed in the source's `INTERNAL` section with the same values the old 
 | Unconfirmed grace | 60 s | Engine. |
 | STR1 thresholds | lookback 12, displacement 4, persistence 0.72, velocity 4/s, gap 500 ms, horizon 3000 ms, cooldown 750 ms | Strategy research parameters, not owner settings. |
 | STR2 thresholds | lookback 12, impulse 6, persistence 0.70, velocity 3/s, pullback 2–8, resume 2, setup age 3000 ms, cooldown 1000 ms | Strategy research parameters, not owner settings. |
+| STR-03 / STR-04 / STR-05 thresholds | `CfgSTR03*`, `CfgSTR04*`, `CfgSTR05*` in source. These are the A4 DEV-selected values once phase 1 has run; until then they are first-grid values. | Strategy research parameters. They match the Python research code exactly (equivalence tests). |
+| Module cooldown | 750 ms | Strategy research parameter. |
+| Broker-offset settle time | 300 s | Clock fail-safe. |
 | Reversal exit thresholds | lookback 6, adverse 4 ticks, persistence 0.65, velocity 2/s, spread 20, gap 500 ms, horizon 2000 ms, retry 250 ms | Strategy research parameters, not owner settings. |
 | Trailing step | 2 ticks | Strategy research parameter. |
 | Trailing modify interval | 100 ms | Strategy research parameter. |

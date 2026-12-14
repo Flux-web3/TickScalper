@@ -273,3 +273,25 @@ None of these depends on how many strategies are enabled. Enabling more strategi
 - New `HardRiskCapTests` (3 tests).
 - Dual EA and E1/E2 suites pass.
 - The local CI run and native compile are recorded in the commit message.
+
+## D13 — Strategy modules STR-03/04/05, all strategies off by default, session gating (14 Dec 2026)
+
+**Direction.** The owner told us to implement every approved strategy as a real MQL5 module, whatever its backtest result. Each module is disabled by default with its own switch. Entries are gated by research sessions, and the gate is safe on DST changes and broker clock problems.
+
+**Decisions.**
+1. **All five strategies default to OFF**, including STR-01 and STR-02, which were ON before. Under A4.6.5, no strategy has passed the pre-registered research gates, so none is enabled out of the box. The owner turns each one on deliberately.
+2. **Modules.** STR-03, STR-04 and STR-05 are in `Include/TickScalperModules/`. They are written in an MQL5 subset that also compiles as C++. A g++ harness compares them exactly with the Python research implementation (`research/tests/test_mql5_equivalence.py`), on synthetic streams and on real Dukascopy ticks. They register as D10/D11 registry slots, each with its own magic number. They use the same governor admission, 2% sizing (D12), stop validation and hold cap (≤ the Inputs hold limit) as STR-01 and STR-02. Each module sees every quote and resets on the broker-day change.
+3. **Session gating** is per strategy and uses simple presets.
+   - The clock is date-aware: UK and US DST rules, checked against Python `zoneinfo` every 7 minutes over 2026–2028.
+   - It **blocks new entries only**. Stops, trailing, time exits and reconciliation never consult it.
+   - It fails closed when the broker offset is not a clean half-hour step (±120 s), and for 300 s after any offset change.
+   - Tue–Thu only and the US-news blackout are on by default.
+4. **Netting accounts** stay refused at init. This is unchanged and covered by an existing test.
+5. **STR-16** (pending-order envelope) is not part of this decision. It needs a governor change so a resting order holds a reservation, and that is recorded separately once it is implemented.
+
+**Risk effect.** None of the D12 controls changed. Open positions stay at 2 per chart, total open risk at 2× per-trade, and per-strategy risk at 1×, so enabling more strategies cannot multiply chart risk.
+
+**Evidence.**
+- `tests/test_modules_and_sessions.py`: 14 tests.
+- Equivalence and clock tests in `research/tests/`.
+- Local CI mirror: all suites pass, and the native MetaEditor compile gives 0 errors and 0 warnings.

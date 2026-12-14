@@ -44,8 +44,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
     def test_chart_local_inputs_exist_for_each_open_symbol_instance(self):
         for declaration in (
             "input bool   InpAllowNewTrades=false;",
-            "input bool   InpUseSTR1=true;",
-            "input bool   InpUseSTR2=true;",
+            "input bool   InpUseSTR1=false;",
+            "input bool   InpUseSTR2=false;",
             "input double InpMaxLotSize=0.0;",
             "input double InpRiskPerTradePercent=2.0;",
             "const int    CfgMaxEntryQuoteAgeMs=500;",

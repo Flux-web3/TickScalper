@@ -303,7 +303,8 @@ jobs:
           $dualTickBuffer = Join-Path $dualIncludeRoot "MarketData\TickBuffer.mqh"
           $dualQuoteCursor = Join-Path $dualIncludeRoot "MarketData\QuoteCursor.mqh"
           $dualTickMomentum = Join-Path $dualIncludeRoot "Strategies\TickMomentum.mqh"
-          foreach ($required in @($dualExpert,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum)) {
+          $dualModulesRoot = "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Include/TickScalperModules"
+          foreach ($required in @($dualExpert,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum,$dualModulesRoot)) {
             if (-not (Test-Path $required)) { throw "Dual-strategy DEMO EA dependency missing: $required" }
           }
           $dualExpertTarget = Join-Path $mql5Root "Experts\TickScalper"
@@ -312,13 +313,16 @@ jobs:
           $dualFeatureTarget = Join-Path $mql5Root "Include\TickScalper\Features"
           $dualMarketTarget = Join-Path $mql5Root "Include\TickScalper\MarketData"
           $dualTickStrategyTarget = Join-Path $mql5Root "Include\TickScalper\Strategies"
-          New-Item -ItemType Directory -Force $dualExpertTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,build-artifacts/DualStrategyEA | Out-Null
+          $dualModulesTarget = Join-Path $mql5Root "Include\TickScalperModules"
+          New-Item -ItemType Directory -Force $dualExpertTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,$dualModulesTarget,build-artifacts/DualStrategyEA | Out-Null
           Copy-Item $dualExpert (Join-Path $dualExpertTarget "DualStrategyDemoEA.mq5") -Force
           Copy-Item $localLicense $dualAccessTarget -Force
           Copy-Item "$dualExecutionRoot\*.mqh" $dualExecutionTarget -Force
           Copy-Item $dualFeature $dualFeatureTarget -Force
           Copy-Item $dualTickBuffer,$dualQuoteCursor $dualMarketTarget -Force
           Copy-Item $dualTickMomentum $dualTickStrategyTarget -Force
+          Copy-Item "$dualModulesRoot\*.mqh" $dualModulesTarget -Force
+          Copy-Item "$dualModulesRoot\*.mqh" build-artifacts/DualStrategyEA/ -Force
           Copy-Item $dualExpert build-artifacts/DualStrategyEA/ -Force
           Copy-Item $localLicense,"$dualExecutionRoot\*.mqh",$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum build-artifacts/DualStrategyEA/ -Force
           Copy-Item "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/README.md","src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md" build-artifacts/DualStrategyEA/ -Force

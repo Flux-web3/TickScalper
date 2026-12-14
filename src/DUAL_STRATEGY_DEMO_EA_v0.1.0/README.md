@@ -6,32 +6,34 @@ Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Eve
 
 - **STR1 — tick momentum (impulse continuation).** On each new Bid/Ask quote it measures, over the last 12 quote changes, net displacement (≥ 4 trade ticks), directional persistence (≥ 0.72), velocity (≥ 4 ticks/s), spread, inter-tick gap (≤ 500 ms) and horizon (≤ 3 s). A signal is only acted on if it belongs to the newest quote. Cooldown 750 ms.
 - **STR2 — pullback then continuation.** A state machine: an impulse (≥ 6 ticks, persistence ≥ 0.70, ≥ 3 ticks/s) arms a setup; price must pull back 2–8 ticks, then resume 2 ticks in the impulse direction within 3 s. A pullback deeper than 8 ticks or an expired setup resets it. Cooldown 1000 ms.
+- **STR-03 quiet-market breakout, STR-04 measured pullback continuation, STR-05 shock fade.** These are research modules in `MQL5/Include/TickScalperModules/`. Their stops and targets come from the research rules, and they match the Python research code exactly (see `research/tests/test_mql5_equivalence.py`). They use the same per-trade risk sizing and governor admission as STR1/STR2.
+
+**Every strategy is OFF by default (D13).** None has passed the pre-registered research gates. Each has its own switch and its own session preset.
 
 Ticks are recovered with `CopyTicksRange(COPY_TICKS_ALL)` and a duplicate-safe millisecond cursor, because MT5 can coalesce `OnTick` events. If history, ordering or cursor state is uncertain, new entries fail closed. This is retail MT5 tick scalping, not colocated HFT.
 
-Each strategy can hold at most **one position per chart**. Entries use the fixed lot you set; a lot that breaches broker volume rules or the risk limit is **blocked, never resized**. Every entry carries a broker-side stop-loss and **no take-profit**. Exits: trailing stop, tick-reversal exit, opposite signal, maximum hold time, and the server stop-loss.
+Each strategy can hold at most **one position per chart**, and the chart holds at most two. The lot is **sized down to the risk %** (largest broker step that fits). It is never rounded up; if even the minimum lot does not fit, the entry is skipped. Every entry carries a broker-side stop-loss.
+- STR1/STR2 send no take-profit and exit by trailing stop, tick-reversal exit, opposite signal, maximum hold time or the server stop-loss.
+- STR-03/04/05 send their research stop and take-profit, plus the maximum hold time.
 
 ## Inputs (what the owner sees)
 
-| # | Shown as | Default | Allowed | Notes |
-|---|---|---:|---|---|
-| 1 | Allow NEW trades on this chart | false | on/off | Existing trades are always managed |
-| 2 | Use strategy STR1 - tick momentum | true | on/off | |
-| 3 | Use strategy STR2 - pullback then continuation | true | on/off | |
-| 4 | Largest lot per trade | 0 (= broker maximum) | ≥ 0 | Upper cap; the lot is sized to the risk % |
-| 5 | Daily loss limit, % of this chart's starting equity | **5.0** | >0 to 100 | Blocks new entries only |
-| 6 | Risk per trade, % of starting equity | **2.0** (editable) | >0 to 2 (hard cap), ≤ daily limit | Lot = largest broker step with stop loss + costs ≤ this %; also limited by margin; skipped if even the minimum lot is too risky |
-| 7 | Maximum margin this chart may use, % of starting equity | 30 | >0 to 100 | Also capped by real account free margin |
-| 8 | I have checked this symbol's commission and fees | false | on/off | Entries blocked until ON |
-| 9 | Commission + fees per 1.00 lot, round turn | 6.0 (Tickmill Raw) | ≥ 0 | Added to per-trade risk and lot sizing |
-| 10 | Skip new trades when spread is wider than (ticks) | 12 | >0 to 1000 | Single spread control for both strategies |
-| 11 | Close any trade after this many seconds | 60 | 1 to 86400 | Failsafe time exit |
-| 12 | Stop-loss distance in price ticks | 0 (auto) | ≥ 0 | 0 = EURUSD 10 / XAUUSD 100 trade ticks |
-| 13 | Start trailing after this profit (ticks) | 12 | > 0 | |
-| 14 | Trailing distance (ticks) | 8 | > 0 | Stop only ever tightens |
-| 15 | Exit early when price reverses sharply | true | on/off | |
-| 16 | Chart ID | AUTO | AUTO or 3–48 of `A-Z a-z 0-9 _ - .` | AUTO = one instance per symbol |
-| 17 | One-time maintenance action | None | list | Set back to None afterwards |
+The Inputs page has seven groups:
+1. Basic operation
+2. Account protection
+3. Trading limits
+4. Strategy selection
+5. Strategy-specific settings
+6. Trading sessions
+7. Chart identity and maintenance
+
+The **owner guide, section 2** gives every input's default, range and meaning, plus the session presets.
+
+Key points:
+- **Risk per trade** defaults to 2% and is capped at 2% (D12).
+- **Daily loss limit** defaults to 5%.
+- **All strategies are off.**
+- **Sessions** apply to new entries only, and the default is Tue–Thu only, avoiding US news times.
 
 "Ticks" are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips. Old `.set` preset files from v0.1.x/v1.0.0 **do not apply**: every input was renamed or regrouped.
 

@@ -17,10 +17,10 @@ ADAPTER = EXEC / "STR1_ExecutionAdapter.mqh"
 FEATURES = REPO / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" / "TickScalper" / "Features" / "FeatureEngine.mqh"
 
 # Exact, ordered list of owner-visible inputs: (type, name, default).
+# Inputs page (D13): six owner groups plus chart identity/maintenance. Every
+# strategy is OFF by default (A4.6 step 5: none has passed research).
 EXPECTED_INPUTS = [
     ("bool", "InpAllowNewTrades", "false"),
-    ("bool", "InpUseSTR1", "true"),
-    ("bool", "InpUseSTR2", "true"),
     ("double", "InpMaxLotSize", "0.0"),
     ("double", "InpDailyLossLimitPercent", "5.0"),
     ("double", "InpRiskPerTradePercent", "2.0"),
@@ -29,10 +29,22 @@ EXPECTED_INPUTS = [
     ("double", "InpCostAllowancePerLot", "6.0"),
     ("double", "InpMaxSpreadTicks", "12.0"),
     ("int", "InpMaxHoldSeconds", "60"),
+    ("bool", "InpUseSTR1", "false"),
+    ("bool", "InpUseSTR2", "false"),
+    ("bool", "InpUseSTR03", "false"),
+    ("bool", "InpUseSTR04", "false"),
+    ("bool", "InpUseSTR05", "false"),
     ("double", "InpStopLossTicks", "0.0"),
     ("double", "InpTrailStartTicks", "12.0"),
     ("double", "InpTrailDistanceTicks", "8.0"),
     ("bool", "InpExitOnReversal", "true"),
+    ("ENUM_TS_SESSION_PRESET", "InpSessionsSTR1", "TS_SESS_RESEARCH_WINDOWS"),
+    ("ENUM_TS_SESSION_PRESET", "InpSessionsSTR2", "TS_SESS_RESEARCH_WINDOWS"),
+    ("ENUM_TS_SESSION_PRESET", "InpSessionsSTR03", "TS_SESS_RESEARCH_WINDOWS"),
+    ("ENUM_TS_SESSION_PRESET", "InpSessionsSTR04", "TS_SESS_RESEARCH_WINDOWS"),
+    ("ENUM_TS_SESSION_PRESET", "InpSessionsSTR05", "TS_SESS_RESEARCH_WINDOWS"),
+    ("bool", "InpTuesdayToThursdayOnly", "true"),
+    ("bool", "InpAvoidUSNewsTimes", "true"),
     ("string", "InpChartId", '"AUTO"'),
     ("ENUM_TS_MAINTENANCE_ACTION", "InpMaintenanceAction", "TS_MAINT_NONE"),
 ]
@@ -40,9 +52,11 @@ EXPECTED_INPUTS = [
 EXPECTED_GROUPS = [
     "1. Basic operation (Tickmill DEMO only)",
     "2. Account protection (this chart only)",
-    "3. Trade limits",
-    "4. Exits",
-    "5. Chart identity and one-time maintenance",
+    "3. Trading limits",
+    "4. Strategy selection (each strategy is independent; none has passed research yet)",
+    "5. Strategy-specific settings",
+    "6. Trading sessions (new trades only; open trades are always managed)",
+    "7. Chart identity and one-time maintenance",
 ]
 
 REMOVED_INPUTS = [

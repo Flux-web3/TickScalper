@@ -16,6 +16,7 @@ cp "$REPO/src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Experts/DualStrategyDemoEA.mq5" 
 cp "$REPO/src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/STR1/Access/STR1_LocalLicense.mqh" "$ROOT/Include/STR1/Access/"
 cp "$REPO"/src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution/*.mqh "$ROOT/Include/STR1/Execution/"
 cp -r "$REPO"/src/STR1_INTEGRATED_DEMO_EA_v0.1.0/MQL5/Include/TickScalper/* "$ROOT/Include/TickScalper/"
+mkdir -p "$ROOT/Include/TickScalperModules" && cp "$REPO"/src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Include/TickScalperModules/*.mqh "$ROOT/Include/TickScalperModules/"
 for p in "$REPO"/src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Scripts/*.mq5; do [ -f "$p" ] && cp "$p" "$ROOT/Scripts/"; done
 compile() { # $1 = path relative to MQL5 root (backslashes)
   local rel="$1" base="${1%.mq5}"
