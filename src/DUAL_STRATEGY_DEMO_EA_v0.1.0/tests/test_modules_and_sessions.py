@@ -16,17 +16,17 @@ def section(text, start, end):
 
 class ModuleRegistryTests(unittest.TestCase):
     def test_modules_are_included_and_registered_in_fixed_order(self):
-        for f in ("TSM_Str03.mqh", "TSM_Str04.mqh", "TSM_Str05.mqh", "TSM_SessionClock.mqh"):
+        for f in ("TSM_Str03.mqh", "TSM_Str04.mqh", "TSM_Str05.mqh", "TSM_Str16.mqh", "TSM_SessionClock.mqh"):
             self.assertIn(f"#include <TickScalperModules/{f}>", EA)
             self.assertTrue((MOD / f).exists(), f)
         reg = section(EA, "bool RegisterStrategySlots", "bool TsmAddQuote")
         ids = re.findall(r'ConfigureSlot\((\d),"(STR\d\d)"', reg)
-        self.assertEqual(sorted(set(ids)), [("0", "STR03"), ("1", "STR04"), ("2", "STR05")])
-        self.assertIn("ArrayResize(g_slots,3);", reg)
+        self.assertEqual(sorted(set(ids)), [("0", "STR03"), ("1", "STR04"), ("2", "STR05"), ("3", "STR16")])
+        self.assertIn("ArrayResize(g_slots,4);", reg)
         self.assertIn("g_slots[k].magic=RegistryMagic(magic_suffix,k+1);", reg)
 
     def test_every_strategy_is_off_by_default(self):
-        for name in ("InpUseSTR1", "InpUseSTR2", "InpUseSTR03", "InpUseSTR04", "InpUseSTR05"):
+        for name in ("InpUseSTR1", "InpUseSTR2", "InpUseSTR03", "InpUseSTR04", "InpUseSTR05", "InpUseSTR16"):
             self.assertRegex(EA, rf"input bool\s+{name}=false;")
         self.assertRegex(EA, r"input bool\s+InpAllowNewTrades=false;")
 
@@ -96,7 +96,8 @@ class SessionGatingTests(unittest.TestCase):
     def test_each_strategy_has_its_own_session_preset(self):
         pf = section(EA, "ENUM_TS_SESSION_PRESET SessionPresetFor", "string SessionMaskText")
         for sid, inp in (("STR1", "InpSessionsSTR1"), ("STR2", "InpSessionsSTR2"), ("STR03", "InpSessionsSTR03"),
-                         ("STR04", "InpSessionsSTR04"), ("STR05", "InpSessionsSTR05")):
+                         ("STR04", "InpSessionsSTR04"), ("STR05", "InpSessionsSTR05"),
+                         ("STR16", "InpSessionsSTR16")):
             self.assertIn(f'if(strategy_id=="{sid}") return({inp});', pf)
 
     def test_weekday_and_news_options(self):

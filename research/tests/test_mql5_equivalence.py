@@ -1,4 +1,4 @@
-"""Python <-> MQL5 equivalence for the registry modules (STR-03, STR-04N, STR-05).
+"""Python <-> MQL5 equivalence for the registry modules (STR-03, STR-04N, STR-05, STR-16 setups).
 
 The MQL5 module sources in src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Include/
 TickScalperModules are written in the subset of MQL5 that is also C++. This
@@ -175,6 +175,38 @@ class Mql5EquivalenceTests(unittest.TestCase):
         for s, tk in self.streams.items():
             self.assertGreater(self.run_family(tk, self.csv[s], "STR05_SNAP"), 10, f"{s}: too few signals to test")  # noqa: E501
 
+    def run_str16(self, tk, csv):
+        """Every STR16_ENV / STR16_MA grid config: per-quote setup direction and
+        spread-gate flag equal exactly; bands equal to 1e-12 relative."""
+        sym = tk.symbol
+        tick = TRADE_TICK[sym]
+        setups = 0
+        for fam in ("STR16_ENV", "STR16_MA"):
+            for p in C.GRID[fam]:
+                period = p.get("period", 5); bands = p.get("bands", "ENV"); tf = p.get("tf_min", 1)
+                st, g, lo, up = C.str16_setup(tk, p["filt"], p["gate"], p["dev"], period, bands, tf)
+                params = (period, p["dev"], 1 if bands == "LWMA" else 0, tf, p["filt"],
+                          -1.0 if p["gate"] is None else p["gate"])
+                with open(csv) as f:
+                    r = subprocess.run([str(self.exe), "STR16", repr(tick), *map(str, params)], stdin=f,
+                                       capture_output=True, text=True, check=True)
+                rows = [line.split(",") for line in r.stdout.split()]
+                self.assertEqual(len(rows), len(tk))
+                a = np.array(rows, dtype=np.float64)
+                label = f"{sym} {fam} {p}"
+                self.assertEqual(np.flatnonzero(a[:, 0] != st)[:5].tolist(), [], f"{label}: setups differ")
+                self.assertEqual(np.flatnonzero(a[:, 1].astype(bool) != g)[:5].tolist(), [], f"{label}: gate")
+                self.assertTrue(np.array_equal(np.isnan(a[:, 2]), ~np.isfinite(lo)), f"{label}: band validity")
+                ok = np.isfinite(lo)
+                np.testing.assert_allclose(a[ok, 2], lo[ok], rtol=1e-12, err_msg=f"{label}: lower")
+                np.testing.assert_allclose(a[ok, 3], up[ok], rtol=1e-12, err_msg=f"{label}: upper")
+                setups += int(np.count_nonzero(st))
+        return setups
+
+    def test_str16_setups_match_research(self):
+        for s, tk in self.streams.items():
+            self.assertGreater(self.run_str16(tk, self.csv[s]), 10, f"{s}: too few STR-16 setups to test")
+
     def test_session_clock_matches_zoneinfo(self):
         """Every 7 minutes from 2026-01-01 to 2028-12-31 (all UK/US DST
         transitions of three years, incl. the US-only DST weeks): the MQL5
@@ -210,7 +242,8 @@ class Mql5EquivalenceTests(unittest.TestCase):
         n = 0
         for fam in ("STR03_BRK", "STR04_NORM", "STR05_SNAP"):
             n += self.run_family(tk, os.environ["TSM_EQUIV_TICKS"], fam)
-        print(f"real-tick equivalence: {n} signals matched")
+        n16 = self.run_str16(tk, os.environ["TSM_EQUIV_TICKS"])
+        print(f"real-tick equivalence: {n} signals and {n16} STR-16 setup quotes matched")
 
 
 if __name__ == "__main__":

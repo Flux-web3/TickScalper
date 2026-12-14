@@ -8,12 +8,14 @@
 #include "TSM_Str03.mqh"
 #include "TSM_Str04.mqh"
 #include "TSM_Str05.mqh"
+#include "TSM_Str16.mqh"
 #include "TSM_SessionClock.mqh"
 
 static CTsmHistory g_h;
 static CTsmStr03 g_s3;
 static CTsmStr04 g_s4;
 static CTsmStr05 g_s5;
+static CTsmStr16 g_s16;
 
 int main(int argc, char **argv) {
   if (argc >= 2 && !std::strcmp(argv[1], "CLOCK")) {   // utc_ms per line -> mask,blackout,weekday
@@ -23,6 +25,20 @@ int main(int argc, char **argv) {
     return 0;
   }
   if (argc < 4) { std::fprintf(stderr, "usage: driver module tick params...\n"); return 2; }
+  if (!std::strcmp(argv[1], "STR16")) {   // params: period dev lwma tf_min filt gate -> setup,gate,lower,upper per quote
+    double tk = std::atof(argv[2]);
+    g_s16.Configure(std::atoi(argv[3]), std::atof(argv[4]), std::atoi(argv[5]) != 0, std::atoi(argv[6]),
+                    std::atof(argv[7]), std::atof(argv[8]));
+    g_s16.ResetState(tk);
+    long t; double bid, ask; long day;
+    while (std::scanf("%ld,%lf,%lf,%ld", &t, &bid, &ask, &day) == 4) {
+      bool g = false;
+      int d = g_s16.OnQuote(t, bid, ask, day, g);
+      if (g_s16.m_bands_valid) std::printf("%d,%d,%.17g,%.17g\n", d, g ? 1 : 0, g_s16.m_lower, g_s16.m_upper);
+      else std::printf("%d,%d,nan,nan\n", d, g ? 1 : 0);
+    }
+    return 0;
+  }
   const char *mod = argv[1];
   double tick = std::atof(argv[2]);
   auto P = [&](int k) { return std::atof(argv[3 + k]); };

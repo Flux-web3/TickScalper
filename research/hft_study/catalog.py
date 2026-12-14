@@ -396,12 +396,11 @@ def lwma_bands(tk: Ticks, period: int, tf_min: int = 1):
     return lower, upper, fh - fl
 
 
-def run_str16(tk: Ticks, ex: Execution, filt: float, sl: float, limit: float, dist: float,
-              gate: float | None, dev: float, mode: str, spread_cap: float,
-              period: int = 5, bands: str = "ENV", tf_min: int = 1,
-              allowed: np.ndarray | None = None) -> Trades:
-    """bands='ENV': public v1.2 Envelope bands (SMA period, dev %) on M1.
-    bands='LWMA': owner .set (HFT_2) hypothesis - LWMA(period) of bar LOW/HIGH on tf_min bars."""
+def str16_setup(tk: Ticks, filt: float, gate: float | None, dev: float, period: int = 5,
+                bands: str = "ENV", tf_min: int = 1):
+    """Per-quote STR-16 setup direction (+1 buy stop, -1 sell stop), spread-gate
+    flag and the bands (lower, upper). Mirrored exactly by the MQL5 module
+    TSM_Str16.mqh (tests/test_mql5_equivalence.py)."""
     tick = TRADE_TICK[tk.symbol]
     if bands == "ENV":
         lower, upper, rng = m1_envelope(tk, period, dev)
@@ -420,6 +419,17 @@ def run_str16(tk: Ticks, ex: Execution, filt: float, sl: float, limit: float, di
         k = np.arange(len(spd)); lo = np.maximum(0, k - 29)
         avg = (c[k + 1] - c[lo]) / (k + 1 - lo)
         gate_ok = avg + COMMISSION_TICKS * tick <= gate * tick + 1e-12
+    return setup, gate_ok, lower, upper
+
+
+def run_str16(tk: Ticks, ex: Execution, filt: float, sl: float, limit: float, dist: float,
+              gate: float | None, dev: float, mode: str, spread_cap: float,
+              period: int = 5, bands: str = "ENV", tf_min: int = 1,
+              allowed: np.ndarray | None = None) -> Trades:
+    """bands='ENV': public v1.2 Envelope bands (SMA period, dev %) on M1.
+    bands='LWMA': owner .set (HFT_2) hypothesis - LWMA(period) of bar LOW/HIGH on tf_min bars."""
+    tick = TRADE_TICK[tk.symbol]
+    setup, gate_ok, _, _ = str16_setup(tk, filt, gate, dev, period, bands, tf_min)
     hard = mode == "HARD"
     rules = ExitRules(sl_ticks=sl, trail_dist_ticks=dist, trail_always=True, trail_lag_ms=ex.latency_ms,
                       max_hold_ms=60_000 if hard else 1_800_000)

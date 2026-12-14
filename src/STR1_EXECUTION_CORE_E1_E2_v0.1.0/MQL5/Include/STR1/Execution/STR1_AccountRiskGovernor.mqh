@@ -25,6 +25,11 @@ private:
    string m_admission_data_path;
    bool   m_initialized;
    bool   m_persistent_halt;
+   // D14 pending-stop support. Set only for the duration of one call by the
+   // public pending wrappers below; 0 means the ordinary market-order path.
+   double m_pending_entry;
+   double m_pending_fill_reference;
+   double m_pending_fill_stop;
 
    // 64-bit non-cryptographic FNV-style hash. Used for file partitioning
    // and configuration identity only; it is not an authentication primitive.
@@ -857,6 +862,82 @@ private:
       return -1;
      }
 
+   // D14: risk of a resting stop order at its own order price, including the
+   // policy cost reserves, must fit the reservation that admitted it.
+   bool PendingStopRiskFits(const STR1_Reservation &row,const STR1_RiskPolicy &policy,
+                            const ENUM_ORDER_TYPE type,const double price,
+                            const double stop,const double volume,string &reason)
+     {
+      reason="";
+      if(type!=ORDER_TYPE_BUY_STOP && type!=ORDER_TYPE_SELL_STOP)
+        { reason="PENDING_ORDER_IS_NOT_A_STOP_ORDER"; return false; }
+      if(!MathIsValidNumber(price) || !MathIsValidNumber(stop) || !MathIsValidNumber(volume) ||
+         price<=0.0 || stop<=0.0 || volume<=0.0)
+        { reason="PENDING_ORDER_PRICE_STOP_OR_VOLUME_INVALID"; return false; }
+      if(volume>row.approved_volume+0.00000001)
+        { reason="PENDING_ORDER_VOLUME_EXCEEDS_RESERVATION"; return false; }
+      ENUM_ORDER_TYPE side=(type==ORDER_TYPE_BUY_STOP?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
+      double risk=0.0;
+      string calc_reason="";
+      if(!CalculateStopRisk(side,row.symbol,volume,price,stop,risk,calc_reason))
+        { reason="PENDING_ORDER_STOP_RISK_UNCOMPUTABLE_"+calc_reason; return false; }
+      double costs=(policy.commission_reserve_per_lot+policy.swap_reserve_per_lot+
+                    policy.slippage_reserve_per_lot+policy.other_fee_reserve_per_lot)*volume;
+      if(risk+costs>row.risk_currency+0.01 || risk+costs>policy.max_trade_risk_currency+0.01)
+        { reason="PENDING_ORDER_RISK_EXCEEDS_RESERVATION"; return false; }
+      return true;
+     }
+
+   bool HasLivePositionFor(const string symbol,const ulong magic,bool &found,string &reason)
+     {
+      found=false;
+      reason="";
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         if(PositionGetTicket(p)==0) { reason="POSITION_ENUMERATION_FAILED"; return false; }
+         if(PositionGetString(POSITION_SYMBOL)==symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==magic)
+            found=true;
+        }
+      return true;
+     }
+
+   // D14: a currently SELECTED instance order is acceptable exposure only when
+   // it is a protected stop order owned by exactly one SUBMITTED/UNKNOWN
+   // reservation (same symbol and magic, no position yet) whose risk it fits.
+   // The reservation itself carries the risk, margin and position count.
+   bool SelectedOrderIsCoveredRestingStop(STR1_Reservation &rows[],const STR1_RiskPolicy &policy,
+                                          string &reason)
+     {
+      reason="";
+      string symbol=OrderGetString(ORDER_SYMBOL);
+      ulong magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+      ENUM_ORDER_TYPE type=(ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE);
+      double price=OrderGetDouble(ORDER_PRICE_OPEN);
+      double stop=OrderGetDouble(ORDER_SL);
+      double volume=OrderGetDouble(ORDER_VOLUME_CURRENT);
+      int index=-1;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         if(rows[i].state==STR1_RESERVATION_RELEASED ||
+            rows[i].symbol!=symbol || rows[i].magic_number!=magic)
+            continue;
+         if(index>=0) { reason="MULTIPLE_RESERVATIONS_FOR_RESTING_ORDER"; return false; }
+         index=i;
+        }
+      if(index<0) { reason="RESTING_ORDER_HAS_NO_RESERVATION"; return false; }
+      if((rows[index].state!=STR1_RESERVATION_SUBMITTED &&
+          rows[index].state!=STR1_RESERVATION_UNKNOWN) ||
+         rows[index].position_identifier!=0)
+        { reason="RESTING_ORDER_RESERVATION_STATE_INVALID"; return false; }
+      if(rows[index].risk_policy_fingerprint!=PolicyFingerprint(policy))
+        { reason="RESTING_ORDER_POLICY_CHANGED"; return false; }
+      bool live=false;
+      if(!HasLivePositionFor(symbol,magic,live,reason)) return false;
+      if(live) { reason="RESTING_ORDER_WITH_LIVE_POSITION_PARTIAL_FILL"; return false; }
+      return PendingStopRiskFits(rows[index],policy,type,price,stop,volume,reason);
+     }
+
    bool MeasureAccountExposure(STR1_Reservation &rows[],const STR1_RiskPolicy &policy,
                                const int max_quote_age_seconds,
                                const string proposed_symbol,const string proposed_strategy,
@@ -893,8 +974,14 @@ private:
            }
          if(IsPolicyMagic(policy,(ulong)OrderGetInteger(ORDER_MAGIC)))
            {
-            reason="INSTANCE_PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION";
-            return false;
+            // D14: a covered resting stop is counted through its reservation
+            // (below). Any other instance order still blocks new entries.
+            string cover_reason="";
+            if(!SelectedOrderIsCoveredRestingStop(rows,policy,cover_reason))
+              {
+               reason="INSTANCE_PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION "+cover_reason;
+               return false;
+              }
            }
         }
 
@@ -1769,6 +1856,9 @@ public:
       m_policy_path="";
       m_initialized=false;
       m_persistent_halt=false;
+      m_pending_entry=0.0;
+      m_pending_fill_reference=0.0;
+      m_pending_fill_stop=0.0;
      }
 
    bool Init(string &reason)
@@ -2793,6 +2883,28 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+      if(m_pending_entry>0.0)
+        {
+         // D14 stop order: the order price must be beyond the market by at
+         // least the broker stops level, and the stop beyond the order price.
+         double pe=m_pending_entry;
+         bool side_ok=(intent.side==STR1_SIDE_BUY ?
+                       (pe>tick.ask && intent.stop_loss_price<pe) :
+                       (pe<tick.bid && intent.stop_loss_price>pe));
+         double level_points=(intent.side==STR1_SIDE_BUY ? pe-tick.ask : tick.bid-pe)/point;
+         double pending_stop_points=MathAbs(pe-intent.stop_loss_price)/point;
+         if(!MathIsValidNumber(pe) || !side_ok ||
+            !MathIsValidNumber(level_points) || level_points<(double)minimum_stop ||
+            !MathIsValidNumber(pending_stop_points) ||
+            pending_stop_points<(double)minimum_stop+1.0)
+           {
+            reason="PENDING_STOP_LEVEL_OR_STOP_INVALID";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
 
       double equity=AccountInfoDouble(ACCOUNT_EQUITY);
       if(!MathIsValidNumber(equity) || !MathIsValidNumber(margin_used) ||
@@ -2835,7 +2947,9 @@ public:
         }
 
       ENUM_ORDER_TYPE order_type=(intent.side==STR1_SIDE_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
-      double entry=(intent.side==STR1_SIDE_BUY?tick.ask:tick.bid);
+      // D14: a stop order is sized and margined at its own (worse) order price.
+      double entry=(m_pending_entry>0.0 ? m_pending_entry :
+                    (intent.side==STR1_SIDE_BUY?tick.ask:tick.bid));
       double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
       double volume_max=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MAX);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
@@ -2988,6 +3102,193 @@ public:
    bool MarkSubmitted(const string intent_id,string &reason)
      {
       return AppendStateEvent("SUBMITTED",intent_id,0,reason);
+     }
+
+   // ------------------------------------------------------------- D14 pending stops
+   // Admission for a buy-stop/sell-stop: identical to EvaluateAndReserve, but
+   // the lot is sized, risked and margined at the order price. The reservation
+   // stays active (SUBMITTED) while the order rests, so the resting order
+   // counts toward this chart's risk, margin and position limits.
+   bool EvaluateAndReservePendingStop(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
+                                      const double order_price,
+                                      STR1_RiskDecision &decision,string &reason)
+     {
+      if(!MathIsValidNumber(order_price) || order_price<=0.0)
+        {
+         STR1_ClearRiskDecision(decision);
+         decision.reason_code=STR1_RISK_INVALID_INTENT;
+         reason="PENDING_STOP_ORDER_PRICE_INVALID";
+         decision.reason=reason;
+         return false;
+        }
+      m_pending_entry=order_price;
+      bool ok=EvaluateAndReserve(intent,policy,decision,reason);
+      m_pending_entry=0.0;
+      return ok;
+     }
+
+   // Read-only check of a proposed stop-order price/stop/volume against the
+   // active reservation. Used before every placement and modification.
+   bool CheckPendingStopRisk(const string intent_id,const STR1_RiskPolicy &policy,
+                             const ENUM_ORDER_TYPE type,const double price,
+                             const double stop,const double volume,string &reason)
+     {
+      reason="";
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent_id);
+      bool ok=(index>=0 &&
+               (rows[index].state==STR1_RESERVATION_RESERVED ||
+                rows[index].state==STR1_RESERVATION_SUBMITTED ||
+                rows[index].state==STR1_RESERVATION_UNKNOWN) &&
+               rows[index].position_identifier==0);
+      if(!ok)
+         reason="PENDING_STOP_RESERVATION_NOT_ACTIVE";
+      else if(rows[index].risk_policy_fingerprint!=PolicyFingerprint(policy))
+        { ok=false; reason="PENDING_STOP_POLICY_CHANGED"; }
+      else
+         ok=PendingStopRiskFits(rows[index],policy,type,price,stop,volume,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   // Read-only check of the LIVE broker order after placement/modification.
+   bool ValidateRestingPendingOrder(const string intent_id,const STR1_RiskPolicy &policy,
+                                    const ulong order_ticket,string &reason)
+     {
+      reason="";
+      if(order_ticket==0 || !OrderSelect(order_ticket))
+        { reason="RESTING_ORDER_NOT_LIVE"; return false; }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent_id);
+      bool ok=(index>=0 && OrderSelect(order_ticket) &&
+               OrderGetString(ORDER_SYMBOL)==rows[index].symbol &&
+               (ulong)OrderGetInteger(ORDER_MAGIC)==rows[index].magic_number);
+      if(!ok)
+         reason="RESTING_ORDER_DOES_NOT_MATCH_RESERVATION";
+      else
+         ok=SelectedOrderIsCoveredRestingStop(rows,policy,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   // Release a stop-order reservation only when broker history PROVES the
+   // order ended without any fill: not live, history state cancelled/expired/
+   // rejected with unchanged volume, no deal for that order, no live position.
+   bool ReleasePendingNoFill(const string intent_id,const ulong order_ticket,string &reason)
+     {
+      reason="";
+      if(order_ticket==0) { reason="PENDING_NO_FILL_ORDER_TICKET_MISSING"; return false; }
+      if(OrderSelect(order_ticket)) { reason="PENDING_ORDER_STILL_LIVE"; return false; }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent_id);
+      if(index<0 ||
+         (rows[index].state!=STR1_RESERVATION_SUBMITTED &&
+          rows[index].state!=STR1_RESERVATION_UNKNOWN) ||
+         rows[index].position_identifier!=0)
+        {
+         reason="PENDING_NO_FILL_RESERVATION_STATE_INVALID";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      if(HasMatchingPositionOrOrder(row.symbol,row.magic_number))
+        {
+         reason="CANNOT_RELEASE_WHILE_MATCHING_POSITION_OR_ORDER_EXISTS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0 || !HistorySelect(row.created_at-2,now+86400) ||
+         !HistoryOrderSelect(order_ticket))
+        {
+         reason="PENDING_NO_FILL_ORDER_HISTORY_UNAVAILABLE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      ENUM_ORDER_STATE state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(order_ticket,ORDER_STATE);
+      double initial_volume=HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_INITIAL);
+      double current_volume=HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_CURRENT);
+      bool no_fill=((state==ORDER_STATE_CANCELED || state==ORDER_STATE_EXPIRED ||
+                     state==ORDER_STATE_REJECTED) &&
+                    HistoryOrderGetString(order_ticket,ORDER_SYMBOL)==row.symbol &&
+                    (ulong)HistoryOrderGetInteger(order_ticket,ORDER_MAGIC)==row.magic_number &&
+                    MathIsValidNumber(initial_volume) && MathIsValidNumber(current_volume) &&
+                    initial_volume>0.0 && MathAbs(initial_volume-current_volume)<=0.00000001);
+      if(!no_fill)
+        {
+         reason="PENDING_ORDER_HISTORY_DOES_NOT_PROVE_NO_FILL";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      for(int d=0;d<HistoryDealsTotal();d++)
+        {
+         ulong deal=HistoryDealGetTicket(d);
+         if(deal==0)
+           {
+            reason="PENDING_NO_FILL_DEAL_READ_FAILED";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)==order_ticket ||
+            (HistoryDealGetString(deal,DEAL_SYMBOL)==row.symbol &&
+             (ulong)HistoryDealGetInteger(deal,DEAL_MAGIC)==row.magic_number &&
+             (long)HistoryDealGetInteger(deal,DEAL_TIME_MSC)>=(long)row.created_at*1000-2000))
+           {
+            reason="PENDING_ORDER_HAS_DEAL_EVIDENCE";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
+      bool ok=AppendEvent(ledger_handle,"NO_FILL_RELEASE",row,0,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   // Post-fill validation for a stop order: the ordinary post-fill checks
+   // (volume, server SL, adverse deviation, actual risk vs reservation and
+   // chart limits, HALT on any breach), with the final order price as the
+   // deviation reference and the final order stop as the expected SL.
+   bool ValidateFilledPendingPosition(const STR1_TradeIntent &intent,
+                                      const STR1_RiskPolicy &policy,
+                                      const STR1_RiskDecision &decision,
+                                      const ulong position_id,
+                                      const double final_order_price,
+                                      const double final_order_stop,string &reason)
+     {
+      if(!MathIsValidNumber(final_order_price) || final_order_price<=0.0 ||
+         !MathIsValidNumber(final_order_stop) || final_order_stop<=0.0)
+        {
+         reason="POST_FILL_PENDING_REFERENCE_INVALID";
+         return false;
+        }
+      m_pending_fill_reference=final_order_price;
+      m_pending_fill_stop=final_order_stop;
+      bool ok=ValidateFilledPositionRisk(intent,policy,decision,position_id,reason);
+      m_pending_fill_reference=0.0;
+      m_pending_fill_stop=0.0;
+      return ok;
      }
 
    bool MarkUnknown(const string intent_id,string &reason,const ulong position_id=0)
@@ -3157,7 +3458,8 @@ public:
          live_take_profit<0.0 || tick_size<=0.0 || volume_step<=0.0 ||
          !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
          MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
-         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
+         MathAbs(live_stop-(m_pending_fill_stop>0.0 ? m_pending_fill_stop :
+                            intent.stop_loss_price))>tick_size*0.51 ||
          MathAbs(live_take_profit-intent.take_profit_price)>tick_size*0.51)
         {
          reason="POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT";
@@ -3175,7 +3477,10 @@ public:
       // reference. A fill outside the configured price-deviation allowance
       // is not silently accepted, even when its stop-risk still fits.
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      double reference_price=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
+      // D14: a stop order's reference is its final order price, not the quote
+      // at which it was first placed.
+      double reference_price=(m_pending_fill_reference>0.0 ? m_pending_fill_reference :
+                              (intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid));
       if(!MathIsValidNumber(point) || point<=0.0 ||
          !MathIsValidNumber(reference_price) || reference_price<=0.0)
         {

@@ -26,6 +26,7 @@
 #include <TickScalperModules/TSM_Str03.mqh>
 #include <TickScalperModules/TSM_Str04.mqh>
 #include <TickScalperModules/TSM_Str05.mqh>
+#include <TickScalperModules/TSM_Str16.mqh>
 #include <TickScalperModules/TSM_SessionClock.mqh>
 
 // ---------------------------------------------------------------------
@@ -49,6 +50,18 @@ enum ENUM_TS_SESSION_PRESET
    TS_SESS_NY_LATE=5,          // New York 11:00-14:00 New York time
    TS_SESS_LONDON_AND_NY=6,    // London open, overlap and New York (no Tokyo)
    TS_SESS_ANY_TIME=7          // Any time (no session limit)
+  };
+
+// STR-16 band source and bar timeframe (research grid STR16_ENV / STR16_MA).
+enum ENUM_TS_STR16_BANDS
+  {
+   TS_STR16_LWMA=0,            // LWMA(3) of bar low/high (owner set file)
+   TS_STR16_ENVELOPE=1         // Envelope: SMA(5) of bar high/low +-0.02 %
+  };
+enum ENUM_TS_STR16_TIMEFRAME
+  {
+   TS_STR16_M1=1,              // 1-minute bars
+   TS_STR16_M5=5               // 5-minute bars
   };
 
 enum ENUM_TS_MAINTENANCE_ACTION
@@ -83,12 +96,15 @@ input bool   InpUseSTR2=false;               // STR-02 pullback then continuatio
 input bool   InpUseSTR03=false;              // STR-03 quiet-market breakout
 input bool   InpUseSTR04=false;              // STR-04 measured pullback continuation
 input bool   InpUseSTR05=false;              // STR-05 shock fade
+input bool   InpUseSTR16=false;              // STR-16 band breakout with stop orders (pending orders)
 
 input group "5. Strategy-specific settings"
 input double InpStopLossTicks=0.0;           // STR-01/STR-02 stop-loss in price ticks (0 = automatic for symbol)
 input double InpTrailStartTicks=12.0;        // STR-01/STR-02 start trailing after this profit (price ticks)
 input double InpTrailDistanceTicks=8.0;      // STR-01/STR-02 trailing distance behind price (price ticks)
 input bool   InpExitOnReversal=true;         // STR-01/STR-02 exit early when price reverses sharply
+input ENUM_TS_STR16_BANDS     InpSTR16Bands=TS_STR16_LWMA;   // STR-16 bands
+input ENUM_TS_STR16_TIMEFRAME InpSTR16Timeframe=TS_STR16_M1; // STR-16 bar timeframe
 
 input group "6. Trading sessions (new trades only; open trades are always managed)"
 input ENUM_TS_SESSION_PRESET InpSessionsSTR1=TS_SESS_RESEARCH_WINDOWS;  // STR-01 may open trades during
@@ -96,6 +112,7 @@ input ENUM_TS_SESSION_PRESET InpSessionsSTR2=TS_SESS_RESEARCH_WINDOWS;  // STR-0
 input ENUM_TS_SESSION_PRESET InpSessionsSTR03=TS_SESS_RESEARCH_WINDOWS; // STR-03 may open trades during
 input ENUM_TS_SESSION_PRESET InpSessionsSTR04=TS_SESS_RESEARCH_WINDOWS; // STR-04 may open trades during
 input ENUM_TS_SESSION_PRESET InpSessionsSTR05=TS_SESS_RESEARCH_WINDOWS; // STR-05 may open trades during
+input ENUM_TS_SESSION_PRESET InpSessionsSTR16=TS_SESS_RESEARCH_WINDOWS; // STR-16 may place orders during
 input bool   InpTuesdayToThursdayOnly=true;  // Open trades on Tuesday-Thursday only (the researched days)
 input bool   InpAvoidUSNewsTimes=true;       // No new trades 10 min either side of 08:30 and 10:00 New York (and FOMC 14:00)
 
@@ -175,6 +192,24 @@ const long   CfgSTR05WindowMs=1000;
 const double CfgSTR05ShockSigma=4.0;
 const double CfgSTR05TargetFraction=0.5;
 const int    CfgSTR05HoldSeconds=10;
+// STR-16 (D14). Distances in trade ticks (both symbols, as research).
+// Owner set-file values (grid STR16_MA): filter 15, stop 5, order offset 2,
+// trailing distance 2, spread gate off, HARD mode (10 s order expiry,
+// spread cap cancel, 60 s hold). Envelope option: SMA 5, 0.02 %.
+const int    CfgSTR16LwmaPeriod=3;
+const int    CfgSTR16EnvelopePeriod=5;
+const double CfgSTR16EnvelopeDeviationPercent=0.02;
+const double CfgSTR16RangeFilterTicks=15.0;
+const double CfgSTR16StopTicks=5.0;
+const double CfgSTR16OrderOffsetTicks=2.0;
+const double CfgSTR16TrailDistanceTicks=2.0;
+const double CfgSTR16SpreadGateTicks=-1.0;          // <=0: off
+const bool   CfgSTR16HardMode=true;
+const long   CfgSTR16OrderExpiryMs=10000;           // EA cancels a resting order after this (HARD mode)
+const int    CfgSTR16BackstopExpirySeconds=120;     // server-side expiry backstop if the EA stops
+const int    CfgSTR16HoldSeconds=60;                // HARD mode hold (REF research mode: 1800 s)
+const ulong  CfgSTR16CancelRetryMs=250;
+const ulong  CfgSTR16OutcomeProofTimeoutMs=15000;   // unproven order outcome -> HALT
 // Session clock (A4.9): broker-to-UTC offset must be a whole number of
 // half-hours; after any change new entries wait this long for it to settle.
 const int    CfgBrokerOffsetSettleSeconds=300;
@@ -242,6 +277,7 @@ struct SStrategySlot
    int                max_hold_seconds;
    double             trail_start_ticks;  // <0 or distance<=0: no trailing (server SL/TP only).
    double             trail_distance_ticks;
+   bool               trail_always;       // trail from entry (may tighten below break-even; never widens)
    SStrategySignal    signal;
    SPendingTradeConfirmation pending;
    ulong              last_entry_local_ms;
@@ -262,6 +298,44 @@ CTsmHistory g_tsm_history;
 CTsmStr03   g_tsm_str03;
 CTsmStr04   g_tsm_str04;
 CTsmStr05   g_tsm_str05;
+CTsmStr16   g_tsm_str16;
+
+// STR-16 resting stop order (D14). At most one per chart. The governor
+// reservation (SUBMITTED) carries its risk, margin and position count while
+// it rests. `orphan` = adopted after restart/unknown outcome: no in-memory
+// decision, so it is only cancelled and released from broker history.
+struct SStr16Order
+  {
+   bool              active;
+   bool              orphan;
+   ulong             ticket;
+   ulong             magic;
+   int               direction;
+   double            price;
+   double            stop;
+   long              placed_quote_msc;
+   ulong             placed_local_ms;
+   long              placed_day;
+   ulong             last_modify_ms;
+   bool              cancel_requested;
+   string            cancel_reason;
+   ulong             last_cancel_ms;
+   ulong             gone_since_ms;
+   bool              partial_handled;
+   int               modifications;
+   string            intent_id;
+   STR1_TradeIntent  intent;
+   STR1_RiskPolicy   policy;
+   STR1_RiskDecision decision;
+   ulong             tick_callback_us;
+   ulong             signal_local_us;
+   ulong             submit_start_us;
+   double            spread_ticks;
+  };
+SStr16Order g_str16;
+ulong       g_str16_last_orphan_scan_ms=0;
+ulong       g_str16_last_daily_check_ms=0;
+bool        g_str16_daily_blocked=false;
 long        g_tsm_day=-1;
 long        g_tsm_last_ordinal=-1;
 
@@ -730,6 +804,14 @@ bool AnyReversalExitLatched(void)
 bool OppositeChartPositionExists(const ulong own_magic,const int direction,string &who)
   {
    who="";
+   // A resting STR-16 stop is a committed entry direction: no strategy may
+   // open against it, and STR-16 may not rest against an open position.
+   if(g_str16.active && !g_str16.orphan && own_magic!=g_str16.magic &&
+      ((g_str16.direction>0 && direction<0) || (g_str16.direction<0 && direction>0)))
+     {
+      who="STR16 resting stop order";
+      return(true);
+     }
    for(int i=0;i<PositionsTotal();i++)
      {
       ulong ticket=PositionGetTicket(i);
@@ -796,7 +878,7 @@ void UpdateTrailingStopsForModules(void)
    for(int k=0;k<ArraySize(g_slots);k++)
       TryUpdateTrailingStop(g_slots[k].id,g_slots[k].magic,g_slots[k].last_trail_attempt_ms,
                             g_slots[k].trailing_error,g_slots[k].trail_start_ticks,
-                            g_slots[k].trail_distance_ticks);
+                            g_slots[k].trail_distance_ticks,g_slots[k].trail_always);
   }
 
 double ModuleScale(void)
@@ -819,6 +901,7 @@ void ConfigureSlot(const int k,const string id,const string title,const bool ena
    g_slots[k].max_hold_seconds=MathMin(hold_seconds,InpMaxHoldSeconds);
    g_slots[k].trail_start_ticks=trail_start;
    g_slots[k].trail_distance_ticks=trail_distance;
+   g_slots[k].trail_always=false;
    g_slots[k].pending.active=false;
    g_slots[k].last_entry_local_ms=0;
    g_slots[k].last_trail_attempt_ms=0;
@@ -836,7 +919,7 @@ void ConfigureSlot(const int k,const string id,const string title,const bool ena
 bool RegisterStrategySlots(const ulong magic_suffix,string &reason)
   {
    reason="";
-   ArrayResize(g_slots,3);
+   ArrayResize(g_slots,4);
    double scale=ModuleScale();
    ConfigureSlot(0,"STR03","STR-03 quiet-market breakout",InpUseSTR03,CfgSTR03HoldSeconds,-1.0,0.0);
    if(CfgSTR04SigmaExits)
@@ -844,11 +927,30 @@ bool RegisterStrategySlots(const ulong magic_suffix,string &reason)
    else
       ConfigureSlot(1,"STR04","STR-04 measured pullback continuation",InpUseSTR04,60,12.0*scale,8.0*scale);
    ConfigureSlot(2,"STR05","STR-05 shock fade",InpUseSTR05,CfgSTR05HoldSeconds,-1.0,0.0);
+   // STR-16 enters through a resting stop order (D14); after the fill it is a
+   // normal slot position: server SL, trailing from entry, hold limit.
+   ConfigureSlot(3,"STR16","STR-16 band breakout (stop orders)",InpUseSTR16,
+                 (CfgSTR16HardMode ? CfgSTR16HoldSeconds : 1800),0.0,CfgSTR16TrailDistanceTicks);
+   g_slots[3].trail_always=true;
    g_tsm_str03.Configure(CfgSTR03WindowMs,CfgSTR03CompressionSigma,CfgSTR03BreakoutSigma,
                          CfgSTR03TargetSigma,CfgSTR03StopSigma,ModuleSpreadCapTicks());
    g_tsm_str04.Configure(CfgSTR04LookbackQuotes,CfgSTR04MinImpulseTicks,CfgSTR04PullbackMinFraction,
                          CfgSTR04PullbackMaxFraction,CfgSTR04SigmaExits,ModuleSpreadCapTicks(),scale);
    g_tsm_str05.Configure(CfgSTR05WindowMs,CfgSTR05ShockSigma,CfgSTR05TargetFraction,ModuleSpreadCapTicks());
+   if(InpSTR16Bands==TS_STR16_LWMA)
+      g_tsm_str16.Configure(CfgSTR16LwmaPeriod,0.0,true,(int)InpSTR16Timeframe,
+                            CfgSTR16RangeFilterTicks,CfgSTR16SpreadGateTicks);
+   else
+      g_tsm_str16.Configure(CfgSTR16EnvelopePeriod,CfgSTR16EnvelopeDeviationPercent,false,
+                            (int)InpSTR16Timeframe,CfgSTR16RangeFilterTicks,CfgSTR16SpreadGateTicks);
+   g_tsm_str16.ResetState(g_trade_tick_size>0.0 ? g_trade_tick_size : 1.0);
+   if(!g_tsm_str16.ValidConfig())
+     {
+      reason="STR16_MODULE_CONFIGURATION_INVALID";
+      return(false);
+     }
+   ZeroMemory(g_str16);
+   g_str16.active=false;
    g_tsm_day=-1;
    g_tsm_last_ordinal=-1;
    int n=ArraySize(g_slots);
@@ -910,6 +1012,21 @@ void EvaluateRegistryModule(const int k,const MqlTick &tick,const ulong quote_se
       g_tsm_str04.OnQuote(g_tsm_history,g_tsm_last_ordinal,s);
    else if(g_slots[k].id=="STR05")
       g_tsm_str05.OnQuote(g_tsm_history,g_tsm_last_ordinal,s);
+   else if(g_slots[k].id=="STR16")
+     {
+      // The band engine keeps its own bar/day state (it is not reset with
+      // the day history; bars break at the broker day themselves).
+      if(g_tsm_str16.m_tick!=trade_tick_size)
+         g_tsm_str16.ResetState(trade_tick_size);
+      bool gate_ok=false;
+      int d=g_tsm_str16.OnQuote(tick.time_msc,tick.bid,tick.ask,g_tsm_day,gate_ok);
+      if(d!=0 && gate_ok)
+        {
+         s.direction=d;
+         s.sl_ticks=CfgSTR16StopTicks;
+         s.tp_ticks=0.0;
+        }
+     }
    else
      {
       signal.reason=g_slots[k].id+"_UNKNOWN_MODULE";
@@ -1093,7 +1210,13 @@ bool ValidInputs(string &reason)
       CfgSTR04LookbackQuotes<2 || CfgSTR04LookbackQuotes>100 || CfgSTR04MinImpulseTicks<=0.0 ||
       CfgSTR04PullbackMinFraction<=0.0 || CfgSTR04PullbackMaxFraction<=CfgSTR04PullbackMinFraction ||
       CfgSTR05WindowMs<100 || CfgSTR05ShockSigma<=0.0 || CfgSTR05TargetFraction<=0.0 || CfgSTR05HoldSeconds<1 ||
-      CfgBrokerOffsetSettleSeconds<0)
+      CfgBrokerOffsetSettleSeconds<0 ||
+      CfgSTR16LwmaPeriod<2 || CfgSTR16EnvelopePeriod<2 || CfgSTR16EnvelopeDeviationPercent<0.0 ||
+      CfgSTR16RangeFilterTicks<0.0 || CfgSTR16StopTicks<=0.0 || CfgSTR16OrderOffsetTicks<=0.0 ||
+      CfgSTR16TrailDistanceTicks<=0.0 || CfgSTR16OrderExpiryMs<1000 ||
+      CfgSTR16BackstopExpirySeconds<60 || CfgSTR16HoldSeconds<1 ||
+      (InpSTR16Bands!=TS_STR16_LWMA && InpSTR16Bands!=TS_STR16_ENVELOPE) ||
+      (InpSTR16Timeframe!=TS_STR16_M1 && InpSTR16Timeframe!=TS_STR16_M5))
      {
       reason="Registry module or session-clock configuration is invalid.";
       return(false);
@@ -1102,7 +1225,8 @@ bool ValidInputs(string &reason)
       InpSessionsSTR2<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR2>TS_SESS_ANY_TIME ||
       InpSessionsSTR03<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR03>TS_SESS_ANY_TIME ||
       InpSessionsSTR04<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR04>TS_SESS_ANY_TIME ||
-      InpSessionsSTR05<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR05>TS_SESS_ANY_TIME)
+      InpSessionsSTR05<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR05>TS_SESS_ANY_TIME ||
+      InpSessionsSTR16<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR16>TS_SESS_ANY_TIME)
      {
       reason="A trading-session preset is invalid.";
       return(false);
@@ -1750,6 +1874,7 @@ ENUM_TS_SESSION_PRESET SessionPresetFor(const string strategy_id)
    if(strategy_id=="STR03") return(InpSessionsSTR03);
    if(strategy_id=="STR04") return(InpSessionsSTR04);
    if(strategy_id=="STR05") return(InpSessionsSTR05);
+   if(strategy_id=="STR16") return(InpSessionsSTR16);
    return(TS_SESS_RESEARCH_WINDOWS);   // unknown strategies get the narrowest default
   }
 
@@ -1876,6 +2001,8 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                                 1000);
       return;
      }
+   if(strategy_id=="STR16" && g_str16.active)
+      return; // One resting order (or its outcome reconciliation) at a time.
    if(pending.active)
      {
       SetTradingStatusThrottled("FILL_CONFIRMATION_PENDING_"+strategy_id,
@@ -1989,6 +2116,11 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    datetime now=TimeTradeServer();
    if(now<=0)
       return;
+   if(strategy_id=="STR16")
+     {
+      PlaceStr16Order(magic,signal,tick,now);
+      return;
+     }
    double stop_loss=0.0,take_profit=0.0;
    bool stops_built=(signal.sl_ticks>0.0 ?
                      BuildModuleStopAndTarget(tick,signal.direction,signal.sl_ticks,
@@ -2089,6 +2221,493 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                (take_profit>0.0 ? DoubleToString(take_profit,_Digits) : "NONE"));
   }
 
+
+// =====================================================================
+// STR-16 pending stop-order lifecycle (D14)
+// =====================================================================
+// Place: governor reserves risk at the ORDER price (EvaluateAndReservePendingStop)
+//   -> SUBMITTED -> one OrderSend(TRADE_ACTION_PENDING) with server SL and a
+//   server-side expiry backstop -> live order validated against the reservation.
+// Rest: trailed toward the market only (SL moves with it; risk unchanged and
+//   re-checked before every modify); counts as this chart's exposure.
+// Cancel: expiry (HARD), spread cap, session end, entries off, HALT, daily
+//   loss, broker-day change, opposing chart position, EA stop.
+// Fill: position confirmed with the ordinary post-fill checks against the
+//   final order price/SL; then managed as a normal slot position.
+// Partial fill: remainder cancelled, chart HALT, reservation UNKNOWN.
+// No fill: reservation released only when broker history proves no fill.
+// Unproven outcome after CfgSTR16OutcomeProofTimeoutMs: UNKNOWN + HALT.
+
+int Str16SlotIndex(void)
+  {
+   for(int k=0;k<ArraySize(g_slots);k++)
+      if(g_slots[k].id=="STR16")
+         return(k);
+   return(-1);
+  }
+
+double Str16OrderPriceFor(const int direction,const MqlTick &tick)
+  {
+   if(direction>0)
+      return(RoundUpToTick(tick.ask+CfgSTR16OrderOffsetTicks*g_trade_tick_size,g_trade_tick_size,_Digits));
+   return(RoundDownToTick(tick.bid-CfgSTR16OrderOffsetTicks*g_trade_tick_size,g_trade_tick_size,_Digits));
+  }
+
+double Str16StopFor(const int direction,const double order_price)
+  {
+   if(direction>0)
+      return(RoundDownToTick(order_price-CfgSTR16StopTicks*g_trade_tick_size,g_trade_tick_size,_Digits));
+   return(RoundUpToTick(order_price+CfgSTR16StopTicks*g_trade_tick_size,g_trade_tick_size,_Digits));
+  }
+
+void PlaceStr16Order(const ulong magic,const SStrategySignal &signal,const MqlTick &tick,const datetime now)
+  {
+   int direction=signal.direction;
+   double order_price=Str16OrderPriceFor(direction,tick);
+   double stop=Str16StopFor(direction,order_price);
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   double risk_budget=g_policy.reference_equity*InpRiskPerTradePercent/100.0;
+   if(order_price<=0.0 || stop<=0.0 || point<=0.0 ||
+      !MathIsValidNumber(risk_budget) || risk_budget<=0.0)
+      return;
+   int max_spread_points=(int)MathCeil((InpMaxSpreadTicks*g_trade_tick_size)/point-1e-9);
+   if(max_spread_points<1)
+      max_spread_points=1;
+
+   STR1_TradeIntent intent;
+   intent.strategy_id="STR16";
+   intent.strategy_version="0.2.0";
+   intent.intent_id=StringFormat("STR16_%s_%I64d_%I64u",_Symbol,tick.time_msc,++g_intent_sequence);
+   intent.symbol=_Symbol;
+   intent.side=(direction>0 ? STR1_SIDE_BUY : STR1_SIDE_SELL);
+   intent.magic_number=magic;
+   intent.requested_volume=g_policy.max_order_volume_lots;
+   intent.reference_bid=tick.bid;
+   intent.reference_ask=tick.ask;
+   intent.source_quote_time_msc=tick.time_msc;
+   intent.stop_loss_price=stop;
+   intent.take_profit_price=0.0;
+   intent.max_risk_account_currency=risk_budget;
+   intent.max_spread_points=max_spread_points;
+   intent.max_quote_age_seconds=(int)MathMax(1.0,MathCeil((double)CfgMaxEntryQuoteAgeMs/1000.0));
+   intent.created_at=now;
+   intent.expires_at=now+CfgOrderIntentLifetimeSeconds;
+
+   STR1_RiskDecision decision;
+   string reason="";
+   ulong submit_start_us=GetMicrosecondCount();
+   if(!g_governor.EvaluateAndReservePendingStop(intent,g_policy,order_price,decision,reason))
+     {
+      SetTradingStatus("STR16 order denied by account safety checks: "+reason);
+      return;
+     }
+   STR1_ExecutionReport report;
+   datetime backstop=TimeTradeServer()+CfgSTR16BackstopExpirySeconds;
+   bool placed=g_adapter.SubmitPendingStopOnce(intent,g_policy,decision,g_governor,order_price,
+                                               backstop,report,reason);
+   double spread_ticks=TS_PriceToTicks(tick.ask-tick.bid,g_trade_tick_size);
+   WriteExecutionLatencyRow("STR16",intent.intent_id,"PENDING_PLACE",(placed ? "PLACED" : "NOT_PLACED"),
+                            direction,(placed ? "STOP_ORDER_RESTING" : reason),report.trade_retcode,
+                            signal.tick_callback_us,signal.signal_local_us,submit_start_us,
+                            report.order_check_call_us,report.order_send_call_us,0,
+                            order_price,0.0,spread_ticks,decision.approved_volume,0.0);
+   if(!placed)
+     {
+      // A definitive rejection already released the reservation; an unknown
+      // outcome left it UNKNOWN and the orphan scan proves it from history.
+      SetTradingStatus("STR16 stop order not placed; no automatic retry was made. "+reason);
+      return;
+     }
+   ZeroMemory(g_str16);
+   g_str16.active=true;
+   g_str16.orphan=false;
+   g_str16.ticket=report.order_ticket;
+   g_str16.magic=magic;
+   g_str16.direction=direction;
+   g_str16.price=order_price;
+   g_str16.stop=stop;
+   g_str16.placed_quote_msc=tick.time_msc;
+   g_str16.placed_local_ms=GetTickCount64();
+   g_str16.placed_day=g_tsm_day;
+   g_str16.intent_id=intent.intent_id;
+   g_str16.intent=intent;
+   g_str16.policy=g_policy;
+   g_str16.decision=decision;
+   g_str16.tick_callback_us=signal.tick_callback_us;
+   g_str16.signal_local_us=signal.signal_local_us;
+   g_str16.submit_start_us=submit_start_us;
+   g_str16.spread_ticks=spread_ticks;
+   PrintFormat("STR16 STOP ORDER RESTING intent=%s ticket=%I64u %s stop @ %.*f SL=%.*f lots=%.2f reserved_risk=%.2f %s",
+               intent.intent_id,report.order_ticket,(direction>0 ? "BUY" : "SELL"),
+               _Digits,order_price,_Digits,stop,decision.approved_volume,decision.reserved_risk,g_currency);
+   string vreason="";
+   if(OrderSelect(g_str16.ticket) &&
+      !g_governor.ValidateRestingPendingOrder(g_str16.intent_id,g_policy,g_str16.ticket,vreason))
+     {
+      string hr="";
+      g_governor.EnableMasterKillSwitch("STR16_RESTING_ORDER_NOT_COVERED",hr);
+      RequestStr16Cancel("resting order failed reservation check: "+vreason);
+     }
+  }
+
+void RequestStr16Cancel(const string why)
+  {
+   if(!g_str16.active)
+      return;
+   ulong now_ms=GetTickCount64();
+   if(!g_str16.cancel_requested)
+     {
+      g_str16.cancel_requested=true;
+      g_str16.cancel_reason=why;
+      PrintFormat("STR16 CANCEL REQUESTED intent=%s ticket=%I64u reason=%s",
+                  g_str16.intent_id,g_str16.ticket,why);
+     }
+   else if(g_str16.last_cancel_ms>0 && now_ms>=g_str16.last_cancel_ms &&
+           now_ms-g_str16.last_cancel_ms<CfgSTR16CancelRetryMs)
+      return;
+   g_str16.last_cancel_ms=now_ms;
+   uint rc=0;
+   string cr="";
+   if(!g_adapter.CancelPendingOnce(g_str16.ticket,rc,cr))
+      SetTradingStatusThrottled("STR16_CANCEL_RETRY","STR16 order cancel not yet accepted ("+cr+"); retrying.",5000);
+  }
+
+// Returns true with a reason when the resting order must be cancelled.
+bool Str16CancelReason(string &why)
+  {
+   why="";
+   int k=Str16SlotIndex();
+   if(k<0 || !g_slots[k].enabled) { why="STR-16 switched off"; return(true); }
+   if(!InpAllowNewTrades) { why="new trades switched off"; return(true); }
+   if(g_governor.IsHaltActive()) { why="chart HALT active"; return(true); }
+   if(g_policy_update_required || InpMaintenanceAction!=TS_MAINT_NONE) { why="maintenance active"; return(true); }
+   string pr="";
+   if(!TradingPermissionsReady(pr)) { why="trading permission lost: "+pr; return(true); }
+   if(g_tsm_day!=g_str16.placed_day) { why="broker day changed"; return(true); }
+   ulong now_ms=GetTickCount64();
+   if(CfgSTR16HardMode)
+     {
+      long quote_age=g_latest_tick.time_msc-g_str16.placed_quote_msc;
+      ulong local_age=(now_ms>=g_str16.placed_local_ms ? now_ms-g_str16.placed_local_ms : 0);
+      if(quote_age>CfgSTR16OrderExpiryMs || local_age>(ulong)CfgSTR16OrderExpiryMs+2000)
+        { why="order expiry reached"; return(true); }
+      double spread=TS_PriceToTicks(g_latest_tick.ask-g_latest_tick.bid,g_trade_tick_size);
+      if(!MathIsValidNumber(spread) || spread>ModuleSpreadCapTicks())
+        { why="spread above cap"; return(true); }
+     }
+   string sr="";
+   if(!SessionAllowsEntry("STR16",sr)) { why="session closed: "+sr; return(true); }
+   string who="";
+   if(OppositeChartPositionExists(g_str16.magic,g_str16.direction,who))
+     { why="opposing chart position: "+who; return(true); }
+   if(g_str16_last_daily_check_ms==0 || now_ms<g_str16_last_daily_check_ms ||
+      now_ms-g_str16_last_daily_check_ms>=1000)
+     {
+      g_str16_last_daily_check_ms=now_ms;
+      double daily=0.0;
+      string dr="";
+      g_str16_daily_blocked=(!g_governor.GetDailyNetPnl(g_policy,daily,dr) ||
+                             daily<=-g_policy.max_daily_loss_currency);
+     }
+   if(g_str16_daily_blocked) { why="daily loss limit reached or unmeasurable"; return(true); }
+   return(false);
+  }
+
+void TrailStr16Order(void)
+  {
+   ulong now_ms=GetTickCount64();
+   if(g_str16.last_modify_ms>0 && now_ms>=g_str16.last_modify_ms &&
+      now_ms-g_str16.last_modify_ms<(ulong)CfgTrailingMinModifyIntervalMs)
+      return;
+   double desired=Str16OrderPriceFor(g_str16.direction,g_latest_tick);
+   double half=0.5*g_trade_tick_size;
+   if(desired<=0.0 ||
+      (g_str16.direction>0 && desired>=g_str16.price-half) ||
+      (g_str16.direction<0 && desired<=g_str16.price+half))
+      return; // Only ever moves toward the market.
+   double new_stop=Str16StopFor(g_str16.direction,desired);
+   g_str16.last_modify_ms=now_ms;
+   uint rc=0;
+   string mr="";
+   if(!g_adapter.ModifyPendingStopOnce(g_str16.intent_id,g_policy,g_governor,g_str16.ticket,
+                                       desired,new_stop,rc,mr))
+      return; // The previous, covered order stays in force.
+   g_str16.price=desired;
+   g_str16.stop=new_stop;
+   g_str16.modifications++;
+   string vr="";
+   if(OrderSelect(g_str16.ticket) &&
+      !g_governor.ValidateRestingPendingOrder(g_str16.intent_id,g_policy,g_str16.ticket,vr))
+     {
+      string hr="";
+      g_governor.EnableMasterKillSwitch("STR16_MODIFIED_ORDER_NOT_COVERED",hr);
+      RequestStr16Cancel("modified order failed reservation check: "+vr);
+     }
+  }
+
+ulong Str16PositionIdFromHistory(const ulong order_ticket,const datetime since)
+  {
+   datetime now=TimeTradeServer();
+   if(now<=0 || !HistorySelect(since-2,now+86400))
+      return(0);
+   for(int d=0;d<HistoryDealsTotal();d++)
+     {
+      ulong deal=HistoryDealGetTicket(d);
+      if(deal>0 && (ulong)HistoryDealGetInteger(deal,DEAL_ORDER)==order_ticket)
+         return((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID));
+     }
+   return(0);
+  }
+
+void ManageStr16Order(void)
+  {
+   ReconcileStr16Orphans();
+   if(!g_str16.active)
+      return;
+   ulong now_ms=GetTickCount64();
+   bool live=(g_str16.ticket>0 && OrderSelect(g_str16.ticket));
+   ulong pticket=0,pid=0;
+   ENUM_POSITION_TYPE pside=POSITION_TYPE_BUY;
+   datetime popened=0;
+   bool has_pos=FindOwnedPosition(_Symbol,g_str16.magic,pticket,pid,pside,popened);
+
+   if(live && has_pos)
+     {
+      // Partial fill: the remainder is cancelled; the filled part keeps its
+      // server SL and normal management; this chart halts for review.
+      if(!g_str16.partial_handled)
+        {
+         g_str16.partial_handled=true;
+         string ur="",hr="";
+         g_governor.MarkUnknown(g_str16.intent_id,ur,pid);
+         g_governor.EnableMasterKillSwitch("STR16_PARTIAL_FILL_REQUIRES_RECONCILIATION",hr);
+         PrintFormat("STR16 PARTIAL FILL intent=%s ticket=%I64u position_id=%I64u: remainder cancelled, chart HALT set (%s).",
+                     g_str16.intent_id,g_str16.ticket,pid,hr);
+         SetTradingStatus("STR16 stop order partially filled. The remainder is being cancelled and this chart is HALTED for review.");
+        }
+      RequestStr16Cancel("partial fill");
+      return;
+     }
+   if(live)
+     {
+      g_str16.gone_since_ms=0;
+      string why="";
+      if(g_str16.orphan || g_str16.partial_handled)
+         RequestStr16Cancel(g_str16.orphan ? "recovered order without in-memory intent" : "partial fill");
+      else if(g_str16.cancel_requested || Str16CancelReason(why))
+         RequestStr16Cancel(g_str16.cancel_requested ? g_str16.cancel_reason : why);
+      else
+         TrailStr16Order();
+      return;
+     }
+
+   // The order is no longer working.
+   if(g_str16.orphan && g_str16.intent_id=="")
+     {
+      // Recovered order without any reservation: nothing to release. A
+      // position it may have opened is handled by the generic manager.
+      g_str16.active=false;
+      return;
+     }
+   if(has_pos)
+     {
+      if(g_str16.partial_handled || g_str16.orphan)
+        {
+         if(g_str16.orphan)
+           {
+            string ur="",hr="";
+            g_governor.MarkUnknown(g_str16.intent_id,ur,pid);
+            g_governor.EnableMasterKillSwitch("STR16_RECOVERED_ORDER_FILLED_REQUIRES_REVIEW",hr);
+            PrintFormat("STR16 RECOVERED ORDER FILLED intent=%s position_id=%I64u: reservation bound, chart HALT set for review.",
+                        g_str16.intent_id,pid);
+           }
+         g_str16.active=false;
+         return;
+        }
+      double fp=g_str16.price,fs=g_str16.stop;
+      if(HistoryOrderSelect(g_str16.ticket))
+        {
+         double hp=HistoryOrderGetDouble(g_str16.ticket,ORDER_PRICE_OPEN);
+         double hs=HistoryOrderGetDouble(g_str16.ticket,ORDER_SL);
+         if(hp>0.0) fp=hp;
+         if(hs>0.0) fs=hs;
+        }
+      ulong confirmed_id=0;
+      string cr="";
+      bool ok=g_adapter.ConfirmPositionVisible(g_str16.intent,g_str16.policy,g_str16.decision,
+                                               g_governor,confirmed_id,cr,fp,fs);
+      double fill=0.0;
+      if(PositionSelectByTicket(pticket))
+         fill=PositionGetDouble(POSITION_PRICE_OPEN);
+      WriteExecutionLatencyRow("STR16",g_str16.intent_id,"ENTRY",(ok ? "FILLED" : "UNKNOWN"),
+                               g_str16.direction,(ok ? "STOP_ORDER_FILLED" : cr),0,
+                               g_str16.tick_callback_us,g_str16.signal_local_us,g_str16.submit_start_us,
+                               0,0,0,fp,fill,g_str16.spread_ticks,
+                               g_str16.decision.approved_volume,g_str16.decision.approved_volume);
+      if(ok)
+        {
+         PrintFormat("STR16 STOP ORDER FILLED intent=%s position_id=%I64u order_price=%.*f fill=%.*f SL=%.*f modifications=%d",
+                     g_str16.intent_id,confirmed_id,_Digits,fp,_Digits,fill,_Digits,fs,g_str16.modifications);
+         SetTradingStatus("");
+        }
+      else
+        {
+         string ur="",hr="";
+         g_governor.MarkUnknown(g_str16.intent_id,ur,pid);
+         g_governor.EnableMasterKillSwitch("STR16_FILL_CONFIRMATION_FAILED",hr);
+         PrintFormat("STR16 FILL NOT CONFIRMED intent=%s position_id=%I64u reason=%s; chart HALT set.",
+                     g_str16.intent_id,pid,cr);
+         SetTradingStatus("STR16 fill could not be confirmed ("+cr+"). This chart is HALTED; the position keeps its server SL and is still managed.");
+        }
+      g_str16.active=false;
+      return;
+     }
+
+   // Not working and no position: prove the outcome from broker history.
+   string rr="";
+   if(g_governor.ReleasePendingNoFill(g_str16.intent_id,g_str16.ticket,rr))
+     {
+      PrintFormat("STR16 ORDER ENDED WITHOUT FILL intent=%s ticket=%I64u (%s); reservation released.",
+                  g_str16.intent_id,g_str16.ticket,
+                  (g_str16.cancel_requested ? g_str16.cancel_reason : "expired or removed by the server"));
+      WriteExecutionLatencyRow("STR16",g_str16.intent_id,"PENDING_END","NO_FILL",g_str16.direction,
+                               (g_str16.cancel_requested ? g_str16.cancel_reason : "SERVER_REMOVED"),0,
+                               0,0,0,0,0,0,g_str16.price,0.0,0.0,0.0,0.0);
+      g_str16.active=false;
+      return;
+     }
+   // Filled and already closed (e.g. stop hit) before the EA observed it.
+   if(HistoryOrderSelect(g_str16.ticket) &&
+      (ENUM_ORDER_STATE)HistoryOrderGetInteger(g_str16.ticket,ORDER_STATE)==ORDER_STATE_FILLED)
+     {
+      ulong hpid=Str16PositionIdFromHistory(g_str16.ticket,g_str16.intent.created_at>0 ?
+                                            g_str16.intent.created_at : TimeTradeServer()-86400);
+      if(hpid>0)
+        {
+         string ur="",fr="";
+         g_governor.MarkUnknown(g_str16.intent_id,ur,hpid);
+         if(g_adapter.ReleaseAfterFlatHistory(g_str16.intent_id,hpid,g_governor,fr))
+           {
+            PrintFormat("STR16 ORDER FILLED AND CLOSED BEFORE CONFIRMATION intent=%s position_id=%I64u; flat history reconciled.",
+                        g_str16.intent_id,hpid);
+            g_str16.active=false;
+            return;
+           }
+        }
+     }
+   if(g_str16.gone_since_ms==0)
+      g_str16.gone_since_ms=now_ms;
+   if(now_ms>=g_str16.gone_since_ms && now_ms-g_str16.gone_since_ms>CfgSTR16OutcomeProofTimeoutMs)
+     {
+      string ur="",hr="";
+      g_governor.MarkUnknown(g_str16.intent_id,ur);
+      g_governor.EnableMasterKillSwitch("STR16_ORDER_OUTCOME_UNPROVEN",hr);
+      PrintFormat("STR16 ORDER OUTCOME UNPROVEN intent=%s ticket=%I64u last=%s; reservation kept UNKNOWN and chart HALT set. Review broker history, then use the reconcile maintenance action.",
+                  g_str16.intent_id,g_str16.ticket,rr);
+      SetTradingStatus("STR16 order outcome could not be proven from broker history. This chart is HALTED; review history and reconcile.");
+      g_str16.active=false;
+     }
+  }
+
+// Adopts STR-16 orders/reservations not tracked in memory (EA restart,
+// unknown send outcome): a live order is cancelled and its reservation
+// released from history; a reservation whose order already ended is released
+// when exactly one historical order proves no fill. Anything else is left to
+// the generic orphan HALT and the owner's reconcile maintenance action.
+void ReconcileStr16Orphans(void)
+  {
+   int k=Str16SlotIndex();
+   if(k<0)
+      return;
+   ulong now_ms=GetTickCount64();
+   if(g_str16_last_orphan_scan_ms>0 && now_ms>=g_str16_last_orphan_scan_ms &&
+      now_ms-g_str16_last_orphan_scan_ms<1000)
+      return;
+   g_str16_last_orphan_scan_ms=now_ms;
+   ulong magic=g_slots[k].magic;
+   for(int o=0;o<OrdersTotal();o++)
+     {
+      ulong t=OrderGetTicket(o);
+      if(t==0 || OrderGetString(ORDER_SYMBOL)!=_Symbol || (ulong)OrderGetInteger(ORDER_MAGIC)!=magic)
+         continue;
+      if(g_str16.active && g_str16.ticket==t)
+         continue;
+      if(g_str16.active)
+        {
+         // A second order for this magic must never exist: cancel it, HALT.
+         uint rc=0;
+         string cr="",hr="";
+         g_adapter.CancelPendingOnce(t,rc,cr);
+         g_governor.EnableMasterKillSwitch("STR16_UNEXPECTED_SECOND_ORDER",hr);
+         PrintFormat("STR16 UNEXPECTED SECOND ORDER ticket=%I64u cancelled (%s); chart HALT set.",t,cr);
+         continue;
+        }
+      STR1_Reservation row;
+      string fr="";
+      bool has_row=g_governor.FindActiveReservationForPosition(_Symbol,magic,row,fr);
+      ZeroMemory(g_str16);
+      g_str16.active=true;
+      g_str16.orphan=true;
+      g_str16.ticket=t;
+      g_str16.magic=magic;
+      g_str16.direction=((ENUM_ORDER_TYPE)OrderGetInteger(ORDER_TYPE)==ORDER_TYPE_BUY_STOP ? 1 : -1);
+      g_str16.price=OrderGetDouble(ORDER_PRICE_OPEN);
+      g_str16.stop=OrderGetDouble(ORDER_SL);
+      g_str16.placed_local_ms=now_ms;
+      g_str16.placed_day=g_tsm_day;
+      g_str16.intent_id=(has_row ? row.intent_id : "");
+      g_str16.intent.created_at=(has_row ? row.created_at : 0);
+      PrintFormat("STR16 RECOVERED RESTING ORDER ticket=%I64u reservation=%s: cancelling (the signal context is not kept across restarts).",
+                  t,(has_row ? row.intent_id : "NONE"));
+      RequestStr16Cancel("recovered order after restart or unknown outcome");
+      if(!has_row)
+        {
+         // Nothing to release; once the order is gone stop tracking it.
+         g_str16.intent_id="";
+        }
+      return;
+     }
+   if(g_str16.active)
+     {
+      if(g_str16.orphan && g_str16.intent_id=="" && !OrderSelect(g_str16.ticket))
+         g_str16.active=false;
+      return;
+     }
+   // Untracked SUBMITTED/UNKNOWN reservation with no order and no position.
+   STR1_Reservation row;
+   string fr="";
+   if(!g_governor.FindActiveReservationForPosition(_Symbol,magic,row,fr) ||
+      row.position_identifier!=0 ||
+      (row.state!=STR1_RESERVATION_SUBMITTED && row.state!=STR1_RESERVATION_UNKNOWN))
+      return;
+   ulong pt=0,pid=0;
+   ENUM_POSITION_TYPE ps=POSITION_TYPE_BUY;
+   datetime po=0;
+   if(FindOwnedPosition(_Symbol,magic,pt,pid,ps,po))
+      return;
+   datetime now=TimeTradeServer();
+   if(now<=0 || !HistorySelect(row.created_at-2,now+86400))
+      return;
+   ulong found=0;
+   int count=0;
+   for(int h=0;h<HistoryOrdersTotal();h++)
+     {
+      ulong ho=HistoryOrderGetTicket(h);
+      if(ho==0 || HistoryOrderGetString(ho,ORDER_SYMBOL)!=_Symbol ||
+         (ulong)HistoryOrderGetInteger(ho,ORDER_MAGIC)!=magic ||
+         (datetime)HistoryOrderGetInteger(ho,ORDER_TIME_SETUP)<row.created_at-2)
+         continue;
+      found=ho;
+      count++;
+     }
+   if(count!=1)
+      return;
+   string rr="";
+   if(g_governor.ReleasePendingNoFill(row.intent_id,found,rr))
+      PrintFormat("STR16 RECOVERED RESERVATION RELEASED intent=%s order=%I64u: broker history proves no fill.",
+                  row.intent_id,found);
+  }
+
 void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
   {
    if(!pending.active)
@@ -2160,7 +2779,8 @@ void CheckPendingTradeConfirmations(void)
 
 void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
                             ulong &last_attempt_ms,string &last_trailing_error,
-                            const double trail_start_ticks,const double trail_distance_ticks)
+                            const double trail_start_ticks,const double trail_distance_ticks,
+                            const bool trail_always=false)
   {
    if(trail_start_ticks<0.0 || trail_distance_ticks<=0.0)
       return; // This strategy does not trail (it keeps its server SL/TP).
@@ -2252,12 +2872,12 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    if(side==POSITION_TYPE_BUY)
      {
       profit_ticks=TS_PriceToTicks(tick.bid-open_price,tick_size);
-      if(profit_ticks<trail_start_ticks)
+      if(!trail_always && profit_ticks<trail_start_ticks)
          return;
       double desired=tick.bid-trail_distance_ticks*tick_size;
       double broker_limit=tick.bid-minimum_distance;
       proposed_sl=RoundDownToTick(MathMin(desired,broker_limit),tick_size,digits);
-      if(proposed_sl<=open_price ||
+      if((!trail_always && proposed_sl<=open_price) ||
          proposed_sl<=current_sl+CfgTrailingStepTicks*tick_size-1e-9 ||
          proposed_sl>=tick.bid-minimum_distance+tick_size*0.1)
          return;
@@ -2265,12 +2885,12 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    else
      {
       profit_ticks=TS_PriceToTicks(open_price-tick.ask,tick_size);
-      if(profit_ticks<trail_start_ticks)
+      if(!trail_always && profit_ticks<trail_start_ticks)
          return;
       double desired=tick.ask+trail_distance_ticks*tick_size;
       double broker_limit=tick.ask+minimum_distance;
       proposed_sl=RoundUpToTick(MathMax(desired,broker_limit),tick_size,digits);
-      if(proposed_sl>=open_price ||
+      if((!trail_always && proposed_sl>=open_price) ||
          proposed_sl>=current_sl-CfgTrailingStepTicks*tick_size+1e-9 ||
          proposed_sl<=tick.ask+minimum_distance-tick_size*0.1)
          return;
@@ -2489,6 +3109,10 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
          // an orphan. Only a durable reservation with no in-memory pending
          // confirmation (e.g. after terminal restart) raises the account HALT.
          if(pending.active && pending.intent.intent_id==reservation.intent_id)
+            return;
+         // D14: a resting STR-16 stop order (or one whose outcome is being
+         // proven from broker history) is tracked by ManageStr16Order.
+         if(strategy_id=="STR16" && g_str16.active && g_str16.intent_id==reservation.intent_id)
             return;
          string unconfirmed="This strategy has a SUBMITTED/UNKNOWN reservation without a broker position ID. This chart instance is halted; review broker history and reconcile this instance before allowing new entries.";
          if(last_manager_error!=unconfirmed)
@@ -3000,6 +3624,8 @@ int OnInit(void)
 
    g_initialised=true;
    UpdateBrokerClock();
+   g_str16_last_orphan_scan_ms=0;
+   ReconcileStr16Orphans();
    RefreshStatusRiskView(true);
    UpdateStatusPanel();
    PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.0 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
@@ -3038,6 +3664,11 @@ int OnInit(void)
                   (g_slots[k].trail_distance_ticks>0.0 && g_slots[k].trail_start_ticks>=0.0 ?
                    StringFormat("%.1f/%.1f ticks",g_slots[k].trail_start_ticks,g_slots[k].trail_distance_ticks) : "none (server SL/TP)"),
                   EnumToString(SessionPresetFor(g_slots[k].id)));
+   PrintFormat("STR16 PROFILE: bands=%s timeframe=M%d filter=%.1f stop=%.1f offset=%.1f trail=%.1f ticks; mode=%s expiry=%d ms; server backstop=%d s; spread gate=%s",
+               EnumToString(InpSTR16Bands),(int)InpSTR16Timeframe,CfgSTR16RangeFilterTicks,CfgSTR16StopTicks,
+               CfgSTR16OrderOffsetTicks,CfgSTR16TrailDistanceTicks,(CfgSTR16HardMode ? "HARD" : "REF"),
+               (int)CfgSTR16OrderExpiryMs,CfgSTR16BackstopExpirySeconds,
+               (CfgSTR16SpreadGateTicks>0.0 ? DoubleToString(CfgSTR16SpreadGateTicks,1) : "off"));
    PrintFormat("SESSION GATING: STR1=%s STR2=%s; Tue-Thu only=%s; US news pause=%s (FOMC dates cover 2026 only). New entries only; open trades are always managed.",
                EnumToString(InpSessionsSTR1),EnumToString(InpSessionsSTR2),
                (InpTuesdayToThursdayOnly ? "YES" : "NO"),(InpAvoidUSNewsTimes ? "YES" : "NO"));
@@ -3047,6 +3678,16 @@ int OnInit(void)
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   // D14: never leave a resting stop order working without the EA. The
+   // reservation is released from broker history on the next start.
+   if(g_str16.active && g_str16.ticket>0 && OrderSelect(g_str16.ticket))
+     {
+      uint rc=0;
+      string cr="";
+      bool ok=g_adapter.CancelPendingOnce(g_str16.ticket,rc,cr);
+      PrintFormat("STR16 RESTING ORDER CANCEL ON EA STOP ticket=%I64u accepted=%s retcode=%u %s. The reservation is released from broker history on the next start.",
+                  g_str16.ticket,(ok ? "YES" : "NO"),rc,cr);
+     }
    g_initialised=false;
    ReleaseChartInstanceLease();
    Comment("");
@@ -3118,6 +3759,8 @@ void OnTick(void)
          TryOpenStrategyTrade(g_slots[k].id,g_slots[k].magic,g_slots[k].signal,
                               g_slots[k].cooldown_ms,g_slots[k].last_entry_local_ms,
                               g_slots[k].pending);
+   // Resting STR-16 order: trail toward price, expire, cancel, detect fills.
+   ManageStr16Order();
   }
 
 void OnTimer(void)
@@ -3127,6 +3770,7 @@ void OnTimer(void)
 
    UpdateBrokerClock();
    CheckPendingTradeConfirmations();
+   ManageStr16Order();
    // Trailing remains active for identified UNKNOWN fills because it only
    // tightens an existing server-side SL and does not submit new exposure.
    UpdateTrailingStopsForChart();

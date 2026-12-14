@@ -45,11 +45,14 @@ Every input, its default, the accepted range, and what it does. `ValidInputs` re
 | | STR-03 quiet-market breakout | **false** | on/off | |
 | | STR-04 measured pullback continuation | **false** | on/off | |
 | | STR-05 shock fade | **false** | on/off | |
+| | STR-16 band breakout with stop orders | **false** | on/off | Places one resting buy-stop/sell-stop with a server SL; see D14 for the full order lifecycle. |
 | 5. Strategy-specific settings | STR-01/STR-02 stop-loss (ticks) | 0 | ≥0 | 0 = automatic: EURUSD 10, XAUUSD 100 trade ticks. STR-03/04/05 set their own stops from the research rules. |
 | | STR-01/STR-02 start trailing after (ticks) | 12 | ≥0 | |
 | | STR-01/STR-02 trailing distance (ticks) | 8 | >0 | |
 | | STR-01/STR-02 exit early on sharp reversal | true | on/off | |
-| 6. Trading sessions | STR-01 … STR-05 may open trades during | Research windows | preset list | Per-strategy session preset (below). It affects **new entries only**; stops, trailing and closes run at any time. |
+| | STR-16 bands | LWMA | LWMA / Envelope | LWMA(3) of bar low/high (owner set file) or Envelope SMA(5) ± 0.02 %. |
+| | STR-16 bar timeframe | M1 | M1 / M5 | Bid bars used for the bands. |
+| 6. Trading sessions | STR-01 … STR-05, STR-16 may open trades / place orders during | Research windows | preset list | Per-strategy session preset (below). It affects **new entries only**; stops, trailing and closes run at any time. |
 | | Open trades on Tuesday–Thursday only | true | on/off | Tue–Thu is the primary research cohort. Mon/Fri were tested for robustness only. |
 | | Avoid US news times | true | on/off | No new trades from 10 min before to 10 min after 08:30 and 10:00 New York time on weekdays, or around 14:00 New York on 2026 FOMC days. |
 | 7. Identity & maintenance | Chart ID | AUTO | letters, digits, `_-` | See section 3. |
@@ -98,6 +101,7 @@ These are fixed in the source's `INTERNAL` section with the same values the old 
 | STR2 thresholds | lookback 12, impulse 6, persistence 0.70, velocity 3/s, pullback 2–8, resume 2, setup age 3000 ms, cooldown 1000 ms | Strategy research parameters, not owner settings. |
 | STR-03 / STR-04 / STR-05 thresholds | `CfgSTR03*`, `CfgSTR04*`, `CfgSTR05*` in source. These are the A4 DEV-selected values once phase 1 has run; until then they are first-grid values. | Strategy research parameters. They match the Python research code exactly (equivalence tests). |
 | Module cooldown | 750 ms | Strategy research parameter. |
+| STR-16 order parameters | range filter 15, stop 5, order offset 2, trailing 2 ticks; spread gate off; HARD mode: 10 s order expiry, spread-cap cancel, 60 s hold; 120 s server-side expiry backstop | Strategy research parameters (owner set file, grid STR16_MA). |
 | Broker-offset settle time | 300 s | Clock fail-safe. |
 | Reversal exit thresholds | lookback 6, adverse 4 ticks, persistence 0.65, velocity 2/s, spread 20, gap 500 ms, horizon 2000 ms, retry 250 ms | Strategy research parameters, not owner settings. |
 | Trailing step | 2 ticks | Strategy research parameter. |
@@ -105,6 +109,21 @@ These are fixed in the source's `INTERNAL` section with the same values the old 
 | Per-strategy spread limits | removed | They duplicated the visible spread setting. |
 
 Old `.set` files do not load correctly into this version because the input names changed. Re-enter values by hand, then save a new `.set` per chart.
+
+### STR-16 resting orders (what you will see)
+
+- At most one resting STR-16 stop order per chart. While it rests, it counts against this chart's risk, margin and 2-position limits exactly like an open trade.
+- The EA moves the order (and its stop) toward the market only. It cancels the order on:
+  - 10 s expiry;
+  - a wide spread;
+  - session end;
+  - new trades OFF, a HALT or maintenance;
+  - a broker-day change;
+  - the daily loss limit;
+  - an opposing trade on the chart;
+  - removal of the EA.
+- After removal or a restart, any leftover STR-16 order is cancelled and its reservation is released from broker history.
+- A partial fill or an outcome that cannot be proven from broker history HALTs this chart for your review.
 
 ## 3. Chart ID
 

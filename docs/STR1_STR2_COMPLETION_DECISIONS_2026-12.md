@@ -287,7 +287,7 @@ None of these depends on how many strategies are enabled. Enabling more strategi
    - It fails closed when the broker offset is not a clean half-hour step (±120 s), and for 300 s after any offset change.
    - Tue–Thu only and the US-news blackout are on by default.
 4. **Netting accounts** stay refused at init. This is unchanged and covered by an existing test.
-5. **STR-16** (pending-order envelope) is not part of this decision. It needs a governor change so a resting order holds a reservation, and that is recorded separately once it is implemented.
+5. **STR-16** (pending-order envelope) is not part of this decision. It needs a governor change so a resting order holds a reservation; that change is recorded in D14.
 
 **Risk effect.** None of the D12 controls changed. Open positions stay at 2 per chart, total open risk at 2× per-trade, and per-strategy risk at 1×, so enabling more strategies cannot multiply chart risk.
 
@@ -295,3 +295,70 @@ None of these depends on how many strategies are enabled. Enabling more strategi
 - `tests/test_modules_and_sessions.py`: 14 tests.
 - Equivalence and clock tests in `research/tests/`.
 - Local CI mirror: all suites pass, and the native MetaEditor compile gives 0 errors and 0 warnings.
+
+## D14 — STR-16 stop-order lifecycle and resting-order exposure (14 Dec 2026)
+
+**Direction.** The owner asked for STR-16 to be implemented as a real module with a full pending-order lifecycle:
+- a risk reservation while the order rests;
+- place, modify, expire and cancel;
+- fill and partial-fill detection;
+- restart reconciliation and handling of unknown states;
+- the resting order counted as exposure;
+- no safety bypass.
+
+**Governor change: the one deliberate relaxation, and why it does not weaken risk control.** Before D14, any order carrying this chart's magic number blocked new entries outright (`INSTANCE_PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION`). It still does, unless every one of the following holds:
+- the order is a buy-stop or sell-stop with a server SL;
+- it is owned by **exactly one** active reservation with the same symbol and magic, in state SUBMITTED or UNKNOWN, with no position yet;
+- that reservation's policy fingerprint matches the current policy;
+- no live position exists for that magic;
+- the order's volume is no larger than the reservation's;
+- the stop risk at the **order price**, plus cost reserves, fits both the reservation and the 2% per-trade cap (D12).
+
+A covered order is never "free". Its reservation stays active, so its risk, margin and position count are all included in every later admission decision. Anything else, such as a limit order, an order with no SL, an uncovered order or a partial fill, still fails closed.
+
+**Admission.** `EvaluateAndReservePendingStop` is the ordinary locked `EvaluateAndReserve` with one difference: the lot is sized, risked and margined at the order price, which is worse than the market. It also checks:
+- the order price is beyond the market by at least the broker's stops level;
+- the SL is beyond the order price by at least the stops level.
+
+**Lifecycle (EA `ManageStr16Order`, on every tick batch and every 100 ms timer).**
+1. **Place.** The reservation goes to SUBMITTED. The EA makes one `TRADE_ACTION_PENDING` request with a server SL and a server-side expiry backstop of 120 s, which applies when the broker supports it. After placement, the live order is re-validated against its reservation.
+2. **Trail.** The order is only ever moved toward the market. Its SL moves with it, so the risk is unchanged, and the risk is re-checked before each modify. A modify is never attempted inside the freeze level. If a modified order fails validation, the chart HALTs and the order is cancelled.
+3. **Cancel** on any of:
+   - 10 s expiry (HARD mode);
+   - spread above the research cap;
+   - session closed;
+   - new trades off, STR-16 off, HALT, maintenance, or lost trade permission;
+   - broker-day change;
+   - an opposing chart position;
+   - daily loss reached or unmeasurable;
+   - EA stop (`OnDeinit`).
+4. **Fill.** The ordinary post-fill checks run against the final order price and SL: volume, server SL, adverse deviation, actual risk against the reservation and chart limits. Any failure means HALT. On success the reservation is marked VISIBLE and the position is managed as a normal slot position: server SL, trailing from entry (it only tightens, never widens) and a hold limit.
+5. **Partial fill.** The remainder is cancelled, the reservation goes to UNKNOWN with the position bound, and the chart HALTs. The filled part keeps its SL and normal management.
+6. **No fill.** `ReleasePendingNoFill` releases the reservation only when broker history proves there was no fill:
+   - the order is not live;
+   - its history state is cancelled, expired or rejected;
+   - its volume is unchanged;
+   - no deal exists for that order, or for that magic since the reservation;
+   - no position is open.
+7. **Filled and closed before the EA saw it.** The position is bound from history and released by flat-history reconciliation.
+8. **Unproven outcome** after 15 s: the reservation goes to UNKNOWN and the chart HALTs.
+9. **Restart or unknown send outcome.**
+   - Every second, `ReconcileStr16Orphans` adopts any untracked live STR-16 order and cancels it, because signal context is not kept across restarts. It then releases the reservation from history.
+   - An untracked reservation is released only when exactly one historical order proves no fill. Otherwise the generic orphan HALT and the owner's reconcile action apply.
+   - A second live order for the STR-16 magic number is cancelled, and the chart HALTs.
+10. **No self-hedging.** A resting STR-16 order blocks opposite entries by other strategies on this chart, and an opposite position cancels the resting order.
+
+**Module.** `TSM_Str16.mqh` builds the bands and the setup. It covers ENV (SMA 5 ± 0.02 %) and LWMA(3), on M1 or M5 Bid bars including the forming bar, with the range filter and the optional spread gate. Its arithmetic matches numpy exactly. Owner inputs are STR-16 on/off, bands (LWMA or Envelope), timeframe (M1 or M5) and a session preset. Defaults follow the owner's set file (grid STR16_MA): filter 15, stop 5, offset 2, trailing 2 ticks, gate off, HARD mode. These are pending the A4 DEV selection.
+
+**Research vs EA differences (documented, not hidden).**
+- The EA caps the hold at the Inputs hold limit (60 s by default). Research REF mode holds up to 1800 s.
+- Order and modify latency are real broker latency, not the simulated 150 ms.
+- Server-side fills, partial fills and slippage on stop orders are **unverified until a Tickmill DEMO run**.
+
+**Evidence.**
+- `tests/test_str16_pending_lifecycle.py`: 16 source-policy tests.
+- STR-16 setup equivalence (`research/tests/test_mql5_equivalence.py`), every STR16_ENV and STR16_MA grid configuration:
+  - synthetic EURUSD and XAUUSD streams;
+  - real Dukascopy ticks: 294,164 EURUSD and 3,448,236 XAUUSD setup quotes matched exactly.
+- Native MetaEditor compile: 0 errors, 0 warnings.
+- **Not verified:** MT5 runtime behaviour of pending orders on a Tickmill demo server. No DEMO execution has been performed.

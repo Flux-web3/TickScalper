@@ -8,6 +8,8 @@ Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Eve
 - **STR2 — pullback then continuation.** A state machine: an impulse (≥ 6 ticks, persistence ≥ 0.70, ≥ 3 ticks/s) arms a setup; price must pull back 2–8 ticks, then resume 2 ticks in the impulse direction within 3 s. A pullback deeper than 8 ticks or an expired setup resets it. Cooldown 1000 ms.
 - **STR-03 quiet-market breakout, STR-04 measured pullback continuation, STR-05 shock fade.** These are research modules in `MQL5/Include/TickScalperModules/`. Their stops and targets come from the research rules, and they match the Python research code exactly (see `research/tests/test_mql5_equivalence.py`). They use the same per-trade risk sizing and governor admission as STR1/STR2.
 
+- **STR-16 band breakout (stop orders).** Places one resting buy-stop/sell-stop with a server SL. The risk governor holds the order's risk reservation while it rests, and the order is trailed toward the market, expired or cancelled. Fills are confirmed through the ordinary post-fill checks; partial or unproven outcomes HALT the chart (D14).
+
 **Every strategy is OFF by default (D13).** None has passed the pre-registered research gates. Each has its own switch and its own session preset.
 
 Ticks are recovered with `CopyTicksRange(COPY_TICKS_ALL)` and a duplicate-safe millisecond cursor, because MT5 can coalesce `OnTick` events. If history, ordering or cursor state is uncertain, new entries fail closed. This is retail MT5 tick scalping, not colocated HFT.
