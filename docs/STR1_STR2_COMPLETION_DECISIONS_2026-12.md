@@ -83,7 +83,10 @@ The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds 
 - **EURUSD:** best net −7.7 ticks per trade (STR05_SNAP, n=94); STR1 −8.5 (n=365); STR2 −7.8 (n=85).
 - **XAUUSD:** every family −47 to −51 ticks per trade. STR1/STR2 hardly fire on gold.
 - Every family is positive in 0 of 4 walk-forward weeks. PF ≤ 0.22 everywhere.
-- **Root cause:** gross directional skill (mid move per trade) is at most 1.8 ticks on EURUSD and 3.0 on XAUUSD. The 6-tick commission alone exceeds it, so no spread assumption, including zero, changes the verdict.
+- **Root cause:** for the primary-run configurations, gross directional skill (mid move per trade) is at most 1.8 ticks on EURUSD and 3.0 on XAUUSD, below the 6-tick commission alone.
+- **A3 scenario (Tickmill typical spreads): also no pass.**
+  - Closest is XAUUSD STR04_NORM: net −3.0 ticks per trade, CI [−10.8, +3.3], PF 0.95, walk-forward 0/4, stress −18.
+  - Its skill (+11.2 ticks) does exceed the commission, so "no spread level could ever pass" is **not** claimed for gold. (An earlier draft said so; corrected.)
 
 **Decision.**
 1. **Retain STR1/STR2 as DEMO test strategies only.** They are *not validated*. Each chart's new entries stay OFF by default. They exist to exercise and measure the execution path (latency, fills, rejections) on a Tickmill DEMO account, not to make money.
@@ -91,7 +94,7 @@ The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds 
 3. **Replace:** no replacement is approved. None of STR-03/04/05/16 passes, so none is registered as an EA module. The registry (D10/D11) is ready for a module that passes a future pre-registered test on fresh data.
 4. **Owner's STR-16 (HFT_2 set) on XAUUSD:** SL 5 / Distance 2 points sit inside even Tickmill's typical gold spread of 9 ticks. Without the 5-tick stress slippage, the stop triggers on the next quote (0.1 s median hold). Do not run that set on gold as configured.
 
-**What would change this.** Holding periods long enough for the expected move to exceed the round-trip cost by a margin. Or materially lower costs: commission is the binding constraint, and it is fixed by Tickmill's \$3/side. Either needs a new pre-registration and fresh, unseen data.
+**What would change this.** A new pre-registered study on fresh data targeting XAUUSD with holds of about 10 s or more (STR-04/STR-16 style). That is the only area where measured skill approaches Tickmill's costs. More generally: holding periods long enough for the expected move to exceed the round-trip cost by a margin. Or materially lower costs: commission is the binding constraint, and it is fixed by Tickmill's \$3/side. Either needs a new pre-registration and fresh, unseen data.
 
 
 ## D7 — Default per-trade risk changed from 0.25% to 2% (owner direction, 13 Dec 2026)

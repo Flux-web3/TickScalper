@@ -1,6 +1,6 @@
 # HFT / seconds-horizon study — results
 
-**Status:** primary run completed. Tickmill-spread scenario (A3) is reported in its own section below.
+**Status:** both runs completed. Primary run (Dukascopy spreads, gating) and the A3 `tickmill_scaled` scenario (§3b). **No family passes in either.**
 **Label:** historical-data backtest (Dukascopy ticks). Not paper, demo or live evidence.
 
 ## 1. What was run
@@ -65,7 +65,9 @@ The *mid move* column is the whole story. It is the raw directional skill of eac
 | EURUSD | +1.76 ticks (STR05_SNAP); most families +0.1 to +0.4 | ≈ 3 + 6 = 9 ticks |
 | XAUUSD | +2.96 ticks (STR05_SNAP); most families +0.2 to +0.6 | ≈ 50.7 + 6 = 57 ticks |
 
-The commission alone (6 ticks) is larger than the best measured skill on both symbols. **No spread assumption, including zero spread, can make any family pass.** That is why the A3 Tickmill-spread scenario cannot change the verdict.
+For the configurations selected under Dukascopy spreads, the commission alone (6 ticks) is larger than the best measured skill on both symbols.
+
+> **Correction (after the A3 run).** An earlier draft of this section said no spread assumption, even zero, could make any family pass. That holds only for the configurations selected in the primary run. With Tickmill-level spreads, selection picks different configurations, and one has more skill than the commission: XAUUSD STR04_NORM, with a mid move of +11.2 ticks (§3b). It still fails, but by a smaller margin.
 
 - **Walk-forward:** positive in 0 of 4 weeks for every family.
 - **Stress:** net is worse by about the added slippage, as expected.
@@ -77,6 +79,54 @@ The commission alone (6 ticks) is larger than the best measured skill on both sy
 **STR-13 time-of-day (diagnostic only, not eligible).**
 - EURUSD: no half-hour slot met the train threshold.
 - XAUUSD: the sign flips between train (+189), validation (−391) and test (+538 ticks per trade, n=6, CI [−155, +1653]). This is noise, not an edge.
+
+## 3b. A3 scenario: Tickmill Raw typical spreads (`tickmill_scaled`)
+
+**Method.**
+- Same pre-registered pipeline, with each quote's spread scaled to Tickmill's published typical spread and the mid kept unchanged.
+- Scale factors: EURUSD ×1/3, giving a 1.0-tick median spread (0.1 pip); XAUUSD ×9/50.7, giving 9.0 ticks (\$0.09).
+- Commission stays at 6 ticks.
+- Run on commit 2fd6cda; the research code is unchanged since 992a03a. Runtime 855 s.
+- Under A3 this scenario can only produce a *conditional* pass, and it is the primary run that decides. A fail here is a fail.
+
+| Symbol | Family | Test trades | Win % | Gross mean | Mid move | Net mean | Net 95% CI | PF | Hold median s | WF +weeks | Stress net | PASSED |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| EURUSD | S1_EXISTING | 364 | 21.2 | -0.58 | 0.38 | -6.58 | [-7.97, -5.81] | 0.22 | 13.2 | 0/4 | -8.54 | False |
+| EURUSD | S2_EXISTING | 85 | 21.2 | 0.06 | 1.05 | -5.94 | [-7.63, -1.92] | 0.24 | 7.9 | 0/4 | -8.29 | False |
+| EURUSD | MOM_VOL | 7351 | 1.2 | -0.90 | 0.12 | -6.90 | [-6.98, -6.78] | 0.00 | 5.3 | 0/4 | -8.85 | False |
+| EURUSD | MR_VOL | 7565 | 0.0 | -1.14 | -0.05 | -7.14 | [-7.26, -7.02] | 0.00 | 3.7 | 0/4 | -9.05 | False |
+| EURUSD | LEADLAG | 2287 | 0.2 | -0.86 | 0.16 | -6.86 | [-6.96, -6.74] | 0.00 | 2.8 | 0/4 | -8.87 | False |
+| EURUSD | PULLBACK_VOL | 154 | 2.6 | -0.33 | 0.99 | -6.33 | [-7.02, -5.70] | 0.00 | 4.1 | 0/4 | -8.49 | False |
+| EURUSD | STR03_BRK | 2093 | 0.1 | -1.02 | 0.07 | -7.02 | [-7.10, -6.93] | 0.00 | 5.8 | 0/4 | -8.95 | False |
+| EURUSD | STR04_NORM | — (NO_CONFIG_WITH_ENOUGH_TRAIN_TRADES) | | | | | | | | | | |
+| EURUSD | STR05_SNAP | 94 | 20.2 | 0.69 | 1.84 | -5.31 | [-6.23, -4.55] | 0.19 | 10.6 | 0/4 | -7.65 | False |
+| EURUSD | STR06_IMB | 3469 | 0.2 | -0.96 | 0.12 | -6.96 | [-7.02, -6.88] | 0.00 | 4.3 | 0/4 | -8.89 | False |
+| EURUSD | STR16_ENV | 4476 | 7.6 | -0.48 | 0.51 | -6.48 | [-6.71, -6.19] | 0.05 | 2.9 | 0/4 | -8.50 | False |
+| EURUSD | STR16_MA | 6576 | 7.4 | -0.49 | 0.51 | -6.49 | [-6.68, -6.26] | 0.04 | 4.0 | 0/4 | -8.51 | False |
+| XAUUSD | S1_EXISTING | 30665 | 28.8 | -6.85 | 1.15 | -12.85 | [-13.97, -11.78] | 0.35 | 1.1 | 0/4 | -23.55 | False |
+| XAUUSD | S2_EXISTING | 15171 | 28.5 | -6.66 | 1.28 | -12.66 | [-13.65, -11.56] | 0.36 | 1.1 | 0/4 | -23.25 | False |
+| XAUUSD | MOM_VOL | 23873 | 22.6 | -7.93 | 1.26 | -13.93 | [-14.60, -13.22] | 0.28 | 0.6 | 0/4 | -24.21 | False |
+| XAUUSD | MR_VOL | 9914 | 26.4 | -9.59 | -0.04 | -15.59 | [-16.22, -14.84] | 0.13 | 0.4 | 0/4 | -24.40 | False |
+| XAUUSD | LEADLAG | 3666 | 26.1 | -5.88 | 2.62 | -11.88 | [-12.66, -10.83] | 0.33 | 1.8 | 0/4 | -22.22 | False |
+| XAUUSD | PULLBACK_VOL | 883 | 28.8 | -9.20 | 0.82 | -15.20 | [-18.45, -11.43] | 0.49 | 1.9 | 0/4 | -26.35 | False |
+| XAUUSD | STR03_BRK | 205 | 25.4 | -6.51 | 2.63 | -12.51 | [-15.52, -8.46] | 0.36 | 1.2 | 0/4 | -23.17 | False |
+| XAUUSD | STR04_NORM | 383 | 46.0 | 2.96 | 11.19 | -3.04 | [-10.81, 3.28] | 0.95 | 12.3 | 0/4 | -18.03 | False |
+| XAUUSD | STR05_SNAP | 131 | 40.5 | -7.30 | 2.43 | -13.30 | [-22.28, 0.71] | 0.68 | 10.2 | 0/4 | -24.94 | False |
+| XAUUSD | STR06_IMB | 1958 | 29.4 | -7.43 | 1.84 | -13.43 | [-14.38, -12.28] | 0.44 | 1.8 | 0/4 | -23.53 | False |
+| XAUUSD | STR16_ENV | 1757 | 34.9 | 1.41 | 7.52 | -4.59 | [-9.24, -3.44] | 0.79 | 3.2 | 1/4 | -15.19 | False |
+| XAUUSD | STR16_MA | 73914 | 11.8 | -6.34 | 1.66 | -12.34 | [-13.11, -11.58] | 0.16 | 0.2 | 0/4 | -22.44 | False |
+
+**Reading it.**
+- **Nothing passes.** Walk-forward is positive in 0 of 4 weeks for every family, except XAUUSD STR16_ENV at 1 of 4.
+- **Closest: XAUUSD STR04_NORM** (normalised pullback-continuation, PR #23 port).
+  - Net −3.04 ticks per trade, 95% CI [−10.8, +3.3], PF 0.95, n=383, median hold 12.3 s.
+  - It fails on mean, CI, PF, walk-forward (0/4) and stress (−18.0).
+  - Its +11.2-tick mid move is the largest skill measured in the study. On a single unadjusted test it is not distinguishable from zero.
+- **Next: XAUUSD STR16_ENV.** Net −4.59, PF 0.79, walk-forward 1/4, stress −15.2.
+- **EURUSD:** every family stays between −5.3 and −7.1 ticks. Its skill (≤1.8 ticks) remains below the commission.
+- **STR1/STR2 on XAUUSD** now fire often, because the narrower spread passes the spread cap. Both lose about 12.7–12.9 ticks per trade with 1.1 s median holds.
+
+**Implication.** A gold strategy with holds of roughly 10 s or more is the only area where the measured skill is of the same order as Tickmill's costs. Any follow-up must be a **new pre-registered study on fresh, unseen data**. These 8 weeks have now been looked at twice, so re-tuning on them would be data-mining.
 
 ## 4. HFT classification
 

@@ -103,4 +103,10 @@ Full tables: `research/hft_study/RESULTS.md`. Label: historical-data backtest.
 | STR-16 | STR16_ENV | −8.48 (40) | −50.72 (269,825; stop inside spread) | Fail | Not registered |
 | STR-16 | STR16_MA (owner HFT_2 set, M1/M5) | −9.21 (8,689) | −50.52 (92,202; stop inside spread) | Fail | Not registered |
 
-Units are trade ticks (EUR 0.00001, XAU 0.01) after spread and a 6-tick commission. Every family's gross directional skill is below the commission alone (see RESULTS.md §3).
+Units are trade ticks (EUR 0.00001, XAU 0.01) after spread and a 6-tick commission. Primary run (Dukascopy spreads) shown.
+
+**A3 scenario (Tickmill typical spreads, RESULTS.md §3b):** no pass either. The closest are:
+- XAUUSD STR-04: −3.04 ticks per trade, n=383, CI [−10.8, +3.3], PF 0.95, walk-forward 0/4.
+- XAUUSD STR-16 ENV: −4.59, PF 0.79, walk-forward 1/4.
+
+These are the only candidates worth a fresh-data study. EURUSD stays −5.3 to −7.1 for every family.
