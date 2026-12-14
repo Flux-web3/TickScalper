@@ -130,7 +130,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("TerminalInfoInteger(TERMINAL_TRADE_ALLOWED)", self.expert)
         self.assertIn("INSTANCE_POLICY_REBIND_REQUIRES_NO_OWNED_RESERVATIONS_POSITIONS_OR_ORDERS", self.governor)
         self.assertIn("InspectPolicyPositionsAndOrders(policy,owned_exposure,reason)", self.governor)
-        self.assertIn("g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,reason)", self.expert)
+        self.assertIn("g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,registry_magics,reason)", self.expert)
         self.assertIn("This chart's risk settings differ from its saved policy binding.", self.expert)
     def test_cost_reserve_is_independent_per_chart(self):
         self.assertIn("input double InpCostAllowancePerLot=6.0;", self.expert)
@@ -262,17 +262,31 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
 
     def test_reversal_exit_latches_until_flat_history_is_reconciled_and_blocks_entries(self):
         entry = section(self.expert, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
-        self.assertIn("g_str01_reversal_exit_latched || g_str02_reversal_exit_latched", entry)
+        self.assertIn("if(AnyReversalExitLatched())", entry)
+        latch = section(self.expert, "bool AnyReversalExitLatched", "bool OppositeChartPositionExists")
+        self.assertIn("g_str01_reversal_exit_latched || g_str02_reversal_exit_latched", latch)
+        self.assertIn("g_slots[k].reversal_latched", latch)
         manager = section(self.expert, "void ManageStrategyPosition", "void ManageAllStrategyPositions")
         self.assertIn("FLAT HISTORY RECONCILED", manager)
-        self.assertIn("g_str01_reversal_exit_latched=false;", manager)
-        self.assertIn("g_str02_reversal_exit_latched=false;", manager)
+        # The latch is passed by reference per strategy (D11) and cleared once flat.
+        self.assertIn("bool &reversal_latched,string &reversal_reason", manager)
+        self.assertEqual(manager.count("reversal_latched=false;"), 2)
+        self.assertIn("bool tick_reversal_exit=reversal_latched;", manager)
+        manage_all = section(self.expert, "void ManageAllStrategyPositions", "int OnInit")
+        self.assertIn("g_str01_reversal_exit_latched,g_str01_reversal_exit_reason", manage_all)
+        self.assertIn("g_str02_reversal_exit_latched,g_str02_reversal_exit_reason", manage_all)
         self.assertIn("ReleaseAfterFlatHistory", manager)
 
     def test_no_fixed_take_profit_is_submitted_but_server_initial_stop_is_required(self):
         self.assertIn("intent.stop_loss_price=stop_loss;", self.expert)
-        self.assertIn("intent.take_profit_price=0.0;", self.expert)
-        self.assertIn("take_profit=0.0;", self.expert)
+        # STR1/STR2 (signal.sl_ticks==0) use BuildInitialStopPrice, which never sets a TP.
+        self.assertIn("intent.take_profit_price=take_profit;", self.expert)
+        builder = section(self.expert, "bool BuildInitialStopPrice", "void BuildRiskPolicy")
+        self.assertIn("take_profit=0.0;", builder)
+        self.assertNotIn("take_profit=Round", builder)
+        entry = section(self.expert, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
+        self.assertIn("bool stops_built=(signal.sl_ticks>0.0 ?", entry)
+        self.assertNotIn("sl_ticks=", section(self.expert, "void EvaluateSTR01", "bool FindOwnedPosition"))
         self.assertIn("live_take_profit-intent.take_profit_price", self.governor)
         self.assertIn("live_take_profit<0.0", self.governor)
         self.assertIn("intent.take_profit_price<0.0", self.governor)
@@ -285,7 +299,9 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void TryUpdateTrailingStop",
             "void UpdateTrailingStopsForChart",
         )
-        self.assertIn("profit_ticks<InpTrailStartTicks", trailing)
+        self.assertIn("profit_ticks<trail_start_ticks", trailing)
+        chart = section(self.expert, "void UpdateTrailingStopsForChart", "bool IsAdverseTickReversal")
+        self.assertEqual(chart.count("InpTrailStartTicks,InpTrailDistanceTicks"), 2)
         self.assertIn("proposed_sl<=current_sl+CfgTrailingStepTicks*tick_size", trailing)
         self.assertIn("proposed_sl>=current_sl-CfgTrailingStepTicks*tick_size", trailing)
         self.assertIn("request.action=TRADE_ACTION_SLTP;", trailing)

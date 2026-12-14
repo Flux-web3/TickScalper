@@ -204,3 +204,27 @@ Both would be changes to risk controls, so neither has been made without explici
 - Full local CI mirror passed.
 - Native MetaEditor compile: 2 targets, 0 errors / 0 warnings. DualStrategyDemoEA.ex5 sha256 `d901c19e…`.
 - The EA registers no extra strategies yet (`extra_strategy_count=0`). The modules follow the research results.
+
+## D11 — Strategy slots in the EA; no self-hedging across chart strategies (14 Dec 2026)
+
+**Change (DualStrategyDemoEA).**
+- **Strategy slots.** `SStrategySlot g_slots[]` holds everything one registry strategy owns:
+  - its own magic and signal;
+  - its fill confirmation and cooldown;
+  - its trailing settings, reversal latch and manager errors;
+  - its signal count.
+- **Lifecycle.** Every lifecycle path iterates the slots: per-quote evaluation, entry, fill confirmation, position management, max-hold exit and trailing. The enable switch gates **new entries only**. A disabled module's open position is still managed.
+- **Shared functions.** `TryOpenStrategyTrade`, `ManageStrategyPosition` and `TryUpdateTrailingStop` no longer branch on "STR1"/"STR2":
+  - the reversal latch and trailing distances are passed per strategy;
+  - a signal may carry its own SL/TP (`sl_ticks`/`tp_ticks`).
+- **Module stops.** `BuildModuleStopAndTarget` measures module SL/TP from the entry side (ask for buys, bid for sells), as the research simulator does. It widens to the broker minimum distance and never tightens. STR1/STR2 keep their existing bid/ask-anchored initial stop and no TP.
+- **Registry magics.** Magic = instance suffix + 1 + k·2^54 (k = 1..8). This cannot collide with any instance's STR1/STR2 magic (always < 2^54) or with another instance's registry magics. The tests check this, including the signed-long range.
+- **Policy binding.** All registered magics are bound to the policy and governor (D10) whether enabled or not.
+- **Conflict protection (behaviour change).** A strategy may not open against an existing position held by *another* strategy on the same chart and symbol. The check fails closed if positions cannot be enumerated. Before this change, STR1 long and STR2 short could coexist on a hedging account. That gave zero net exposure while paying two spreads and two commissions, which costs money for no position. The duplicate-signal guard (one position per strategy, one in-flight submission) is unchanged.
+
+**Registry contents.** The module table is **empty** in this commit. Every catalogue family failed the pre-registered study (see `research/hft_study/RESULTS.md`). Modules are added only once fully implemented with Python↔MQL5 equivalence tests. With an empty registry the policy fingerprint is unchanged, so no "Apply settings" maintenance is needed. Registering modules later changes the fingerprint once. The EA then blocks entries until the owner applies the settings while flat with entries OFF.
+
+**Evidence.**
+- Dual EA suite: 77 tests (5 updated source pins and a new `test_strategy_registry.py` with 9 tests).
+- Full local CI mirror passed.
+- Native MetaEditor compile: 0 errors / 0 warnings. DualStrategyDemoEA.ex5 sha256 `8bf9e3f8…`.

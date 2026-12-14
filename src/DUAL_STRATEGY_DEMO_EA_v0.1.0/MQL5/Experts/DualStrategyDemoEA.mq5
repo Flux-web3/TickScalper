@@ -137,6 +137,8 @@ struct SStrategySignal
    ulong    tick_callback_us;      // Local monotonic time the source tick batch was received.
    ulong    signal_local_us;       // Local monotonic time the signal was raised.
    string   reason;
+   double   sl_ticks;              // Registry modules: stop distance from entry (0 = chart default stop).
+   double   tp_ticks;              // Registry modules: target distance from entry (0 = no TP).
   };
 
 struct SPendingTradeConfirmation
@@ -162,6 +164,34 @@ struct SPendingTradeConfirmation
    STR1_RiskPolicy    policy;
    STR1_RiskDecision  decision;
   };
+
+// Strategy registry slot (D10/D11). Every registered strategy beyond STR1/STR2
+// owns one of these: its own magic, signal, fill confirmation, cooldown,
+// trailing and reversal state, and statistics. All slots share this chart's
+// single risk budget and 2-position ceiling through the governor.
+struct SStrategySlot
+  {
+   string             id;
+   string             title;
+   ulong              magic;
+   bool               enabled;            // Gates NEW entries only; open positions are always managed.
+   int                cooldown_ms;
+   int                max_hold_seconds;
+   double             trail_start_ticks;  // <0 or distance<=0: no trailing (server SL/TP only).
+   double             trail_distance_ticks;
+   SStrategySignal    signal;
+   SPendingTradeConfirmation pending;
+   ulong              last_entry_local_ms;
+   ulong              last_trail_attempt_ms;
+   ulong              last_reservation_check_ms;
+   string             last_manager_error;
+   string             trailing_error;
+   bool               reversal_latched;   // Registry modules do not use the tick-reversal exit.
+   string             reversal_reason;
+   long               signals_raised;
+  };
+
+SStrategySlot g_slots[];
 
 CSTR1AccountRiskGovernor g_governor;
 CSTR1AccountRiskGovernor g_legacy_governor;
@@ -355,6 +385,8 @@ bool ResolveChartInstanceIdentity(string &reason)
       reason="CHART_INSTANCE_MAGIC_NUMBER_DERIVATION_FAILED";
       return false;
      }
+   if(!RegisterStrategySlots(magic_suffix,reason))
+      return false;
    g_instance_lease_path="TickScalper\\ChartInstances\\"+
                          (string)g_instance_hash+".lease";
    return true;
@@ -420,7 +452,7 @@ int CountTickScalperPositions(void)
       string symbol=PositionGetString(POSITION_SYMBOL);
       ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
       if(symbol==_Symbol &&
-         (magic==g_str01_magic_number || magic==g_str02_magic_number))
+         IsChartStrategyMagic(magic))
          count++;
      }
    return(count);
@@ -567,6 +599,155 @@ void ClearStrategySignal(SStrategySignal &signal,const string reason)
    signal.tick_callback_us=0;
    signal.signal_local_us=0;
    signal.reason=reason;
+   signal.sl_ticks=0.0;
+   signal.tp_ticks=0.0;
+  }
+
+
+// ---------------------------------------------------------------------
+// Strategy registry helpers (D10/D11)
+// ---------------------------------------------------------------------
+bool IsChartStrategyMagic(const ulong magic)
+  {
+   if(magic==0) return(false);
+   if(magic==g_str01_magic_number || magic==g_str02_magic_number) return(true);
+   for(int k=0;k<ArraySize(g_slots);k++)
+      if(g_slots[k].magic==magic) return(true);
+   return(false);
+  }
+
+string ChartStrategyIdForMagic(const ulong magic)
+  {
+   if(magic==g_str01_magic_number) return("STR1");
+   if(magic==g_str02_magic_number) return("STR2");
+   for(int k=0;k<ArraySize(g_slots);k++)
+      if(g_slots[k].magic==magic) return(g_slots[k].id);
+   return("");
+  }
+
+bool AnyReversalExitLatched(void)
+  {
+   if(g_str01_reversal_exit_latched || g_str02_reversal_exit_latched) return(true);
+   for(int k=0;k<ArraySize(g_slots);k++)
+      if(g_slots[k].reversal_latched) return(true);
+   return(false);
+  }
+
+// Conflict protection: a chart strategy may not open against a position that
+// another strategy on this chart already holds on this symbol (no self-hedge,
+// no netting one strategy's exposure with another's).
+bool OppositeChartPositionExists(const ulong own_magic,const int direction,string &who)
+  {
+   who="";
+   for(int i=0;i<PositionsTotal();i++)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0)
+        {
+         who="POSITION_ENUMERATION_FAILED";
+         return(true); // fail closed
+        }
+      if(PositionGetString(POSITION_SYMBOL)!=_Symbol) continue;
+      ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+      if(magic==own_magic || !IsChartStrategyMagic(magic)) continue;
+      ENUM_POSITION_TYPE side=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+      if((side==POSITION_TYPE_BUY && direction<0) || (side==POSITION_TYPE_SELL && direction>0))
+        {
+         who=ChartStrategyIdForMagic(magic);
+         return(true);
+        }
+     }
+   return(false);
+  }
+
+// Registry modules: SL/TP measured from the entry side (ask for buys, bid for
+// sells), matching the research simulator (hft_study/sim.py: levels relative
+// to the fill; long stop marked on bid, short stop on ask).
+bool BuildModuleStopAndTarget(const MqlTick &tick,const int direction,
+                              const double sl_ticks,const double tp_ticks,
+                              double &stop_loss,double &take_profit)
+  {
+   stop_loss=0.0;
+   take_profit=0.0;
+   if((direction!=1 && direction!=-1) ||
+      !MathIsValidNumber(sl_ticks) || sl_ticks<=0.0 ||
+      !MathIsValidNumber(tp_ticks) || tp_ticks<0.0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<tick.bid)
+      return(false);
+   double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+   double tick_size=SymbolInfoDouble(_Symbol,SYMBOL_TRADE_TICK_SIZE);
+   int digits=(int)SymbolInfoInteger(_Symbol,SYMBOL_DIGITS);
+   long stops_level=SymbolInfoInteger(_Symbol,SYMBOL_TRADE_STOPS_LEVEL);
+   if(point<=0.0 || tick_size<=0.0)
+      return(false);
+   double minimum_distance=((double)stops_level+2.0)*point;
+   if(direction>0)
+     {
+      // Never place the stop closer than the broker minimum to the exit (bid) side.
+      stop_loss=RoundDownToTick(MathMin(tick.ask-sl_ticks*tick_size,tick.bid-minimum_distance),
+                                tick_size,digits);
+      if(tp_ticks>0.0)
+         take_profit=RoundUpToTick(MathMax(tick.ask+tp_ticks*tick_size,tick.bid+minimum_distance),
+                                   tick_size,digits);
+      return(stop_loss>0.0 && stop_loss<tick.bid && (tp_ticks<=0.0 || take_profit>tick.bid));
+     }
+   stop_loss=RoundUpToTick(MathMax(tick.bid+sl_ticks*tick_size,tick.ask+minimum_distance),
+                           tick_size,digits);
+   if(tp_ticks>0.0)
+      take_profit=RoundDownToTick(MathMin(tick.bid-tp_ticks*tick_size,tick.ask-minimum_distance),
+                                  tick_size,digits);
+   return(stop_loss>tick.ask && (tp_ticks<=0.0 || (take_profit>0.0 && take_profit<tick.ask)));
+  }
+
+void UpdateTrailingStopsForModules(void)
+  {
+   for(int k=0;k<ArraySize(g_slots);k++)
+      TryUpdateTrailingStop(g_slots[k].id,g_slots[k].magic,g_slots[k].last_trail_attempt_ms,
+                            g_slots[k].trailing_error,g_slots[k].trail_start_ticks,
+                            g_slots[k].trail_distance_ticks);
+  }
+
+// Registry module table. Modules are added here only once they are implemented
+// in full and covered by Python<->MQL5 equivalence tests; an empty table means
+// the chart runs STR1/STR2 exactly as before (policy fingerprint unchanged).
+bool RegisterStrategySlots(const ulong magic_suffix,string &reason)
+  {
+   reason="";
+   ArrayResize(g_slots,0);
+   int n=ArraySize(g_slots);
+   if(n>STR1_MAX_EXTRA_STRATEGIES)
+     {
+      reason="STRATEGY_REGISTRY_TOO_LARGE";
+      return(false);
+     }
+   for(int k=0;k<n;k++)
+     {
+      g_slots[k].magic=RegistryMagic(magic_suffix,k+1);
+      if(g_slots[k].magic==g_str01_magic_number || g_slots[k].magic==g_str02_magic_number)
+        {
+         reason="STRATEGY_REGISTRY_MAGIC_COLLISION";
+         return(false);
+        }
+      ClearStrategySignal(g_slots[k].signal,g_slots[k].id+"_NOT_EVALUATED");
+     }
+   return(true);
+  }
+
+// Per-quote dispatch to the registered module at slot k. With no modules
+// registered this is never called.
+void EvaluateRegistryModule(const int k,const MqlTick &tick,const ulong quote_sequence,
+                            const double trade_tick_size,SStrategySignal &signal)
+  {
+   ClearStrategySignal(signal,g_slots[k].id+"_NO_MODULE");
+  }
+
+// Registry magic: instance suffix + 1 + k*2^54 (k=1..8). STR1/STR2 magics of
+// every instance are < 2^54, so registry magics never collide with them or
+// with another instance's registry magics.
+ulong RegistryMagic(const ulong magic_suffix,const int k)
+  {
+   return(860000000000+magic_suffix+1+((ulong)k<<54));
   }
 
 bool IsSupportedSymbol(const string symbol)
@@ -774,10 +955,16 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.instance_id=g_instance_id;
    g_policy.str01_magic_number=g_str01_magic_number;
    g_policy.str02_magic_number=g_str02_magic_number;
-   // Strategy registry (D10): further strategies register here with their own
-   // magic and id; until a module is registered the count stays zero and the
-   // policy fingerprint is identical to the two-strategy binding.
-   g_policy.extra_strategy_count=0;
+   // Strategy registry (D10/D11). With no modules registered the count is zero
+   // and the policy fingerprint is identical to the two-strategy binding.
+   // Every registered module's magic is bound whether or not its entries are
+   // enabled, so a disabled module's open position is still counted and managed.
+   g_policy.extra_strategy_count=ArraySize(g_slots);
+   for(int k=0;k<ArraySize(g_slots) && k<STR1_MAX_EXTRA_STRATEGIES;k++)
+     {
+      g_policy.extra_magic_numbers[k]=g_slots[k].magic;
+      g_policy.extra_strategy_ids[k]=g_slots[k].id;
+     }
    g_policy.expected_company=g_company;
    g_policy.expected_server="Tickmill-Demo";
    g_policy.expected_account_currency=g_currency;
@@ -963,6 +1150,12 @@ bool ProcessFreshTickBatch(const int expected_bidask_ticks,string &reason)
    bool have_str02_candidate=false;
    SStrategySignal latest_str01_candidate;
    SStrategySignal latest_str02_candidate;
+   int slot_n=ArraySize(g_slots);
+   bool have_slot_candidate[];
+   SStrategySignal latest_slot_candidate[];
+   ArrayResize(have_slot_candidate,slot_n);
+   ArrayResize(latest_slot_candidate,slot_n);
+   for(int k=0;k<slot_n;k++) have_slot_candidate[k]=false;
 
    for(int i=g_tick_batch_start;i<g_tick_batch_count;i++)
      {
@@ -1003,6 +1196,22 @@ bool ProcessFreshTickBatch(const int expected_bidask_ticks,string &reason)
          latest_str02_candidate=g_str02_signal;
          have_str02_candidate=true;
         }
+      // Registry modules see every quote in order (state machines must not
+      // skip coalesced ticks); disabled modules still update their state so
+      // that enabling one never acts on a stale setup.
+      for(int k=0;k<slot_n;k++)
+        {
+         EvaluateRegistryModule(k,g_latest_tick,g_quote_sequence,g_trade_tick_size,
+                                g_slots[k].signal);
+         if(g_slots[k].signal.active)
+           {
+            g_slots[k].signal.tick_callback_us=g_last_tick_callback_us;
+            g_slots[k].signal.signal_local_us=GetMicrosecondCount();
+            g_slots[k].signals_raised++;
+            latest_slot_candidate[k]=g_slots[k].signal;
+            have_slot_candidate[k]=true;
+           }
+        }
      }
 
    if(accepted!=expected_bidask_ticks)
@@ -1026,6 +1235,14 @@ bool ProcessFreshTickBatch(const int expected_bidask_ticks,string &reason)
       g_str02_signal=latest_str02_candidate;
    else
       ClearStrategySignal(g_str02_signal,"STR02_SIGNAL_NOT_ACTIVE_ON_LATEST_QUOTE");
+   for(int k=0;k<slot_n;k++)
+     {
+      if(have_slot_candidate[k] &&
+         latest_slot_candidate[k].source_quote_sequence==g_quote_sequence)
+         g_slots[k].signal=latest_slot_candidate[k];
+      else
+         ClearStrategySignal(g_slots[k].signal,g_slots[k].id+"_SIGNAL_NOT_ACTIVE_ON_LATEST_QUOTE");
+     }
 
    return(true);
   }
@@ -1294,7 +1511,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           ulong &last_entry_local_ms,
                           SPendingTradeConfirmation &pending)
   {
-   if(g_str01_reversal_exit_latched || g_str02_reversal_exit_latched)
+   if(AnyReversalExitLatched())
      {
       SetTradingStatusThrottled("REVERSAL_EXIT_PENDING_"+_Symbol,
                                 "New entries are paused while a confirmed tick-reversal exit awaits broker reconciliation.",
@@ -1365,6 +1582,15 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    if(FindOwnedPosition(_Symbol,magic,existing_ticket,existing_position_id,
                         existing_side,existing_opened))
       return; // One position per strategy and symbol.
+   string conflict_strategy="";
+   if(OppositeChartPositionExists(magic,signal.direction,conflict_strategy))
+     {
+      SetTradingStatusThrottled("OPPOSING_POSITION_"+strategy_id,
+                                strategy_id+" entry blocked: "+conflict_strategy+
+                                " holds the opposite direction on this chart (no self-hedging).",
+                                5000);
+      return;
+     }
 
    MqlTick tick=g_latest_tick;
    long signal_age_msc=tick.time_msc-signal.source_tick_time_msc;
@@ -1399,8 +1625,12 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    if(now<=0)
       return;
    double stop_loss=0.0,take_profit=0.0;
-   if(!BuildInitialStopPrice(tick,signal.direction,g_initial_stop_ticks,
-                             stop_loss,take_profit))
+   bool stops_built=(signal.sl_ticks>0.0 ?
+                     BuildModuleStopAndTarget(tick,signal.direction,signal.sl_ticks,
+                                              signal.tp_ticks,stop_loss,take_profit) :
+                     BuildInitialStopPrice(tick,signal.direction,g_initial_stop_ticks,
+                                           stop_loss,take_profit));
+   if(!stops_built)
      {
       PrintFormat("%s ENTRY BLOCKED: initial server-side stop could not be built from the current quote and broker stop level.",strategy_id);
       return;
@@ -1434,7 +1664,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    intent.reference_ask=tick.ask;
    intent.source_quote_time_msc=tick.time_msc;
    intent.stop_loss_price=stop_loss;
-   intent.take_profit_price=0.0; // No fixed TP: initial SL plus server-side trailing stop.
+   intent.take_profit_price=take_profit; // 0 for STR1/STR2 (SL + trailing); registry modules may set a server TP.
    intent.max_risk_account_currency=risk_budget;
    intent.max_spread_points=max_spread_points;
    intent.max_quote_age_seconds=max_quote_age_seconds;
@@ -1474,7 +1704,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    pending.magic_number=magic;
    pending.direction=signal.direction;
    pending.stop_loss=stop_loss;
-   pending.take_profit=0.0;
+   pending.take_profit=take_profit;
    pending.started_ms=GetTickCount64();
    pending.last_poll_ms=0;
    pending.intent=intent;
@@ -1489,8 +1719,9 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    pending.request_price=request_price;
    pending.fill_price=report.fill_price;
    pending.spread_ticks=entry_spread_ticks;
-   PrintFormat("%s TICK ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec SL=%.*f TP=NONE",
-               strategy_id,intent.intent_id,CfgPositionConfirmationTimeoutSeconds,_Digits,stop_loss);
+   PrintFormat("%s TICK ORDER ACCEPTED; NON-BLOCKING POSITION CONFIRMATION STARTED intent=%s timeout=%d sec SL=%.*f TP=%s",
+               strategy_id,intent.intent_id,CfgPositionConfirmationTimeoutSeconds,_Digits,stop_loss,
+               (take_profit>0.0 ? DoubleToString(take_profit,_Digits) : "NONE"));
   }
 
 void CheckPendingTradeConfirmation(SPendingTradeConfirmation &pending)
@@ -1558,11 +1789,16 @@ void CheckPendingTradeConfirmations(void)
   {
    CheckPendingTradeConfirmation(g_str01_pending_confirmation);
    CheckPendingTradeConfirmation(g_str02_pending_confirmation);
+   for(int k=0;k<ArraySize(g_slots);k++)
+      CheckPendingTradeConfirmation(g_slots[k].pending);
   }
 
 void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
-                            ulong &last_attempt_ms,string &last_trailing_error)
+                            ulong &last_attempt_ms,string &last_trailing_error,
+                            const double trail_start_ticks,const double trail_distance_ticks)
   {
+   if(trail_start_ticks<0.0 || trail_distance_ticks<=0.0)
+      return; // This strategy does not trail (it keeps its server SL/TP).
    ulong ticket=0,position_identifier=0;
    ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
    datetime opened_at=0;
@@ -1651,9 +1887,9 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    if(side==POSITION_TYPE_BUY)
      {
       profit_ticks=TS_PriceToTicks(tick.bid-open_price,tick_size);
-      if(profit_ticks<InpTrailStartTicks)
+      if(profit_ticks<trail_start_ticks)
          return;
-      double desired=tick.bid-InpTrailDistanceTicks*tick_size;
+      double desired=tick.bid-trail_distance_ticks*tick_size;
       double broker_limit=tick.bid-minimum_distance;
       proposed_sl=RoundDownToTick(MathMin(desired,broker_limit),tick_size,digits);
       if(proposed_sl<=open_price ||
@@ -1664,9 +1900,9 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
    else
      {
       profit_ticks=TS_PriceToTicks(open_price-tick.ask,tick_size);
-      if(profit_ticks<InpTrailStartTicks)
+      if(profit_ticks<trail_start_ticks)
          return;
-      double desired=tick.ask+InpTrailDistanceTicks*tick_size;
+      double desired=tick.ask+trail_distance_ticks*tick_size;
       double broker_limit=tick.ask+minimum_distance;
       proposed_sl=RoundUpToTick(MathMax(desired,broker_limit),tick_size,digits);
       if(proposed_sl>=open_price ||
@@ -1732,9 +1968,10 @@ void UpdateTrailingStopsForChart(void)
    // These calls intentionally do not require a VISIBLE ledger state. An
    // identified UNKNOWN fill is still eligible for risk-reducing stop tightening.
    TryUpdateTrailingStop("STR1",g_str01_magic_number,g_last_str01_trail_attempt_ms,
-                         g_str01_trailing_error);
+                         g_str01_trailing_error,InpTrailStartTicks,InpTrailDistanceTicks);
    TryUpdateTrailingStop("STR2",g_str02_magic_number,g_last_str02_trail_attempt_ms,
-                         g_str02_trailing_error);
+                         g_str02_trailing_error,InpTrailStartTicks,InpTrailDistanceTicks);
+   UpdateTrailingStopsForModules();
   }
 
 bool IsAdverseTickReversal(const int position_direction,const SFeatureSnapshot &features,
@@ -1831,7 +2068,8 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
                             const SStrategySignal &signal,const int max_hold_seconds,
                             const int max_quote_age_seconds,
                             ulong &last_reservation_check_ms,string &last_manager_error,
-                            SPendingTradeConfirmation &pending,const bool force_exit_check)
+                            SPendingTradeConfirmation &pending,const bool force_exit_check,
+                            bool &reversal_latched,string &reversal_reason)
   {
    ulong ticket=0,position_identifier=0;
    ENUM_POSITION_TYPE side=POSITION_TYPE_BUY;
@@ -1908,16 +2146,8 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
       if(!has_reservation)
         {
          // Flat with no remaining reservation: the close lifecycle is reconciled.
-         if(strategy_id=="STR1")
-           {
-            g_str01_reversal_exit_latched=false;
-            g_str01_reversal_exit_reason="";
-           }
-         else
-           {
-            g_str02_reversal_exit_latched=false;
-            g_str02_reversal_exit_reason="";
-           }
+         reversal_latched=false;
+         reversal_reason="";
         }
       if(has_reservation && reservation.position_identifier>0 &&
          (reservation.state==STR1_RESERVATION_VISIBLE ||
@@ -1932,16 +2162,8 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
             PrintFormat("%s FLAT HISTORY RECONCILED intent=%s",
                         strategy_id,reservation.intent_id);
             // Keep new entries paused until the durable reservation is released.
-            if(strategy_id=="STR1")
-              {
-               g_str01_reversal_exit_latched=false;
-               g_str01_reversal_exit_reason="";
-              }
-            else
-              {
-               g_str02_reversal_exit_latched=false;
-               g_str02_reversal_exit_reason="";
-              }
+            reversal_latched=false;
+            reversal_reason="";
            }
          else if(release_reason!="")
             PrintFormat("%s FLAT HISTORY PENDING intent=%s reason=%s",
@@ -1999,8 +2221,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    bool opposite_signal_exit=(signal.active &&
                               ((side==POSITION_TYPE_BUY && signal.direction<0) ||
                                (side==POSITION_TYPE_SELL && signal.direction>0)));
-   bool tick_reversal_exit=(strategy_id=="STR1" ? g_str01_reversal_exit_latched :
-                            g_str02_reversal_exit_latched);
+   bool tick_reversal_exit=reversal_latched;
    if(!time_exit && !opposite_signal_exit && !tick_reversal_exit)
       return;
 
@@ -2038,11 +2259,19 @@ void ManageAllStrategyPositions(void)
    ManageStrategyPosition("STR1",g_str01_magic_number,g_str01_signal,
                           InpMaxHoldSeconds,max_quote_age_seconds,
                           g_last_str01_reservation_check_ms,g_str01_last_manager_error,
-                          g_str01_pending_confirmation,g_str01_reversal_exit_latched);
+                          g_str01_pending_confirmation,g_str01_reversal_exit_latched,
+                          g_str01_reversal_exit_latched,g_str01_reversal_exit_reason);
    ManageStrategyPosition("STR2",g_str02_magic_number,g_str02_signal,
                           InpMaxHoldSeconds,max_quote_age_seconds,
                           g_last_str02_reservation_check_ms,g_str02_last_manager_error,
-                          g_str02_pending_confirmation,g_str02_reversal_exit_latched);
+                          g_str02_pending_confirmation,g_str02_reversal_exit_latched,
+                          g_str02_reversal_exit_latched,g_str02_reversal_exit_reason);
+   for(int k=0;k<ArraySize(g_slots);k++)
+      ManageStrategyPosition(g_slots[k].id,g_slots[k].magic,g_slots[k].signal,
+                             g_slots[k].max_hold_seconds,max_quote_age_seconds,
+                             g_slots[k].last_reservation_check_ms,g_slots[k].last_manager_error,
+                             g_slots[k].pending,g_slots[k].reversal_latched,
+                             g_slots[k].reversal_latched,g_slots[k].reversal_reason);
   }
 
 int OnInit(void)
@@ -2209,7 +2438,10 @@ int OnInit(void)
         }
      }
 
-   if(!g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,reason))
+   ulong registry_magics[];
+   ArrayResize(registry_magics,ArraySize(g_slots));
+   for(int k=0;k<ArraySize(g_slots);k++) registry_magics[k]=g_slots[k].magic;
+   if(!g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,registry_magics,reason))
      {
       PrintFormat("DUAL EA INIT FAILED: chart-instance risk ledger unavailable: %s",reason);
       return(INIT_FAILED);
@@ -2464,7 +2696,7 @@ void OnTick(void)
    // Evaluate reversal on the just-replayed quotes. A confirmed signal is latched
    // and uses the same durable-reservation-validated one-shot close path.
    UpdateTickReversalExitSignals();
-   if(g_str01_reversal_exit_latched || g_str02_reversal_exit_latched)
+   if(AnyReversalExitLatched())
       ManageAllStrategyPositions();
 
    // One submission opportunity per strategy per recovered batch. Signals
@@ -2480,6 +2712,11 @@ void OnTick(void)
    TryOpenStrategyTrade("STR2",g_str02_magic_number,g_str02_signal,
                         CfgSTR02CooldownMilliseconds,g_last_str02_entry_local_ms,
                         g_str02_pending_confirmation);
+   for(int k=0;k<ArraySize(g_slots);k++)
+      if(g_slots[k].enabled)
+         TryOpenStrategyTrade(g_slots[k].id,g_slots[k].magic,g_slots[k].signal,
+                              g_slots[k].cooldown_ms,g_slots[k].last_entry_local_ms,
+                              g_slots[k].pending);
   }
 
 void OnTimer(void)

@@ -249,7 +249,8 @@ class AuditRegressionTests(unittest.TestCase):
             self.assertIn(column, body)
         for outcome in ('"ENTRY","NOT_CONFIRMED"', '"ENTRY","FILLED"', '"ENTRY","UNKNOWN"', '"EXIT",'):
             self.assertIn(outcome, src)
-        self.assertEqual(src.count("signal_local_us=GetMicrosecondCount();"), 2)
+        # STR1, STR2 and the registry-module dispatch each stamp the signal time.
+        self.assertEqual(src.count("signal_local_us=GetMicrosecondCount();"), 3)
 
 
 if __name__ == "__main__":
