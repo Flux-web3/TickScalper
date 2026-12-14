@@ -77,6 +77,24 @@ class Trades:
 EXIT_NAMES = {0: "stop", 1: "target", 2: "time", 3: "thesis", 4: "data_end"}
 
 
+_SEG_CACHE: dict = {}
+
+
+def _seg_ends(day: np.ndarray) -> np.ndarray:
+    """Last index of each day segment. Cached per array, because STR-16 calls
+    simulate() once per trade and recomputing this is O(n) each time."""
+    k = (id(day), len(day))
+    hit = _SEG_CACHE.get(k)
+    if hit is not None and hit[0] is day:
+        return hit[1]
+    n = len(day)
+    v = np.r_[np.flatnonzero(np.diff(day) != 0), n - 1] if n else np.zeros(0, np.int64)
+    if len(_SEG_CACHE) > 64:
+        _SEG_CACHE.clear()
+    _SEG_CACHE[k] = (day, v)
+    return v
+
+
 def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRules, ex: Execution,
              exit_long_flag: np.ndarray | None = None, exit_short_flag: np.ndarray | None = None,
              sl_arr: np.ndarray | None = None, tp_arr: np.ndarray | None = None,
@@ -94,7 +112,7 @@ def simulate(tk: Ticks, sig_idx: np.ndarray, sig_dir: np.ndarray, rules: ExitRul
     sls = sl_arr[order] if sl_arr is not None else np.full(len(sig_idx), rules.sl_ticks)
     tps = tp_arr[order] if tp_arr is not None else np.full(len(sig_idx), rules.tp_ticks)
     eps = entry_px[order] if entry_px is not None else np.full(len(sig_idx), np.nan)
-    seg_ends = np.r_[np.flatnonzero(np.diff(tk.day) != 0), n - 1] if n else np.zeros(0, np.int64)
+    seg_ends = _seg_ends(tk.day)
     for i, d, sl_t, tp_t, epx in zip(sig_idx, sig_dir, sls, tps, eps):
         st = t[i]
         if st < busy_until or st - last_signal_t < ex.cooldown_ms or d == 0:
