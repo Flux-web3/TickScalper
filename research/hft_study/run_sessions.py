@@ -439,12 +439,26 @@ def phase1(raw_dir: Path, out: Path, workers: int):
     info = setup_data(raw_dir, days)
     p99 = dev_spread_p99(info)
     jobs = [(sym, fam, p) for sym in SYMBOLS for fam, g in grid().items() for p in g]
-    rows = []
-    with ProcessPoolExecutor(workers, mp_context=mp.get_context("fork")) as ex:
-        for sym, fam, p, tr in ex.map(_eval_dev, jobs, chunksize=1):
+    # Checkpoint: one JSON line per finished grid point, so an interrupted run
+    # resumes. Results are deterministic, so a resumed run equals a single run.
+    ck = out / "phase1_checkpoint.jsonl"
+    key = lambda sym, fam, p: json.dumps([sym, fam, p], sort_keys=True, default=str)
+    done = {}
+    if ck.exists():
+        for line in ck.read_text().splitlines():
+            r = json.loads(line); done[key(r["symbol"], r["family"], r["params"])] = r
+    todo = [j for j in jobs if key(*j) not in done]
+    print(f"phase1: {len(jobs)} grid points, {len(done)} checkpointed, {len(todo)} to run", flush=True)
+    t0 = time.time()
+    with ck.open("a") as fh, ProcessPoolExecutor(workers, mp_context=mp.get_context("fork")) as ex:
+        for n, (sym, fam, p, tr) in enumerate(ex.map(_eval_dev, todo, chunksize=1), 1):
             lab = label_trades(tr, sym, info[sym]["_wt"], days, p99)
             m = cohort_mask(lab, "PRIMARY", None)
-            rows.append({"symbol": sym, "family": fam, "params": p, "dev_primary_pooled": stats(sub(tr, m))})
+            r = {"symbol": sym, "family": fam, "params": p, "dev_primary_pooled": stats(sub(tr, m))}
+            fh.write(json.dumps(r, default=str) + "\n"); fh.flush()
+            done[key(sym, fam, p)] = json.loads(json.dumps(r, default=str))
+            print(f"phase1 {n}/{len(todo)} {sym} {fam} {time.time() - t0:.0f}s", flush=True)
+    rows = [done[key(*j)] for j in jobs]
     sel = {}
     for sym in SYMBOLS:
         for fam in grid():
