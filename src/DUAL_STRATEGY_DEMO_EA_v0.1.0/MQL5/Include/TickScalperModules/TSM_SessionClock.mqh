@@ -23,7 +23,10 @@
 #define TSM_SESSION_OVERLAP    4
 #define TSM_SESSION_NY_OPEN    8
 #define TSM_SESSION_NY_LATE    16
-#define TSM_SESSION_ALL        31
+#define TSM_SESSION_ALL        31   // the five A4 research windows
+// A5 mutually exclusive sessions (PREREGISTRATION A5.1). OVERLAP (4) is shared.
+#define TSM_SESSION_LONDON_X   32   // London 08:00 -> overlap start
+#define TSM_SESSION_NEWYORK_X  64   // overlap end -> New York 17:00
 
 #define TSM_MS_PER_DAY  86400000
 #define TSM_MS_PER_HOUR 3600000
@@ -143,6 +146,15 @@ bool TSM_SessionWindow(const long days,const int s,long &start,long &end)
       start=TSM_NewYorkLocal(days,11,0); end=TSM_NewYorkLocal(days,14,0);
       return(true);
      }
+   if(s==TSM_SESSION_LONDON_X || s==TSM_SESSION_NEWYORK_X)
+     {
+      long a=TSM_LondonLocal(days,8,0),b=TSM_LondonLocal(days,17,0);
+      long c=TSM_NewYorkLocal(days,8,0),e=TSM_NewYorkLocal(days,17,0);
+      long os=(a>c ? a : c),oe=(b<e ? b : e);
+      if(s==TSM_SESSION_LONDON_X) { start=a; end=os; }
+      else                        { start=oe; end=e; }
+      return(end>start);
+     }
    return(false);
   }
 
@@ -151,7 +163,7 @@ int TSM_ActiveSessions(const long utc_ms)
   {
    long days=(long)MathFloor((double)utc_ms/TSM_MS_PER_DAY);
    int mask=0;
-   for(int s=1;s<=TSM_SESSION_NY_LATE;s*=2)
+   for(int s=1;s<=TSM_SESSION_NEWYORK_X;s*=2)
      {
       long a=0,b=0;
       if(TSM_SessionWindow(days,s,a,b) && utc_ms>=a && utc_ms<b)

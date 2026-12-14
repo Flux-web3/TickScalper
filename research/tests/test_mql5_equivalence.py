@@ -220,17 +220,21 @@ class Mql5EquivalenceTests(unittest.TestCase):
                            capture_output=True, text=True, check=True)
         got = [tuple(map(int, line.split(","))) for line in r.stdout.split()]
         self.assertEqual(len(got), len(ms))
-        bit = {name: 1 << i for i, name in enumerate(SS.SESSIONS)}
+        bit = {name: 1 << i for i, name in enumerate(("TOKYO", "LDN_OPEN", "LDN_NY_OVERLAP", "NY_OPEN", "NY_LATE"))}
+        bit.update({"LONDON": 32, "OVERLAP": 4, "NEW_YORK": 64})   # A5 exclusive sessions (bits 32/64)
         cache = {}
         bad = []
         for x, u, (mask, blk, wd) in zip(stamps, ms, got):
             d = x.date()
             if d not in cache:
-                wins = SS.windows_for(d) if d.weekday() < 5 else []
+                wins = (SS._windows_a4(d) + SS._windows_a5(d)) if d.weekday() < 5 else []
                 evs = [(a, b) for a, b in SS.event_windows_for(d)][:2] if d.weekday() < 5 else []
                 cache[d] = (wins, evs)
             wins, evs = cache[d]
-            exp = sum(bit[w.session] for w in wins if w.start_utc <= x < w.end_utc)
+            exp = 0
+            for w in wins:
+                if w.start_utc <= x < w.end_utc:
+                    exp |= bit[w.session]
             exp_blk = int(any(a <= x < b for a, b in evs))
             if (mask, blk, wd) != (exp, exp_blk, d.weekday()):
                 bad.append((x.isoformat(), mask, exp, blk, exp_blk))

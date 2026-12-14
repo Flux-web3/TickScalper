@@ -49,7 +49,10 @@ enum ENUM_TS_SESSION_PRESET
    TS_SESS_NY_OPEN=4,          // New York open 08:00-11:00 New York time
    TS_SESS_NY_LATE=5,          // New York 11:00-14:00 New York time
    TS_SESS_LONDON_AND_NY=6,    // London open, overlap and New York (no Tokyo)
-   TS_SESS_ANY_TIME=7          // Any time (no session limit)
+   TS_SESS_ANY_TIME=7,         // Any time (no session limit)
+   TS_SESS_A5_LONDON=8,        // London only: London 08:00 to overlap start
+   TS_SESS_A5_NEW_YORK=9,      // New York only: overlap end to New York 17:00
+   TS_SESS_A5_ALL=10           // London, overlap and New York (08:00 London to 17:00 New York)
   };
 
 // STR-16 band source and bar timeframe (research grid STR16_ENV / STR16_MA).
@@ -1221,12 +1224,12 @@ bool ValidInputs(string &reason)
       reason="Registry module or session-clock configuration is invalid.";
       return(false);
      }
-   if(InpSessionsSTR1<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR1>TS_SESS_ANY_TIME ||
-      InpSessionsSTR2<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR2>TS_SESS_ANY_TIME ||
-      InpSessionsSTR03<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR03>TS_SESS_ANY_TIME ||
-      InpSessionsSTR04<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR04>TS_SESS_ANY_TIME ||
-      InpSessionsSTR05<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR05>TS_SESS_ANY_TIME ||
-      InpSessionsSTR16<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR16>TS_SESS_ANY_TIME)
+   if(InpSessionsSTR1<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR1>TS_SESS_A5_ALL ||
+      InpSessionsSTR2<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR2>TS_SESS_A5_ALL ||
+      InpSessionsSTR03<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR03>TS_SESS_A5_ALL ||
+      InpSessionsSTR04<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR04>TS_SESS_A5_ALL ||
+      InpSessionsSTR05<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR05>TS_SESS_A5_ALL ||
+      InpSessionsSTR16<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR16>TS_SESS_A5_ALL)
      {
       reason="A trading-session preset is invalid.";
       return(false);
@@ -1863,6 +1866,9 @@ int SessionMaskForPreset(const ENUM_TS_SESSION_PRESET preset)
       case TS_SESS_NY_LATE:          return(TSM_SESSION_NY_LATE);
       case TS_SESS_LONDON_AND_NY:    return(TSM_SESSION_LDN_OPEN|TSM_SESSION_OVERLAP|TSM_SESSION_NY_OPEN|TSM_SESSION_NY_LATE);
       case TS_SESS_ANY_TIME:         return(TSM_SESSION_ALL);
+      case TS_SESS_A5_LONDON:        return(TSM_SESSION_LONDON_X);
+      case TS_SESS_A5_NEW_YORK:      return(TSM_SESSION_NEWYORK_X);
+      case TS_SESS_A5_ALL:           return(TSM_SESSION_LONDON_X|TSM_SESSION_OVERLAP|TSM_SESSION_NEWYORK_X);
      }
    return(0);
   }

@@ -72,6 +72,11 @@ All times are local exchange time. Daylight-saving time is handled per zone and 
 | New York late morning | 11:00–14:00 New York |
 | London and New York | London open + overlap + NY open + NY late |
 | Any time | No session filter (weekend, Tue–Thu and news settings still apply) |
+| London only (A5) | 08:00 London → overlap start (winter UTC 08–13, summer 07–12) |
+| New York only (A5) | Overlap end → 17:00 New York (winter UTC 17–22, summer 16–21) |
+| London + overlap + New York (A5) | 08:00 London → 17:00 New York, no gaps |
+
+The A5 presets match the study sessions in `docs/SESSION_VALIDATION_2026-12.md`. For the A5 overlap, use the "London–New York overlap" preset: it is the same window. All presets block **new entries only**. Positions that are already open, stops, trailing stops, resting-order management and reconciliation always keep running.
 
 **Broker clock and fail-safe behaviour.** The EA derives the broker's UTC offset as `TimeTradeServer() − TimeGMT()`, rounded to 30 minutes.
 - If the raw offset is more than 120 s from a half-hour step, new entries are blocked.
