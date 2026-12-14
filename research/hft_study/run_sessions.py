@@ -492,11 +492,36 @@ def dev_spread_p99(info) -> dict:
 
 
 # ------------------------------------------------------------------ phase 2
+_TR_FIELDS = ("signal_t", "entry_t", "exit_t", "direction", "gross_ticks", "net_ticks", "mid_ticks",
+              "entry_spread_ticks", "exit_reason", "day")
+_P2_CACHE: list = [None]
+
+
+def _p2_path(args) -> Path:
+    import hashlib
+    h = hashlib.sha256(json.dumps(list(args), sort_keys=True, default=str).encode()).hexdigest()[:20]
+    return _P2_CACHE[0] / f"{args[0]}_{args[1]}_{args[2]}_{h}.npz"
+
+
+def _load_trades(sym: str, path: Path) -> Trades:
+    z = np.load(path)
+    return Trades(sym, *(z[f] for f in _TR_FIELDS))
+
+
 def _eval_full(args):
+    """Runs one phase-2 job and writes its trades to the per-job cache (an
+    interrupted run resumes; results are deterministic). Returns only the path,
+    so large trade arrays are not pickled between processes."""
     sym, scenario, family, params = args
-    if _WORK_FAMILY[0] != (sym, scenario, family):
-        S.clear_cache(); _WORK_FAMILY[0] = (sym, scenario, family)
-    return args, run_family(sym, scenario, family, params)
+    path = _p2_path(args)
+    if not path.exists():
+        if _WORK_FAMILY[0] != (sym, scenario, family):
+            S.clear_cache(); _WORK_FAMILY[0] = (sym, scenario, family)
+        tr = run_family(sym, scenario, family, params)
+        tmp = path.with_name(path.stem + ".tmp.npz")
+        np.savez(tmp, **{f: getattr(tr, f) for f in _TR_FIELDS})
+        tmp.replace(path)
+    return args, path
 
 
 def sibling_tf(params):
@@ -519,10 +544,15 @@ def phase2(raw_dir: Path, out: Path, sel: dict, p99: dict, workers: int):
             for sc in SCENARIOS:
                 jobs.append((sym, sc, fam, p, tag))
     results = {}
+    _P2_CACHE[0] = out / "phase2_cache"; _P2_CACHE[0].mkdir(exist_ok=True)
+    todo = [j for j in jobs if not _p2_path(j[:4]).exists()]
+    print(f"phase2: {len(jobs)} jobs, {len(jobs) - len(todo)} cached, {len(todo)} to run", flush=True)
+    t0 = time.time()
     with ProcessPoolExecutor(workers, mp_context=mp.get_context("fork")) as ex:
-        for (sym, sc, fam, p), tr in ex.map(_eval_full, [j[:4] for j in jobs], chunksize=1):
-            tag = next(j[4] for j in jobs if j[:4] == (sym, sc, fam, p))
-            results[(sym, fam, tag, sc)] = (p, tr)
+        for n, ((sym, sc, fam, p), _path) in enumerate(ex.map(_eval_full, [j[:4] for j in todo], chunksize=1), 1):
+            print(f"phase2 {n}/{len(todo)} {sym} {sc} {fam} {time.time() - t0:.0f}s", flush=True)
+    for sym, sc, fam, p, tag in jobs:
+        results[(sym, fam, tag, sc)] = (p, _load_trades(sym, _p2_path((sym, sc, fam, p))))
     np.savez_compressed(out / "trades_phase2.npz", **{
         "|".join(k): np.c_[v[1].signal_t, v[1].entry_t, v[1].exit_t, v[1].direction, v[1].gross_ticks,
                            v[1].net_ticks, v[1].mid_ticks, v[1].entry_spread_ticks, v[1].exit_reason, v[1].day]
