@@ -307,4 +307,9 @@ The owner asked that per-session testing record the **most consistently profitab
 
 A time frame is **consistent** only if its net is positive in **all three** splits independently, with at least 30 trades in each. Results are ranked by the minimum of the three splits' week-positive shares.
 
+**A4.10b — how results are reported (owner clarification, 14 Dec 2026).** This was added while the phase-1 DEV selection was running and before any sub-window result had been computed. It changes reporting only: buckets, metric and criteria are unchanged. The owner said "time frame" means clock-time ranges within each session, for example "1 hour after the London open" or "10:00–12:00 UTC".
+- Every 30-minute bucket is labelled with its local clock time and with UTC times for both winter and summer, because UTC times shift with daylight saving.
+- Adjacent buckets that are each consistent are joined into one range (for example 08:00–09:30 London). A joined range is described by its weakest bucket. It is **descriptive**: buckets are tested one by one, and a range is not a new test.
+- Time between the five frozen windows is not studied. Examples: London 11:00 to the overlap start, and NY 14:00 to 17:00. The report states these gaps rather than filling them.
+
 **Use.** This is a reported finding. It does not change A4.6 pass/fail. A sub-window or timeframe that is consistent but sits inside a session that did not PASS is recorded as a hypothesis for a future pre-registered study. It is not used to rescue that session. A consistent M1-vs-M5 choice inside a PASSED combination may set the EA default timeframe for that strategy.

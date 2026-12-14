@@ -69,6 +69,58 @@ def grid():
     return g
 
 
+
+# A4.10b clock labels: a sub-window "+030-060min" is reported as local and UTC
+# clock times. UTC shifts with DST, so both regimes are shown (reference
+# Wednesdays: 14 Jan 2026 = winter, 15 Jul 2026 = summer in London/NY/Tokyo).
+_REF_DAYS = {"winter": dt.date(2026, 1, 14), "summer": dt.date(2026, 7, 15)}
+_LOCAL_TZ = {"TOKYO": "TOKYO", "LDN_OPEN": "LONDON", "LDN_NY_OVERLAP": "NEW_YORK",
+             "NY_OPEN": "NEW_YORK", "NY_LATE": "NEW_YORK"}
+
+
+def subwindow_clock(session: str, b0: int, b1: int | None = None) -> dict:
+    """Clock times of 30-min buckets b0..b1 (inclusive) of `session`."""
+    b1 = b0 if b1 is None else b1
+    out = {}
+    for regime, day in _REF_DAYS.items():
+        w = next(x for x in SS.windows_for(day) if x.session == session)
+        a = w.start_utc + dt.timedelta(minutes=30 * b0)
+        e = min(w.start_utc + dt.timedelta(minutes=30 * (b1 + 1)), w.end_utc)
+        tz = getattr(SS, _LOCAL_TZ[session])
+        if regime == "winter":
+            out["local"] = f"{a.astimezone(tz):%H:%M}-{e.astimezone(tz):%H:%M} {_LOCAL_TZ[session].title()}"
+        out[f"utc_{regime}"] = f"{a.astimezone(dt.timezone.utc):%H:%M}-{e.astimezone(dt.timezone.utc):%H:%M} UTC"
+    return out
+
+
+def merge_consistent_ranges(entries: list[dict]) -> list[dict]:
+    """Join adjacent consistent 30-min buckets of the same strategy/config/session
+    into ranges (e.g. 08:00-09:30 London). Descriptive only; each bucket was
+    tested on its own, so a merged range carries the weakest member's figures."""
+    groups: dict = {}
+    for e in entries:
+        if e["subwindow"] == "whole" or not e["consistent"]:
+            continue
+        k = (e["symbol"], e["family"], e["config"], e["session"])
+        groups.setdefault(k, []).append(e)
+    out = []
+    for (sym, fam, cfg, sess), es in groups.items():
+        es.sort(key=lambda e: e["bucket"])
+        run_ = [es[0]]
+        for e in es[1:] + [None]:
+            if e is not None and e["bucket"] == run_[-1]["bucket"] + 1:
+                run_.append(e); continue
+            b0, b1 = run_[0]["bucket"], run_[-1]["bucket"]
+            out.append({"symbol": sym, "family": fam, "config": cfg, "session": sess,
+                        "buckets": [b0, b1], "clock": subwindow_clock(sess, b0, b1),
+                        "min_week_positive_share": min(x["min_week_positive_share"] for x in run_),
+                        "min_split_net_mean_ticks": min(x["splits"][s]["net_mean_ticks"]
+                                                        for x in run_ for s in SS.SPLITS)})
+            run_ = [e] if e is not None else []
+    out.sort(key=lambda r: (r["min_week_positive_share"], r["min_split_net_mean_ticks"]), reverse=True)
+    return out
+
+
 def split_of(day: dt.date) -> str | None:
     for k, v in SS.SPLITS.items():
         if day in v:
@@ -556,9 +608,10 @@ def phase2(raw_dir: Path, out: Path, sel: dict, p99: dict, workers: int):
             buckets = [("whole", prim)] + [
                 (f"+{30 * b:03d}-{30 * b + 30:03d}min", prim & (lab["sess"][sess]["sub"] == b))
                 for b in range(int(lab["sess"][sess]["sub"].max()) + 1 if prim.any() else 0)]
-            for bname, bm in buckets:
+            for bi, (bname, bm) in enumerate(buckets):
                 ent = {"symbol": sym, "family": fam, "config": tag, "chart_tf": tf_label, "session": sess,
-                       "subwindow": bname, "splits": {}}
+                       "subwindow": bname, "bucket": bi - 1, "splits": {},
+                       "clock": subwindow_clock(sess, bi - 1) if bi else None}
                 for sp_ in SS.SPLITS:
                     m = bm & (lab["split"] == sp_)
                     net = tr.net_ticks[m]
@@ -575,6 +628,7 @@ def phase2(raw_dir: Path, out: Path, sel: dict, p99: dict, workers: int):
                 ent["min_week_positive_share"] = min(x if x is not None else 0.0 for x in shares)
                 report["timeframes"].append(ent)
     report["timeframes"].sort(key=lambda e: (e["consistent"], e["min_week_positive_share"]), reverse=True)
+    report["consistent_time_ranges"] = merge_consistent_ranges(report["timeframes"])
     (out / "session_report.json").write_text(json.dumps(report, indent=1, default=str))
     return report
 
