@@ -48,7 +48,7 @@ SCENARIOS = {
 }
 FAMILIES = ("S1_EXISTING", "S2_EXISTING", "STR03_BRK", "STR04_NORM", "STR05_SNAP", "STR16_ENV", "STR16_MA",
             "STR06_IMB")
-EXPERIMENTAL = {"STR06_IMB"}
+EXPERIMENTAL = {"STR06_IMB", "STR13_TOD"}
 MIN_DEV_TRADES = 150
 MIN_VAL_TRADES = 50
 MIN_TEST_TRADES, MIN_TEST_DAYS = 100, 10
@@ -75,7 +75,8 @@ def grid():
 # Wednesdays: 14 Jan 2026 = winter, 15 Jul 2026 = summer in London/NY/Tokyo).
 _REF_DAYS = {"winter": dt.date(2026, 1, 14), "summer": dt.date(2026, 7, 15)}
 _LOCAL_TZ = {"TOKYO": "TOKYO", "LDN_OPEN": "LONDON", "LDN_NY_OVERLAP": "NEW_YORK",
-             "NY_OPEN": "NEW_YORK", "NY_LATE": "NEW_YORK"}
+             "NY_OPEN": "NEW_YORK", "NY_LATE": "NEW_YORK",
+             "LONDON": "LONDON", "OVERLAP": "LONDON", "NEW_YORK": "NEW_YORK"}
 
 
 def subwindow_clock(session: str, b0: int, b1: int | None = None) -> dict:
@@ -269,6 +270,13 @@ def run_family(sym, scenario, family, params) -> Trades:
     ex = SCENARIOS[scenario][1](sym)
     cap = SPREAD_CAP[sym]
     allowed = _ALLOWED[sym]
+    if family == "STR13_TOD":
+        # A5: half-hour-slot sign trained on DEV days only (t >= 2.0, as in A1);
+        # a slot is traded only if its first quote is session-allowed.
+        dev = [int(d.strftime("%Y%m%d")) * 10 + g for d in SS.SPLITS["DEV"] for g in range(10)]
+        tr, _ = C.str13_tod(tk, dev, tmin=2.0, ex=ex)
+        ok = allowed[np.clip(np.searchsorted(tk.t, tr.signal_t), 0, len(tk) - 1)] if len(tr) else np.zeros(0, bool)
+        return Trades(tr.symbol, *(getattr(tr, f)[ok] for f in _TR_FIELDS))
     if family in ("STR16_ENV", "STR16_MA"):
         return C.run_str16(tk, ex, spread_cap=cap, allowed=allowed, **params)
     if family == "S1_EXISTING":
@@ -677,9 +685,31 @@ def phase2(raw_dir: Path, out: Path, sel: dict, p99: dict, workers: int):
     return report
 
 
+A4_SELECTION = Path(__file__).parent / "results_a4" / "phase1_selection.json"
+
+
+def main_a5(raw_dir: Path, out: Path, workers: int):
+    """Amendment A5: three exclusive sessions (TS_SESSION_SET=A5). No
+    re-selection: parameters are frozen to the A4 DEV selection (A5.3); STR-13
+    is added as an experimental diagnostic. Gates and verdicts are the A4 rules."""
+    assert SS.SESSION_SET == "A5", "run with TS_SESSION_SET=A5"
+    sel = json.loads(A4_SELECTION.read_text())["selection"]
+    sel["EURUSD|STR13_TOD"] = {"status": "SELECTED", "params": {}}
+    sel["XAUUSD|STR13_TOD"] = {"status": "SELECTED", "params": {}}
+    info = setup_data(raw_dir, SS.SPLITS["DEV"])
+    p99 = dev_spread_p99(info)
+    _TK.clear(); _ALLOWED.clear()
+    return phase2(raw_dir, out, sel, p99, workers)
+
+
 def main(raw_dir, out_dir, stage, workers=4):
     t0 = time.time()
     out = Path(out_dir); out.mkdir(parents=True, exist_ok=True)
+    if stage == "a5":
+        rep = main_a5(Path(raw_dir), out, int(workers))
+        print(json.dumps({"total_s": round(time.time() - t0, 1), "verdicts": [
+            (r["symbol"], r["family"], r["session"], r["test"]["verdict"]) for r in rep["combos"]]}, indent=1), flush=True)
+        return
     sel, p99 = phase1(Path(raw_dir), out, int(workers))
     print(json.dumps({"phase1_s": round(time.time() - t0, 1),
                       "selection": {k: (v["status"], v["params"], v.get("dev_primary_pooled", {}).get("net_mean_ticks"),

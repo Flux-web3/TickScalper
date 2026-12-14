@@ -43,7 +43,14 @@ def _local(day: dt.date, hh: int, mm: int, tz: ZoneInfo) -> dt.datetime:
     return dt.datetime(day.year, day.month, day.day, hh, mm, tzinfo=tz).astimezone(UTC)
 
 
-SESSIONS = ("TOKYO", "LDN_OPEN", "LDN_NY_OVERLAP", "NY_OPEN", "NY_LATE")
+import os as _os
+
+# Amendment A5: TS_SESSION_SET=A5 selects three mutually exclusive sessions
+# (London-only / London-NY overlap / New-York-only). Default A4 = the five
+# frozen A4 windows, unchanged.
+SESSION_SET = _os.environ.get("TS_SESSION_SET", "A4")
+SESSIONS = (("LONDON", "OVERLAP", "NEW_YORK") if SESSION_SET == "A5"
+            else ("TOKYO", "LDN_OPEN", "LDN_NY_OVERLAP", "NY_OPEN", "NY_LATE"))
 
 # Core trading sessions used for the overlap (FX convention): 08:00-17:00 local
 # in both London and New York.
@@ -51,6 +58,24 @@ CORE_OPEN, CORE_CLOSE = (8, 0), (17, 0)
 
 
 def windows_for(day: dt.date) -> list[Window]:
+    return _windows_a5(day) if SESSION_SET == "A5" else _windows_a4(day)
+
+
+def _windows_a5(day: dt.date) -> list[Window]:
+    """A5 (PREREGISTRATION A5.1): core hours 08:00-17:00 local in London and in
+    New York, split so no instant belongs to two sessions:
+      LONDON   = London 08:00 -> overlap start
+      OVERLAP  = max(London open, NY open) -> min(London close, NY close)
+      NEW_YORK = overlap end -> New York 17:00 (the FX day rollover)
+    All bounds come from zoneinfo, so the DST-mismatch weeks (US changes before
+    or after the UK) are handled without fixed UTC offsets."""
+    lo, lc = _local(day, *CORE_OPEN, LONDON), _local(day, *CORE_CLOSE, LONDON)
+    no, nc = _local(day, *CORE_OPEN, NEW_YORK), _local(day, *CORE_CLOSE, NEW_YORK)
+    o_start, o_end = max(lo, no), min(lc, nc)
+    return [Window("LONDON", lo, o_start), Window("OVERLAP", o_start, o_end), Window("NEW_YORK", o_end, nc)]
+
+
+def _windows_a4(day: dt.date) -> list[Window]:
     """The five frozen research windows for calendar date `day` (local dates:
     Tokyo morning of `day`, London/New York of `day`)."""
     out = [

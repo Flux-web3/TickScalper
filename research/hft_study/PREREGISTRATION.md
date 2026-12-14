@@ -313,3 +313,34 @@ A time frame is **consistent** only if its net is positive in **all three** spli
 - Time between the five frozen windows is not studied. Examples: London 11:00 to the overlap start, and NY 14:00 to 17:00. The report states these gaps rather than filling them.
 
 **Use.** This is a reported finding. It does not change A4.6 pass/fail. A sub-window or timeframe that is consistent but sits inside a session that did not PASS is recorded as a hypothesis for a future pre-registered study. It is not used to rescue that session. A consistent M1-vs-M5 choice inside a PASSED combination may set the EA default timeframe for that strategy.
+
+## Amendment A5 — three mutually exclusive sessions (owner brief, 14 Dec 2026; recorded before any A5 result was computed)
+
+**A5.1 Sessions.** Core hours are 08:00–17:00 local in London (`Europe/London`) and New York (`America/New_York`). Every boundary comes from `zoneinfo`; no UTC offset is hardcoded. The sessions are mutually exclusive, so no quote or trade is counted twice:
+- **LONDON:** London 08:00 → start of the overlap.
+- **OVERLAP:** max(London open, NY open) → min(London close, NY close).
+- **NEW_YORK:** end of the overlap → New York 17:00 (the FX rollover).
+
+Typical UTC bounds:
+- Winter: 08–13, 13–17, 17–22.
+- Summer: 07–12, 12–16, 16–21.
+- DST-mismatch weeks (US clocks changed, UK not yet): 08–12, 12–17, 17–21.
+
+Tokyo is not studied. Broker server time is only used to convert bounds inside the EA (GMT+2/+3 in Tickmill's convention). It is not used in research.
+
+**A5.2 Data and days.** Same DEV, VAL and TEST dates and Dukascopy source as A4. Additional hours are downloaded to cover the full sessions. Excluded:
+- market holidays, as in A4;
+- quotes outside the three sessions;
+- the 1-hour feature warm-up before each session, which is used for features only.
+
+**A5.3 Frozen parameters: no re-tuning.** Each family uses the configuration selected on DEV in A4 (`results_a4/phase1_selection.json`). There is no new selection. STR-13 is added as an **experimental** diagnostic: slot sign trained on DEV only, |t| ≥ 2. STR-06 and STR-13 can never be validated.
+
+**A5.4 Rules.** These are unchanged from A4:
+- cohorts: Tue–Thu primary, with Mon/Fri robustness, EVENT and ABNORMAL reported separately;
+- cost scenarios BASELINE, STRESS and FAVOURABLE;
+- the VAL gate, the TEST verdict, and INCONCLUSIVE for samples that are too small;
+- a minimum of 30 trades in each period for time-window consistency (A4.10/A4.10b).
+
+**A5.5 Known limitation.** The DEV, VAL and TEST dates were already examined in A4 for the hours covered by the five A4 windows. A5 adds unseen hours, but it is not a fully fresh sample. Any A5 PASS therefore needs confirmation on new data (DEMO or new dates) before it can be called validated.
+
+**A5.6 Not testable.** STR-07/08 have no data; STR-09 is deferred and has no approved pair; STR-10/11/12 are rejected; STR-14/15 are offline meta-models with no fixed rules. All of these are listed in the results as "not tested" with the reason.
