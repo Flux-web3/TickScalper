@@ -116,3 +116,38 @@ class RiskSizingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+EA = (REPO / "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Experts/DualStrategyDemoEA.mq5").read_text(encoding="utf-8")
+
+
+class HardRiskCapTests(unittest.TestCase):
+    """Decision D12: owner hard cap of 2% per trade, enforced twice."""
+
+    def test_ea_input_is_rejected_above_two_percent(self):
+        ea = EA
+        self.assertIn("const double CfgMaxRiskPerTradePercent=2.0;", ea)
+        self.assertIn("if(InpRiskPerTradePercent>CfgMaxRiskPerTradePercent+1e-9)", ea)
+        self.assertNotIn("InpRiskPerTradePercent>10.0", ea)
+        self.assertIn("input double InpRiskPerTradePercent=2.0;", ea)
+
+    def test_governor_refuses_any_policy_above_two_percent(self):
+        core = REPO / "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/MQL5/Include/STR1/Execution"
+        self.assertIn("#define STR1_MAX_TRADE_RISK_FRACTION 0.02",
+                      (core / "STR1_ExecutionContracts.mqh").read_text())
+        gov = (core / "STR1_AccountRiskGovernor.mqh").read_text()
+        validate = gov.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
+        self.assertIn("policy.max_trade_risk_currency>policy.reference_equity*STR1_MAX_TRADE_RISK_FRACTION", validate)
+
+    def test_strategy_count_does_not_multiply_the_budget(self):
+        ea = EA
+        policy = ea.split("void BuildRiskPolicy", 1)[1].split("bool CollectFreshTickBatch", 1)[0]
+        # Ceilings depend only on the per-trade % and fixed multiples, never on slot count.
+        self.assertIn("g_policy.max_total_open_risk_currency=per_trade*CfgTotalRiskMultiple;", policy)
+        self.assertIn("g_policy.max_strategy_open_risk_currency=per_trade*CfgPerStrategyRiskMultiple;", policy)
+        self.assertIn("g_policy.max_open_positions=CfgMaxOpenPositions;", policy)
+        self.assertNotIn("ArraySize(g_slots)*", policy)
+        # The sizer's budget is min(available, per-trade cap) whatever else is free.
+        for rpl in (1.0, 10.0, 106.0):
+            v, _ = size_volume_to_risk(1e9, 200.0, rpl, 6.0, 1.0, 1e9, 1e9, 1e6, 1e6, 0.01, 1e6, 0.01)
+            self.assertLessEqual(v * (rpl + 6.0), 200.0 + 1e-6)

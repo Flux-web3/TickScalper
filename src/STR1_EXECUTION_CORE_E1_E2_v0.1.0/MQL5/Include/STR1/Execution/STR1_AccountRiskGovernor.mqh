@@ -648,6 +648,7 @@ private:
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
          policy.reference_equity<=0.0 ||
          policy.max_trade_risk_currency<=0.0 ||
+         policy.max_trade_risk_currency>policy.reference_equity*STR1_MAX_TRADE_RISK_FRACTION*(1.0+1e-9) ||
          policy.max_order_volume_lots<=0.0 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||

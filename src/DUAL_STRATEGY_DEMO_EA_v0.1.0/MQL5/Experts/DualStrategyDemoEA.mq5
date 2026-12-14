@@ -51,7 +51,7 @@ input double InpMaxLotSize=0.0;              // Largest lot per trade (0 = broke
 
 input group "2. Account protection (this chart only)"
 input double InpDailyLossLimitPercent=5.0;   // Daily loss limit, % of this chart's starting equity
-input double InpRiskPerTradePercent=2.0;     // Risk per trade, % of this chart's starting equity (lot is sized to it)
+input double InpRiskPerTradePercent=2.0;     // Risk per trade, % of this chart's starting equity (max 2; lot is sized to it)
 input double InpMaxMarginPercent=30.0;       // Maximum margin this chart may use, % of starting equity
 input bool   InpCostsChecked=false;          // I have checked this symbol's commission and fees
 input double InpCostAllowancePerLot=6.0;     // Commission + fees per 1.00 lot, round turn (Tickmill Raw: 6 USD)
@@ -80,6 +80,10 @@ input ENUM_TS_MAINTENANCE_ACTION InpMaintenanceAction=TS_MAINT_NONE; // One-time
 // chart, so a chart can hold at most two positions; open-risk limits are
 // derived from the per-trade limit instead of being separately configured.
 const int    CfgMaxOpenPositions=2;
+// Owner hard cap (decision D12): no input or strategy may risk more than 2% of
+// this chart's starting equity on one trade. Also enforced in the governor
+// (STR1_MAX_TRADE_RISK_FRACTION) so a policy built any other way is refused.
+const double CfgMaxRiskPerTradePercent=2.0;
 const double CfgPerStrategyRiskMultiple=1.0; // x per-trade risk
 const double CfgTotalRiskMultiple=2.0;       // x per-trade risk (both strategies)
 // Execution and tick feed.
@@ -808,9 +812,9 @@ bool ValidInputs(string &reason)
       reason="Maximum margin must be greater than 0 and no more than 100 percent.";
       return(false);
      }
-   if(InpRiskPerTradePercent>10.0)
+   if(InpRiskPerTradePercent>CfgMaxRiskPerTradePercent+1e-9)
      {
-      reason="Risk per trade must be no more than 10 percent of this chart's starting equity.";
+      reason="Risk per trade must be no more than 2 percent of this chart's starting equity (owner hard cap).";
       return(false);
      }
    if(InpRiskPerTradePercent>InpDailyLossLimitPercent)

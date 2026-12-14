@@ -34,7 +34,7 @@ Shared, because they are real account facts:
 | | Use strategy STR2 - pullback then continuation | true | |
 | | Largest lot per trade | 0 (= broker maximum) | Upper cap only. The lot is **sized to the risk %** (see below). |
 | 2. Account protection | Daily loss limit, % of starting equity | **5.0** | Range >0–100. Stops new entries for the rest of the broker day. |
-| | Risk per trade, % of starting equity | **2.0** (editable) | Range >0–10, and no more than the daily limit (raise the daily limit to use more than 5%). The lot is the largest broker-step lot whose stop loss + cost allowance fits this %; it is never rounded up. |
+| | Risk per trade, % of starting equity | **2.0** (editable) | Range >0–2 (owner hard cap, D12), and no more than the daily limit. The lot is the largest broker-step lot whose stop loss + cost allowance fits this %; it is never rounded up. |
 | | Maximum margin this chart may use, % | 30 | Range >0–100. |
 | | I have checked this symbol's commission and fees | false | Entries are blocked until ON. |
 | | Commission + fees per 1.00 lot | **6.0** | Account currency, round turn. Tickmill Raw: $3/side = 6 USD (EURUSD and XAUUSD). Use 0 on a Classic (no-commission) account. Added to every trade's risk and lot sizing. |

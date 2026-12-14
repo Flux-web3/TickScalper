@@ -60,6 +60,9 @@ enum ENUM_STR1_EXECUTION_STATE
   };
 
 #define STR1_MAX_EXTRA_STRATEGIES 8
+// Owner hard cap (D12): per-trade risk may not exceed 2% of the policy's
+// reference equity, whatever the caller requests.
+#define STR1_MAX_TRADE_RISK_FRACTION 0.02
 
 struct STR1_TradeIntent
   {

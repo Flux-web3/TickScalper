@@ -110,7 +110,7 @@ The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds 
 **What changed.** `InpRiskPerTradePercent` now defaults to `2.0`. It is still an ordinary input that the owner can edit.
 
 **What did not change.**
-- **The 5% input ceiling.** The EA still refuses to start if the input is above 5%, or above the daily loss limit (default 5%). *Superseded by D8: the ceiling is now 10%.*
+- **The 5% input ceiling.** The EA still refuses to start if the input is above 5%, or above the daily loss limit (default 5%). *Superseded by D8 (10%), then by D12: the hard cap is now 2%.*
 - **What the input does.** It is the *maximum loss allowed for one trade*. A trade is blocked when lot × stop distance + costs would exceed it.
 - **Position sizing.** The EA still traded the fixed `InpLotSize` (0.01). *Superseded by D8: lots are now sized to the risk %.*
 
@@ -126,7 +126,7 @@ The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds 
 Both would be changes to risk controls, so neither has been made without explicit direction.
 
 
-## D8 — Lots sized to the risk %; input ceiling 10% (owner direction, 14 Dec 2026)
+## D8 — Lots sized to the risk %; input ceiling 10% (owner direction, 14 Dec 2026; ceiling superseded by D12)
 
 **Direction.**
 - The risk-per-trade input ceiling is raised to 10%.
@@ -246,3 +246,30 @@ Both would be changes to risk controls, so neither has been made without explici
 - Dual EA suite: 77 tests (5 updated source pins and a new `test_strategy_registry.py` with 9 tests).
 - Full local CI mirror passed.
 - Native MetaEditor compile: 0 errors / 0 warnings. DualStrategyDemoEA.ex5 sha256 `8bf9e3f8…`.
+
+## D12 — 2% hard per-trade risk cap (owner direction, 14 Dec 2026)
+
+**Direction.** On 14 Dec the owner first asked for a 10% risk-input ceiling (D8). Later the same day they set the authoritative rule: a maximum of 2% risk per trade, which no input or configuration path may raise. The default stays at 2%. This supersedes D8's 10% ceiling. The rest of D8 (sizing the lot to the risk %) stands.
+
+**Enforcement, at two independent layers.**
+1. **EA.** `CfgMaxRiskPerTradePercent=2.0` is internal and not an input. `ValidInputs` refuses to start if `InpRiskPerTradePercent` is above 2 or above the daily loss limit.
+2. **Governor.** `ValidatePolicy` refuses any policy whose `max_trade_risk_currency` exceeds `reference_equity × STR1_MAX_TRADE_RISK_FRACTION (0.02)`. A policy built by any other path, present or future, is refused too.
+
+**Sizing.** Inside the locked admission step, the governor sizes the lot to `min(remaining open-risk budget, per-trade cap) / (stop risk + cost per lot)`. It floors to the broker step and never rounds up. Every strategy goes through this one path.
+
+**Separate controls (not conflated).**
+
+| Control | Default | Scope |
+|---|---|---|
+| Per-trade risk | 2% of the chart's starting equity, hard cap | Each entry |
+| Chart total open risk | 2 × per-trade | Chart |
+| Per-strategy open risk | 1 × per-trade | Each strategy |
+| Daily loss limit | 5% | Chart |
+| Open positions | 2 | Chart |
+
+None of these depends on how many strategies are enabled. Enabling more strategies cannot multiply the chart's risk.
+
+**Evidence.**
+- New `HardRiskCapTests` (3 tests).
+- Dual EA and E1/E2 suites pass.
+- The local CI run and native compile are recorded in the commit message.
