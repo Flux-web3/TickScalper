@@ -92,17 +92,65 @@ Pending the D4 results.
 **What changed.** `InpRiskPerTradePercent` now defaults to `2.0`. It is still an ordinary input that the owner can edit.
 
 **What did not change.**
-- **The 5% input ceiling.** The EA still refuses to start if the input is above 5%, or above the daily loss limit (default 5%).
+- **The 5% input ceiling.** The EA still refuses to start if the input is above 5%, or above the daily loss limit (default 5%). *Superseded by D8: the ceiling is now 10%.*
 - **What the input does.** It is the *maximum loss allowed for one trade*. A trade is blocked when lot × stop distance + costs would exceed it.
-- **Position sizing.** The EA still trades the fixed `InpLotSize` (0.01). It does **not** size positions to 2%.
+- **Position sizing.** The EA still traded the fixed `InpLotSize` (0.01). *Superseded by D8: lots are now sized to the risk %.*
 
 **Consequences at the defaults.**
 - **Open risk per chart:** up to 4%, from 2 positions × 2%. The per-strategy limit is 2%.
 - **Daily loss:** two full stop-losses (4%) plus costs and gap slippage can reach the 5% daily limit. In practice, the daily limit will usually halt a chart after 2–3 losing trades.
-- **Lot size:** with a fixed 0.01 lot, the 2% ceiling rarely binds on a typical account. It binds only with small equity or wide stops.
+- **Lot size:** with a fixed 0.01 lot, the 2% ceiling rarely bound. *Superseded by D8.*
 
 **Open questions for the owner.**
 1. Should the 5% input ceiling stay?
 2. Should the EA size positions *to* the risk % instead of using a fixed lot?
 
 Both would be changes to risk controls, so neither has been made without explicit direction.
+
+
+## D8 — Lots sized to the risk %; input ceiling 10% (owner direction, 14 Dec 2026)
+
+**Direction.**
+- The risk-per-trade input ceiling is raised to 10%.
+- The EA "should calculate the nearest lot size to that 2%".
+- "use the option more optimal for latency and faster trade execution."
+- STR-16 runs on M1, with M5 as a good alternative; both are in the study.
+
+**Design chosen: sizing inside the governor's locked admission step.**
+- **The EA requests a cap.** That cap is `InpMaxLotSize`, or the broker maximum when the input is 0.
+- **The governor sizes the lot.** `STR1_AccountRiskGovernor::SizeVolumeToRisk` runs inside the same exclusive transaction that already computes the remaining per-trade, open-risk and margin budgets.
+- **Sizing formula:**
+  - `budget = min(remaining open-risk budget, per-trade risk)`
+  - `lots = min(budget / (stop loss per lot + cost allowance per lot), min(margin budget, broker free margin) / margin per lot, cap, broker max)`
+  - The result is floored to the broker volume step.
+- **The sized lot is then re-checked.** It still passes the unchanged risk, margin and account free-margin admission checks.
+
+**Why this is the fastest and most reliable option.**
+- **One pass.** Sizing and admission happen together, with the exact budgets other charts may be consuming at the same moment. A separate "size in the EA, then let the governor check" design can lose a trade to a deny.
+- **No added work on the hot path.** The EA's previous pre-check `OrderCalcProfit` was removed. The governor's two per-lot calculations (`OrderCalcProfit`, `OrderCalcMargin`) are local terminal computations with no server round trip, measured in microseconds. Broker latency (the `OrderSend` round trip) dominates and is unchanged.
+- **Same-tick sizing.** The order is sized with the stop and quote of the signal tick.
+
+**"Nearest" means nearest without exceeding.**
+- The lot is floored, never rounded up. Rounding to the true nearest step could exceed the risk %, and the unchanged per-trade check would then deny the trade.
+- If the risk % cannot fund the broker minimum lot, the trade is skipped. It is never rounded up to the minimum.
+
+**Other EAs are unaffected.** Fixed-lot behaviour remains the default (`size_volume_to_risk=false`) for the E1/E2 core and other consumers. The policy fingerprint records the mode.
+
+**Worked example** (10,000 USD chart equity, 2% = 200 USD, cost allowance 6 USD/lot for Tickmill Raw):
+
+| Case | Calculation | Lot |
+|---|---|---|
+| EURUSD, 10-tick (1 pip) stop | 200 / (10 + 6) | **12.50** |
+| EURUSD at 1:30 leverage (30% margin budget = 3,000 USD; ~3,600 USD per lot) | margin binds: 3,000 / 3,600 | **0.83** |
+| XAUUSD, 100-tick (1.00 USD) stop | 200 / (100 + 6) = 1.886 | **1.88** |
+
+**Risks to note.**
+- **Large lots on tight stops.** With seconds-horizon stops of 1 pip on EURUSD, a 2% risk implies about 12 lots per 10,000 USD. Gaps and slippage past the stop are not bounded by the 2%. The stress-test results in the study should be read with this in mind.
+- **Daily-limit validation.** The 10% ceiling coexists with the "risk ≤ daily loss limit" check. To use more than 5% per trade, the daily limit must be raised too.
+- **Cost allowance.** `InpCostAllowancePerLot` defaults to 0, which understates risk per lot. Set it to the broker's real round-turn commission (Tickmill Raw: 6 USD/lot).
+
+**Verification.**
+- `tests/test_risk_sizing.py` holds a line-for-line Python reference of `SizeVolumeToRisk`, with the numeric cases above. A source-pin test ties it to the MQL5 code.
+- Mutation check: replacing the floor with `MathRound` fails 3 tests.
+- Source-policy tests were updated deliberately.
+- Native compile: 0 errors / 0 warnings.

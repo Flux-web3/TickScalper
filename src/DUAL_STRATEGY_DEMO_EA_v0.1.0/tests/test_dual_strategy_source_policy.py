@@ -46,7 +46,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "input bool   InpAllowNewTrades=false;",
             "input bool   InpUseSTR1=true;",
             "input bool   InpUseSTR2=true;",
-            "input double InpLotSize=0.01;",
+            "input double InpMaxLotSize=0.0;",
             "input double InpRiskPerTradePercent=2.0;",
             "const int    CfgMaxEntryQuoteAgeMs=500;",
             "const int    CfgMaxEntryDeviationPoints=5;",
@@ -116,8 +116,9 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", self.governor)
     def test_chart_specific_risk_and_volume_are_applied_per_intent(self):
         self.assertIn("g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;", self.expert)
-        self.assertIn("g_policy.max_order_volume_lots=InpLotSize;", self.expert)
-        self.assertIn("intent.requested_volume=InpLotSize;", self.expert)
+        self.assertIn("g_policy.max_order_volume_lots=(InpMaxLotSize>0.0 ? InpMaxLotSize :", self.expert)
+        self.assertIn("g_policy.size_volume_to_risk=true;", self.expert)
+        self.assertIn("intent.requested_volume=g_policy.max_order_volume_lots;", self.expert)
         self.assertIn("intent.max_risk_account_currency=risk_budget;", self.expert)
         self.assertIn("g_policy.max_entry_deviation_points=CfgMaxEntryDeviationPoints;", self.expert)
         self.assertIn('g_policy.policy_id="TSI_"', self.expert)
@@ -373,25 +374,37 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("not a guaranteed pre-fill cap", self.expert)
         self.assertIn("entry-deviation guard is checked after execution", self.expert)
 
-    def test_requested_lot_is_checked_exactly_and_never_silently_resized(self):
+    def test_lot_is_sized_to_risk_inside_the_locked_governor_admission(self):
+        # Decision D8: the EA requests a cap; the governor sizes the lot atomically.
         entry = section(
             self.expert,
             "void TryOpenStrategyTrade",
             "void CheckPendingTradeConfirmation",
         )
-        self.assertIn("SYMBOL_VOLUME_MIN", entry)
-        self.assertIn("SYMBOL_VOLUME_MAX", entry)
-        self.assertIn("SYMBOL_VOLUME_STEP", entry)
-        self.assertIn("intent.requested_volume=InpLotSize;", entry)
-        self.assertIn("OrderCalcProfit(requested_order_type,_Symbol,InpLotSize", entry)
-        self.assertIn("Lot size is never silently reduced.", entry)
+        self.assertIn("intent.requested_volume=g_policy.max_order_volume_lots;", entry)
+        self.assertNotIn("OrderCalcProfit(", entry)          # no extra broker calc on the hot path
+        self.assertIn("intent.max_risk_account_currency=risk_budget;", entry)
         governor_entry = section(
             self.governor,
             "bool EvaluateAndReserve",
             "bool MarkSubmitted",
         )
-        self.assertIn("NormalizeDouble(intent.requested_volume,8)", governor_entry)
-        self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", governor_entry)
+        self.assertIn("if(policy.size_volume_to_risk)", governor_entry)
+        self.assertIn("SizeVolumeToRisk(order_type,intent,policy,entry,available_risk,available_margin,", governor_entry)
+        # fixed-lot branch (other EAs) keeps the exact-lot semantics
+        self.assertIn("approved_volume=NormalizeDouble(intent.requested_volume,8);", governor_entry)
+        # the sized lot still passes the unchanged risk and margin admission checks
+        after = governor_entry.split("double price_risk=0.0,approved_margin=0.0;", 1)[1]
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", after)
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_THIS_INSTANCE_MARGIN_BUDGET", after)
+        self.assertIn("AdmitAccountFreeMargin(", after)
+        sizing = section(self.governor, "bool SizeVolumeToRisk", "bool CalculateStopRisk")
+        self.assertIn("MathFloor((cap-volume_min)/volume_step", sizing)   # floor: never above budget
+        self.assertNotIn("MathCeil", sizing)
+        self.assertNotIn("MathRound", sizing)
+        self.assertIn("SIZED_VOLUME_BELOW_BROKER_MINIMUM", sizing)          # never rounds up to the minimum
+        self.assertIn("MathMin(policy.max_order_volume_lots,intent.requested_volume)", sizing)
+        self.assertIn("ACCOUNT_MARGIN_FREE", sizing)
 
     def test_position_confirmation_is_non_blocking_and_hard_checks_sl_tp_and_actual_risk(self):
         self.assertIn("NON-BLOCKING POSITION CONFIRMATION STARTED", self.expert)

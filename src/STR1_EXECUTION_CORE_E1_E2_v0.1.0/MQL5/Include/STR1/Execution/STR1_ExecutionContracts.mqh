@@ -98,6 +98,12 @@ struct STR1_RiskPolicy
    double              reference_equity; // Saved equity baseline used only by this chart instance's currency risk limits.
    double              max_trade_risk_currency;
    double              max_order_volume_lots;
+   // false: requested_volume is a fixed lot that is admitted or denied, never resized.
+   // true: the governor sizes the lot inside the locked admission step to the largest
+   // broker-step volume whose stop risk + costs fits the remaining per-trade/open-risk
+   // budget and whose margin fits this instance's margin budget and broker free margin.
+   // requested_volume and max_order_volume_lots are then upper caps. Never rounds up.
+   bool                size_volume_to_risk;
    double              max_total_open_risk_currency;
    double              max_symbol_open_risk_currency;
    double              max_strategy_open_risk_currency;

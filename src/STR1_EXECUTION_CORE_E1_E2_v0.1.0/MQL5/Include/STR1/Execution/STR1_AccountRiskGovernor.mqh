@@ -139,6 +139,7 @@ private:
          (string)policy.max_open_positions+"|"+
          DoubleToString(policy.max_trade_risk_currency,12)+"|"+
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
+         (policy.size_volume_to_risk ? "SIZE_TO_RISK" : "FIXED_LOT")+"|"+
          (string)policy.max_entry_deviation_points+"|"+
          DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
          DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
@@ -672,6 +673,67 @@ private:
          intent.created_at<=0 || intent.expires_at<=now || intent.expires_at<=intent.created_at)
         {
          reason="INTENT_FIELDS_MISSING_INVALID_OR_EXPIRED";
+         return false;
+        }
+      return true;
+     }
+
+   // Risk-based sizing (policy.size_volume_to_risk). Called only inside the locked
+   // EvaluateAndReserve transaction with that transaction's exact remaining budgets,
+   // so sizing and admission are one atomic step (no size-then-deny retry). The
+   // result is floored to the broker volume step: it never exceeds any budget, and a
+   // budget that cannot fund the broker minimum lot denies the entry (never rounds up).
+   bool SizeVolumeToRisk(const ENUM_ORDER_TYPE order_type,const STR1_TradeIntent &intent,
+                         const STR1_RiskPolicy &policy,const double entry,
+                         const double available_risk,const double available_margin,
+                         const double volume_min,const double volume_max,const double volume_step,
+                         double &volume,ENUM_STR1_RISK_REASON &code,string &reason)
+     {
+      volume=0.0;
+      reason="";
+      double risk_per_lot=0.0;
+      string calc_reason="";
+      if(!CalculateStopRisk(order_type,intent.symbol,1.0,entry,intent.stop_loss_price,
+                            risk_per_lot,calc_reason) || risk_per_lot<=0.0)
+        {
+         code=STR1_RISK_BROKER_CALCULATION_FAILED;
+         reason="SIZING_STOP_RISK_PER_LOT_CALCULATION_FAILED "+calc_reason;
+         return false;
+        }
+      double cost_per_lot=policy.commission_reserve_per_lot+policy.swap_reserve_per_lot+
+                          policy.slippage_reserve_per_lot+policy.other_fee_reserve_per_lot;
+      double margin_per_lot=0.0;
+      if(!OrderCalcMargin(order_type,intent.symbol,1.0,entry,margin_per_lot) ||
+         !MathIsValidNumber(margin_per_lot) || margin_per_lot<=0.0)
+        {
+         code=STR1_RISK_BROKER_CALCULATION_FAILED;
+         reason="SIZING_MARGIN_PER_LOT_CALCULATION_FAILED";
+         return false;
+        }
+      double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+      if(!MathIsValidNumber(free_margin) || free_margin<0.0)
+         free_margin=0.0;
+      double budget=MathMin(available_risk,policy.max_trade_risk_currency);
+      double lots_by_risk=budget/(risk_per_lot+cost_per_lot);
+      double lots_by_margin=MathMin(available_margin,free_margin)/margin_per_lot;
+      double cap=MathMin(lots_by_risk,lots_by_margin);
+      cap=MathMin(cap,MathMin(policy.max_order_volume_lots,intent.requested_volume));
+      cap=MathMin(cap,volume_max);
+      if(!MathIsValidNumber(cap) || cap<volume_min-0.00000001)
+        {
+         code=(lots_by_margin<lots_by_risk ? STR1_RISK_MARGIN_LIMIT : STR1_RISK_TRADE_RISK_LIMIT);
+         reason=StringFormat("SIZED_VOLUME_BELOW_BROKER_MINIMUM lots_by_risk=%.4f lots_by_margin=%.4f broker_min=%.4f",
+                             lots_by_risk,lots_by_margin,volume_min);
+         return false;
+        }
+      double steps=MathFloor((cap-volume_min)/volume_step+0.0000001);
+      volume=NormalizeDouble(volume_min+steps*volume_step,8);
+      if(volume>cap+0.00000001)
+         volume=NormalizeDouble(volume-volume_step,8);
+      if(volume<volume_min-0.00000001)
+        {
+         code=STR1_RISK_TRADE_RISK_LIMIT;
+         reason="SIZED_VOLUME_BELOW_BROKER_MINIMUM_AFTER_STEP_ROUNDING";
          return false;
         }
       return true;
@@ -2712,38 +2774,53 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      // The owner-selected lot size is a fixed request, not a target that
-      // the governor may silently reduce. Broker contract limits are authoritative.
-      if(intent.requested_volume>policy.max_order_volume_lots+0.00000001)
+      double approved_volume=0.0;
+      if(policy.size_volume_to_risk)
         {
-         reason="REQUESTED_VOLUME_EXCEEDS_CONFIGURED_ORDER_VOLUME";
-         decision.reason_code=STR1_RISK_INVALID_INTENT;
-         decision.reason=reason;
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
+         ENUM_STR1_RISK_REASON sizing_code=STR1_RISK_INVALID_INTENT;
+         if(!SizeVolumeToRisk(order_type,intent,policy,entry,available_risk,available_margin,
+                              volume_min,volume_max,volume_step,approved_volume,sizing_code,reason))
+           {
+            decision.reason_code=sizing_code;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
         }
-      if(intent.requested_volume<volume_min-0.00000001 ||
-         intent.requested_volume>volume_max+0.00000001)
+      else
         {
-         reason="REQUESTED_VOLUME_OUTSIDE_BROKER_MINIMUM_OR_MAXIMUM";
-         decision.reason_code=STR1_RISK_INVALID_INTENT;
-         decision.reason=reason;
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
+         // The owner-selected lot size is a fixed request, not a target that
+         // the governor may silently reduce. Broker contract limits are authoritative.
+         if(intent.requested_volume>policy.max_order_volume_lots+0.00000001)
+           {
+            reason="REQUESTED_VOLUME_EXCEEDS_CONFIGURED_ORDER_VOLUME";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(intent.requested_volume<volume_min-0.00000001 ||
+            intent.requested_volume>volume_max+0.00000001)
+           {
+            reason="REQUESTED_VOLUME_OUTSIDE_BROKER_MINIMUM_OR_MAXIMUM";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         double volume_steps=(intent.requested_volume-volume_min)/volume_step;
+         double nearest_volume=NormalizeDouble(volume_min+MathRound(volume_steps)*volume_step,8);
+         if(!MathIsValidNumber(volume_steps) ||
+            MathAbs(nearest_volume-intent.requested_volume)>volume_step*0.0001)
+           {
+            reason="REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         approved_volume=NormalizeDouble(intent.requested_volume,8);
         }
-      double volume_steps=(intent.requested_volume-volume_min)/volume_step;
-      double nearest_volume=NormalizeDouble(volume_min+MathRound(volume_steps)*volume_step,8);
-      if(!MathIsValidNumber(volume_steps) ||
-         MathAbs(nearest_volume-intent.requested_volume)>volume_step*0.0001)
-        {
-         reason="REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP";
-         decision.reason_code=STR1_RISK_INVALID_INTENT;
-         decision.reason=reason;
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
-
-      double approved_volume=NormalizeDouble(intent.requested_volume,8);
       double price_risk=0.0,approved_margin=0.0;
       string calc_reason="";
       if(!CalculateStopRisk(order_type,intent.symbol,approved_volume,entry,

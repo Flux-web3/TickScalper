@@ -21,7 +21,7 @@ EXPECTED_INPUTS = [
     ("bool", "InpAllowNewTrades", "false"),
     ("bool", "InpUseSTR1", "true"),
     ("bool", "InpUseSTR2", "true"),
-    ("double", "InpLotSize", "0.01"),
+    ("double", "InpMaxLotSize", "0.0"),
     ("double", "InpDailyLossLimitPercent", "5.0"),
     ("double", "InpRiskPerTradePercent", "2.0"),
     ("double", "InpMaxMarginPercent", "30.0"),

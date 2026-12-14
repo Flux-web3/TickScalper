@@ -47,11 +47,11 @@ input group "1. Basic operation (Tickmill DEMO only)"
 input bool   InpAllowNewTrades=false;        // Allow NEW trades on this chart (existing trades are always managed)
 input bool   InpUseSTR1=true;                // Use strategy STR1 - tick momentum
 input bool   InpUseSTR2=true;                // Use strategy STR2 - pullback then continuation
-input double InpLotSize=0.01;                // Lot size for each trade (never changed automatically)
+input double InpMaxLotSize=0.0;              // Largest lot per trade (0 = broker maximum); the lot is sized to the risk %
 
 input group "2. Account protection (this chart only)"
 input double InpDailyLossLimitPercent=5.0;   // Daily loss limit, % of this chart's starting equity
-input double InpRiskPerTradePercent=2.0;     // Maximum loss per trade, % of this chart's starting equity (editable)
+input double InpRiskPerTradePercent=2.0;     // Risk per trade, % of this chart's starting equity (lot is sized to it)
 input double InpMaxMarginPercent=30.0;       // Maximum margin this chart may use, % of starting equity
 input bool   InpCostsChecked=false;          // I have checked this symbol's commission and fees
 input double InpCostAllowancePerLot=0.0;     // Commission + fees to allow per 1.00 lot (account currency)
@@ -467,8 +467,8 @@ void UpdateStatusPanel(void)
    panel+=" | EA may trade: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
    panel+=" | Broker allows trading: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
    panel+="Starting equity for this chart: "+DoubleToString(g_policy.reference_equity,2)+" "+g_currency+"\n";
-   panel+="Lot: "+DoubleToString(InpLotSize,2);
-   panel+=" | Max loss per trade: "+DoubleToString(InpRiskPerTradePercent,2)+"% ("+
+   panel+="Lot: sized to risk (max "+DoubleToString(g_policy.max_order_volume_lots,2)+")";
+   panel+=" | Risk per trade: "+DoubleToString(InpRiskPerTradePercent,2)+"% ("+
           DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")\n";
    panel+="Daily loss limit: "+DoubleToString(InpDailyLossLimitPercent,2)+"% ("+
           DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")";
@@ -608,10 +608,10 @@ bool ValidInputs(string &reason)
       reason="Run ID or chart instance ID is invalid. Use AUTO or a unique 3-48 character token.";
       return(false);
      }
-   if(!MathIsValidNumber(InpLotSize) || InpLotSize<=0.0 ||
+   if(!MathIsValidNumber(InpMaxLotSize) || InpMaxLotSize<0.0 ||
       !MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0)
      {
-      reason="This chart's requested volume and per-trade risk must both be positive.";
+      reason="Risk per trade must be positive and the largest lot must be 0 (broker maximum) or positive.";
       return(false);
      }
    if(!MathIsValidNumber(InpCostAllowancePerLot) || InpCostAllowancePerLot<0.0 ||
@@ -627,9 +627,9 @@ bool ValidInputs(string &reason)
       reason="Maximum margin must be greater than 0 and no more than 100 percent.";
       return(false);
      }
-   if(InpRiskPerTradePercent>5.0)
+   if(InpRiskPerTradePercent>10.0)
      {
-      reason="Maximum loss per trade must be no more than 5 percent of this chart's starting equity.";
+      reason="Risk per trade must be no more than 10 percent of this chart's starting equity.";
       return(false);
      }
    if(InpRiskPerTradePercent>InpDailyLossLimitPercent)
@@ -781,7 +781,14 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.expected_account_mode=ACCOUNT_TRADE_MODE_DEMO;
    g_policy.master_enabled=InpAllowNewTrades;
    g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;
-   g_policy.max_order_volume_lots=InpLotSize;
+   // Risk-based sizing (owner direction, decision D8): the governor sizes each
+   // entry inside its locked admission step to the largest broker-step lot whose
+   // stop risk + costs fits the per-trade/open-risk budget and whose margin fits.
+   // InpMaxLotSize (or the broker maximum when 0) is only an upper cap.
+   double broker_max_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
+   g_policy.max_order_volume_lots=(InpMaxLotSize>0.0 ? InpMaxLotSize :
+                                   (MathIsValidNumber(broker_max_lots) ? broker_max_lots : 0.0));
+   g_policy.size_volume_to_risk=true;
    // Open-risk ceilings are derived, not separately configured: each of the
    // two strategies owns at most one position on this chart, so the most
    // this chart can have at risk is two full per-trade allowances.
@@ -1399,56 +1406,9 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    if(!MathIsValidNumber(risk_budget) || risk_budget<=0.0)
       return;
 
-   double broker_min_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MIN);
-   double broker_max_lots=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_MAX);
-   double broker_volume_step=SymbolInfoDouble(_Symbol,SYMBOL_VOLUME_STEP);
-   if(!MathIsValidNumber(broker_min_lots) || !MathIsValidNumber(broker_max_lots) ||
-      !MathIsValidNumber(broker_volume_step) || broker_min_lots<=0.0 ||
-      broker_max_lots<broker_min_lots || broker_volume_step<=0.0)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: broker volume rules could not be read for "+_Symbol+".");
-      return;
-     }
-   if(InpLotSize<broker_min_lots-0.00000001 ||
-      InpLotSize>broker_max_lots+0.00000001)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: requested "+DoubleToString(InpLotSize,2)+
-                       " lots are outside this symbol's broker range ("+
-                       DoubleToString(broker_min_lots,2)+" to "+DoubleToString(broker_max_lots,2)+").");
-      return;
-     }
-   double volume_steps=(InpLotSize-broker_min_lots)/broker_volume_step;
-   double rounded_volume=broker_min_lots+MathRound(volume_steps)*broker_volume_step;
-   if(MathAbs(rounded_volume-InpLotSize)>broker_volume_step*0.0001)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: requested lot does not match the broker's "+
-                       DoubleToString(broker_volume_step,4)+" lot step.");
-      return;
-     }
-
-   ENUM_ORDER_TYPE requested_order_type=(signal.direction>0 ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
-   double requested_entry=(signal.direction>0 ? tick.ask : tick.bid);
-   double requested_loss=0.0;
-   if(!OrderCalcProfit(requested_order_type,_Symbol,InpLotSize,
-                       requested_entry,stop_loss,requested_loss) ||
-      !MathIsValidNumber(requested_loss) || requested_loss>=0.0)
-     {
-      SetTradingStatus(strategy_id+" entry blocked: MT5 could not calculate planned loss to the initial stop.");
-      return;
-     }
-   double requested_total_risk=MathAbs(requested_loss)+
-                               InpCostAllowancePerLot*InpLotSize;
-   if(requested_total_risk>risk_budget+0.01)
-     {
-      SetTradingStatusThrottled("REQUESTED_LOT_RISK_"+strategy_id,
-                                strategy_id+" entry blocked: requested "+DoubleToString(InpLotSize,2)+
-                                " lots would risk about "+DoubleToString(requested_total_risk,2)+" "+g_currency+
-                                ", above this chart's per-trade allowance of "+DoubleToString(risk_budget,2)+
-                                " "+g_currency+". Lot size is never silently reduced.",
-                                30000);
-      return;
-     }
-
+   // The lot is sized by the governor inside its locked admission step (one atomic
+   // pass with the exact remaining risk and margin budgets; no extra broker
+   // calculation on this hot path). requested_volume is only the upper cap.
    double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
    if(!MathIsValidNumber(point) || point<=0.0)
       return;
@@ -1465,7 +1425,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
    intent.symbol=_Symbol;
    intent.side=(signal.direction>0 ? STR1_SIDE_BUY : STR1_SIDE_SELL);
    intent.magic_number=magic;
-   intent.requested_volume=InpLotSize;
+   intent.requested_volume=g_policy.max_order_volume_lots;
    intent.reference_bid=tick.bid;
    intent.reference_ask=tick.ask;
    intent.source_quote_time_msc=tick.time_msc;
@@ -2427,8 +2387,8 @@ int OnInit(void)
                g_policy.reference_equity,g_currency,g_policy.max_total_open_risk_currency,g_currency,
                g_policy.max_strategy_open_risk_currency,g_currency,
                InpMaxMarginPercent,CfgMaxOpenPositions,InpCostAllowancePerLot,g_currency);
-   PrintFormat("CHART-LOCAL SETTINGS: lot=%.2f; risk/trade=%.2f%% (%.2f %s); spread=%.1f trade ticks; quote age=%d ms; deviation=%d points; initial SL input=%.1f (0=AUTO), effective initial SL=%.1f trade ticks; trail activate/distance/step=%.1f/%.1f/%.1f trade ticks; max hold=%d sec; reversal exit=%s; costs reviewed=%s",
-               InpLotSize,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
+   PrintFormat("CHART-LOCAL SETTINGS: lot=sized to risk, max %.2f; risk/trade=%.2f%% (%.2f %s); spread=%.1f trade ticks; quote age=%d ms; deviation=%d points; initial SL input=%.1f (0=AUTO), effective initial SL=%.1f trade ticks; trail activate/distance/step=%.1f/%.1f/%.1f trade ticks; max hold=%d sec; reversal exit=%s; costs reviewed=%s",
+               g_policy.max_order_volume_lots,InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,
                InpMaxSpreadTicks,CfgMaxEntryQuoteAgeMs,CfgMaxEntryDeviationPoints,
                InpStopLossTicks,g_initial_stop_ticks,InpTrailStartTicks,InpTrailDistanceTicks,
                CfgTrailingStepTicks,InpMaxHoldSeconds,(InpExitOnReversal ? "ON" : "OFF"),

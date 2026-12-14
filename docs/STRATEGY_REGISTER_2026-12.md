@@ -84,5 +84,5 @@ The research therefore tests both pullback variants, the existing absolute-tick 
   - **Parameters:** Filter 15, SL 5, Limit 2, Distance 2, MAPeriod 3, MAMethod 3 (LWMA), TrailingStop 1, spread gate 19000 (off), FixedLots 200 with UseMM=false, and a 24-hour time filter.
   - **No Envelope inputs.** The `.set` has no Envelope inputs, which suggests the modified EA trades LWMA(3) LOW/HIGH bands instead of Envelopes. This is a hypothesis, tested as `STR16_MA` (PREREGISTRATION amendment A2) alongside the Envelope reading (`STR16_ENV`).
   - **Lot size.** Under v1.2's lot formula, FixedLots=200 means 0.01 lot on EURUSD but **2.0 lots on XAUUSD**. TickScalper does not adopt this. It uses its own per-trade risk limit: 2% by default, editable (decision D7).
-  - **Still unknown:** the chart timeframe.
+  - **Timeframe (owner, 14 Dec):** M1 is the production timeframe; M5 is an acceptable alternative. `STR16_MA` tests both.
 - **STR-16 (earlier):** the owner's modified EX4 and its full input screen were unavailable. Its Envelope period and deviation, the meaning of `TrailingStop=1`, and the chart timeframe are unknown. The study implements the **public WayGrowLite v1.2 reference logic** on M1, with hardened pending-order controls, and labels it that way. Parity with the modified EX4 is **not** claimed.

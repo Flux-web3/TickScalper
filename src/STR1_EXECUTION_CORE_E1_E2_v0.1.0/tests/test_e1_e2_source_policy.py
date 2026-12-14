@@ -204,7 +204,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("double volume_steps=(intent.requested_volume-volume_min)/volume_step", block)
         self.assertIn("MathRound(volume_steps)", block)
         self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", block)
-        self.assertIn("double approved_volume=NormalizeDouble(intent.requested_volume,8)", block)
+        self.assertIn("approved_volume=NormalizeDouble(intent.requested_volume,8)", block)
+        # fixed-lot semantics apply unless the policy opts in to risk sizing (decision D8)
+        fixed = block.split("if(policy.size_volume_to_risk)", 1)[1].split("double price_risk=0.0", 1)[0]
+        self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", fixed)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", block)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_THIS_INSTANCE_MARGIN_BUDGET", block)
         self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", block)

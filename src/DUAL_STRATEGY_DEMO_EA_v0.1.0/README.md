@@ -18,9 +18,9 @@ Each strategy can hold at most **one position per chart**. Entries use the fixed
 | 1 | Allow NEW trades on this chart | false | on/off | Existing trades are always managed |
 | 2 | Use strategy STR1 - tick momentum | true | on/off | |
 | 3 | Use strategy STR2 - pullback then continuation | true | on/off | |
-| 4 | Lot size for each trade | 0.01 | broker min/max/step | Never changed automatically |
+| 4 | Largest lot per trade | 0 (= broker maximum) | ≥ 0 | Upper cap; the lot is sized to the risk % |
 | 5 | Daily loss limit, % of this chart's starting equity | **5.0** | >0 to 100 | Blocks new entries only |
-| 6 | Maximum loss per trade, % of starting equity | **2.0** (editable) | >0 to 5, ≤ daily limit | Trade blocked if lot × stop exceeds it |
+| 6 | Risk per trade, % of starting equity | **2.0** (editable) | >0 to 10, ≤ daily limit | Lot = largest broker step with stop loss + costs ≤ this %; also limited by margin; skipped if even the minimum lot is too risky |
 | 7 | Maximum margin this chart may use, % of starting equity | 30 | >0 to 100 | Also capped by real account free margin |
 | 8 | I have checked this symbol's commission and fees | false | on/off | Entries blocked until ON |
 | 9 | Commission + fees per 1.00 lot | 0.0 | ≥ 0 | Added to per-trade risk |
