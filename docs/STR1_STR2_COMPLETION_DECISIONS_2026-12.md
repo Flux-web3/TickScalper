@@ -74,9 +74,24 @@ The research port reproduced this on real quotes. Fix: `TS_PriceToTicks` rounds 
 - Instrumentation: implemented, tested and compiled.
 - Actual Tickmill DEMO latencies: **not measured**. This environment has no Tickmill terminal login, and the terminal is never started here. The owner obtains them by running the acceptance sequence and the report tool.
 
-## D6. STR1/STR2 retain / improve / replace
+## D6. STR1/STR2 retain / improve / replace (decided 14 Dec 2026, from the D4 study)
 
-Pending the D4 results.
+**Evidence.** See `research/hft_study/RESULTS.md`. This is a historical-data backtest, not demo or live evidence.
+- STR1/STR2 and every catalogue family fail the pre-registered test (weeks 7–8, opened once):
+  - STR-03/04/05/06/16 (ENV and the owner's LWMA set);
+  - the 4 generic families.
+- **EURUSD:** best net −7.7 ticks per trade (STR05_SNAP, n=94); STR1 −8.5 (n=365); STR2 −7.8 (n=85).
+- **XAUUSD:** every family −47 to −51 ticks per trade. STR1/STR2 hardly fire on gold.
+- Every family is positive in 0 of 4 walk-forward weeks. PF ≤ 0.22 everywhere.
+- **Root cause:** gross directional skill (mid move per trade) is at most 1.8 ticks on EURUSD and 3.0 on XAUUSD. The 6-tick commission alone exceeds it, so no spread assumption, including zero, changes the verdict.
+
+**Decision.**
+1. **Retain STR1/STR2 as DEMO test strategies only.** They are *not validated*. Each chart's new entries stay OFF by default. They exist to exercise and measure the execution path (latency, fills, rejections) on a Tickmill DEMO account, not to make money.
+2. **Improve:** no parameter change. Re-tuning on the same 8 weeks after the test set has been opened would be data-mining.
+3. **Replace:** no replacement is approved. None of STR-03/04/05/16 passes, so none is registered as an EA module. The registry (D10/D11) is ready for a module that passes a future pre-registered test on fresh data.
+4. **Owner's STR-16 (HFT_2 set) on XAUUSD:** SL 5 / Distance 2 points sit inside even Tickmill's typical gold spread of 9 ticks. Without the 5-tick stress slippage, the stop triggers on the next quote (0.1 s median hold). Do not run that set on gold as configured.
+
+**What would change this.** Holding periods long enough for the expected move to exceed the round-trip cost by a margin. Or materially lower costs: commission is the binding constraint, and it is fixed by Tickmill's \$3/side. Either needs a new pre-registration and fresh, unseen data.
 
 
 ## D7 — Default per-trade risk changed from 0.25% to 2% (owner direction, 13 Dec 2026)

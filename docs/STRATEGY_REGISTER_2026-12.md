@@ -86,3 +86,21 @@ The research therefore tests both pullback variants, the existing absolute-tick 
   - **Lot size.** Under v1.2's lot formula, FixedLots=200 means 0.01 lot on EURUSD but **2.0 lots on XAUUSD**. TickScalper does not adopt this. It uses its own per-trade risk limit: 2% by default, editable (decision D7).
   - **Timeframe (owner, 14 Dec):** M1 is the production timeframe; M5 is an acceptable alternative. `STR16_MA` tests both.
 - **STR-16 (earlier):** the owner's modified EX4 and its full input screen were unavailable. Its Envelope period and deviation, the meaning of `TrailingStop=1`, and the chart timeframe are unknown. The study implements the **public WayGrowLite v1.2 reference logic** on M1, with hardened pending-order controls, and labels it that way. Parity with the modified EX4 is **not** claimed.
+
+## Study results (14 December 2026)
+
+Full tables: `research/hft_study/RESULTS.md`. Label: historical-data backtest.
+
+| ID | Family | EURUSD test net/trade (n) | XAUUSD test net/trade (n) | Verdict | EA status |
+|---|---|---|---|---|---|
+| STR-01 | S1_EXISTING | −8.53 (365) | not selected (≤4 train trades) | Fail | DEMO test strategy only; entries OFF by default |
+| STR-02 | S2_EXISTING | −7.85 (85) | not selected (≤1 train trade) | Fail | DEMO test strategy only; entries OFF by default |
+| STR-03 | STR03_BRK | −8.95 (2,167) | −47.13 (201) | Fail | Not registered |
+| STR-04 | STR04_NORM | not selected (≤1 train trade) | −48.99 (260) | Fail | Not registered |
+| STR-05 | STR05_SNAP | −7.66 (94) | −49.08 (355) | Fail | Not registered |
+| STR-06 | STR06_IMB | −8.93 (3,729) | −50.07 (386) | Fail | Not registered |
+| STR-13 | time-of-day (diagnostic) | no slot met threshold | sign unstable across splits | Not eligible | Not registered |
+| STR-16 | STR16_ENV | −8.48 (40) | −50.72 (269,825; stop inside spread) | Fail | Not registered |
+| STR-16 | STR16_MA (owner HFT_2 set, M1/M5) | −9.21 (8,689) | −50.52 (92,202; stop inside spread) | Fail | Not registered |
+
+Units are trade ticks (EUR 0.00001, XAU 0.01) after spread and a 6-tick commission. Every family's gross directional skill is below the commission alone (see RESULTS.md §3).
