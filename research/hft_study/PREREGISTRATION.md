@@ -171,3 +171,125 @@ The full-sample Dukascopy median spreads are 3.0 ticks for EURUSD (0.3 pip) and 
 - **Primary (Dukascopy spreads)** remains the gating result.
 - **A strategy that passes only under `tickmill_scaled`** is labelled *conditional pass, pending Tickmill DEMO spread verification*. The EA's latency/execution CSV log records real entry spreads and slippage, so the scaling assumption can be checked on DEMO before any such strategy is enabled by default.
 - **A strategy that fails under `tickmill_scaled`** fails outright.
+
+---
+
+## Amendment A4 — controlled-session study on fresh data (14 Dec 2026)
+
+Written and committed **before any A4 data was downloaded**. It answers the owner's 14 Dec direction:
+- test each approved strategy separately by trading session and instrument;
+- use timezone-aware sessions and fresh unseen data;
+- keep realistic costs;
+- fix the acceptance criteria in advance.
+
+The A1–A3 sample (2026-10-05 to 11-27) has been examined twice. It is **not** used for selection or tuning in A4. Its results stay as development and diagnostic evidence only.
+
+### A4.1 Sessions (frozen; code: `sessions.py`; per-date audit: `session_calendar_A4.csv`)
+
+| Session | Definition (local time) | Time zone |
+|---|---|---|
+| TOKYO | 09:00–12:00 | Asia/Tokyo |
+| LDN_OPEN | 08:00–11:00 | Europe/London |
+| LDN_NY_OVERLAP | intersection of London 08:00–17:00 and New York 08:00–17:00 core sessions | Europe/London, America/New_York |
+| NY_OPEN | 08:00–11:00 | America/New_York |
+| NY_LATE | 11:00–14:00 | America/New_York |
+
+- **Time-zone conversion.** Local times are converted per date with the IANA time-zone database. UK and US daylight-saving changes are handled independently. Example: in the US-only DST weeks of 9–27 March 2026, the overlap is 12:00–17:00 UTC (5 h). In summer it is 12:00–16:00 UTC, and in winter 13:00–17:00 UTC.
+- **Overlapping windows.** NY_OPEN lies inside LDN_NY_OVERLAP. A trade can count in both, so those two cohorts are **not independent** and are never pooled.
+- **FX trading day.** The day rolls at 17:00 New York. Day-level resampling and feature warm-up use this day.
+- **Broker server time.** For the calendar, it is *assumed* to be UTC+2, or UTC+3 while US DST is in force (Tickmill). The EA must verify this at runtime and must not rely on it (A4.9).
+
+### A4.2 Data (fresh, never examined)
+
+| Split | Dates (Mon–Fri) | Purpose |
+|---|---|---|
+| DEV | 2026-03-02 to 04-24 (8 weeks; includes the US-only-DST weeks) | One configuration per strategy × symbol, chosen from the existing grid |
+| VAL | 2026-06-01 to 06-26 (4 weeks) | Session eligibility gate |
+| TEST | 2026-08-03 to 09-11 (6 weeks, summer time) + 2026-11-30 to 12-11 (2 weeks, winter time) | Opened once |
+
+- **Source and instruments.** Dukascopy bi5 ticks for EURUSD and XAUUSD.
+- **Hours downloaded.** Every UTC hour touched by a window, plus one warm-up hour before each window. That is 15 files per day and 1,440 per symbol. Warm-up hours are never traded.
+- **Provenance.** A download manifest (URL, HTTP status, bytes, sha256) is kept.
+- **Missing or failed hours.** These are listed. A window with a missing hour is excluded, not filled in.
+- **Market holidays (excluded from every cohort):** 3 Apr (Good Friday), 6 Apr (UK Easter Monday), 31 Aug (UK bank holiday), 7 Sep (US Labor Day).
+- **Japanese holidays (excluded from TOKYO only):** 20 Mar, 11 Aug.
+- **Rollover and maintenance.** The 17:00 New York rollover and the broker break are outside every window. The warm-up hour after rollover (23:00 UTC, before TOKYO) is never traded.
+
+### A4.3 Cohorts
+
+- **PRIMARY.** Tuesday–Thursday, ordinary quotes. All selection and pass/fail decisions use only this cohort.
+- **ROBUSTNESS.** Monday and Friday, reported separately and never used for selection.
+- **EVENT (excluded from PRIMARY and reported separately).** Entries within ±10 min of 08:30 and 10:00 New York on every weekday (scheduled US releases), and of 14:00 New York on 2026 FOMC decision days.
+  - The FOMC dates are taken from the Federal Reserve's published 2026 schedule as listed in `sessions.py`.
+  - No verified ECB/UK/Japan release calendar is available offline. Those events therefore stay in the ordinary cohorts. This is a stated limitation.
+- **ABNORMAL (excluded from PRIMARY and reported separately).** Entries where the quoted spread exceeds the 99th percentile of that symbol × session's DEV spread distribution.
+
+### A4.4 Strategies tested
+
+Each strategy is the existing study implementation with its existing parameter grid:
+- STR-01 (`S1_EXISTING`) and the current STR2 micro-pullback (`S2_EXISTING`);
+- STR-03 (`STR03_BRK`), STR-04 (`STR04_NORM`) and STR-05 (`STR05_SNAP`);
+- STR-16 (`STR16_ENV`, and `STR16_MA` with the owner's HFT_2 set on M1 and M5);
+- STR-06 (`STR06_IMB`, experimental, reported but not eligible for activation).
+
+The generic comparison families (MOM_VOL, MR_VOL, LEADLAG, PULLBACK_VOL) are dropped. They are not register strategies.
+
+### A4.5 Cost model (A4 replaces A3's scenario structure)
+
+**Commission.** Commission is per lot and linear in volume, so its equivalent in price ticks does not depend on trade size.
+- EURUSD: contract 100,000. One 0.00001 tick on one lot = 100,000 × 0.00001 = USD 1.00. USD 3 per side → USD 6 per round turn = **6.0 ticks**.
+- XAUUSD: contract 100 oz. One 0.01 tick on one lot = 100 × 0.01 = USD 1.00. USD 3 per side → **6.0 ticks**.
+- These hold only for a **USD-denominated account** and Tickmill Raw. The EA does not rely on this equivalence: it uses the broker's live tick value and the owner's per-lot cost input.
+
+**Spread.** Paid once, at the actual quote: buys fill at ask and are marked to bid; sells the reverse. **Slippage** is a separate per-side term. **Swap** is zero: every window ends before the 17:00 New York rollover, and the maximum hold (30 min) cannot reach it from any window.
+
+| Scenario | Spread | Latency | Slippage per side | Commission | Role |
+|---|---|---|---|---|---|
+| BASELINE | Tickmill typical (A3 scaling: EURUSD ×1/3, XAUUSD ×9/50.7, mid unchanged) | 150 ms | 0 | 6 ticks | Selection and pass/fail |
+| STRESS | Dukascopy raw spread (≈ 3× / 5.6× Tickmill typical) | 400 ms | 1 tick EURUSD / 5 ticks XAUUSD | 6 ticks | Must also be net > 0 to pass |
+| FAVOURABLE | 0.75 × Tickmill typical | 50 ms | 0 | 6 ticks | Reported only; never used to pass |
+
+### A4.6 Procedure
+
+1. **DEV, PRIMARY, BASELINE.** For each strategy × symbol, choose **one** configuration from the existing grid: the highest net mean over all five sessions pooled (each trade counted once), with at least 150 trades. The same configuration is then used in every session, so session comparisons share identical rules. If no configuration has 150 trades, the strategy × symbol is INCONCLUSIVE.
+2. **VAL, PRIMARY, BASELINE.** For each strategy × symbol × session, the session goes forward to TEST if VAL net mean > 0 with at least 50 trades. No parameter changes are allowed.
+3. **TEST, PRIMARY.** Opened once, for the forwarded combinations only. A combination **PASSES** only if all of these hold:
+   - at least 100 trades on at least 10 distinct FX days;
+   - BASELINE net mean > 0, and the 95% day-block-bootstrap CI lower bound > 0 after a Holm correction over all forwarded combinations (10,000 resamples of FX days);
+   - BASELINE profit factor ≥ 1.10;
+   - STRESS net mean > 0;
+   - median hold ≤ 30 s.
+
+   Below the trade or day minimum it is **INCONCLUSIVE**. Otherwise it **FAILS**.
+4. **Reporting.** For every strategy × symbol × session × split:
+   - trades, net and gross expectancy, mid move, PF, drawdown;
+   - mean, median, p90 and p99 hold;
+   - share closed within 1/5/10/30/60 s;
+   - spread and commission impact;
+   - day-block CI.
+
+   Also the ROBUSTNESS, EVENT and ABNORMAL cohorts, and these diagnostic regime splits of PRIMARY trades (DEV terciles fixed before VAL/TEST):
+   - volatility: rolling σ;
+   - spread;
+   - tick-arrival rate: quotes per 60 s;
+   - trend/range: |60 s mid move| / σ;
+   - quote stability: share of quote gaps > 1 s in the previous 60 s.
+
+   Regime splits are **never** used for selection.
+5. **EA activation.** A strategy is enabled by default only in the sessions where it PASSED, and only after Tickmill DEMO confirms the cost and fill assumptions. Until then every strategy that has not passed stays disabled by default.
+
+### A4.7 Pre-registered expectation
+
+Given A1–A3 (gross skill below commission on EURUSD; XAUUSD STR-04/STR-16 closest), the expected outcome is no PASS on EURUSD. XAUUSD STR-04/STR-16 are the only plausible candidates. This is written down so that a positive result is not explained away and a negative one is not rescued.
+
+### A4.8 What A4 cannot establish
+
+- Tickmill's own spreads, fills, rejections, partial fills and latency. Those need the EA's DEMO log.
+- ECB/BoE/BoJ event effects.
+- Performance outside 2026.
+
+### A4.9 EA session gating (implementation requirement, not a research parameter)
+
+- The EA computes each session window from rule-based UK/US daylight-saving dates and fixed Tokyo time.
+- It derives UTC from broker time using the observed broker-to-GMT offset, and refuses new entries if that offset is not a whole number of hours or half-hours, or changes unexpectedly.
+- Outside a strategy's sessions it blocks new entries only. Open positions keep full protective management.
