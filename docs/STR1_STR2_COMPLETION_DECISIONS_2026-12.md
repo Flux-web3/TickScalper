@@ -362,3 +362,17 @@ A covered order is never "free". Its reservation stays active, so its risk, marg
   - real Dukascopy ticks: 294,164 EURUSD and 3,448,236 XAUUSD setup quotes matched exactly.
 - Native MetaEditor compile: 0 errors, 0 warnings.
 - **Not verified:** MT5 runtime behaviour of pending orders on a Tickmill demo server. No DEMO execution has been performed.
+
+## D15 — Outcome of the session study (amendment A4) (14 Dec 2026)
+
+**Result.** The study is pre-registered (PREREGISTRATION §A4) and was run on fresh, complete data. Full report: `research/hft_study/RESULTS_SESSIONS.md`.
+- No strategy passes on any session, for EURUSD or XAUUSD.
+- No half-hour window is consistently profitable: 0 of 609 were net positive in all three periods with at least 30 trades each.
+- EURUSD loses about the round-trip cost on every strategy and session, so gross edge is near zero. XAUUSD loses 8–30 ticks per trade.
+
+**Decisions.**
+1. **Strategy defaults unchanged.** Every strategy stays OFF by default. The module parameters keep the owner's set-file values. The DEV-chosen configurations were themselves losing, so making them the EA defaults would add nothing but fitting to noise.
+2. **Session presets.** None is described as evidence-based. They stay owner controls for DEMO observation.
+3. **No re-tuning.** Nothing is re-tuned on this data.
+4. **Follow-up hypothesis.** XAUUSD STR-04 at 08:30–09:30 London (UTC 08:30–09:30 in winter, 07:30–08:30 in summer) was positive in all three periods, but with too few trades. It is recorded as a hypothesis. Confirming it needs a new pre-registration and unused data, preferably Tickmill's own ticks recorded on DEMO.
+5. **What the owner can still do.** DEMO execution remains the only route to broker-specific evidence: real spread, commission, slippage, latency, and pending-order behaviour. Nothing here justifies live capital.

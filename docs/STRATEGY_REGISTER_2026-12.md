@@ -56,9 +56,9 @@ The research therefore tests both pullback variants, the existing absolute-tick 
 |---|---|---|---|---|---|---|---|---|
 | STR-01 | Tick momentum continuation | A directional tick impulse persists long enough to cover costs | 20-change displacement ≥ 10 ticks, persistence ≥ 0.65 (historical: ATR stops, 10-min hold). Current EA: tick stops 10/100, trail 12/8, 60 s max | Bid/ask ticks; seconds | V1 baseline; "not production-approved" | **Approved** (baseline) | `S1_EXISTING` + `MOM_VOL` variants | Implemented (`STR1`) |
 | STR-02 | Session-conditioned intraday momentum | Session-scale intraday momentum | Closed M1 bars, session windows | Minutes to session | Overlay research; implemented in PR #19 | **Retired** in favour of the tick pullback (owner rejected M1/session) | Not a seconds strategy; not re-tested | Replaced by the micro-pullback `STR2` |
-| STR-03 | Volatility compression → expansion breakout | Breakout after compression continues | Compression measure, breakout level, confirmation, invalidation (not numerically specified) | Ticks; seconds–minutes | Research-only | **Approved for research + implementation** (owner, 13 Dec) | New family `STR03_BRK` (spec reconstructed; see amendment) | Not implemented |
-| STR-04 | Micro-pullback continuation | Re-acceleration after a shallow retracement in an impulse | Impulse → bounded retracement → pivot break (PR #23 spec) | Ticks; seconds | Research-only; ablation vs STR-01 required | **Approved for research + implementation** | `S2_EXISTING` (absolute) + `PULLBACK_VOL` + `STR04_NORM` (PR #23 port) | Implemented as `STR2` (absolute variant) |
-| STR-05 | Post-shock mean reversion / snapback | A transient liquidity shock partly reverts | Shock + regime gate; block news, wide spreads, strong trends (not numerically specified) | Ticks; seconds | Research-only; hard regime gate | **Approved for research + implementation** | `MR_VOL` + new `STR05_SNAP` (stall-confirmed, spread/trend gated) | Not implemented |
+| STR-03 | Volatility compression → expansion breakout | Breakout after compression continues | Compression measure, breakout level, confirmation, invalidation (not numerically specified) | Ticks; seconds–minutes | Research-only | **Approved for research + implementation** (owner, 13 Dec) | New family `STR03_BRK` (spec reconstructed; see amendment) | **MQL5 module `TSM_Str03`** (D13), OFF by default; setups match the research code |
+| STR-04 | Micro-pullback continuation | Re-acceleration after a shallow retracement in an impulse | Impulse → bounded retracement → pivot break (PR #23 spec) | Ticks; seconds | Research-only; ablation vs STR-01 required | **Approved for research + implementation** | `S2_EXISTING` (absolute) + `PULLBACK_VOL` + `STR04_NORM` (PR #23 port) | Implemented as `STR2` (absolute variant); **normalized variant as MQL5 module `TSM_Str04`** (D13), OFF by default |
+| STR-05 | Post-shock mean reversion / snapback | A transient liquidity shock partly reverts | Shock + regime gate; block news, wide spreads, strong trends (not numerically specified) | Ticks; seconds | Research-only; hard regime gate | **Approved for research + implementation** | `MR_VOL` + new `STR05_SNAP` (stall-confirmed, spread/trend gated) | **MQL5 module `TSM_Str05`** (D13), OFF by default |
 | STR-06 | Signed tick-direction imbalance proxy | Imbalance of up and down quote changes predicts direction | Count of signed mid changes over a window | Ticks; seconds | "Feature experiment only" | **Experimental** | New family `STR06_IMB` (tested as a standalone signal so it can be classified) | Not implemented |
 | STR-07 | True order-flow imbalance | LOB order-flow predicts returns | Needs queue/depth/order events | LOB | Blocked: data unavailable | **Blocked** (MT5 retail FX/CFD quotes have no order book) | Not testable | No |
 | STR-08 | Participant FX order-flow | Customer flow is informative | Needs participant flow data | — | Not implementable | **Blocked** (data) | Not testable | No |
@@ -69,7 +69,7 @@ The research therefore tests both pullback variants, the existing absolute-tick 
 | STR-13 | FX time-of-day seasonality | Local-session EUR/USD bias (Breedon & Ranaldo) | Pre-registered time windows | Hours | Research overlay, EURUSD first | **Experimental** (overlay, not seconds-horizon) | `STR13_TOD` diagnostic: does a train-period hour-of-day sign persist out of sample? | No |
 | STR-14 | Adaptive rule discovery (GP) | Evolved rules beat baselines | Offline grammar search | 1-minute | Offline research only | **Experimental** (offline only; not a fixed EA strategy) | Not run: needs a separate experiment registry and nested walk-forward. Blocked by scope | No |
 | STR-15 | Bayesian model averaging | Combining screened rules adds value | Meta-model over validated rules | — | "Follows, not precedes, validated candidates" | **Experimental** (meta-model) | Only meaningful if ≥ 2 candidates validate | No |
-| STR-16 | WayGrowLite-derived Envelope-extension reversal | Extension beyond a short Envelope is followed by a tradable retracement | Bid beyond the Envelope band + current-bar range > Filter → trailing Buy Stop / Sell Stop at Ask+Limit / Bid−Limit; SL; trailing stop Distance; no TP | Chart bars (shift-0) + ticks; seconds | Research-only; "separate, disabled-by-default module"; modified-EX4 logic unresolved | **Approved for research + implementation** (owner, 13 Dec) | New family `STR16_ENV`: public-reference logic, hardened (pending expiry, spread revalidation), M1 | Not implemented |
+| STR-16 | WayGrowLite-derived Envelope-extension reversal | Extension beyond a short Envelope is followed by a tradable retracement | Bid beyond the Envelope band + current-bar range > Filter → trailing Buy Stop / Sell Stop at Ask+Limit / Bid−Limit; SL; trailing stop Distance; no TP | Chart bars (shift-0) + ticks; seconds | Research-only; "separate, disabled-by-default module"; modified-EX4 logic unresolved | **Approved for research + implementation** (owner, 13 Dec) | New family `STR16_ENV`: public-reference logic, hardened (pending expiry, spread revalidation), M1 | **MQL5 module `TSM_Str16`** with full pending stop-order lifecycle (D14), OFF by default; ENV or LWMA bands, M1/M5 |
 
 ## What remains unknowable from the records
 
@@ -110,3 +110,23 @@ Units are trade ticks (EUR 0.00001, XAU 0.01) after spread and a 6-tick commissi
 - XAUUSD STR-16 ENV: −4.59, PF 0.79, walk-forward 1/4.
 
 These are the only candidates worth a fresh-data study. EURUSD stays −5.3 to −7.1 for every family.
+
+## Session study results (amendment A4, 14 December 2026)
+
+Historical-data backtest only. Full report: `research/hft_study/RESULTS_SESSIONS.md`.
+- **Data:** fresh Dukascopy ticks, EURUSD and XAUUSD.
+- **Periods:** DEV (Mar–Apr), VAL (Jun), TEST (Aug–Dec).
+- **Sessions:** Tokyo, London open, overlap, NY open, NY 11–14.
+- **Cohort:** Tue–Thu primary.
+
+| Result | Count |
+|---|---|
+| Strategy × session × symbol PASS | **0** |
+| FAIL on TEST | 3 (XAUUSD STR-05 in overlap, NY open, NY 11–14) |
+| INCONCLUSIVE | 1 (XAUUSD STR-04, London open: TEST −2.0 ticks/trade, 84 trades) |
+| Did not pass the DEV/VAL gate | 66 |
+| STR-06, experimental only | 10 |
+| Consistently profitable half-hour windows (A4.10) | **0 of 609** |
+
+- **Hypothesis only, not evidence:** XAUUSD STR-04, 08:30–09:30 London, was positive in all three periods. Below the 30-trade minimum in VAL and TEST.
+- **Status of every module:** stays OFF by default, with no evidence-based session preset (D15).
