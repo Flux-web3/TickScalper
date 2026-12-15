@@ -124,11 +124,17 @@ EA = (REPO / "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Experts/DualStrategyDemoEA.m
 class EditableRiskInputTests(unittest.TestCase):
     """Per-trade risk defaults to 2% but is an owner input, not a code-level ceiling."""
 
-    def test_per_trade_risk_is_editable_and_overall_cap_defaults_to_twenty_percent(self):
+    def test_owner_risk_percentages_are_independent_and_editable(self):
         self.assertIn("input double InpRiskPerTradePercent=2.0;", EA)
+        self.assertIn("input double InpDailyLossLimitPercent=10.0;", EA)
         self.assertIn("input double InpMaxOverallLossPercent=20.0;", EA)
+        self.assertIn("input double InpMaxMarginPercent=30.0;", EA)
         self.assertNotIn("CfgMaxRiskPerTradePercent", EA)
-        self.assertIn("InpRiskPerTradePercent>InpMaxOverallLossPercent", EA)
+        self.assertNotIn("InpRiskPerTradePercent>InpMaxOverallLossPercent", EA)
+        self.assertNotIn("InpRiskPerTradePercent>InpDailyLossLimitPercent", EA)
+        self.assertNotIn("InpMaxOverallLossPercent>20.0", EA)
+        self.assertNotIn("InpDailyLossLimitPercent>10.0", EA)
+        self.assertNotIn("InpMaxMarginPercent>30.0", EA)
         self.assertIn("g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;", EA)
         self.assertIn("g_policy.max_overall_loss_currency=equity*InpMaxOverallLossPercent/100.0;", EA)
 
