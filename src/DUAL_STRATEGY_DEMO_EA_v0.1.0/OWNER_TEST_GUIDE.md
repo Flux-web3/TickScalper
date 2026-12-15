@@ -12,18 +12,17 @@
 Each EA attachment is one independent instance. It has its own:
 
 - New-trade switch, per-strategy switches and session presets, largest lot per trade.
-- Starting equity, daily-loss limit and today's PnL.
+- Starting equity, daily PnL and a separate lifetime loss limit.
 - Per-trade risk, margin budget and cost allowance.
 - One magic number per strategy (STR1, STR2, STR-03, STR-04, STR-05), all derived from the Chart ID.
 - Reservation ledger, emergency HALT and maintenance state, stored under `FILE_COMMON\TickScalper\ChartInstances\<hash>.*`.
 
 A HALT, daily-loss stop or settings change on one chart does not affect another chart.
 
-Shared, because they are real account facts:
+Shared only as live broker/terminal facts:
 
-- MT5's Algo Trading button.
-- Broker trade permission.
-- Balance, equity and **real free margin**. Every new reservation must fit the account's real free margin, minus margin admitted by any chart in the last 15 seconds.
+- MT5's Algo Trading button and broker trade permission.
+- The broker's current balance, equity and free-margin reading. Each chart checks current free margin independently; there is no shared in-flight margin register or chart-to-chart risk synchronisation.
 
 ## 2. Inputs page
 
@@ -34,7 +33,8 @@ Every input, its default, the accepted range, and what it does. `ValidInputs` re
 | 1. Basic operation | Allow NEW trades on this chart | false | on/off | Master switch for new entries. Existing trades are always managed. |
 | | Largest lot per trade | 0 (= broker maximum) | ≥0 | Upper cap only. The lot is **sized to the risk %** (see below). |
 | 2. Account protection | Daily loss limit, % of starting equity | **5.0** | >0–100 | Stops new entries for the rest of the broker day. |
-| | Risk per trade, % of starting equity | **2.0** | >0–2 (hard cap, D12), and ≤ daily limit | The lot is the largest broker-step lot whose stop loss plus cost allowance fits this %. It is never rounded up. Enabling more strategies does not add risk (D12). |
+| | Risk per trade, % of starting equity | **2.0** | >0 and ≤ overall-loss % and daily-loss % | Editable. There is no hard-coded 2% ceiling. The lot is the largest broker-step lot whose stop loss plus cost allowance fits this %. It is never rounded up. |
+| | Overall loss limit, % of starting equity | **20.0** | >0–100 | Lifetime stop for this chart. At the limit, it halts new entries, cancels its own pending orders and requests closes for its own identified trades. |
 | | Maximum margin this chart may use, % | 30 | >0–100 | |
 | | I have checked this symbol's commission and fees | false | on/off | Entries are blocked until this is ON. |
 | | Commission + fees per 1.00 lot | **6.0** | ≥0 | Account currency, round turn. Tickmill Raw: $3/side = 6 USD (EURUSD and XAUUSD). Use 0 on a Classic account. Added to every trade's risk and lot sizing. |
@@ -90,7 +90,7 @@ These are fixed in the source's `INTERNAL` section with the same values the old 
 | Setting | Value | Why hidden |
 |---|---:|---|
 | Max open positions per chart | 2 | Structural: one per strategy. The old value of 8 could never be reached. |
-| Total / symbol open risk | 2 × per-trade risk | The old 20% ceilings never bound; now they follow the per-trade limit. |
+| Total / symbol open risk | 2 × per-trade risk | Derived from the editable per-trade input; separate from the 20% lifetime loss stop. |
 | Per-strategy open risk | 1 × per-trade risk | Same reason. |
 | Max quote age at entry | 500 ms | Execution-safety parameter. |
 | Post-fill slippage tolerance | 5 points | Execution-safety parameter. |
@@ -137,7 +137,7 @@ Old `.set` files do not load correctly into this version because the input names
 - An ID may be 3–48 characters, using letters, digits, `_`, `-` and `.`.
 - Never give two charts the same ID. The exclusive lease rejects a duplicate on the same host with `CHART_ID_ALREADY_IN_USE_OR_LEASE_UNAVAILABLE`.
 - Changing a chart's ID creates a new instance. It does not inherit the old one's trades, ledger or daily-loss count.
-- **Leases, ledgers, HALT and the margin register are local to one Windows host** (MT5 `FILE_COMMON`). Separate computers or VPSs do not coordinate. If you run the account on more than one host, give every chart a globally unique ID, and treat cross-host risk as unprotected.
+- **Chart files are local to one Windows host** (MT5 `FILE_COMMON`). Different chart IDs use separate ledgers, baselines and HALT files; they do not synchronise risk or trade PnL. Separate computers or VPSs do not share those files, so each host operates independently.
 
 **Upgrading from v1.0.0.** v1.0.0 named AUTO instances `CHART_<ChartID>`. To finish managing any position such an instance left open:
 
@@ -146,22 +146,26 @@ Old `.set` files do not load correctly into this version because the input names
 3. Let the position close.
 4. Switch the chart back to AUTO.
 
-## 4. Daily loss: baseline, timezone and reset
+## 4. Daily loss and lifetime loss stop
 
-- **Baseline (starting equity):** the account balance at the moment the chart's policy is first bound. It changes only with the maintenance action *Reset starting equity*.
-- **Limit in money:** starting equity × daily %. It is shown on the chart panel.
+- **Baseline (starting equity):** current account equity when this chart first binds its policy. The saved value is reused after restart and changes only with *Reset starting equity*.
+- **Lifetime loss limit:** 20% by default, measured from that saved starting equity. It counts this chart's realised PnL (including profit, commission, swap and fees) plus the floating PnL of its open trades. It does not reset at broker midnight.
+- **Daily limit in money:** starting equity × daily %. The chart panel also shows the separate lifetime limit in money: starting equity × overall-loss %.
 - **Today's figure:** this chart's realised deals since **broker-server midnight** (MT5 `TimeTradeServer`, the broker's timezone, not your PC's), including profit, commission, swap and fees, plus negative floating PnL of this chart's open positions. Deals are attributed by this chart's magic numbers or by positions it owns. Manual closes of this chart's positions are therefore included.
 - **Reset:** automatically at broker-server midnight. Restarting the EA or terminal does **not** reset it, because the figure is recalculated from broker history.
-- **Effect:** new entries stop. Stop-loss, trailing, reversal exit and time exit continue.
+- **Daily-limit effect:** new entries stop until the next broker-server day. Stop-loss, trailing, reversal exit and time exit continue.
+- **Lifetime-limit effect:** this chart latches a persistent HALT, blocks new entries, cancels its own pending order(s) and requests closes for its own identified open trades. It remains halted until manual review.
+- **Close safety:** a position must match this chart's recorded symbol, magic number and position ID before the EA closes it. An unmatched or unverified position is left for manual reconciliation rather than guessed.
 - **Limits of the figure:**
   - Account-level charges that carry no position ID are not attributed.
   - A position opened yesterday counts its full floating loss today.
   - Gaps and slippage can exceed the limit.
-- **No combined cap:** two charts at 5% each can together lose about 10%.
+- **No combined 20% cap:** two charts can each reach their own 20% threshold, so the combined account loss can exceed 20%. This is intentional because chart risk is not synchronised.
 
 ## 5. Installing
 
 1. Keep MT5 **Algo Trading OFF**.
+2. Start with one chart only so its first DEMO behaviour can be checked before adding another chart.
 2. Confirm the account is Tickmill-Demo and retail hedging.
 3. From the CI artifact for the exact commit, use only `DualStrategyEA/DualStrategyDemoEA.ex5`. Keep `manifest.json` and `compile-results.json`.
 4. Copy the EX5 to `MQL5/Experts/TickScalper/`, then refresh the Navigator.
@@ -170,7 +174,8 @@ Old `.set` files do not load correctly into this version because the input names
 7. Check the Experts tab for:
    - `CHART INSTANCE IDENTITY` with its two magic numbers;
    - `TICKSCALPER INDEPENDENT CHART EA v1.1.0 READY`.
-8. If you see *settings differ from its saved policy binding*, the chart was bound with different settings, as every v1.0.0 chart was. On a flat chart, set the maintenance action to *Apply changed protection settings*, keep Algo Trading OFF, reinitialise, then set the action back to None.
+8. If the chart has an old saved policy but no loss-baseline file, it refuses to start rather than silently reset the 20% clock. With this chart flat, use *Reset starting equity* once, then return the maintenance action to None.
+9. If you see *settings differ from its saved policy binding*, apply the changed settings while this chart is flat and MT5 Algo Trading is OFF, then return the maintenance action to None.
 
 ## 6. One-time maintenance actions
 
@@ -179,15 +184,24 @@ Use only one action per initialisation, then set it back to **None**. Actions af
 | Action | When | Requirements |
 |---|---|---|
 | Apply changed protection settings | After changing any protection or limit input | This chart flat; Algo Trading OFF |
-| Reset starting equity | To re-base the daily and risk limits | This chart flat; Algo Trading OFF |
-| Clear this chart's emergency stop | After reviewing why the HALT happened | This chart's positions and reservations reconciled |
+| Reset starting equity | To re-base the daily and lifetime loss limits after review | This chart flat; Algo Trading OFF |
+| Clear this chart's emergency stop | After reviewing why the HALT happened | This chart's positions, orders and reservations reconciled; MT5 Algo Trading OFF |
 | Reconcile an unconfirmed order | After checking broker history for an UNKNOWN submission | — |
 | Old v0.1.x upgrade: reconcile | Migration from the PR #22 fixed-magic build | One symbol at a time |
 | Old v0.1.x upgrade: clear old account-wide stop | Last step of the PR #22 migration | Whole account flat; every old reservation released |
 
+### Review after the 20% lifetime stop
+
+1. Keep this chart's new-trade switch and MT5 Algo Trading OFF.
+2. Confirm its pending orders and positions are flat. Reconcile any UNKNOWN or unmatched trade from broker history.
+3. After reviewing the cause, use *Reset starting equity* while the chart is flat.
+4. Then use *Clear this chart's emergency stop*. Set the one-time action back to None before considering new entries.
+
+The 20% figure is a trigger, not a guaranteed maximum loss. Gaps, slippage, broker rejection, a lost connection or MT5 being offline can make the final loss larger. Two charts are not coordinated and can exceed 20% combined.
+
 ### PR #22 migration
 
-The EA refuses to start while any of these exist:
+The one-time legacy migration check refuses to proceed while any of these old account-wide records exist:
 
 - an old account-wide HALT;
 - an active old reservation;
@@ -206,7 +220,7 @@ Never delete old `FILE_COMMON` files to get past this. Never run a PR #22 EA at 
 - The entry is sent with its stop-loss and TP = 0. If the resulting position has the wrong volume or no server stop, the chart is escalated to HALT for reconciliation.
 - **Partial fills:** an IOC fill smaller than requested is treated as partial, both for entries and for closes. This includes fills the broker reports as "done" with a smaller volume. The reservation becomes UNKNOWN, the chart HALTs, and nothing is retried or resized.
 - **Close not confirmed:** if a close was accepted but the position is still open after 15 s, the chart HALTs and the panel says so. The position keeps its server stop-loss. Close it manually if appropriate, then reconcile and clear the HALT.
-- Trailing, reversal and time exits continue while new entries are off, while the daily limit is reached and while the chart is HALTed, provided Algo Trading is on and the quote is fresh.
+- Trailing, reversal and time exits continue while new entries are off or the daily limit is reached. At the overall loss stop, the EA requests closes for this chart's identified trades and cancels its own pending order. An uncertain or unmatched close remains HALTed for manual reconciliation.
 - STR1 and STR2 on the same chart can hold opposite positions at the same time. That is possible only on hedging accounts and is expected.
 
 ### Execution latency log (DEMO measurement)
