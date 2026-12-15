@@ -34,7 +34,7 @@ MQL5 can emit multiple transactions for one request, and transaction arrival pri
 1. Creates a unique local intent ID and durably records the complete request inputs before sending.
 2. Uses one in-flight test request per magic/symbol and a persistent one-shot lock.
 3. Records every `OnTradeTransaction` callback with its transaction type and raw identifiers.
-4. Uses the broker deal's order ticket, magic, symbol, position identifier, entry type, price and volume to reconstruct fills from account history.
+4. Identifies entry deals by the E0 magic, symbol and order ticket, then joins exit deals by `DEAL_POSITION_ID`. Closing deals are not filtered by magic because a broker-generated SL/TP close may carry a different deal magic.
 5. Treats transaction callbacks as event notifications, then reconciles against current positions, active orders and history.
 6. Deduplicates deal evidence by broker deal ticket. Re-reading the same deal must not increase filled volume.
 7. Does not assume order, deal and position callbacks arrive in a particular order.
@@ -47,11 +47,13 @@ The transaction handler must remain short. Detailed reconstruction belongs in th
 
 - Demo account only; live and contest accounts are rejected.
 - Hedging account only for the first E0 chart.
+- Exact account currency must match the configured currency (default `USD`); the commission reserve is denominated in that account currency.
 - Exact expected broker company, server and symbol are mandatory; no guessed suffixes.
 - One position at most on the symbol; no existing pending order or position on the chart symbol is allowed at submission.
 - Test volume must conform to the broker's min/max/step.
 - Initial server-side SL is mandatory and must satisfy broker stop-distance constraints.
 - Estimated loss at the SL plus the configured round-turn cost reserve must not exceed 2% of current balance. This is an E0 one-order cap; future daily/lifetime/portfolio controls are a separate phase.
+- Current margin plus the new order's calculated margin must not exceed 30% of current balance; the new order must also fit inside available free margin.
 - Current spread must be within the configured limit.
 - `OrderCheck` must succeed before the one allowed submission.
 - Fill price adverse deviation is checked against the raw, unrounded value. Exactly-at-limit is allowed; strictly over the limit halts. The threshold is not rounded before comparison.
@@ -74,7 +76,9 @@ The transaction handler must remain short. Detailed reconstruction belongs in th
 13. Unknown send outcome blocks further submissions.
 14. Duplicate/manual second submission is blocked.
 15. Overfill, volume mismatch, duplicate event and conflicting history are fail-closed cases.
-16. Reconciliation after EA restart reconstructs from persistent journal plus broker history.
+16. Reconciliation after EA restart reconstructs from persisted request metadata, the original request time and broker history.
+17. Broker SL/TP exit deals are joined by position identifier even if their deal magic differs from the entry magic.
+18. Current margin plus calculated order margin cannot exceed the 30% account-margin cap.
 
 ## 6. Runtime evidence required
 
