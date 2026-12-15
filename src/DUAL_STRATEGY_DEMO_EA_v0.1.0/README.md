@@ -1,4 +1,4 @@
-# TickScalper Independent Chart DEMO EA v1.1.4
+# TickScalper Independent Chart DEMO EA v1.1.5
 
 Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, starting-equity baseline, daily and lifetime loss tracking, risk policy, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
 
