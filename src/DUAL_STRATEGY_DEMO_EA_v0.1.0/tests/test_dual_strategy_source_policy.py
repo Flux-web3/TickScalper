@@ -374,11 +374,9 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void TryUpdateTrailingStop",
             "void UpdateTrailingStopsForChart",
         )
-        self.assertIn("datetime quote_reference_time=TimeCurrent();", trailing)
-        self.assertIn("(long)quote_reference_time-(long)tick.time", trailing)
+        self.assertIn("HasRecentTickCallback((ulong)CfgMaxEntryQuoteAgeMs)", trailing)
         self.assertNotIn("TimeTradeServer()", trailing)
-        self.assertIn("quote_age_seconds< -1", trailing)
-        self.assertIn("quote_age_seconds>1", trailing)
+        self.assertNotIn("TimeCurrent()", trailing)
 
     def test_market_quote_age_uses_server_quote_clock_not_client_pc_estimate(self):
         self.assertIn("long exposure_age=(long)TimeCurrent()-(long)exposure_tick.time;", self.governor)
@@ -387,6 +385,13 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("(long)TimeTradeServer()-(long)tick.time", self.governor)
         self.assertIn("datetime quote_reference_time=TimeCurrent();", self.adapter)
         self.assertNotIn("(long)TimeTradeServer()-(long)tick.time", self.adapter)
+        close_adapter = section(
+            self.adapter,
+            "bool CloseOwnedPositionOnce",
+            "bool ReleaseAfterFlatHistory",
+        )
+        self.assertNotIn("TimeCurrent()", close_adapter)
+        self.assertNotIn("TimeTradeServer()", close_adapter)
         self.assertIn("age< -1", self.adapter)
         self.assertIn("quote_age< -1", self.governor)
 
