@@ -94,7 +94,7 @@ bool OpenCsv(const string filename,const string header,int &handle)
       return false;
      }
    if(FileSize(handle)==0)
-      FileWrite(handle,header);
+      FileWriteString(handle,header+"\r\n");
    else
       FileSeek(handle,0,SEEK_END);
    FileFlush(handle);
