@@ -1,0 +1,134 @@
+name: TickScalper Observer-Only Build
+
+on:
+  push:
+    branches:
+      - feature/tickscalper-observer-only-2026-12-15
+    paths:
+      - "src/TickScalper_OBSERVER_ONLY_v1.0.0/**"
+      - ".github/workflows/build-observer-only.yml"
+  pull_request:
+    paths:
+      - "src/TickScalper_OBSERVER_ONLY_v1.0.0/**"
+      - ".github/workflows/build-observer-only.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run observer-only source-policy tests
+        run: |
+          python -m compileall -q src/TickScalper_OBSERVER_ONLY_v1.0.0/tests
+          python -m unittest discover -s src/TickScalper_OBSERVER_ONLY_v1.0.0/tests -v
+
+  metaeditor-build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install official MetaTrader 5 and locate MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force build-artifacts | Out-Null
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          $installRoot = "C:\MT5"
+          Invoke-WebRequest "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe" -OutFile $installer
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "MetaQuotes") {
+            throw "MetaTrader installer signature is invalid or not signed by MetaQuotes: $($signature.Status)"
+          }
+          $setupProcess = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -PassThru
+          $deadline = (Get-Date).AddMinutes(5)
+          $meta = $null
+          do {
+            if (Test-Path $installRoot) {
+              $meta = Get-ChildItem $installRoot -Filter "metaeditor64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if ($meta) { break }
+            Start-Sleep -Seconds 5
+          } while ((Get-Date) -lt $deadline)
+          if (-not $meta) {
+            throw "MetaTrader installation did not produce metaeditor64.exe within five minutes."
+          }
+          "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_MQL5_ROOT=$installRoot\MQL5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force build-artifacts/ObserverOnly | Out-Null
+          @(
+            "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
+            "Installer signer: $($signature.SignerCertificate.Subject)"
+            "MetaEditor version: $($meta.VersionInfo.FileVersion)"
+            "Source commit: $env:GITHUB_SHA"
+          ) | Set-Content build-artifacts/build-environment.txt -Encoding utf8
+
+      - name: Stage observer-only source
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $source = "src/TickScalper_OBSERVER_ONLY_v1.0.0/MQL5/Experts/TickScalperObserverOnlyEA.mq5"
+          if (-not (Test-Path $source)) { throw "Observer-only EA source missing: $source" }
+          $target = Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper"
+          New-Item -ItemType Directory -Force $target | Out-Null
+          Copy-Item $source (Join-Path $target "TickScalperObserverOnlyEA.mq5") -Force
+          Copy-Item $source build-artifacts/ObserverOnly/ -Force
+          Copy-Item "src/TickScalper_OBSERVER_ONLY_v1.0.0/README.md" build-artifacts/ObserverOnly/ -Force
+          "OBSERVER_SOURCE=$source" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile with native MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ea = Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper\TickScalperObserverOnlyEA.mq5"
+          $logPath = [System.IO.Path]::ChangeExtension($ea, ".log")
+          $ex5 = [System.IO.Path]::ChangeExtension($ea, ".ex5")
+          Remove-Item $logPath,$ex5 -Force -ErrorAction SilentlyContinue
+          $arguments = '/compile:"' + $ea + '" /include:"' + $env:MT5_MQL5_ROOT + '" /log'
+          $proc = Start-Process $env:METAEDITOR_PATH -ArgumentList $arguments -Wait -PassThru
+          $deadline = (Get-Date).AddMinutes(2)
+          $log = ""
+          do {
+            Start-Sleep -Seconds 2
+            if (Test-Path $logPath) { $log = Get-Content $logPath -Raw -Encoding Unicode }
+          } while (($log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") -and (Get-Date) -lt $deadline)
+          if (-not (Test-Path $logPath) -or $log -notmatch "Result:\s*\d+\s+errors?,\s*\d+\s+warnings?") {
+            throw "MetaEditor did not produce a complete result line. Compiler process id=$($proc.Id)"
+          }
+          Copy-Item $logPath build-artifacts/ObserverOnly/TickScalperObserverOnlyEA.log -Force
+          $errors = [int][regex]::Match($log,"Result:\s*(\d+)\s+errors?").Groups[1].Value
+          $warnings = [int][regex]::Match($log,"Result:\s*\d+\s+errors?,\s*(\d+)\s+warnings?").Groups[1].Value
+          if ($errors -ne 0 -or $warnings -ne 0) {
+            throw "Observer-only compile requires 0 errors / 0 warnings. Errors=$errors Warnings=$warnings."
+          }
+          if (-not (Test-Path $ex5)) { throw "MetaEditor reported a clean compile but the EX5 is missing." }
+          Copy-Item $ex5 build-artifacts/ObserverOnly/TickScalperObserverOnlyEA.ex5 -Force
+          $result = [ordered]@{
+            source_commit = $env:GITHUB_SHA
+            metaeditor_version = (Get-Item $env:METAEDITOR_PATH).VersionInfo.FileVersion
+            errors = $errors
+            warnings = $warnings
+            compiler_process_exit_code = $proc.ExitCode
+            mq5_sha256 = (Get-FileHash "src/TickScalper_OBSERVER_ONLY_v1.0.0/MQL5/Experts/TickScalperObserverOnlyEA.mq5" -Algorithm SHA256).Hash
+            ex5_sha256 = (Get-FileHash $ex5 -Algorithm SHA256).Hash
+            compiled_at_utc = (Get-Date).ToUniversalTime().ToString("o")
+          }
+          $result | ConvertTo-Json -Depth 5 | Set-Content build-artifacts/ObserverOnly/manifest.json -Encoding utf8
+          $result | Format-List
+          Compress-Archive -Path build-artifacts/ObserverOnly/*,build-artifacts/build-environment.txt -DestinationPath build-artifacts/TickScalper_Observer_Only.zip -Force
+
+      - name: Upload observer-only EA and compiler evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickScalper-Observer-Only-Build
+          path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 30
