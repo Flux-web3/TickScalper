@@ -914,8 +914,8 @@ public:
       // Market prefers FOK and falls back to broker-advertised IOC.
       // Partial IOC closes become UNKNOWN/HALTED and are never auto-retried.
       // A server-side SL remains mandatory for entry and post-fill acceptance.
-      // The caller gates this close on the chart's monotonic tick-receive age:
-      // TimeCurrent() in timer handlers can describe a different Market Watch symbol.
+      // The caller gates this close on the chart's monotonic tick-receive age.
+      // A timer's terminal-wide quote clock can describe a different Market Watch symbol.
 
       MqlTick tick;
       double point=SymbolInfoDouble(symbol,SYMBOL_POINT);
