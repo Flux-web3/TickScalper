@@ -417,6 +417,16 @@ void SetTradingStatusThrottled(const string key,const string reason,
    UpdateStatusPanel();
   }
 
+bool HasRecentTickCallback(const ulong max_age_ms)
+  {
+   if(g_last_tick_callback_us==0)
+      return(false);
+   ulong now_us=GetMicrosecondCount();
+   if(now_us<g_last_tick_callback_us)
+      return(false);
+   return((now_us-g_last_tick_callback_us)<=max_age_ms*(ulong)1000);
+  }
+
 bool TradingPermissionsReady(string &reason)
   {
    reason="";
@@ -2689,6 +2699,11 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
       return;
      }
 
+   // Timer events can run without a new quote. Do not modify a stop from an
+   // old snapshot; OnTick refreshes this monotonic receive timestamp.
+   if(!HasRecentTickCallback((ulong)CfgMaxEntryQuoteAgeMs))
+      return;
+
    MqlTick tick;
    ZeroMemory(tick);
    if(!SymbolInfoTick(_Symbol,tick) ||
@@ -3080,6 +3095,17 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    bool tick_reversal_exit=reversal_latched;
    if(!time_exit && !opposite_signal_exit && !tick_reversal_exit)
       return;
+
+   // A timer can identify a time-based exit while this symbol has stopped
+   // ticking. Defer the market close until this chart receives a fresh tick;
+   // the broker-side protective stop remains in force meanwhile.
+   if(!HasRecentTickCallback((ulong)max_quote_age_seconds*(ulong)1000))
+     {
+      SetTradingStatusThrottled("EXIT_WAITING_FOR_FRESH_QUOTE_"+strategy_id,
+                                strategy_id+" exit trigger is pending; waiting for a fresh broker tick before submitting the close. The existing server-side SL remains in force.",
+                                2000);
+      return;
+     }
 
    STR1_ExecutionReport report;
    string close_reason="";
