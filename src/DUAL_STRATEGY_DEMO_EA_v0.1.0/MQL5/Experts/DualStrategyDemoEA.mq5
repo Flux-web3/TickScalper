@@ -3666,7 +3666,7 @@ int OnInit(void)
      {
       if(!g_governor.LoadOrCreateInstanceLossBaseline(
             g_policy,(InpMaintenanceAction==TS_MAINT_RESET_EQUITY),
-            g_overall_loss_baseline_time,reason))
+            !policy_binding_exists,g_overall_loss_baseline_time,reason))
         {
          g_overall_loss_check_error=reason;
          PrintFormat("DUAL EA INIT FAILED: this chart's 20%% loss protection could not be initialized: %s. New entries remain blocked.",
