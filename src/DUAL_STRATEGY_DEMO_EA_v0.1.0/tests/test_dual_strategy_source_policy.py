@@ -399,7 +399,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         daily_pnl = section(
             self.governor,
             "bool CalculateDailyNetPnl",
-            "bool CalculateLifetimeNetPnl",
+            "bool FindRowsAndCheckDuplicate",
         )
         self.assertIn("datetime now=TimeCurrent();", daily_pnl)
         self.assertNotIn("datetime now=TimeTradeServer();", daily_pnl)
