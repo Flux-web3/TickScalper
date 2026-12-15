@@ -1,4 +1,4 @@
-# TickScalper Independent Chart DEMO EA v1.1.2
+# TickScalper Independent Chart DEMO EA v1.1.3
 
 Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, starting-equity baseline, daily and lifetime loss tracking, risk policy, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
 
@@ -31,10 +31,9 @@ The Inputs page has six groups:
 The **owner guide, section 2** gives every input's default, range and meaning.
 
 Key points:
-- **Risk per trade** defaults to 2% and is editable in Inputs. There is no hard-coded 2% ceiling; the value must remain within the selected overall and daily limits.
+- **Risk per trade** defaults to 2% and is editable in Inputs. It is independent of the daily and lifetime percentages; choose values that match your own risk plan.
 - **Overall loss limit** defaults to 20% of starting equity, independently for each chart.
 - **Daily loss limit** defaults to 10%.
-- **DEMO protection ceilings:** daily loss up to 10%, lifetime loss up to 20%, and margin use up to 30%. Higher values are rejected by input validation.
 - **All strategies are off.**
 - **Entry schedule:** no EA-imposed time-of-day, weekday or scheduled-news restriction. Broker market hours, fresh-quote checks, strategy conditions, spread, risk, margin and execution safeguards still apply.
 

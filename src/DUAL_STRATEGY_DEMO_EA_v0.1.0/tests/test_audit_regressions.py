@@ -191,10 +191,14 @@ class AuditRegressionTests(unittest.TestCase):
 
     def test_input_validation_bounds(self):
         valid = section(self.expert, "bool ValidInputs", "void BuildRiskPolicy")
-        self.assertIn("InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>10.0", valid)
-        self.assertIn("InpMaxOverallLossPercent<=0.0 || InpMaxOverallLossPercent>20.0", valid)
-        self.assertIn("InpMaxMarginPercent>30.0", valid)
-        self.assertIn("InpRiskPerTradePercent>InpDailyLossLimitPercent", valid)
+        self.assertIn("InpDailyLossLimitPercent<=0.0", valid)
+        self.assertIn("InpMaxOverallLossPercent<=0.0", valid)
+        self.assertIn("InpMaxMarginPercent<=0.0", valid)
+        self.assertNotIn("InpDailyLossLimitPercent>10.0", valid)
+        self.assertNotIn("InpMaxOverallLossPercent>20.0", valid)
+        self.assertNotIn("InpMaxMarginPercent>30.0", valid)
+        self.assertNotIn("InpRiskPerTradePercent>InpDailyLossLimitPercent", valid)
+        self.assertNotIn("InpRiskPerTradePercent>InpMaxOverallLossPercent", valid)
         self.assertIn("InpMaxSpreadTicks>1000.0", valid)
         self.assertIn("InpMaxHoldSeconds<1 || InpMaxHoldSeconds>86400", valid)
         self.assertIn("InpMaintenanceAction>TS_MAINT_LEGACY_AUDIT", valid)

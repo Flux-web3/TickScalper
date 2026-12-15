@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Tick-Driven Dual DEMO EA v1.1.2                      |
+//| TickScalper Tick-Driven Dual DEMO EA v1.1.3                      |
 //| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.112"
-#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.2."
+#property version   "1.113"
+#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.3."
 // Each chart owns its risk limits, daily PnL, ledger, policy and HALT.
 // Broker permissions and actual free margin remain genuinely account-wide.
 
@@ -120,7 +120,7 @@ const int    CfgCursorGroupLimit=10000;
 const int    CfgUnconfirmedSubmissionGraceSeconds=60;
 const int    CfgMaxTickCopyCapacity=100000;
 const int    CfgStatusPnlRefreshSeconds=5;
-const string CfgRunId="OWNER_DEMO_TEST_06";
+const string CfgRunId="OWNER_DEMO_TEST_07";
 // STR1 tick impulse.
 const int    CfgSTR01LookbackChanges=12;
 const double CfgSTR01MinDisplacementTicks=4.0;
@@ -1123,33 +1123,20 @@ bool ValidInputs(string &reason)
      }
    if(!MathIsValidNumber(InpMaxLotSize) || InpMaxLotSize<0.0 ||
       !MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0 ||
-      !MathIsValidNumber(InpMaxOverallLossPercent) ||
-      InpMaxOverallLossPercent<=0.0 || InpMaxOverallLossPercent>20.0)
+      !MathIsValidNumber(InpMaxOverallLossPercent) || InpMaxOverallLossPercent<=0.0)
      {
-      reason="Risk per trade must be positive; lifetime loss limit must be greater than 0 and no more than 20 percent. Largest lot must be 0 (broker maximum) or positive.";
+      reason="Lot cap must be 0 (broker maximum) or positive. Per-trade risk and lifetime loss percentages must be positive numbers.";
       return(false);
      }
    if(!MathIsValidNumber(InpCostAllowancePerLot) || InpCostAllowancePerLot<0.0 ||
-      !MathIsValidNumber(InpDailyLossLimitPercent) ||
-      InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>10.0)
+      !MathIsValidNumber(InpDailyLossLimitPercent) || InpDailyLossLimitPercent<=0.0)
      {
-      reason="This chart's cost reserve or daily loss limit is invalid. Daily loss must be greater than 0 and no more than 10 percent.";
+      reason="Cost allowance must be non-negative and the daily loss percentage must be a positive number.";
       return(false);
      }
-   if(!MathIsValidNumber(InpMaxMarginPercent) || InpMaxMarginPercent<=0.0 ||
-      InpMaxMarginPercent>30.0)
+   if(!MathIsValidNumber(InpMaxMarginPercent) || InpMaxMarginPercent<=0.0)
      {
-      reason="Maximum margin must be greater than 0 and no more than 30 percent.";
-      return(false);
-     }
-   if(InpRiskPerTradePercent>InpMaxOverallLossPercent)
-     {
-      reason="Risk per trade cannot exceed this chart's overall loss limit.";
-      return(false);
-     }
-   if(InpRiskPerTradePercent>InpDailyLossLimitPercent)
-     {
-      reason="Maximum loss per trade cannot be larger than the daily loss limit.";
+      reason="Maximum margin percentage must be a positive number.";
       return(false);
      }
    if(!MathIsValidNumber(InpMaxSpreadTicks) || InpMaxSpreadTicks<=0.0 || InpMaxSpreadTicks>1000.0 ||
@@ -3547,7 +3534,7 @@ int OnInit(void)
    ReconcileStr16Orphans();
    RefreshStatusRiskView(true);
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.2 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
+   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.3 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
                CfgRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
                g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),

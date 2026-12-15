@@ -1,4 +1,4 @@
-# TickScalper Independent Chart DEMO EA v1.1.2 — Owner Guide
+# TickScalper Independent Chart DEMO EA v1.1.3 — Owner Guide
 
 ## 0. Safety boundary
 
@@ -32,10 +32,10 @@ Every input, its default, the accepted range, and what it does. `ValidInputs` re
 |---|---|---:|---|---|
 | 1. Basic operation | Allow NEW trades on this chart | false | on/off | Master switch for new entries. Existing trades are always managed. |
 | | Largest lot per trade | 0 (= broker maximum) | ≥0 | Upper cap only. The lot is **sized to the risk %** (see below). |
-| 2. Account protection | Daily loss limit, % of starting equity | **10.0** | >0–10 | Stops new entries for the rest of the broker day. |
-| | Risk per trade, % of starting equity | **2.0** | >0 and ≤ overall-loss % and daily-loss % | Editable. There is no hard-coded 2% ceiling. The lot is the largest broker-step lot whose stop loss plus cost allowance fits this %. It is never rounded up. |
-| | Overall loss limit, % of starting equity | **20.0** | >0–20 | Lifetime stop for this chart. At the limit, it halts new entries, cancels its own pending orders and requests closes for its own identified trades. |
-| | Maximum margin this chart may use, % | 30 | >0–30 | |
+| 2. Account protection | Daily loss limit, % of starting equity | **10.0** | >0 | Stops new entries for the rest of the broker day. Set the percentage you choose. |
+| | Risk per trade, % of starting equity | **2.0** | >0 | Editable independently of the daily and lifetime percentages. The lot is the largest broker-step lot whose stop loss plus cost allowance fits this %. It is never rounded up. |
+| | Overall loss limit, % of starting equity | **20.0** | >0 | Lifetime stop for this chart. At the limit, it halts new entries, cancels its own pending orders and requests closes for its own identified trades. |
+| | Maximum margin this chart may use, % | 30 | >0 | |
 | | I have checked this symbol's commission and fees | false | on/off | Entries are blocked until this is ON. |
 | | Commission + fees per 1.00 lot | **6.0** | ≥0 | Account currency, round turn. Tickmill Raw: $3/side = 6 USD (EURUSD and XAUUSD). Use 0 on a Classic account. Added to every trade's risk and lot sizing. |
 | 3. Trading limits | Skip new trades when spread is wider than (ticks) | 12 | >0–1000 | Applies to every strategy. The STR-03/04/05 modules also have a fixed research cap of 12 (EURUSD) or 60 (XAUUSD) ticks; the tighter of the two applies. |
@@ -114,7 +114,7 @@ Old `.set` files do not load correctly into this version because the input names
 **Upgrading from v1.0.0.** v1.0.0 named AUTO instances `CHART_<ChartID>`. To finish managing any position such an instance left open:
 
 1. Find the old ID in the Experts log line `CHART INSTANCE IDENTITY: instance=CHART_...`.
-2. Attach v1.1.2 with **Allow NEW trades = false** and Chart ID set to exactly that value.
+2. Attach v1.1.3 with **Allow NEW trades = false** and Chart ID set to exactly that value.
 3. Let the position close.
 4. Switch the chart back to AUTO.
 
@@ -146,7 +146,7 @@ Start with one chart only so its first DEMO behaviour can be checked before addi
 6. In EA Properties → Common, enable *Allow Algo Trading*. DLL imports and WebRequest are not needed.
 7. Check the Experts tab for:
    - `CHART INSTANCE IDENTITY` with its two magic numbers;
-   - `TICKSCALPER INDEPENDENT CHART EA v1.1.2 READY`.
+   - `TICKSCALPER INDEPENDENT CHART EA v1.1.3 READY`.
 8. If the chart has an old saved policy but no loss-baseline file, it refuses to start rather than silently reset the 20% clock. With this chart flat, use *Reset starting equity* once, then return the maintenance action to None.
 9. If you see *settings differ from its saved policy binding*, apply the changed settings while this chart is flat and MT5 Algo Trading is OFF, then return the maintenance action to None.
 
@@ -181,7 +181,7 @@ The new EA will not start while it finds an old HALT, an unreleased old reservat
 3. Read the Experts log line starting `LEGACY MIGRATION AUDIT (READ ONLY)`. If the audit cannot read the old ledger, stop and keep the HALT in place.
 4. On each symbol with an old unresolved reservation, run **Old v0.1.x upgrade: reconcile old orders for this symbol** only after checking that symbol's broker positions, pending orders and deal history. Repeat for every old symbol. An open position or uncertain fill must stay unresolved until it is genuinely reconciled.
 5. Only when every old reservation is `RELEASED` and the **whole account has no open positions or pending orders**, run **Old v0.1.x upgrade: clear old account-wide stop** once. This old account-wide action is deliberately stricter than the new per-chart risk system.
-6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log says `TICKSCALPER INDEPENDENT CHART EA v1.1.2 READY`.
+6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log says `TICKSCALPER INDEPENDENT CHART EA v1.1.3 READY`.
 
 The audit is read-only. The clear action still checks the old ledger and the whole broker account; it does not guess whether a position is safe. Never force-clear HALT, delete the old ledger, or run the old and new EA together.
 
