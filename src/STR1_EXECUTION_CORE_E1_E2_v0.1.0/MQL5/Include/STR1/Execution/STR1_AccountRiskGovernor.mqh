@@ -205,9 +205,9 @@ private:
       lock_handle=INVALID_HANDLE;
       ledger_handle=INVALID_HANDLE;
 
-      // The lock remains exclusive. The two chart instances can reach this
-      // account-wide FILE_COMMON lock at nearly the same time. MQL5 returns
-      // 5004 when another program currently owns an exclusive file handle.
+      // This lock belongs to this chart instance only. Other chart
+      // instances use different files and do not share its ledger or lock.
+      // MQL5 returns 5004 when another process owns this instance's lock.
       // Retry only that error, with a strict 30 ms maximum delay.
       int lock_error=0;
       for(int attempt=0;attempt<4;attempt++)
