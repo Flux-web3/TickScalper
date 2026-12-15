@@ -205,6 +205,24 @@ bool FindOwnPosition(ulong &ticket,ulong &identifier,double &volume,double &sl)
    return(false);
   }
 
+bool FindOwnActiveOrder(ulong &ticket)
+  {
+   ticket=0;
+   for(int i=OrdersTotal()-1;i>=0;i--)
+     {
+      ulong current=OrderGetTicket(i);
+      if(current==0)
+         continue;
+      if(OrderGetString(ORDER_SYMBOL)!=_Symbol)
+         continue;
+      if(OrderGetInteger(ORDER_MAGIC)!=InpMagicNumber)
+         continue;
+      ticket=current;
+      return(true);
+     }
+   return(false);
+  }
+
 bool CurrentAccountAndSymbolChecks(string &reason)
   {
    reason="";
@@ -516,6 +534,17 @@ void ReconcileHistory()
    int matching_deals=0;
    double max_adverse=0.0;
 
+   if(g_order_ticket==0)
+     {
+      ulong active_order=0;
+      if(FindOwnActiveOrder(active_order))
+        {
+         g_order_ticket=active_order;
+         g_order_seen=true;
+         g_status="BROKER_ORDER_STILL_ACTIVE";
+        }
+     }
+
    int total=HistoryDealsTotal();
    for(int i=0;i<total;i++)
      {
@@ -599,6 +628,17 @@ void ReconcileHistory()
             Halt("BROKER_POSITION_HAS_NO_SERVER_SIDE_STOP");
          else
            {
+            double actual_entry=PositionGetDouble(POSITION_PRICE_OPEN);
+            ENUM_POSITION_TYPE position_type=(ENUM_POSITION_TYPE)PositionGetInteger(POSITION_TYPE);
+            ENUM_ORDER_TYPE calc_side=(position_type==POSITION_TYPE_BUY ? ORDER_TYPE_BUY : ORDER_TYPE_SELL);
+            double actual_stop_profit=0.0;
+            double balance_now=AccountInfoDouble(ACCOUNT_BALANCE);
+            if(!OrderCalcProfit(calc_side,_Symbol,position_volume,actual_entry,server_sl,actual_stop_profit) ||
+               !MathIsValidNumber(actual_stop_profit) || actual_stop_profit>=0.0)
+               Halt("POST_FILL_STOP_RISK_RECALCULATION_FAILED");
+            else if(MathAbs(actual_stop_profit)+InpCostReservePerLot*position_volume>
+                    balance_now*(InpRiskPerTradePercent/100.0))
+               Halt("POST_FILL_RISK_CAP_EXCEEDED");
             g_protection_observed=true;
             if(!g_position_protected)
               {
@@ -666,6 +706,10 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
    Journal("TRADE_TRANSACTION",detail,trans.order,trans.deal,trans.position,
            trans.volume,trans.price,trans.price_sl,
            (trans.type==TRADE_TRANSACTION_REQUEST ? result.retcode : 0));
+   if(trans.type==TRADE_TRANSACTION_REQUEST &&
+      request.magic==(ulong)InpMagicNumber && request.symbol==_Symbol &&
+      result.order>0 && g_order_ticket==0)
+      g_order_ticket=result.order;
    if(trans.symbol==_Symbol && trans.order>0 && g_order_ticket==0 &&
       g_submission_started)
       g_order_ticket=trans.order;
