@@ -1,4 +1,4 @@
-"""Source-policy tests for the registry modules (D13) and session gating (A4.9)."""
+"""Source-policy tests for registry modules (D13) and unrestricted entry availability."""
 import re
 import unittest
 from pathlib import Path
@@ -16,7 +16,7 @@ def section(text, start, end):
 
 class ModuleRegistryTests(unittest.TestCase):
     def test_modules_are_included_and_registered_in_fixed_order(self):
-        for f in ("TSM_Str03.mqh", "TSM_Str04.mqh", "TSM_Str05.mqh", "TSM_Str16.mqh", "TSM_SessionClock.mqh"):
+        for f in ("TSM_Str03.mqh", "TSM_Str04.mqh", "TSM_Str05.mqh", "TSM_Str16.mqh"):
             self.assertIn(f"#include <TickScalperModules/{f}>", EA)
             self.assertTrue((MOD / f).exists(), f)
         reg = section(EA, "bool RegisterStrategySlots", "bool TsmAddQuote")
@@ -67,50 +67,62 @@ class ModuleRegistryTests(unittest.TestCase):
                 self.assertNotIn(banned, text, f"{f.name}: {banned}")
 
 
-class SessionGatingTests(unittest.TestCase):
-    def test_gate_is_in_entry_path_only(self):
+class UnrestrictedEntryAvailabilityTests(unittest.TestCase):
+    def test_runtime_has_no_session_or_calendar_gate(self):
+        for forbidden in (
+            "ENUM_TS_SESSION_PRESET",
+            "InpSessionsSTR1",
+            "InpSessionsSTR2",
+            "InpSessionsSTR03",
+            "InpSessionsSTR04",
+            "InpSessionsSTR05",
+            "InpSessionsSTR16",
+            "InpTuesdayToThursdayOnly",
+            "InpAvoidUSNewsTimes",
+            "SessionAllowsEntry",
+            "TSM_ActiveSessions",
+            "TSM_InUsReleaseBlackout",
+            "InFomcBlackout",
+            "UpdateBrokerClock",
+            "g_broker_offset_valid",
+        ):
+            self.assertNotIn(forbidden, EA)
+        self.assertIn("no EA-imposed time-of-day, weekday or scheduled-news restriction", EA)
+
+    def test_signal_entry_path_keeps_execution_and_risk_checks(self):
         entry = section(EA, "void TryOpenStrategyTrade", "bool OpenStrategyTrade") \
             if "bool OpenStrategyTrade" in EA else section(EA, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
-        self.assertIn("SessionAllowsEntry(strategy_id,session_reason)", entry)
-        protective = [section(EA, "void TryUpdateTrailingStop", "void ManageStrategyPosition"),
-                      section(EA, "void ManageStrategyPosition", "void ManageAllStrategyPositions")]
-        for body in protective:
-            self.assertNotIn("SessionAllowsEntry", body)
-            self.assertNotIn("TSM_ActiveSessions", body)
+        self.assertNotIn("SessionAllowsEntry", entry)
+        self.assertIn("TradingPermissionsReady", entry)
+        self.assertIn("InpCostsChecked", entry)
+        self.assertIn("g_instance_policy_ready", entry)
+        self.assertIn("EvaluateAndReserve", entry)
 
-    def test_gate_order_after_signal_before_reservation(self):
-        entry = section(EA, "void TryOpenStrategyTrade", "EvaluateAndReserve")
-        self.assertLess(entry.index("if(!signal.active"), entry.index("SessionAllowsEntry"))
+    def test_str16_order_remains_subject_to_safety_cancellation_rules(self):
+        cancel = section(EA, "bool Str16CancelReason", "void ManageStr16Order")
+        self.assertNotIn("SessionAllowsEntry", cancel)
+        self.assertNotIn("session closed", cancel)
+        for required in (
+            "InpAllowNewTrades",
+            "g_governor.IsHaltActive()",
+            "TradingPermissionsReady",
+            "order expiry reached",
+            "spread above cap",
+            "daily loss limit reached or unmeasurable",
+        ):
+            self.assertIn(required, cancel)
 
-    def test_clock_fails_safe(self):
-        clock = section(EA, "void UpdateBrokerClock", "bool SessionAllowsEntry")
-        self.assertIn("MathRound((double)raw/1800.0)*1800", clock)
-        self.assertIn(">120.0", clock)
-        self.assertIn("g_broker_offset_valid=false;", clock)
-        gate = section(EA, "bool SessionAllowsEntry", "void TryOpenStrategyTrade")
-        self.assertIn("if(!g_broker_offset_valid)", gate)
-        self.assertIn("CfgBrokerOffsetSettleSeconds", gate)
-        self.assertIn("g_latest_tick.time_msc-g_broker_offset_seconds*1000", gate)
-        self.assertIn("UpdateBrokerClock();", section(EA, "void OnTimer(void)", "UpdateStatusPanel();\n  }"))
+    def test_str16_strategy_bar_timeframe_is_not_a_trading_session_filter(self):
+        self.assertIn("InpSTR16Timeframe", EA)
+        self.assertIn("TS_STR16_M1", EA)
+        self.assertIn("TS_STR16_M5", EA)
+        self.assertNotIn("InpSessionsSTR16", EA)
 
-    def test_each_strategy_has_its_own_session_preset(self):
-        pf = section(EA, "ENUM_TS_SESSION_PRESET SessionPresetFor", "string SessionMaskText")
-        for sid, inp in (("STR1", "InpSessionsSTR1"), ("STR2", "InpSessionsSTR2"), ("STR03", "InpSessionsSTR03"),
-                         ("STR04", "InpSessionsSTR04"), ("STR05", "InpSessionsSTR05"),
-                         ("STR16", "InpSessionsSTR16")):
-            self.assertIn(f'if(strategy_id=="{sid}") return({inp});', pf)
-
-    def test_weekday_and_news_options(self):
-        gate = section(EA, "bool SessionAllowsEntry", "void TryOpenStrategyTrade")
-        self.assertIn("InpTuesdayToThursdayOnly && (weekday<1 || weekday>3)", gate)
-        self.assertIn("TSM_InUsReleaseBlackout(utc_ms) || InFomcBlackout(utc_ms)", gate)
-
-    def test_compile_staging_includes_modules(self):
+    def test_compile_staging_still_includes_strategy_modules(self):
         script = (REPO / "tools/native_compile_wine.sh").read_text()
         self.assertIn("TickScalperModules/*.mqh", script)
         wf = (REPO / ".github/workflows/compile-mt5-native.yml").read_text()
         self.assertIn('Copy-Item "$dualModulesRoot\\*.mqh" $dualModulesTarget', wf)
-
 
 if __name__ == "__main__":
     unittest.main()

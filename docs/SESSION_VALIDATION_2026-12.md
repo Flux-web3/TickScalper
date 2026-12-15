@@ -3,6 +3,8 @@
 **Status:** A4 complete. A5 (three exclusive sessions) is pre-registered and in progress.
 **Evidence level:** historical-data backtest only. **Not broker execution. Not profitability.**
 
+**Runtime scope note (15 Dec 2026):** the owner DEMO EA no longer applies session windows, weekday filters or scheduled-news blackouts to entry decisions. The studies below remain historical research evidence; they do not impose live EA trading-hour restrictions.
+
 ## 1. Cost model and unit conversion (Tickmill Raw)
 
 | | EURUSD | XAUUSD |

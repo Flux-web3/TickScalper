@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Tick-Driven Dual DEMO EA v1.1.0                      |
+//| TickScalper Tick-Driven Dual DEMO EA v1.1.1                      |
 //| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.110"
-#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.0."
+#property version   "1.111"
+#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.1."
 // Each chart owns its risk limits, daily PnL, ledger, policy and HALT.
 // Broker permissions and actual free margin remain genuinely account-wide.
 
@@ -27,7 +27,6 @@
 #include <TickScalperModules/TSM_Str04.mqh>
 #include <TickScalperModules/TSM_Str05.mqh>
 #include <TickScalperModules/TSM_Str16.mqh>
-#include <TickScalperModules/TSM_SessionClock.mqh>
 
 // ---------------------------------------------------------------------
 // OWNER INPUTS PAGE
@@ -37,24 +36,6 @@
 // therefore written in plain language. Keep this list short: anything an
 // ordinary owner does not need to change lives in the INTERNAL section.
 // ---------------------------------------------------------------------
-// Session presets (amendment A4.1; local times, daylight saving handled per
-// zone). "Research sessions" = all five researched windows. "Any time" turns
-// session gating off for that strategy (the weekday/news options still apply).
-enum ENUM_TS_SESSION_PRESET
-  {
-   TS_SESS_RESEARCH_WINDOWS=0, // All researched sessions (Tokyo, London open, overlap, New York)
-   TS_SESS_TOKYO=1,            // Tokyo 09:00-12:00 Tokyo time
-   TS_SESS_LONDON_OPEN=2,      // London open 08:00-11:00 London time
-   TS_SESS_LDN_NY_OVERLAP=3,   // London-New York overlap
-   TS_SESS_NY_OPEN=4,          // New York open 08:00-11:00 New York time
-   TS_SESS_NY_LATE=5,          // New York 11:00-14:00 New York time
-   TS_SESS_LONDON_AND_NY=6,    // London open, overlap and New York (no Tokyo)
-   TS_SESS_ANY_TIME=7,         // Any time (no session limit)
-   TS_SESS_A5_LONDON=8,        // London only: London 08:00 to overlap start
-   TS_SESS_A5_NEW_YORK=9,      // New York only: overlap end to New York 17:00
-   TS_SESS_A5_ALL=10           // London, overlap and New York (08:00 London to 17:00 New York)
-  };
-
 // STR-16 band source and bar timeframe (research grid STR16_ENV / STR16_MA).
 enum ENUM_TS_STR16_BANDS
   {
@@ -111,17 +92,7 @@ input bool   InpExitOnReversal=true;         // STR-01/STR-02 exit early when pr
 input ENUM_TS_STR16_BANDS     InpSTR16Bands=TS_STR16_LWMA;   // STR-16 bands
 input ENUM_TS_STR16_TIMEFRAME InpSTR16Timeframe=TS_STR16_M1; // STR-16 bar timeframe
 
-input group "6. Trading sessions (new trades only; open trades are always managed)"
-input ENUM_TS_SESSION_PRESET InpSessionsSTR1=TS_SESS_RESEARCH_WINDOWS;  // STR-01 may open trades during
-input ENUM_TS_SESSION_PRESET InpSessionsSTR2=TS_SESS_RESEARCH_WINDOWS;  // STR-02 may open trades during
-input ENUM_TS_SESSION_PRESET InpSessionsSTR03=TS_SESS_RESEARCH_WINDOWS; // STR-03 may open trades during
-input ENUM_TS_SESSION_PRESET InpSessionsSTR04=TS_SESS_RESEARCH_WINDOWS; // STR-04 may open trades during
-input ENUM_TS_SESSION_PRESET InpSessionsSTR05=TS_SESS_RESEARCH_WINDOWS; // STR-05 may open trades during
-input ENUM_TS_SESSION_PRESET InpSessionsSTR16=TS_SESS_RESEARCH_WINDOWS; // STR-16 may place orders during
-input bool   InpTuesdayToThursdayOnly=true;  // Open trades on Tuesday-Thursday only (the researched days)
-input bool   InpAvoidUSNewsTimes=true;       // No new trades 10 min either side of 08:30 and 10:00 New York (and FOMC 14:00)
-
-input group "7. Chart identity and one-time maintenance"
+input group "6. Chart identity and one-time maintenance"
 input string InpChartId="AUTO";              // Chart ID (AUTO = one EA per symbol; name extra charts uniquely)
 input ENUM_TS_MAINTENANCE_ACTION InpMaintenanceAction=TS_MAINT_NONE; // One-time maintenance action (leave at None)
 
@@ -149,7 +120,7 @@ const int    CfgCursorGroupLimit=10000;
 const int    CfgUnconfirmedSubmissionGraceSeconds=60;
 const int    CfgMaxTickCopyCapacity=100000;
 const int    CfgStatusPnlRefreshSeconds=5;
-const string CfgRunId="OWNER_DEMO_TEST_04";
+const string CfgRunId="OWNER_DEMO_TEST_05";
 // STR1 tick impulse.
 const int    CfgSTR01LookbackChanges=12;
 const double CfgSTR01MinDisplacementTicks=4.0;
@@ -211,9 +182,6 @@ const int    CfgSTR16BackstopExpirySeconds=120;     // server-side expiry backst
 const int    CfgSTR16HoldSeconds=60;                // HARD mode hold (REF research mode: 1800 s)
 const ulong  CfgSTR16CancelRetryMs=250;
 const ulong  CfgSTR16OutcomeProofTimeoutMs=15000;   // unproven order outcome -> HALT
-// Session clock (A4.9): broker-to-UTC offset must be a whole number of
-// half-hours; after any change new entries wait this long for it to settle.
-const int    CfgBrokerOffsetSettleSeconds=300;
 // Trailing and reversal exit details.
 const double CfgTrailingStepTicks=2.0;
 const int    CfgTrailingMinModifyIntervalMs=100;
@@ -340,11 +308,6 @@ bool        g_str16_daily_blocked=false;
 long        g_tsm_day=-1;
 long        g_tsm_last_ordinal=-1;
 
-// Session clock state (A4.9).
-long        g_broker_offset_seconds=0;
-bool        g_broker_offset_valid=false;
-datetime    g_broker_offset_changed_at=0;
-string      g_broker_clock_error="Broker clock not checked yet.";
 
 CSTR1AccountRiskGovernor g_governor;
 CSTR1AccountRiskGovernor g_legacy_governor;
@@ -713,16 +676,7 @@ void UpdateStatusPanel(void)
    for(int k=0;k<ArraySize(g_slots);k++)
       panel+=" | "+g_slots[k].id+": "+(g_slots[k].enabled ? "ON" : "OFF");
    panel+="\n";
-   if(g_broker_offset_valid)
-     {
-      long utc_ms=TimeTradeServer()*1000-g_broker_offset_seconds*1000;
-      panel+="Sessions: broker clock UTC"+DoubleToString(g_broker_offset_seconds/3600.0,1)+
-             " | now: "+SessionMaskText(TSM_ActiveSessions(utc_ms))+
-             " | Tue-Thu only: "+(InpTuesdayToThursdayOnly ? "YES" : "NO")+
-             " | US news pause: "+(InpAvoidUSNewsTimes ? "YES" : "NO")+"\n";
-     }
-   else
-      panel+="Sessions: BLOCKED - "+g_broker_clock_error+"\n";
+   panel+="Entry schedule: no EA-imposed time-of-day, weekday or scheduled-news restriction.\n";
    panel+="MT5 Algo Trading: "+(TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ? "ON" : "OFF");
    panel+=" | EA may trade: "+(MQLInfoInteger(MQL_TRADE_ALLOWED) ? "YES" : "NO");
    panel+=" | Broker allows trading: "+(AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ? "YES" : "NO")+"\n";
@@ -1282,7 +1236,6 @@ bool ValidInputs(string &reason)
       CfgSTR04LookbackQuotes<2 || CfgSTR04LookbackQuotes>100 || CfgSTR04MinImpulseTicks<=0.0 ||
       CfgSTR04PullbackMinFraction<=0.0 || CfgSTR04PullbackMaxFraction<=CfgSTR04PullbackMinFraction ||
       CfgSTR05WindowMs<100 || CfgSTR05ShockSigma<=0.0 || CfgSTR05TargetFraction<=0.0 || CfgSTR05HoldSeconds<1 ||
-      CfgBrokerOffsetSettleSeconds<0 ||
       CfgSTR16LwmaPeriod<2 || CfgSTR16EnvelopePeriod<2 || CfgSTR16EnvelopeDeviationPercent<0.0 ||
       CfgSTR16RangeFilterTicks<0.0 || CfgSTR16StopTicks<=0.0 || CfgSTR16OrderOffsetTicks<=0.0 ||
       CfgSTR16TrailDistanceTicks<=0.0 || CfgSTR16OrderExpiryMs<1000 ||
@@ -1291,16 +1244,6 @@ bool ValidInputs(string &reason)
       (InpSTR16Timeframe!=TS_STR16_M1 && InpSTR16Timeframe!=TS_STR16_M5))
      {
       reason="Registry module or session-clock configuration is invalid.";
-      return(false);
-     }
-   if(InpSessionsSTR1<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR1>TS_SESS_A5_ALL ||
-      InpSessionsSTR2<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR2>TS_SESS_A5_ALL ||
-      InpSessionsSTR03<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR03>TS_SESS_A5_ALL ||
-      InpSessionsSTR04<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR04>TS_SESS_A5_ALL ||
-      InpSessionsSTR05<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR05>TS_SESS_A5_ALL ||
-      InpSessionsSTR16<TS_SESS_RESEARCH_WINDOWS || InpSessionsSTR16>TS_SESS_A5_ALL)
-     {
-      reason="A trading-session preset is invalid.";
       return(false);
      }
    // A single dropdown selects at most one maintenance action per start.
@@ -1920,151 +1863,6 @@ bool RefreshInstanceRiskPolicy(void)
    return(true);
   }
 
-// ---------------------------------------------------------------------
-// Session gating (amendment A4.9). Gates NEW entries only; open positions,
-// stops, trailing, time exits and reconciliation never depend on it.
-// ---------------------------------------------------------------------
-int SessionMaskForPreset(const ENUM_TS_SESSION_PRESET preset)
-  {
-   switch(preset)
-     {
-      case TS_SESS_RESEARCH_WINDOWS: return(TSM_SESSION_ALL);
-      case TS_SESS_TOKYO:            return(TSM_SESSION_TOKYO);
-      case TS_SESS_LONDON_OPEN:      return(TSM_SESSION_LDN_OPEN);
-      case TS_SESS_LDN_NY_OVERLAP:   return(TSM_SESSION_OVERLAP);
-      case TS_SESS_NY_OPEN:          return(TSM_SESSION_NY_OPEN);
-      case TS_SESS_NY_LATE:          return(TSM_SESSION_NY_LATE);
-      case TS_SESS_LONDON_AND_NY:    return(TSM_SESSION_LDN_OPEN|TSM_SESSION_OVERLAP|TSM_SESSION_NY_OPEN|TSM_SESSION_NY_LATE);
-      case TS_SESS_ANY_TIME:         return(TSM_SESSION_ALL);
-      case TS_SESS_A5_LONDON:        return(TSM_SESSION_LONDON_X);
-      case TS_SESS_A5_NEW_YORK:      return(TSM_SESSION_NEWYORK_X);
-      case TS_SESS_A5_ALL:           return(TSM_SESSION_LONDON_X|TSM_SESSION_OVERLAP|TSM_SESSION_NEWYORK_X);
-     }
-   return(0);
-  }
-
-ENUM_TS_SESSION_PRESET SessionPresetFor(const string strategy_id)
-  {
-   if(strategy_id=="STR1") return(InpSessionsSTR1);
-   if(strategy_id=="STR2") return(InpSessionsSTR2);
-   if(strategy_id=="STR03") return(InpSessionsSTR03);
-   if(strategy_id=="STR04") return(InpSessionsSTR04);
-   if(strategy_id=="STR05") return(InpSessionsSTR05);
-   if(strategy_id=="STR16") return(InpSessionsSTR16);
-   return(TS_SESS_RESEARCH_WINDOWS);   // unknown strategies get the narrowest default
-  }
-
-string SessionMaskText(const int mask)
-  {
-   string out="";
-   if((mask&TSM_SESSION_TOKYO)!=0)    out+=(out=="" ? "" : "+")+"Tokyo";
-   if((mask&TSM_SESSION_LDN_OPEN)!=0) out+=(out=="" ? "" : "+")+"London open";
-   if((mask&TSM_SESSION_OVERLAP)!=0)  out+=(out=="" ? "" : "+")+"London-NY overlap";
-   if((mask&TSM_SESSION_NY_OPEN)!=0)  out+=(out=="" ? "" : "+")+"NY open";
-   if((mask&TSM_SESSION_NY_LATE)!=0)  out+=(out=="" ? "" : "+")+"NY late";
-   return(out=="" ? "none" : out);
-  }
-
-// 2026 FOMC decision days (Federal Reserve published schedule; same list as
-// research/hft_study/sessions.py). Later years are not covered: the EA logs
-// that limitation at start-up.
-bool InFomcBlackout(const long utc_ms)
-  {
-   int fomc[8][3]={{2026,1,28},{2026,3,18},{2026,4,29},{2026,6,17},
-                   {2026,7,29},{2026,9,16},{2026,10,28},{2026,12,9}};
-   long days=(long)MathFloor((double)utc_ms/TSM_MS_PER_DAY);
-   for(int i=0;i<8;i++)
-     {
-      if(TSM_DaysFromCivil(fomc[i][0],fomc[i][1],fomc[i][2])!=days)
-         continue;
-      long a=TSM_NewYorkLocal(days,14,0);
-      return(utc_ms>=a-600000 && utc_ms<a+600000);
-     }
-   return(false);
-  }
-
-// Broker-to-UTC offset from the terminal's server and GMT clocks. Fails safe:
-// an offset that is not a whole number of half-hours (wrong PC clock) blocks
-// session-gated entries; any change blocks them until it has been stable for
-// CfgBrokerOffsetSettleSeconds.
-void UpdateBrokerClock(void)
-  {
-   datetime server=TimeTradeServer();
-   datetime gmt=TimeGMT();
-   if(server<=0 || gmt<=0)
-     {
-      g_broker_offset_valid=false;
-      g_broker_clock_error="Broker or GMT clock is unavailable.";
-      return;
-     }
-   long raw=(long)(server-gmt);
-   long rounded=(long)MathRound((double)raw/1800.0)*1800;
-   if(MathAbs((double)(raw-rounded))>120.0)
-     {
-      if(g_broker_offset_valid || g_broker_clock_error=="")
-         PrintFormat("BROKER CLOCK CHECK FAILED: server-GMT offset %I64d s is not a whole number of half-hours. Session-gated entries are blocked; check the computer clock.",raw);
-      g_broker_offset_valid=false;
-      g_broker_clock_error=StringFormat("Broker clock offset %I64d s is not a whole number of half-hours (check the computer clock).",raw);
-      return;
-     }
-   if(rounded!=g_broker_offset_seconds && (g_broker_offset_valid || g_broker_offset_changed_at!=0))
-     {
-      PrintFormat("BROKER CLOCK OFFSET CHANGED: UTC%+.1f -> UTC%+.1f. Session-gated entries wait %d s for it to settle.",
-                  g_broker_offset_seconds/3600.0,rounded/3600.0,CfgBrokerOffsetSettleSeconds);
-      g_broker_offset_changed_at=server;
-     }
-   else if(!g_broker_offset_valid && g_broker_offset_changed_at==0)
-     {
-      g_broker_offset_changed_at=1;   // first valid reading: no settle wait
-      PrintFormat("BROKER CLOCK: server time is UTC%+.1f.",rounded/3600.0);
-     }
-   g_broker_offset_seconds=rounded;
-   g_broker_offset_valid=true;
-   g_broker_clock_error="";
-  }
-
-bool SessionAllowsEntry(const string strategy_id,string &why)
-  {
-   why="";
-   ENUM_TS_SESSION_PRESET preset=SessionPresetFor(strategy_id);
-   if(preset==TS_SESS_ANY_TIME && !InpTuesdayToThursdayOnly && !InpAvoidUSNewsTimes)
-      return(true);
-   if(!g_broker_offset_valid)
-     {
-      why=g_broker_clock_error;
-      return(false);
-     }
-   datetime now=TimeTradeServer();
-   if(g_broker_offset_changed_at>1 && now-g_broker_offset_changed_at<CfgBrokerOffsetSettleSeconds)
-     {
-      why="the broker clock offset changed recently; waiting for it to settle.";
-      return(false);
-     }
-   long utc_ms=g_latest_tick.time_msc-g_broker_offset_seconds*1000;
-   int weekday=TSM_UtcWeekday(utc_ms);
-   if(weekday>=5)
-     {
-      why="weekend.";
-      return(false);
-     }
-   if(InpTuesdayToThursdayOnly && (weekday<1 || weekday>3))
-     {
-      why="trading days are limited to Tuesday-Thursday.";
-      return(false);
-     }
-   if(InpAvoidUSNewsTimes && (TSM_InUsReleaseBlackout(utc_ms) || InFomcBlackout(utc_ms)))
-     {
-      why="inside a US news blackout (10 min either side of a scheduled release).";
-      return(false);
-     }
-   if(preset!=TS_SESS_ANY_TIME && (TSM_ActiveSessions(utc_ms)&SessionMaskForPreset(preset))==0)
-     {
-      why="outside its trading sessions ("+SessionMaskText(SessionMaskForPreset(preset))+").";
-      return(false);
-     }
-   return(true);
-  }
-
 void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           const SStrategySignal &signal,const int cooldown_ms,
                           ulong &last_entry_local_ms,
@@ -2119,13 +1917,6 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      }
    if(!signal.active || (signal.direction!=1 && signal.direction!=-1))
       return;
-   string session_reason="";
-   if(!SessionAllowsEntry(strategy_id,session_reason))
-     {
-      SetTradingStatusThrottled("SESSION_GATE_"+strategy_id,
-                                strategy_id+" entry blocked: "+session_reason,30000);
-      return;
-     }
    if(!InpCostsChecked)
      {
       SetTradingStatusThrottled("BROKER_COSTS_NOT_REVIEWED_"+_Symbol,
@@ -2315,7 +2106,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
 //   server-side expiry backstop -> live order validated against the reservation.
 // Rest: trailed toward the market only (SL moves with it; risk unchanged and
 //   re-checked before every modify); counts as this chart's exposure.
-// Cancel: expiry (HARD), spread cap, session end, entries off, HALT, daily
+// Cancel: expiry (HARD), spread cap, entries off, HALT, daily
 //   loss, broker-day change, opposing chart position, EA stop.
 // Fill: position confirmed with the ordinary post-fill checks against the
 //   final order price/SL; then managed as a normal slot position.
@@ -2480,8 +2271,6 @@ bool Str16CancelReason(string &why)
       if(!MathIsValidNumber(spread) || spread>ModuleSpreadCapTicks())
         { why="spread above cap"; return(true); }
      }
-   string sr="";
-   if(!SessionAllowsEntry("STR16",sr)) { why="session closed: "+sr; return(true); }
    string who="";
    if(OppositeChartPositionExists(g_str16.magic,g_str16.direction,who))
      { why="opposing chart position: "+who; return(true); }
@@ -3753,12 +3542,12 @@ int OnInit(void)
      }
 
    g_initialised=true;
-   UpdateBrokerClock();
+
    g_str16_last_orphan_scan_ms=0;
    ReconcileStr16Orphans();
    RefreshStatusRiskView(true);
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.0 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
+   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.1 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
                CfgRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
                g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),
@@ -3790,20 +3579,17 @@ int OnInit(void)
    PrintFormat("INSTANCE IDENTIFIERS: id=%s magic_STR01=%I64u magic_STR02=%I64u; no cross-chart risk or margin reservations are shared.",
                g_instance_id,g_str01_magic_number,g_str02_magic_number);
    for(int k=0;k<ArraySize(g_slots);k++)
-      PrintFormat("REGISTRY MODULE %s (%s): %s magic=%I64u hold=%d s cooldown=%d ms trail=%s sessions=%s",
+      PrintFormat("REGISTRY MODULE %s (%s): %s magic=%I64u hold=%d s cooldown=%d ms trail=%s",
                   g_slots[k].id,g_slots[k].title,(g_slots[k].enabled ? "ON" : "OFF"),g_slots[k].magic,
                   g_slots[k].max_hold_seconds,g_slots[k].cooldown_ms,
                   (g_slots[k].trail_distance_ticks>0.0 && g_slots[k].trail_start_ticks>=0.0 ?
-                   StringFormat("%.1f/%.1f ticks",g_slots[k].trail_start_ticks,g_slots[k].trail_distance_ticks) : "none (server SL/TP)"),
-                  EnumToString(SessionPresetFor(g_slots[k].id)));
+                   StringFormat("%.1f/%.1f ticks",g_slots[k].trail_start_ticks,g_slots[k].trail_distance_ticks) : "none (server SL/TP)"));
    PrintFormat("STR16 PROFILE: bands=%s timeframe=M%d filter=%.1f stop=%.1f offset=%.1f trail=%.1f ticks; mode=%s expiry=%d ms; server backstop=%d s; spread gate=%s",
                EnumToString(InpSTR16Bands),(int)InpSTR16Timeframe,CfgSTR16RangeFilterTicks,CfgSTR16StopTicks,
                CfgSTR16OrderOffsetTicks,CfgSTR16TrailDistanceTicks,(CfgSTR16HardMode ? "HARD" : "REF"),
                (int)CfgSTR16OrderExpiryMs,CfgSTR16BackstopExpirySeconds,
                (CfgSTR16SpreadGateTicks>0.0 ? DoubleToString(CfgSTR16SpreadGateTicks,1) : "off"));
-   PrintFormat("SESSION GATING: STR1=%s STR2=%s; Tue-Thu only=%s; US news pause=%s (FOMC dates cover 2026 only). New entries only; open trades are always managed.",
-               EnumToString(InpSessionsSTR1),EnumToString(InpSessionsSTR2),
-               (InpTuesdayToThursdayOnly ? "YES" : "NO"),(InpAvoidUSNewsTimes ? "YES" : "NO"));
+   Print("ENTRY SCHEDULE: no EA-imposed time-of-day, weekday or scheduled-news restriction. Broker market hours, fresh-quote checks, strategy conditions, risk controls and execution safeguards still apply.");
    return(INIT_SUCCEEDED);
   }
 
@@ -3908,7 +3694,6 @@ void OnTimer(void)
    if(!g_initialised)
       return;
 
-   UpdateBrokerClock();
    CheckPendingTradeConfirmations();
    // Trailing remains active for identified UNKNOWN fills because it only
    // tightens an existing server-side SL and does not submit new exposure.

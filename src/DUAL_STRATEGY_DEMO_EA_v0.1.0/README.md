@@ -1,4 +1,4 @@
-# TickScalper Independent Chart DEMO EA v1.1.0
+# TickScalper Independent Chart DEMO EA v1.1.1
 
 Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, starting-equity baseline, daily and lifetime loss tracking, risk policy, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
 
@@ -10,7 +10,7 @@ Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Eve
 
 - **STR-16 band breakout (stop orders).** Places one resting buy-stop/sell-stop with a server SL. The risk governor holds the order's risk reservation while it rests, and the order is trailed toward the market, expired or cancelled. Fills are confirmed through the ordinary post-fill checks; partial or unproven outcomes HALT the chart (D14).
 
-**Every strategy is OFF by default (D13).** None has passed the pre-registered research gates. Each has its own switch and its own session preset.
+**Every strategy is OFF by default (D13).** None has passed the pre-registered research gates. Each has its own switch. The EA has no session, weekday or scheduled-news entry restrictions.
 
 Ticks are recovered with `CopyTicksRange(COPY_TICKS_ALL)` and a duplicate-safe millisecond cursor, because MT5 can coalesce `OnTick` events. If history, ordering or cursor state is uncertain, new entries fail closed. This is retail MT5 tick scalping, not colocated HFT.
 
@@ -20,23 +20,22 @@ Each strategy can hold at most **one position per chart**, and the chart holds a
 
 ## Inputs (what the owner sees)
 
-The Inputs page has seven groups:
+The Inputs page has six groups:
 1. Basic operation
 2. Account protection
 3. Trading limits
 4. Strategy selection
 5. Strategy-specific settings
-6. Trading sessions
-7. Chart identity and maintenance
+6. Chart identity and maintenance
 
-The **owner guide, section 2** gives every input's default, range and meaning, plus the session presets.
+The **owner guide, section 2** gives every input's default, range and meaning.
 
 Key points:
 - **Risk per trade** defaults to 2% and is editable in Inputs. There is no hard-coded 2% ceiling; the value must remain within the selected overall and daily limits.
 - **Overall loss limit** defaults to 20% of starting equity, independently for each chart.
 - **Daily loss limit** defaults to 5%.
 - **All strategies are off.**
-- **Sessions** apply to new entries only, and the default is Tue–Thu only, avoiding US news times.
+- **Entry schedule:** no EA-imposed time-of-day, weekday or scheduled-news restriction. Broker market hours, fresh-quote checks, strategy conditions, spread, risk, margin and execution safeguards still apply.
 
 "Ticks" are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips. Old `.set` preset files from v0.1.x/v1.0.0 **do not apply**: every input was renamed or regrouped.
 

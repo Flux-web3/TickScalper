@@ -1,4 +1,4 @@
-# TickScalper Independent Chart DEMO EA v1.1.0 — Owner Guide
+# TickScalper Independent Chart DEMO EA v1.1.1 — Owner Guide
 
 ## 0. Safety boundary
 
@@ -11,7 +11,7 @@
 
 Each EA attachment is one independent instance. It has its own:
 
-- New-trade switch, per-strategy switches and session presets, largest lot per trade.
+- New-trade switch, per-strategy switches and largest lot per trade.
 - Starting equity, daily PnL and a separate lifetime loss limit.
 - Per-trade risk, margin budget and cost allowance.
 - One magic number per strategy (STR1, STR2, STR-03, STR-04, STR-05), all derived from the Chart ID.
@@ -52,36 +52,10 @@ Every input, its default, the accepted range, and what it does. `ValidInputs` re
 | | STR-01/STR-02 exit early on sharp reversal | true | on/off | |
 | | STR-16 bands | LWMA | LWMA / Envelope | LWMA(3) of bar low/high (owner set file) or Envelope SMA(5) ± 0.02 %. |
 | | STR-16 bar timeframe | M1 | M1 / M5 | Bid bars used for the bands. |
-| 6. Trading sessions | STR-01 … STR-05, STR-16 may open trades / place orders during | Research windows | preset list | Per-strategy session preset (below). It affects **new entries only**; stops, trailing and closes run at any time. |
-| | Open trades on Tuesday–Thursday only | true | on/off | Tue–Thu is the primary research cohort. Mon/Fri were tested for robustness only. |
-| | Avoid US news times | true | on/off | No new trades from 10 min before to 10 min after 08:30 and 10:00 New York time on weekdays, or around 14:00 New York on 2026 FOMC days. |
-| 7. Identity & maintenance | Chart ID | AUTO | letters, digits, `_-` | See section 3. |
+| 6. Identity & maintenance | Chart ID | AUTO | letters, digits, `_-` | See section 3. |
 | | One-time maintenance action | None | list | See section 6. Always set it back to None afterwards. |
 
-### Session presets
-
-All times are local exchange time. Daylight-saving time is handled per zone and per date: UK rules for London, US rules for New York, and Tokyo has none. Weekends never trade.
-
-| Preset | Window(s) |
-|---|---|
-| Research windows (default) | Any of the five windows below |
-| Tokyo | 09:00–12:00 Tokyo (00:00–03:00 UTC) |
-| London open | 08:00–11:00 London |
-| London–New York overlap | max(08:00 London, 08:00 NY) – min(17:00 London, 17:00 NY) |
-| New York open | 08:00–11:00 New York |
-| New York late morning | 11:00–14:00 New York |
-| London and New York | London open + overlap + NY open + NY late |
-| Any time | No session filter (weekend, Tue–Thu and news settings still apply) |
-| London only (A5) | 08:00 London → overlap start (winter UTC 08–13, summer 07–12) |
-| New York only (A5) | Overlap end → 17:00 New York (winter UTC 17–22, summer 16–21) |
-| London + overlap + New York (A5) | 08:00 London → 17:00 New York, no gaps |
-
-The A5 presets match the study sessions in `docs/SESSION_VALIDATION_2026-12.md`. For the A5 overlap, use the "London–New York overlap" preset: it is the same window. All presets block **new entries only**. Positions that are already open, stops, trailing stops, resting-order management and reconciliation always keep running.
-
-**Broker clock and fail-safe behaviour.** The EA derives the broker's UTC offset as `TimeTradeServer() − TimeGMT()`, rounded to 30 minutes.
-- If the raw offset is more than 120 s from a half-hour step, new entries are blocked.
-- After any change in the offset (for example a DST switch), new entries are blocked for 300 s.
-- Either way, the status line shows the reason, and protective management carries on.
+**Entry availability:** the EA imposes no time-of-day session, weekday or scheduled-news restriction. It may evaluate entries whenever the broker supplies fresh tradable quotes. Broker market hours, spreads, quote freshness, strategy signals, account permissions, risk limits and execution safeguards still apply. This does not mean FX is tradable while the broker's market is closed.
 
 ### Settings hidden from the Inputs page
 
@@ -107,7 +81,6 @@ These are fixed in the source's `INTERNAL` section with the same values the old 
 | STR-03 / STR-04 / STR-05 thresholds | `CfgSTR03*`, `CfgSTR04*`, `CfgSTR05*` in source. These are the A4 DEV-selected values once phase 1 has run; until then they are first-grid values. | Strategy research parameters. They match the Python research code exactly (equivalence tests). |
 | Module cooldown | 750 ms | Strategy research parameter. |
 | STR-16 order parameters | range filter 15, stop 5, order offset 2, trailing 2 ticks; spread gate off; HARD mode: 10 s order expiry, spread-cap cancel, 60 s hold; 120 s server-side expiry backstop | Strategy research parameters (owner set file, grid STR16_MA). |
-| Broker-offset settle time | 300 s | Clock fail-safe. |
 | Reversal exit thresholds | lookback 6, adverse 4 ticks, persistence 0.65, velocity 2/s, spread 20, gap 500 ms, horizon 2000 ms, retry 250 ms | Strategy research parameters, not owner settings. |
 | Trailing step | 2 ticks | Strategy research parameter. |
 | Trailing modify interval | 100 ms | Strategy research parameter. |
@@ -121,7 +94,6 @@ Old `.set` files do not load correctly into this version because the input names
 - The EA moves the order (and its stop) toward the market only. It cancels the order on:
   - 10 s expiry;
   - a wide spread;
-  - session end;
   - new trades OFF, a HALT or maintenance;
   - a broker-day change;
   - the daily loss limit;
@@ -142,7 +114,7 @@ Old `.set` files do not load correctly into this version because the input names
 **Upgrading from v1.0.0.** v1.0.0 named AUTO instances `CHART_<ChartID>`. To finish managing any position such an instance left open:
 
 1. Find the old ID in the Experts log line `CHART INSTANCE IDENTITY: instance=CHART_...`.
-2. Attach v1.1.0 with **Allow NEW trades = false** and Chart ID set to exactly that value.
+2. Attach v1.1.1 with **Allow NEW trades = false** and Chart ID set to exactly that value.
 3. Let the position close.
 4. Switch the chart back to AUTO.
 
@@ -174,7 +146,7 @@ Start with one chart only so its first DEMO behaviour can be checked before addi
 6. In EA Properties → Common, enable *Allow Algo Trading*. DLL imports and WebRequest are not needed.
 7. Check the Experts tab for:
    - `CHART INSTANCE IDENTITY` with its two magic numbers;
-   - `TICKSCALPER INDEPENDENT CHART EA v1.1.0 READY`.
+   - `TICKSCALPER INDEPENDENT CHART EA v1.1.1 READY`.
 8. If the chart has an old saved policy but no loss-baseline file, it refuses to start rather than silently reset the 20% clock. With this chart flat, use *Reset starting equity* once, then return the maintenance action to None.
 9. If you see *settings differ from its saved policy binding*, apply the changed settings while this chart is flat and MT5 Algo Trading is OFF, then return the maintenance action to None.
 
@@ -209,7 +181,7 @@ The new EA will not start while it finds an old HALT, an unreleased old reservat
 3. Read the Experts log line starting `LEGACY MIGRATION AUDIT (READ ONLY)`. If the audit cannot read the old ledger, stop and keep the HALT in place.
 4. On each symbol with an old unresolved reservation, run **Old v0.1.x upgrade: reconcile old orders for this symbol** only after checking that symbol's broker positions, pending orders and deal history. Repeat for every old symbol. An open position or uncertain fill must stay unresolved until it is genuinely reconciled.
 5. Only when every old reservation is `RELEASED` and the **whole account has no open positions or pending orders**, run **Old v0.1.x upgrade: clear old account-wide stop** once. This old account-wide action is deliberately stricter than the new per-chart risk system.
-6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log says `TICKSCALPER INDEPENDENT CHART EA v1.1.0 READY`.
+6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log says `TICKSCALPER INDEPENDENT CHART EA v1.1.1 READY`.
 
 The audit is read-only. The clear action still checks the old ledger and the whole broker account; it does not guess whether a position is safe. Never force-clear HALT, delete the old ledger, or run the old and new EA together.
 
@@ -273,7 +245,7 @@ All of the following are required first:
 
 - A native compile of the exact commit.
 - A green CI run.
-- Weeks of DEMO evidence across sessions and both symbols.
+- Weeks of DEMO evidence across varied market conditions and both symbols.
 - Measured fill and slippage statistics.
 - An out-of-sample and walk-forward strategy evaluation including costs.
 - Your explicit written approval.
