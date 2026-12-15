@@ -355,9 +355,21 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void TryUpdateTrailingStop",
             "void UpdateTrailingStopsForChart",
         )
-        self.assertIn("(long)server_now-(long)tick.time", trailing)
-        self.assertNotIn("(long)server_now*1000-tick.time_msc", trailing)
+        self.assertIn("datetime quote_reference_time=TimeCurrent();", trailing)
+        self.assertIn("(long)quote_reference_time-(long)tick.time", trailing)
+        self.assertNotIn("TimeTradeServer()", trailing)
+        self.assertIn("quote_age_seconds< -1", trailing)
         self.assertIn("quote_age_seconds>1", trailing)
+
+    def test_market_quote_age_uses_server_quote_clock_not_client_pc_estimate(self):
+        self.assertIn("long exposure_age=(long)TimeCurrent()-(long)exposure_tick.time;", self.governor)
+        self.assertNotIn("(long)TimeTradeServer()-(long)exposure_tick.time", self.governor)
+        self.assertIn("datetime quote_reference_time=TimeCurrent();", self.governor)
+        self.assertNotIn("(long)TimeTradeServer()-(long)tick.time", self.governor)
+        self.assertIn("datetime quote_reference_time=TimeCurrent();", self.adapter)
+        self.assertNotIn("(long)TimeTradeServer()-(long)tick.time", self.adapter)
+        self.assertIn("age< -1", self.adapter)
+        self.assertIn("quote_age< -1", self.governor)
 
     def test_unknown_fill_is_not_retried_and_still_receives_risk_reducing_trailing(self):
         self.assertIn("MarkUnknown", self.expert)
