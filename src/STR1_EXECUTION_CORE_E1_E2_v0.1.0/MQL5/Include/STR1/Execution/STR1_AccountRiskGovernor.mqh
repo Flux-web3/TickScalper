@@ -161,7 +161,6 @@ private:
          DoubleToString(policy.max_daily_loss_currency,12)+"|"+
          (string)policy.max_open_positions+"|"+
          DoubleToString(policy.max_trade_risk_currency,12)+"|"+
-         DoubleToString(policy.max_overall_loss_currency,12)+"|"+
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
          (policy.size_volume_to_risk ? "SIZE_TO_RISK" : "FIXED_LOT")+"|"+
          (string)policy.max_entry_deviation_points+"|"+
@@ -169,6 +168,9 @@ private:
          DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
          DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
          DoubleToString(policy.other_fee_reserve_per_lot,12);
+      // Chart-only loss caps are fingerprinted for independent chart instances.
+      if(policy.instance_id!="")
+         serialized+="|"+DoubleToString(policy.max_overall_loss_currency,12);
       // Registry extension: appended only when used, so two-strategy
       // bindings saved before D10 keep their exact fingerprint.
       int extra_n=MathMin(MathMax(policy.extra_strategy_count,0),STR1_MAX_EXTRA_STRATEGIES);
@@ -652,7 +654,7 @@ private:
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
          policy.reference_equity<=0.0 ||
          policy.max_trade_risk_currency<=0.0 ||
-         policy.max_overall_loss_currency<=0.0 ||
+         (any_instance_field && policy.max_overall_loss_currency<=0.0) ||
          policy.max_order_volume_lots<=0.0 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
@@ -2141,6 +2143,8 @@ public:
      {
       net_pnl=0.0;
       reason="";
+      if(!m_is_instance_scoped)
+         return true;
       if(!MathIsValidNumber(policy.max_overall_loss_currency) ||
          policy.max_overall_loss_currency<=0.0)
         {
