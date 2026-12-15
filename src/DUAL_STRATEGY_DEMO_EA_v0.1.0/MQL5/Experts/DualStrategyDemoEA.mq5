@@ -75,7 +75,8 @@ enum ENUM_TS_MAINTENANCE_ACTION
    TS_MAINT_CLEAR_HALT=3,           // Clear this chart's emergency stop (after review)
    TS_MAINT_RECONCILE_UNCONFIRMED=4,// Reconcile an unconfirmed order (after history review)
    TS_MAINT_LEGACY_RECONCILE=5,     // Old v0.1.x upgrade: reconcile old orders for this symbol
-   TS_MAINT_LEGACY_CLEAR_HALT=6     // Old v0.1.x upgrade: clear old account-wide stop
+   TS_MAINT_LEGACY_CLEAR_HALT=6,    // Old v0.1.x upgrade: clear old account-wide stop
+   TS_MAINT_LEGACY_AUDIT=7          // Old v0.1.x upgrade: inspect old state without changing it
   };
 
 input group "1. Basic operation (Tickmill DEMO only)"
@@ -1303,7 +1304,7 @@ bool ValidInputs(string &reason)
       return(false);
      }
    // A single dropdown selects at most one maintenance action per start.
-   if(InpMaintenanceAction<TS_MAINT_NONE || InpMaintenanceAction>TS_MAINT_LEGACY_CLEAR_HALT)
+   if(InpMaintenanceAction<TS_MAINT_NONE || InpMaintenanceAction>TS_MAINT_LEGACY_AUDIT)
      {
       reason="Unknown one-time maintenance action.";
       return(false);
@@ -2096,7 +2097,7 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      }
    if((InpMaintenanceAction==TS_MAINT_CLEAR_HALT) || (InpMaintenanceAction==TS_MAINT_RECONCILE_UNCONFIRMED) ||
       (InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE) || (InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT) ||
-      g_maintenance_action_message!="")
+      (InpMaintenanceAction==TS_MAINT_LEGACY_AUDIT) || g_maintenance_action_message!="")
      {
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
                        "One-time maintenance is active for this chart. Set One-time maintenance action back to None before allowing new trades.");
@@ -3477,7 +3478,9 @@ int OnInit(void)
    ResetSTR02TickSetup();
 
    string reason="";
-   if((InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE) || (InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT))
+   if((InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE) ||
+      (InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT) ||
+      (InpMaintenanceAction==TS_MAINT_LEGACY_AUDIT))
      {
       if(InpAllowNewTrades || TerminalInfoInteger(TERMINAL_TRADE_ALLOWED))
         {
@@ -3485,12 +3488,24 @@ int OnInit(void)
          return(INIT_FAILED);
         }
       string legacy_reason="";
-      if(!g_legacy_governor.Init(legacy_reason))
+      bool legacy_init_ok=(InpMaintenanceAction==TS_MAINT_LEGACY_AUDIT ?
+                           g_legacy_governor.InitLegacyAuditOnly(legacy_reason) :
+                           g_legacy_governor.Init(legacy_reason));
+      if(!legacy_init_ok)
         {
          PrintFormat("LEGACY MIGRATION FAILED: old account ledger could not be opened: %s",legacy_reason);
          return(INIT_FAILED);
         }
-      if((InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE))
+      if(InpMaintenanceAction==TS_MAINT_LEGACY_AUDIT)
+        {
+         string audit_report="",audit_reason="";
+         if(g_legacy_governor.AuditLegacyMigrationState(audit_report,audit_reason))
+            PrintFormat("LEGACY MIGRATION AUDIT (READ ONLY): %s",audit_report);
+         else
+            PrintFormat("LEGACY MIGRATION AUDIT FAILED (NO RECORDS CHANGED): %s",audit_reason);
+         g_maintenance_action_message="Read-only legacy audit completed. No old HALT markers or reservations were cleared or released. Review the LEGACY MIGRATION AUDIT log, then set One-time maintenance action back to None.";
+        }
+      if(InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE)
         {
          string old_str01_reason="",old_str02_reason="";
          bool old_str01_ok=g_legacy_governor.ReconcileUnconfirmedSubmission(
@@ -3507,7 +3522,7 @@ int OnInit(void)
          g_maintenance_action_message="Legacy reservations were checked for "+_Symbol+
                                       ". Review both Experts results; visible positions or uncertain fills remain blocked until history is reconciled. Set One-time maintenance action back to None before continuing.";
         }
-      if((InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT))
+      if(InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT)
         {
          string clear_legacy_reason="";
          if(g_legacy_governor.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",
@@ -3531,6 +3546,7 @@ int OnInit(void)
      {
       PrintFormat("DUAL EA INIT FAILED: legacy account-wide TickScalper state still needs reconciliation before this independent chart can start: %s. Do not delete the old ledger or force-clear HALT.",
                   reason);
+      Print("LEGACY MIGRATION STEPS: with old entries and Algo Trading OFF, run the read-only legacy audit; reconcile each old symbol from broker history; clear the old account-wide stop only after every reservation is RELEASED and the whole account has no open positions or orders.");
       return(INIT_FAILED);
      }
 
@@ -3912,7 +3928,7 @@ void OnTimer(void)
 
    if((InpMaintenanceAction==TS_MAINT_CLEAR_HALT) || (InpMaintenanceAction==TS_MAINT_RECONCILE_UNCONFIRMED) ||
       (InpMaintenanceAction==TS_MAINT_LEGACY_RECONCILE) || (InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT) ||
-      g_maintenance_action_message!="")
+      (InpMaintenanceAction==TS_MAINT_LEGACY_AUDIT) || g_maintenance_action_message!="")
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
                        "One-time maintenance is active for this chart. Set One-time maintenance action back to None before allowing new trades.");
    else if((InpMaintenanceAction==TS_MAINT_APPLY_SETTINGS) || (InpMaintenanceAction==TS_MAINT_RESET_EQUITY) || g_policy_update_required)

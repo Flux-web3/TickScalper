@@ -76,6 +76,6 @@ Everything else (strategy thresholds, timeouts, buffer sizes, reversal sensitivi
 
 ## Legacy (PR #22) state
 
-The build refuses to start while an old account-wide HALT, an active old reservation, or any position/order with old magic `8600101`/`8600201` exists. Never delete the old `FILE_COMMON` files to bypass this. Use the maintenance actions *Old v0.1.x upgrade: reconcile* and *clear old account-wide stop* as described in [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md).
+The build refuses to start while an old account-wide HALT, an active old reservation, or any position/order with old magic `8600101`/`8600201` exists. Never delete the old `FILE_COMMON` files to bypass this. Start with the new **read-only legacy audit** action, then reconcile each old symbol from broker history. Clear the old account-wide stop only after every reservation is released and the whole broker account has no open positions or orders. See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md).
 
 **Release boundary:** private Tickmill-Demo testing only. Native MetaEditor compilation of the exact commit, source-policy tests and observed DEMO execution are all required before owner acceptance.

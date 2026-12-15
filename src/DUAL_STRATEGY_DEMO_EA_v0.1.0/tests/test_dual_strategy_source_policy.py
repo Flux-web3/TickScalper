@@ -531,6 +531,33 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("(InpMaintenanceAction==TS_MAINT_LEGACY_CLEAR_HALT)", self.expert)
         self.assertIn("LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION", self.governor)
 
+    def test_legacy_migration_audit_is_read_only_and_reports_all_clear_conditions(self):
+        self.assertIn("TS_MAINT_LEGACY_AUDIT=7", self.expert)
+        self.assertIn("InpMaintenanceAction>TS_MAINT_LEGACY_AUDIT", self.expert)
+        init = section(self.expert, "int OnInit(void)", "void OnDeinit(const int reason)")
+        self.assertIn("g_legacy_governor.InitLegacyAuditOnly(legacy_reason)", init)
+        self.assertIn("g_legacy_governor.AuditLegacyMigrationState(audit_report,audit_reason)", init)
+        self.assertLess(init.index("AuditLegacyMigrationState"), init.index("g_governor.Init("))
+        self.assertIn("TS_MAINT_LEGACY_AUDIT", self.expert)
+        audit = section(self.governor, "bool AuditLegacyMigrationState", "bool IsInitialized")
+        for token in ("FileIsExist(m_kill_path,FILE_COMMON)", "FileIsExist(m_halt_path,FILE_COMMON)",
+                      "STR1_RESERVATION_RELEASED", "PositionsTotal()", "OrdersTotal()",
+                      "8600101", "8600201", "legacy_clear_eligible"):
+            self.assertIn(token, audit)
+        for forbidden in ("FileDelete(", "FileWrite", "AppendEvent(", "AppendHaltEvent(",
+                          "ClearMasterKillSwitch(", "ReleaseReservation("):
+            self.assertNotIn(forbidden, audit)
+        audit_init = section(self.governor, "bool InitLegacyAuditOnly", "bool AuditLegacyMigrationState")
+        self.assertNotIn("BeginTransaction(", audit_init)
+        self.assertNotIn("FileOpen(", audit_init)
+
+    def test_legacy_clear_still_requires_no_active_reservations_or_open_account_trades(self):
+        clear = section(self.governor, "bool ClearMasterKillSwitch", "bool EvaluateAndReserve")
+        self.assertIn("rows[i].state!=STR1_RESERVATION_RELEASED", clear)
+        self.assertIn("PositionsTotal()", clear)
+        self.assertIn("OrdersTotal()", clear)
+        self.assertIn("IsGovernorMagic", clear)
+        self.assertIn("if(!m_is_instance_scoped) return true;", self.governor)
 
 if __name__ == "__main__":
     unittest.main()

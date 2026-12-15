@@ -2300,6 +2300,155 @@ public:
       return true;
      }
 
+   // Configure the legacy namespace without creating a lock, ledger or marker file.
+   // Used only by the read-only owner audit action.
+   bool InitLegacyAuditOnly(string &reason)
+     {
+      reason="";
+      if(AccountInfoInteger(ACCOUNT_LOGIN)<=0 ||
+         AccountInfoString(ACCOUNT_COMPANY)=="" ||
+         AccountInfoString(ACCOUNT_SERVER)=="" ||
+         AccountInfoString(ACCOUNT_CURRENCY)=="")
+        {
+         reason="LEGACY_AUDIT_ACCOUNT_IDENTITY_UNAVAILABLE";
+         return false;
+        }
+      m_instance_id="LEGACY_SHARED";
+      m_is_instance_scoped=false;
+      m_instance_magic1=0;
+      m_instance_magic2=0;
+      ArrayResize(m_instance_extra_magics,0);
+      m_account_key=BuildAccountKey();
+      string folder="TickScalper\\SharedRisk";
+      m_lock_path=folder+"\\"+m_account_key+".lock";
+      m_ledger_path=folder+"\\"+m_account_key+".events";
+      m_kill_path=folder+"\\"+m_account_key+".kill";
+      m_halt_path=folder+"\\"+m_account_key+".halt";
+      m_policy_path=folder+"\\"+m_account_key+".policy";
+      m_baseline_path=folder+"\\"+m_account_key+".baseline";
+      m_persistent_halt=false;
+      m_initialized=true;
+      return true;
+     }
+
+   // Read-only inventory of the previous account-wide risk state. This method
+   // reads existing files and broker state; it never appends, deletes, clears,
+   // releases or closes anything.
+   bool AuditLegacyMigrationState(string &report,string &reason)
+     {
+      report="";
+      reason="";
+      if(!m_initialized || m_is_instance_scoped)
+        {
+         reason="LEGACY_AUDIT_REQUIRES_INITIALIZED_LEGACY_NAMESPACE";
+         return false;
+        }
+      bool kill_marker=FileIsExist(m_kill_path,FILE_COMMON);
+      bool halt_marker=FileIsExist(m_halt_path,FILE_COMMON);
+      bool ledger_exists=FileIsExist(m_ledger_path,FILE_COMMON);
+      bool prior_halt=m_persistent_halt;
+      bool ledger_halt_event=false;
+      int active_reservations=0;
+      int released_reservations=0;
+      string active_details="";
+      if(ledger_exists)
+        {
+         ResetLastError();
+         int ledger_handle=FileOpen(m_ledger_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(ledger_handle==INVALID_HANDLE)
+           {
+            reason="LEGACY_AUDIT_LEDGER_READ_FAILED error="+(string)GetLastError();
+            m_persistent_halt=prior_halt;
+            return false;
+           }
+         STR1_Reservation rows[];
+         bool loaded=LoadLedger(ledger_handle,rows,reason);
+         FileClose(ledger_handle);
+         if(!loaded)
+           {
+            m_persistent_halt=prior_halt;
+            return false;
+           }
+         ledger_halt_event=m_persistent_halt;
+         for(int i=0;i<ArraySize(rows);i++)
+           {
+            if(rows[i].state==STR1_RESERVATION_RELEASED)
+               released_reservations++;
+            else
+              {
+               active_reservations++;
+               if(active_reservations<=8)
+                 {
+                  if(active_details!="") active_details+="; ";
+                  active_details+=StringFormat("%s/%s magic=%I64u state=%d position=%I64u",
+                                               rows[i].symbol,rows[i].strategy_id,
+                                               rows[i].magic_number,(int)rows[i].state,
+                                               rows[i].position_identifier);
+                 }
+              }
+           }
+        }
+      m_persistent_halt=prior_halt;
+      int account_positions=PositionsTotal();
+      int legacy_positions=0;
+      string legacy_position_details="";
+      for(int p=0;p<account_positions;p++)
+        {
+         ulong ticket=PositionGetTicket(p);
+         if(ticket==0)
+           {
+            reason="LEGACY_AUDIT_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         if(magic==8600101 || magic==8600201)
+           {
+            legacy_positions++;
+            if(legacy_positions<=8)
+              {
+               if(legacy_position_details!="") legacy_position_details+="; ";
+               legacy_position_details+=StringFormat("%s ticket=%I64u magic=%I64u volume=%.2f",
+                                                     PositionGetString(POSITION_SYMBOL),ticket,magic,
+                                                     PositionGetDouble(POSITION_VOLUME));
+              }
+           }
+        }
+      int account_orders=OrdersTotal();
+      int legacy_orders=0;
+      string legacy_order_details="";
+      for(int o=0;o<account_orders;o++)
+        {
+         ulong ticket=OrderGetTicket(o);
+         if(ticket==0)
+           {
+            reason="LEGACY_AUDIT_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)OrderGetInteger(ORDER_MAGIC);
+         if(magic==8600101 || magic==8600201)
+           {
+            legacy_orders++;
+            if(legacy_orders<=8)
+              {
+               if(legacy_order_details!="") legacy_order_details+="; ";
+               legacy_order_details+=StringFormat("%s ticket=%I64u magic=%I64u",
+                                                  OrderGetString(ORDER_SYMBOL),ticket,magic);
+              }
+           }
+        }
+      bool clear_eligible=(active_reservations==0 &&
+                          account_positions==0 && account_orders==0);
+      report=StringFormat(
+         "kill_marker=%s halt_marker=%s ledger_exists=%s halt_event=%s active_reservations=%d released_reservations=%d active_details=[%s] account_positions=%d legacy_positions=%d legacy_position_details=[%s] account_orders=%d legacy_orders=%d legacy_order_details=[%s] legacy_clear_eligible=%s",
+         (kill_marker?"YES":"NO"),(halt_marker?"YES":"NO"),
+         (ledger_exists?"YES":"NO"),(ledger_halt_event?"YES":"NO"),
+         active_reservations,released_reservations,active_details,
+         account_positions,legacy_positions,legacy_position_details,
+         account_orders,legacy_orders,legacy_order_details,
+         (clear_eligible?"YES":"NO"));
+      return true;
+     }
+
    bool IsInitialized(void) { return m_initialized; }
 
    // Read-only view of this instance's broker-day net PnL for the status

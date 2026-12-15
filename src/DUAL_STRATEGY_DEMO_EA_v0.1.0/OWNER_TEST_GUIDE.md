@@ -202,19 +202,16 @@ The 20% figure is a trigger, not a guaranteed maximum loss. Gaps, slippage, brok
 
 ### PR #22 migration
 
-The one-time legacy migration check refuses to proceed while any of these old account-wide records exist:
+The new EA will not start while it finds an old HALT, an unreleased old reservation, or an old position/order (magic `8600101` or `8600201`). Do not delete the old shared files.
 
-- an old account-wide HALT;
-- an active old reservation;
-- a position or order with magic `8600101` or `8600201`.
+1. Turn off new entries on every old chart. Keep MT5 Algo Trading OFF and remove the old EA after its positions are safely closed.
+2. Attach the new EA with *Allow NEW trades* OFF. Set maintenance to **Old v0.1.x upgrade: audit old state (read-only)**. It reports old HALT files, reservation states, and broker positions/orders. It does not clear or release anything.
+3. Read the Experts log line starting `LEGACY MIGRATION AUDIT (READ ONLY)`. If the audit cannot read the old ledger, stop and keep the HALT in place.
+4. On each symbol with an old unresolved reservation, run **Old v0.1.x upgrade: reconcile old orders for this symbol** only after checking that symbol's broker positions, pending orders and deal history. Repeat for every old symbol. An open position or uncertain fill must stay unresolved until it is genuinely reconciled.
+5. Only when every old reservation is `RELEASED` and the **whole account has no open positions or pending orders**, run **Old v0.1.x upgrade: clear old account-wide stop** once. This old account-wide action is deliberately stricter than the new per-chart risk system.
+6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log says `TICKSCALPER INDEPENDENT CHART EA v1.1.0 READY`.
 
-Never delete old `FILE_COMMON` files to get past this. Never run a PR #22 EA at the same time as this one. Steps:
-
-1. Turn off new entries on every old chart.
-2. Let the old positions close under their server stops.
-3. Remove every old EA.
-4. On each old symbol, run *Old v0.1.x upgrade: reconcile*.
-5. Once the whole account is flat, run *Old v0.1.x upgrade: clear old account-wide stop* once.
+The audit is read-only. The clear action still checks the old ledger and the whole broker account; it does not guess whether a position is safe. Never force-clear HALT, delete the old ledger, or run the old and new EA together.
 
 ## 7. Execution behaviour you should expect
 
