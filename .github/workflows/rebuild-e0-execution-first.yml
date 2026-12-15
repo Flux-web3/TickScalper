@@ -106,7 +106,7 @@ jobs:
           $log = "$env:GITHUB_WORKSPACE\build-artifacts\metaeditor-compile.log"
           $process = Start-Process -FilePath $env:METAEDITOR_PATH -ArgumentList @("/compile:$env:E0_SOURCE_PATH", "/log:$log") -Wait -PassThru
           if (-not (Test-Path $log)) { throw "MetaEditor did not create a compiler log. Process exit=$($process.ExitCode)" }
-          Copy-Item $log "$env:GITHUB_WORKSPACE\build-artifacts\metaeditor-compile.log" -Force
+          # The compiler log is already written directly into build-artifacts; do not copy it onto itself.
           $compileText = Get-Content $log -Raw
           if ($compileText -notmatch "Result:\s*0 errors,\s*0 warnings") {
             throw "E0 native compile did not report exactly zero errors and zero warnings."
