@@ -452,7 +452,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("reservation.state==STR1_RESERVATION_UNKNOWN", self.expert)
 
     def test_chart_risk_files_are_namespaced_and_no_account_margin_register_exists(self):
-        self.assertIn('m_baseline_path=folder+"\\\\ "+m_account_key', self.governor) if False else None
+        self.assertIn('".baseline"', self.governor)
         self.assertIn("TickScalper\\\\ChartInstances", self.governor)
         self.assertNotIn("TickScalper\\\\AccountMargin", self.governor)
         self.assertNotIn("m_admission_lock_path", self.governor)
