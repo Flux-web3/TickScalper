@@ -1,4 +1,4 @@
-# TickScalper Independent Chart DEMO EA v1.1.3 — Owner Guide
+# TickScalper Independent Chart DEMO EA v1.1.4 — Owner Guide
 
 ## 0. Safety boundary
 
@@ -114,7 +114,7 @@ Old `.set` files do not load correctly into this version because the input names
 **Upgrading from v1.0.0.** v1.0.0 named AUTO instances `CHART_<ChartID>`. To finish managing any position such an instance left open:
 
 1. Find the old ID in the Experts log line `CHART INSTANCE IDENTITY: instance=CHART_...`.
-2. Attach v1.1.3 with **Allow NEW trades = false** and Chart ID set to exactly that value.
+2. Attach v1.1.4 with **Allow NEW trades = false** and Chart ID set to exactly that value.
 3. Let the position close.
 4. Switch the chart back to AUTO.
 
@@ -146,7 +146,7 @@ Start with one chart only so its first DEMO behaviour can be checked before addi
 6. In EA Properties → Common, enable *Allow Algo Trading*. DLL imports and WebRequest are not needed.
 7. Check the Experts tab for:
    - `CHART INSTANCE IDENTITY` with its two magic numbers;
-   - `TICKSCALPER INDEPENDENT CHART EA v1.1.3 INITIALISED state=READY` (protection=READY). If the state is `POLICY_UPDATE_REQUIRED`, follow section 6 below; do not enable entries.
+   - `TICKSCALPER INDEPENDENT CHART EA v1.1.4 INITIALISED state=READY` (protection=READY). If the state is `POLICY_UPDATE_REQUIRED`, follow section 6 below; do not enable entries.
 8. If the chart has an old saved policy but no loss-baseline file, it refuses to start rather than silently reset the lifetime-loss baseline. With this chart flat, use *Reset starting equity* only if you deliberately intend to create a new baseline.
 9. If you see *settings differ from its saved policy binding*, apply the changed settings while this chart is flat and MT5 Algo Trading is OFF, then return the maintenance action to None.
 
