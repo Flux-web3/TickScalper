@@ -36,6 +36,8 @@ string   g_lock_key="";
 string   g_volume_key="";
 string   g_reference_key="";
 string   g_side_key="";
+string   g_time_key="";
+datetime g_request_time=0;
 string   g_intent_id="";
 string   g_status="STARTING";
 string   g_halt_reason="";
@@ -476,15 +478,30 @@ void SubmitManual(const ENUM_ORDER_TYPE side)
 
    g_requested_volume=InpTestVolume;
    g_order_side=side;
-   GlobalVariableSet(g_volume_key,g_requested_volume);
-   GlobalVariableSet(g_reference_key,g_reference_price);
-   GlobalVariableSet(g_side_key,(double)side);
+   g_request_time=TimeCurrent();
+   if(g_request_time<=0)
+     {
+      Halt("BROKER_TIME_UNAVAILABLE_BEFORE_SUBMISSION");
+      UpdatePanel();
+      return;
+     }
+   if(GlobalVariableSet(g_volume_key,g_requested_volume)==0 ||
+      GlobalVariableSet(g_reference_key,g_reference_price)==0 ||
+      GlobalVariableSet(g_side_key,(double)side)==0 ||
+      GlobalVariableSet(g_time_key,(double)g_request_time)==0)
+     {
+      Halt("ONE_SHOT_RECOVERY_METADATA_COULD_NOT_BE_PERSISTED");
+      UpdatePanel();
+      return;
+     }
    GlobalVariablesFlush();
-   g_status="SUBMISSION_SENT";
-   g_submission_started=true;
-   g_submit_local_ms=GetTickCount64();
-   g_consumed=true;
-
+   if(!GlobalVariableCheck(g_volume_key) || !GlobalVariableCheck(g_reference_key) ||
+      !GlobalVariableCheck(g_side_key) || !GlobalVariableCheck(g_time_key))
+     {
+      Halt("ONE_SHOT_RECOVERY_METADATA_MISSING_AFTER_FLUSH");
+      UpdatePanel();
+      return;
+     }
    if(GlobalVariableSet(g_lock_key,(double)TimeLocal())==0 ||
       !GlobalVariableCheck(g_lock_key))
      {
@@ -493,6 +510,10 @@ void SubmitManual(const ENUM_ORDER_TYPE side)
       return;
      }
    GlobalVariablesFlush();
+   g_status="SUBMISSION_SENT";
+   g_submission_started=true;
+   g_submit_local_ms=GetTickCount64();
+   g_consumed=true;
 
    MqlTradeResult result={};
    ResetLastError();
@@ -520,7 +541,8 @@ void ReconcileHistory()
       return;
 
    datetime now=TimeCurrent();
-   if(now<=0 || !HistorySelect(now-86400,now+60))
+   datetime history_from=(g_request_time>0 ? g_request_time-60 : now-86400);
+   if(now<=0 || history_from<0 || !HistorySelect(history_from,now+60))
      {
       if(g_submission_started)
          Halt("BROKER_HISTORY_SELECT_FAILED");
@@ -546,48 +568,86 @@ void ReconcileHistory()
      }
 
    int total=HistoryDealsTotal();
+
+   // Pass 1: identify entry deals by this E0 magic and exact order. Closing
+   // deals are intentionally NOT filtered by DEAL_MAGIC: an SL/TP close may
+   // carry a different magic. Position identifier is the stable join key.
    for(int i=0;i<total;i++)
      {
       ulong deal=HistoryDealGetTicket(i);
       if(deal==0)
          continue;
-      if(HistoryDealGetInteger(deal,DEAL_MAGIC)!=InpMagicNumber)
-         continue;
       if(HistoryDealGetString(deal,DEAL_SYMBOL)!=_Symbol)
          continue;
-      ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+      if(entry!=DEAL_ENTRY_IN && entry!=DEAL_ENTRY_INOUT)
+         continue;
+      if(HistoryDealGetInteger(deal,DEAL_MAGIC)!=InpMagicNumber)
+         continue;
+
+      ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
+      if(g_order_ticket>0 && order!=g_order_ticket)
+         continue;
+      if(latest_order==0)
+         latest_order=order;
+      if(g_order_ticket==0 && order>0)
+         g_order_ticket=order;
+
       double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
       double price=HistoryDealGetDouble(deal,DEAL_PRICE);
       ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
-      if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
+      if(position_id==0)
         {
-         if(g_order_ticket>0 && order!=g_order_ticket)
-            continue;
-         if(latest_order==0)
-            latest_order=order;
-         if(g_order_ticket==0 && order>0)
-            g_order_ticket=order;
-         entry_volume+=volume;
-         matched_position_id=position_id;
-         matching_deals++;
-         double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
-         if(point>0.0 && g_reference_price>0.0)
-           {
-            double adverse=(g_order_side==ORDER_TYPE_BUY ?
-                            (price-g_reference_price)/point :
-                            (g_reference_price-price)/point);
-            if(adverse>max_adverse)
-               max_adverse=adverse;
-           }
+         Halt("BROKER_ENTRY_DEAL_HAS_NO_POSITION_IDENTIFIER");
+         return;
         }
-      else if((entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY) &&
-              (g_position_identifier==0 || position_id==g_position_identifier))
-         exit_volume+=volume;
+      if(matched_position_id==0)
+         matched_position_id=position_id;
+      else if(position_id!=matched_position_id)
+        {
+         Halt("MULTIPLE_POSITION_IDENTIFIERS_FOR_ONE_SHOT_INTENT");
+         return;
+        }
+
+      if(entry==DEAL_ENTRY_INOUT)
+        {
+         Halt("UNEXPECTED_NETTING_REVERSAL_DEAL_ON_HEDGING_PROBE");
+         return;
+        }
+      entry_volume+=volume;
+      matching_deals++;
+      double point=SymbolInfoDouble(_Symbol,SYMBOL_POINT);
+      if(point>0.0 && g_reference_price>0.0)
+        {
+         double adverse=(g_order_side==ORDER_TYPE_BUY ?
+                         (price-g_reference_price)/point :
+                         (g_reference_price-price)/point);
+         if(adverse>max_adverse)
+            max_adverse=adverse;
+        }
      }
 
    if(g_order_ticket==0 && latest_order>0)
       g_order_ticket=latest_order;
+
+   // Pass 2: all exits for the identified position are included by
+   // DEAL_POSITION_ID, irrespective of the closing deal's DEAL_MAGIC.
+   if(matched_position_id>0)
+     {
+      for(int i=0;i<total;i++)
+        {
+         ulong deal=HistoryDealGetTicket(i);
+         if(deal==0)
+            continue;
+         if(HistoryDealGetString(deal,DEAL_SYMBOL)!=_Symbol)
+            continue;
+         if((ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=matched_position_id)
+            continue;
+         ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+         if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+            exit_volume+=HistoryDealGetDouble(deal,DEAL_VOLUME);
+        }
+     }
    if(entry_volume>InpTestVolume+1e-8)
      {
       Halt("BROKER_HISTORY_OVERFILL");
@@ -721,6 +781,7 @@ int OnInit()
    g_volume_key=StringSubstr(g_lock_key,0,55)+"_VOL";
    g_reference_key=StringSubstr(g_lock_key,0,55)+"_REF";
    g_side_key=StringSubstr(g_lock_key,0,55)+"_SIDE";
+   g_time_key=StringSubstr(g_lock_key,0,55)+"_TIME";
    FolderCreate("TickScalper_E0",FILE_COMMON);
    if(!CreateButton(g_buy_button,"DEMO BUY (ONE SHOT)",26) ||
       !CreateButton(g_sell_button,"DEMO SELL (ONE SHOT)",58))
@@ -741,6 +802,8 @@ int OnInit()
          g_reference_price=GlobalVariableGet(g_reference_key);
       if(GlobalVariableCheck(g_side_key))
          g_order_side=(ENUM_ORDER_TYPE)(int)GlobalVariableGet(g_side_key);
+      if(GlobalVariableCheck(g_time_key))
+         g_request_time=(datetime)GlobalVariableGet(g_time_key);
      }
    if(HasAnyPositionOnSymbol() || HasAnyPendingOrderOnSymbol())
      {
