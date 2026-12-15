@@ -376,3 +376,26 @@ A covered order is never "free". Its reservation stays active, so its risk, marg
 3. **No re-tuning.** Nothing is re-tuned on this data.
 4. **Follow-up hypothesis.** XAUUSD STR-04 at 08:30–09:30 London (UTC 08:30–09:30 in winter, 07:30–08:30 in summer) was positive in all three periods, but with too few trades. It is recorded as a hypothesis. Confirming it needs a new pre-registration and unused data, preferably Tickmill's own ticks recorded on DEMO.
 5. **What the owner can still do.** DEMO execution remains the only route to broker-specific evidence: real spread, commission, slippage, latency, and pending-order behaviour. Nothing here justifies live capital.
+
+## D16 — Observer-driven quote-clock correction (15 Dec 2026)
+
+**Triggering evidence.** The owner ran the read-only Observer-Only EA on Tickmill-Demo for EURUSD and XAUUSD. The capture spans approximately 14 minutes per symbol and contains 865 EURUSD samples and 846 XAUUSD samples. Every sample completed its `CopyTicksRange` request without an API error, empty response or saturated buffer. Every sample's latest historical tick matched the live quote captured before the history request. Four XAUUSD samples differed from the post-request live quote because a new quote arrived during the history read; the historical tick still matched the pre-request snapshot.
+
+The observer calculated quote age using `TimeTradeServer() - tick.time`. Both symbols consistently showed negative values between approximately -41 and -47 seconds. This is not evidence that broker ticks were stale: MQL5 documents that `TimeTradeServer()` is calculated by the client terminal and depends on the computer's clock settings. `TimeCurrent()` is based on the most recent quote time supplied by the trade server; in `OnTick` it is the handled tick time, while in other handlers it is the most recent quote time from Market Watch. References: [TimeTradeServer](https://www.mql5.com/en/docs/dateandtime/timetradeserver), [TimeCurrent](https://www.mql5.com/en/docs/dateandtime/timecurrent).
+
+**Decision and implementation.**
+1. Entry quote-age checks use the broker quote clock rather than subtracting the tick timestamp from the client-PC estimate.
+2. The risk governor and execution adapter now report distinct market-data rejection reasons: unavailable quote clock, future timestamp, stale current quote, unavailable spread, spread limit, current quote preceding its source signal, and source quote too old. The previous `STALE_QUOTE_OR_SPREAD_LIMIT` label is removed from these checks.
+3. Quote-dependent trailing-stop updates and market closes initiated by timer handlers require a recent monotonic tick callback on that chart. This avoids using another Market Watch symbol's quote time to judge the chart's own quote freshness.
+4. Maximum-hold evaluation uses the timestamp from `SymbolInfoTick(_Symbol,...)`, so it is tied to the chart's own symbol rather than the terminal-wide latest Market Watch quote.
+5. Daily PnL day boundaries use broker-sourced quote time. Ledger/reservation timestamps continue to use their existing clock basis; persisted timing fields are not mixed or rewritten.
+
+**Controls deliberately unchanged.** The configured risk inputs, per-trade and daily limits, spread ceilings, source-tick age bounds, stop distances, volume sizing, strategy defaults and post-fill fail-closed handling are unchanged. A post-fill market-data failure still retains the UNKNOWN reservation and attempts to persist the chart/account HALT. No new strategy was enabled.
+
+**What remains unproven.**
+- The observation did not reproduce the earlier `CopyTicksRange` failure; a 14-minute capture does not prove it cannot recur.
+- EURUSD reported zero-point spread in many samples. That requires separate broker/specification verification; no spread ceiling was changed.
+- No native MetaEditor build, full Python regression suite or additional Tickmill-Demo execution has been completed for this correction. Source-level checks are not a substitute for those gates.
+- This correction is not evidence of strategy profitability or authorisation for LIVE trading.
+
+**Status:** source changes committed on PR #24; PR remains Draft, open and unmerged. Native compilation, full regression execution and a controlled DEMO retest remain required before installing this revision.
