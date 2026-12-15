@@ -94,7 +94,7 @@ class E0SourcePolicyTests(unittest.TestCase):
     def test_one_shot_lock_is_persisted(self):
         self.assertIn("GlobalVariableSet(g_lock_key", MQL)
         self.assertIn("GlobalVariablesFlush()", MQL)
-        self.assertIn("ONE_SHOT_ALREADY_USED", MQL)
+        self.assertIn("ONE_SHOT_ALREADY_CONSUMED", MQL)
 
     def test_restart_lock_fails_closed(self):
         self.assertIn("ONE_SHOT_LOCK_FOUND_RESTART_RECONCILIATION_REQUIRED", MQL)
