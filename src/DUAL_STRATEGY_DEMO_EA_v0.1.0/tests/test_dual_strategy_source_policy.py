@@ -349,6 +349,25 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_str01_magic_number", manager)
         self.assertIn("g_str02_magic_number", manager)
 
+    def test_tick_callback_freshness_uses_monotonic_clock(self):
+        helper = section(self.expert, "bool HasRecentTickCallback", "bool TradingPermissionsReady")
+        self.assertIn("g_last_tick_callback_us", helper)
+        self.assertIn("GetMicrosecondCount()", helper)
+        self.assertIn("max_age_ms*(ulong)1000", helper)
+        trailing = section(
+            self.expert,
+            "void TryUpdateTrailingStop",
+            "void UpdateTrailingStopsForChart",
+        )
+        self.assertIn("HasRecentTickCallback((ulong)CfgMaxEntryQuoteAgeMs)", trailing)
+        manager = section(
+            self.expert,
+            "void ManageStrategyPosition",
+            "void ManageAllStrategyPositions",
+        )
+        self.assertIn("HasRecentTickCallback((ulong)max_quote_age_seconds*(ulong)1000)", manager)
+        self.assertIn("EXIT_WAITING_FOR_FRESH_QUOTE_", manager)
+
     def test_trailing_quote_age_uses_second_resolution_safely(self):
         trailing = section(
             self.expert,
