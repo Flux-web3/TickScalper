@@ -2711,14 +2711,6 @@ void TryUpdateTrailingStop(const string strategy_id,const ulong magic,
       !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
       tick.bid<=0.0 || tick.ask<tick.bid)
       return;
-   // Quote timestamps must be checked against the server-sourced quote clock.
-   // TimeTradeServer() is estimated from the client PC clock and can drift;
-   // TimeCurrent() is the latest broker quote time (one-second resolution).
-   datetime quote_reference_time=TimeCurrent();
-   long quote_age_seconds=(long)quote_reference_time-(long)tick.time;
-   if(quote_reference_time<=0 || quote_age_seconds< -1 || quote_age_seconds>1)
-      return;
-
    if(!PositionSelectByTicket(ticket) ||
       PositionGetString(POSITION_SYMBOL)!=_Symbol ||
       (ulong)PositionGetInteger(POSITION_MAGIC)!=magic ||
