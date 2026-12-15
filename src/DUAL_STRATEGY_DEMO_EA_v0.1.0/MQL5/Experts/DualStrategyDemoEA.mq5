@@ -3079,9 +3079,12 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
         reservation.state==STR1_RESERVATION_UNKNOWN))
       return; // Only the overall-loss emergency may close a durably identified UNKNOWN position.
 
-   // Position open time is broker time; use the broker quote clock for the
-   // hold-duration comparison, not the PC-clock-based TimeTradeServer estimate.
-   datetime position_server_time=TimeCurrent();
+   // Use this chart's own symbol timestamp, not the most-recent Market Watch
+   // timestamp (which may belong to a different symbol in OnTimer).
+   MqlTick position_quote;
+   datetime position_server_time=0;
+   if(SymbolInfoTick(_Symbol,position_quote))
+      position_server_time=position_quote.time;
    bool time_exit=(opened_at>0 && position_server_time>opened_at &&
                    position_server_time-opened_at>(long)max_hold_seconds);
    bool opposite_signal_exit=(signal.active &&
