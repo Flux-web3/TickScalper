@@ -1269,6 +1269,36 @@ private:
       return true;
      }
 
+   bool CheckOverallLossStopWhileLocked(const STR1_RiskPolicy &policy,
+                                        const int ledger_handle,
+                                        double &net_pnl,string &reason)
+     {
+      net_pnl=0.0;
+      reason="";
+      if(!m_is_instance_scoped)
+         return true;
+      double baseline_equity=0.0;
+      datetime baseline_time=0;
+      if(!ReadInstanceLossBaseline(baseline_equity,baseline_time,reason) ||
+         MathAbs(baseline_equity-policy.reference_equity)>0.0000001)
+        {
+         if(reason=="") reason="INSTANCE_LOSS_BASELINE_EQUITY_MISMATCH";
+         return false;
+        }
+      if(!CalculateInstanceNetPnlSince(policy,baseline_time,net_pnl,reason))
+         return false;
+      if(net_pnl<=-policy.max_overall_loss_currency)
+        {
+         string halt_error="";
+         bool persisted=PersistAccountHalt(ledger_handle,"OVERALL_LOSS_LIMIT_REACHED",halt_error);
+         reason="OVERALL_LOSS_LIMIT_REACHED net="+DoubleToString(net_pnl,2)+
+                " limit=-"+DoubleToString(policy.max_overall_loss_currency,2)+
+                " persisted="+(persisted?"YES":"NO")+" "+halt_error;
+         return false;
+        }
+      return true;
+     }
+
    bool CalculateDailyNetPnl(const STR1_RiskPolicy &policy,
                               double &daily_net,string &reason)
      {
@@ -2011,6 +2041,7 @@ public:
 
    bool LoadOrCreateInstanceLossBaseline(const STR1_RiskPolicy &policy,
                                          const bool reset_baseline,
+                                         const bool allow_first_create,
                                          datetime &baseline_time,string &reason)
      {
       reason="";
@@ -2034,6 +2065,12 @@ public:
         }
 
       bool exists=FileIsExist(m_baseline_path,FILE_COMMON);
+      if(!exists && !reset_baseline && !allow_first_create)
+        {
+         reason="INSTANCE_LOSS_BASELINE_MISSING_USE_RESET_STARTING_EQUITY";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(exists && !reset_baseline)
         {
          double saved_equity=0.0;
@@ -2951,14 +2988,6 @@ public:
          decision.reason=reason;
          return false;
         }
-      double instance_net_pnl=0.0;
-       if(!CheckOverallLossStop(policy,instance_net_pnl,reason))
-         {
-          decision.reason_code=(StringFind(reason,"OVERALL_LOSS_LIMIT_REACHED")>=0 ?
-                                STR1_RISK_KILL_SWITCH : STR1_RISK_BROKER_CALCULATION_FAILED);
-          decision.reason=reason;
-          return false;
-         }
        if(!IsValidIntent(intent,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_INTENT;
@@ -3000,7 +3029,16 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!ValidateAccountPolicyBinding(policy,rows,true,reason))
+      double instance_net_pnl=0.0;
+       if(!CheckOverallLossStopWhileLocked(policy,ledger_handle,instance_net_pnl,reason))
+         {
+          decision.reason_code=(StringFind(reason,"OVERALL_LOSS_LIMIT_REACHED")>=0 ?
+                                STR1_RISK_KILL_SWITCH : STR1_RISK_BROKER_CALCULATION_FAILED);
+          decision.reason=reason;
+          EndTransaction(lock_handle,ledger_handle);
+          return false;
+         }
+       if(!ValidateAccountPolicyBinding(policy,rows,true,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_POLICY;
          decision.reason=reason;
@@ -3953,9 +3991,6 @@ public:
          if(reason=="") reason="CURRENT_ACCOUNT_POLICY_OR_MASTER_ENABLE_MISMATCH";
          return false;
         }
-      double instance_net_pnl=0.0;
-       if(!CheckOverallLossStop(policy,instance_net_pnl,reason))
-          return false;
        if(intent.expires_at<=TimeTradeServer())
         {
          reason="TRADE_INTENT_EXPIRED_BEFORE_SUBMISSION";
@@ -3969,7 +4004,13 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!ValidateAccountPolicyBinding(policy,rows,false,reason))
+      double instance_net_pnl=0.0;
+       if(!CheckOverallLossStopWhileLocked(policy,ledger_handle,instance_net_pnl,reason))
+         {
+          EndTransaction(lock_handle,ledger_handle);
+          return false;
+         }
+       if(!ValidateAccountPolicyBinding(policy,rows,false,reason))
         {
          EndTransaction(lock_handle,ledger_handle);
          return false;
