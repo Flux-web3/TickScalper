@@ -1855,10 +1855,19 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           ulong &last_entry_local_ms,
                           SPendingTradeConfirmation &pending)
   {
+   if((InpMaintenanceAction==TS_MAINT_APPLY_SETTINGS) ||
+      (InpMaintenanceAction==TS_MAINT_RESET_EQUITY) || g_policy_update_required)
+     {
+      SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
+                       "This chart's selected risk inputs need to be applied while its own positions/orders are flat and entries are OFF.");
+      return;
+     }
    if(!g_overall_loss_check_ready)
      {
+      string loss_reason=(g_overall_loss_check_error!="" ?
+                          g_overall_loss_check_error : "CHECK_NOT_COMPLETED");
       SetTradingStatusThrottled("OVERALL_LOSS_CHECK_NOT_READY",
-                                "This chart's overall loss protection is not ready. New entries stay OFF until its trade history is verified.",
+                                "This chart's lifetime loss protection could not be verified ("+loss_reason+"). New entries stay OFF.",
                                 5000);
       return;
      }
@@ -1886,12 +1895,6 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
      {
       SetTradingStatus(g_maintenance_action_message!="" ? g_maintenance_action_message :
                        "One-time maintenance is active for this chart. Set One-time maintenance action back to None before allowing new trades.");
-      return;
-     }
-   if((InpMaintenanceAction==TS_MAINT_APPLY_SETTINGS) || (InpMaintenanceAction==TS_MAINT_RESET_EQUITY) || g_policy_update_required)
-     {
-      SetTradingStatus(g_policy_update_message!="" ? g_policy_update_message :
-                       "This chart's policy maintenance is required while its entries are OFF and its own positions/orders are flat.");
       return;
      }
    if(!InpAllowNewTrades)
@@ -3534,11 +3537,18 @@ int OnInit(void)
    ReconcileStr16Orphans();
    RefreshStatusRiskView(true);
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.3 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
-               CfgRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
+   string protection_state=(g_policy_update_required || !g_instance_policy_ready ?
+                              "POLICY_UPDATE_REQUIRED" :
+                              (g_overall_loss_check_ready ? "READY" : "LOSS_CHECK_PENDING"));
+   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.3 INITIALISED state=%s run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s configured_new_trades=%s protection=%s",
+               protection_state,CfgRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
                g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),
-               (InpAllowNewTrades ? "ON" : "OFF"));
+               (InpAllowNewTrades ? "ON" : "OFF"),
+               (g_instance_policy_ready && g_overall_loss_check_ready ? "READY" : "NOT_READY"));
+   if(g_policy_update_required)
+      PrintFormat("CHART ENTRY GATE: configured_new_trades=%s; actual entries are BLOCKED until the selected policy is applied. No input values were changed. %s",
+                  (InpAllowNewTrades ? "ON" : "OFF"),g_policy_update_message);
    Print("PRIVATE OWNER DEMO BUILD: Each chart tracks only its own trades, lifetime loss, risk budget, ledger and HALT. Charts do not synchronize risk state or margin reservations; each independently reads the broker's current free margin.");
    PrintFormat("CHART INSTANCE LOSS LIMITS: daily=%.2f%% (%.2f %s); lifetime=%.2f%% (%.2f %s); per-trade=%.2f%% (%.2f %s). Instance=%s",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,

@@ -141,6 +141,16 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("InspectPolicyPositionsAndOrders(policy,owned_exposure,reason)", self.governor)
         self.assertIn("g_governor.Init(g_instance_id,g_str01_magic_number,g_str02_magic_number,registry_magics,reason)", self.expert)
         self.assertIn("This chart's risk settings differ from its saved policy binding.", self.expert)
+    def test_policy_mismatch_is_reported_before_generic_loss_check_status(self):
+        entry = section(self.expert, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
+        policy_gate = entry.index("g_policy_update_required")
+        loss_gate = entry.index("if(!g_overall_loss_check_ready)")
+        self.assertLess(policy_gate, loss_gate)
+        self.assertIn("g_overall_loss_check_error", entry)
+        self.assertIn("state=%s", self.expert)
+        self.assertIn("configured_new_trades=%s", self.expert)
+        self.assertNotIn("EA v1.1.3 READY run=", self.expert)
+
     def test_cost_reserve_is_independent_per_chart(self):
         self.assertIn("input double InpCostAllowancePerLot=6.0;", self.expert)
         self.assertIn("g_policy.commission_reserve_per_lot=InpCostAllowancePerLot;", self.expert)
