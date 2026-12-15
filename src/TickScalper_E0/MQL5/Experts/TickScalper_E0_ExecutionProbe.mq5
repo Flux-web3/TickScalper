@@ -231,7 +231,8 @@ bool FindOwnActiveOrder(ulong &ticket)
 bool CurrentAccountAndSymbolChecks(string &reason)
   {
    reason="";
-   if(!InpEnableManualDemoOrders) reason="MANUAL_DEMO_ORDERS_DISABLED";
+   if(MQLInfoInteger(MQL_TESTER)) reason="STRATEGY_TESTER_NOT_ALLOWED";
+   else if(!InpEnableManualDemoOrders) reason="MANUAL_DEMO_ORDERS_DISABLED";
    else if(InpExpectedCompany=="") reason="EXPECTED_COMPANY_NOT_CONFIGURED";
    else if(InpExpectedServer=="") reason="EXPECTED_SERVER_NOT_CONFIGURED";
    else if(InpExpectedSymbol=="") reason="EXPECTED_SYMBOL_NOT_CONFIGURED";
@@ -287,11 +288,14 @@ bool SelectFillingMode(ENUM_ORDER_TYPE_FILLING &mode,string &reason)
    return(true);
   }
 
-double SnapPriceToTick(const double price,const double tick_size,const int digits)
+double SnapStopPrice(const ENUM_ORDER_TYPE side,const double price,
+                     const double tick_size,const int digits)
   {
    if(tick_size<=0.0)
       return(0.0);
-   return(NormalizeDouble(MathRound(price/tick_size)*tick_size,digits));
+   double units=price/tick_size;
+   double rounded=(side==ORDER_TYPE_BUY ? MathFloor(units+1e-10) : MathCeil(units-1e-10));
+   return(NormalizeDouble(rounded*tick_size,digits));
   }
 
 bool ValidateVolume(string &reason)
@@ -392,7 +396,8 @@ bool BuildAndCheckRequest(const ENUM_ORDER_TYPE side,
      }
    double stop_distance=(double)InpStopLossPoints*point;
    stop_loss=(side==ORDER_TYPE_BUY ? entry-stop_distance : entry+stop_distance);
-   stop_loss=SnapPriceToTick(stop_loss,tick_size,digits);
+   // Round the stop away from entry: never make the requested risk distance tighter.
+   stop_loss=SnapStopPrice(side,stop_loss,tick_size,digits);
    if(stop_loss<=0.0 || (side==ORDER_TYPE_BUY && stop_loss>=entry) ||
       (side==ORDER_TYPE_SELL && stop_loss<=entry))
      {
