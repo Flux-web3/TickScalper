@@ -11,11 +11,13 @@ input bool   InpEnableManualDemoOrders=false; // Explicitly enable the manual DE
 input string InpExpectedCompany="";           // Exact ACCOUNT_COMPANY copied from MT5
 input string InpExpectedServer="";            // Exact ACCOUNT_SERVER copied from MT5
 input string InpExpectedSymbol="";             // Exact chart symbol including any suffix
+input string InpExpectedAccountCurrency="USD"; // Exact account currency; cost reserve is denominated in this currency
 
 input group "02 - Single test order"
 input double InpTestVolume=0.01;               // Fixed test volume; never resized automatically
 input int    InpStopLossPoints=0;              // Required server-side stop distance in symbol points; 0 blocks trading
 input double InpMaxSpreadPoints=30.0;          // Maximum spread in symbol points
+input double InpMaxMarginPercent=30.0;         // Maximum total account margin usage for this one-order probe
 input long   InpMagicNumber=2026121501;        // Unique E0 test magic; one-shot lock uses this value
 
 input group "03 - Risk and execution"
@@ -25,6 +27,7 @@ input double InpCostReservePerLot=6.0;         // Round-turn cost reserve per 1.
 input double InpMaxAdverseDeviationPoints=5.0; // Post-fill adverse deviation cap; equality is allowed
 
 #define E0_HARD_MAX_RISK_PERCENT 2.0
+#define E0_HARD_MAX_MARGIN_PERCENT 30.0
 #define E0_FRESH_TICK_MAX_AGE_MS 500
 #define E0_CONFIRMATION_TIMEOUT_MS 15000
 #define E0_TIMER_MS 250
@@ -232,6 +235,8 @@ bool CurrentAccountAndSymbolChecks(string &reason)
    else if(InpExpectedCompany=="") reason="EXPECTED_COMPANY_NOT_CONFIGURED";
    else if(InpExpectedServer=="") reason="EXPECTED_SERVER_NOT_CONFIGURED";
    else if(InpExpectedSymbol=="") reason="EXPECTED_SYMBOL_NOT_CONFIGURED";
+   else if(InpExpectedAccountCurrency=="") reason="EXPECTED_ACCOUNT_CURRENCY_NOT_CONFIGURED";
+   else if(AccountInfoString(ACCOUNT_CURRENCY)!=InpExpectedAccountCurrency) reason="ACCOUNT_CURRENCY_MISMATCH";
    else if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO) reason="DEMO_ACCOUNT_REQUIRED";
    else if(AccountInfoString(ACCOUNT_COMPANY)!=InpExpectedCompany) reason="BROKER_COMPANY_MISMATCH";
    else if(AccountInfoString(ACCOUNT_SERVER)!=InpExpectedServer) reason="BROKER_SERVER_MISMATCH";
@@ -246,6 +251,7 @@ bool CurrentAccountAndSymbolChecks(string &reason)
    else if(InpMagicNumber<=0) reason="INVALID_MAGIC_NUMBER";
    else if(InpStopLossPoints<=0) reason="SERVER_STOP_DISTANCE_REQUIRED";
    else if(InpMaxSpreadPoints<=0.0) reason="INVALID_SPREAD_LIMIT";
+   else if(InpMaxMarginPercent<=0.0 || InpMaxMarginPercent>E0_HARD_MAX_MARGIN_PERCENT) reason="MARGIN_INPUT_ABOVE_HARD_CAP";
    else if(InpRiskPerTradePercent<=0.0 || InpRiskPerTradePercent>E0_HARD_MAX_RISK_PERCENT) reason="RISK_INPUT_ABOVE_HARD_CAP";
    else if(!InpCostsReviewed) reason="COMMISSION_AND_FEES_NOT_REVIEWED";
    else if(InpCostReservePerLot<0.0) reason="INVALID_COST_RESERVE";
@@ -411,6 +417,24 @@ bool BuildAndCheckRequest(const ENUM_ORDER_TYPE side,
       return(false);
      }
 
+   double required_margin=0.0;
+   if(!OrderCalcMargin(side,_Symbol,InpTestVolume,entry,required_margin) ||
+      !MathIsValidNumber(required_margin) || required_margin<=0.0)
+     {
+      reason="MARGIN_CALCULATION_FAILED";
+      return(false);
+     }
+   double current_margin=AccountInfoDouble(ACCOUNT_MARGIN);
+   double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   double margin_cap=balance*(InpMaxMarginPercent/100.0);
+   if(!MathIsValidNumber(current_margin) || !MathIsValidNumber(free_margin) ||
+      current_margin<0.0 || free_margin<0.0 ||
+      required_margin>free_margin || current_margin+required_margin>margin_cap)
+     {
+      reason="ACCOUNT_MARGIN_BUDGET_EXCEEDED";
+      return(false);
+     }
+
    ENUM_ORDER_TYPE_FILLING fill_mode=ORDER_FILLING_FOK;
    if(!SelectFillingMode(fill_mode,reason))
       return(false);
@@ -520,16 +544,19 @@ void SubmitManual(const ENUM_ORDER_TYPE side)
    bool call_ok=OrderSend(request,result);
    int last_error=GetLastError();
    g_order_ticket=result.order;
-   Journal("SEND_RETURNED",
-           "call_ok="+BoolText(call_ok)+";last_error="+(string)last_error+
-           ";request_id="+(string)result.request_id+
-           ";comment="+result.comment,
-           result.order,result.deal,0,result.volume,result.price,stop_loss,result.retcode);
+   bool send_log_ok=Journal("SEND_RETURNED",
+                            "call_ok="+BoolText(call_ok)+";last_error="+(string)last_error+
+                            ";request_id="+(string)result.request_id+
+                            ";comment="+result.comment,
+                            result.order,result.deal,0,result.volume,result.price,stop_loss,result.retcode);
 
    // This is deliberately not a fill state, even when retcode is DONE.
-   g_status=(call_ok ? "AWAITING_BROKER_DEAL" : "SEND_OUTCOME_UNKNOWN");
    if(!call_ok)
       Halt("ORDERSEND_CALL_FAILED_OR_OUTCOME_UNCERTAIN");
+   if(!send_log_ok)
+      Halt("SEND_RESULT_JOURNAL_FAILED");
+   if(!g_halted)
+      g_status="AWAITING_BROKER_DEAL";
    PrintFormat("E0 SEND RETURNED: call_ok=%s retcode=%u order=%I64u deal=%I64u. Broker deal history is still required.",
                BoolText(call_ok),result.retcode,result.order,result.deal);
    UpdatePanel();
@@ -702,25 +729,33 @@ void ReconcileHistory()
             g_protection_observed=true;
             if(!g_position_protected)
               {
-               if(!g_halted) g_status="POSITION_PROTECTED";
-               Journal("POSITION_PROTECTED",
-                       "server-side position and stop read from MT5",
-                       g_order_ticket,0,position_id,position_volume,
-                       PositionGetDouble(POSITION_PRICE_OPEN),server_sl,0);
+               bool protection_log_ok=Journal("POSITION_PROTECTED",
+                                              "server-side position and stop read from MT5",
+                                              g_order_ticket,0,position_id,position_volume,
+                                              PositionGetDouble(POSITION_PRICE_OPEN),server_sl,0);
                g_position_protected=true;
+               if(!protection_log_ok)
+                  Halt("POSITION_PROTECTION_JOURNAL_FAILED");
+               else if(!g_halted)
+                  g_status="POSITION_PROTECTED";
               }
            }
         }
       else if(exit_volume+1e-8>=entry_volume && entry_volume>0.0)
         {
-         g_closed_confirmed=true;
-         if(!g_halted) g_status="CLOSED_CONFIRMED";
          if(!g_closed_logged)
            {
-            Journal("CLOSED_CONFIRMED",
-                    "entry and exit deal volumes reconciled; no matching position remains",
-                    g_order_ticket,0,g_position_identifier,entry_volume,0,0,0);
-            g_closed_logged=true;
+            bool close_log_ok=Journal("CLOSED_CONFIRMED",
+                                      "entry and exit deal volumes reconciled; no matching position remains",
+                                      g_order_ticket,0,g_position_identifier,entry_volume,0,0,0);
+            if(!close_log_ok)
+               Halt("CLOSE_RECONCILIATION_JOURNAL_FAILED");
+            else
+              {
+               g_closed_confirmed=true;
+               g_closed_logged=true;
+               if(!g_halted) g_status="CLOSED_CONFIRMED";
+              }
            }
         }
       else
@@ -763,9 +798,10 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
               ";request_symbol="+request.symbol+
               ";request_id="+(string)result.request_id+
               ";result_retcode="+(string)result.retcode;
-   Journal("TRADE_TRANSACTION",detail,trans.order,trans.deal,trans.position,
-           trans.volume,trans.price,trans.price_sl,
-           (trans.type==TRADE_TRANSACTION_REQUEST ? result.retcode : 0));
+   if(!Journal("TRADE_TRANSACTION",detail,trans.order,trans.deal,trans.position,
+               trans.volume,trans.price,trans.price_sl,
+               (trans.type==TRADE_TRANSACTION_REQUEST ? result.retcode : 0)))
+      Halt("TRADE_TRANSACTION_JOURNAL_FAILED");
    if(trans.type==TRADE_TRANSACTION_REQUEST &&
       request.magic==(ulong)InpMagicNumber && request.symbol==_Symbol &&
       result.order>0 && g_order_ticket==0)
@@ -818,6 +854,7 @@ int OnInit()
            "manual_enabled="+BoolText(InpEnableManualDemoOrders)+
            ";broker="+AccountInfoString(ACCOUNT_COMPANY)+
            ";server="+AccountInfoString(ACCOUNT_SERVER)+
+           ";currency="+AccountInfoString(ACCOUNT_CURRENCY)+
            ";symbol="+_Symbol+
            ";account_mode="+(string)AccountInfoInteger(ACCOUNT_TRADE_MODE),
            0,0,0,0,0,0,0);
