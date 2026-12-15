@@ -165,8 +165,9 @@ Old `.set` files do not load correctly into this version because the input names
 ## 5. Installing
 
 1. Keep MT5 **Algo Trading OFF**.
-2. Start with one chart only so its first DEMO behaviour can be checked before adding another chart.
 2. Confirm the account is Tickmill-Demo and retail hedging.
+
+Start with one chart only so its first DEMO behaviour can be checked before adding another chart.
 3. From the CI artifact for the exact commit, use only `DualStrategyEA/DualStrategyDemoEA.ex5`. Keep `manifest.json` and `compile-results.json`.
 4. Copy the EX5 to `MQL5/Experts/TickScalper/`, then refresh the Navigator.
 5. Attach the EA to the chart with **Allow NEW trades = false**.
