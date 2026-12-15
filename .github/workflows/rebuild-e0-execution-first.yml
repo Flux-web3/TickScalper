@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: tickscalper-e0-${{ github.event.pull_request.head.ref || github.ref }}
+  group: tickscalper-e0-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
