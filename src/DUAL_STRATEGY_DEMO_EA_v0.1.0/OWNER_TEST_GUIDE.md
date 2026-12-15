@@ -26,7 +26,7 @@ Shared only as live broker/terminal facts:
 
 ## 2. Inputs page
 
-Every input, its default, the accepted range, and what it does. `ValidInputs` refuses to start the EA when any value is outside its range.
+Every input, its default, the accepted range, and what it does. The four percentage inputs are owner-controlled values: each accepts any positive finite number, with no EA-imposed percentage ceiling. Per-trade risk is independent of daily and lifetime percentages; the EA does not require it to be lower than either one.
 
 | Group | Shown as | Default | Range | What it does |
 |---|---|---:|---|---|
@@ -34,8 +34,8 @@ Every input, its default, the accepted range, and what it does. `ValidInputs` re
 | | Largest lot per trade | 0 (= broker maximum) | ≥0 | Upper cap only. The lot is **sized to the risk %** (see below). |
 | 2. Account protection | Daily loss limit, % of starting equity | **10.0** | >0 | Stops new entries for the rest of the broker day. Set the percentage you choose. |
 | | Risk per trade, % of starting equity | **2.0** | >0 | Editable independently of the daily and lifetime percentages. The lot is the largest broker-step lot whose stop loss plus cost allowance fits this %. It is never rounded up. |
-| | Overall loss limit, % of starting equity | **20.0** | >0 | Lifetime stop for this chart. At the limit, it halts new entries, cancels its own pending orders and requests closes for its own identified trades. |
-| | Maximum margin this chart may use, % | 30 | >0 | |
+| | Overall loss limit, % of starting equity | **20.0** | >0 | Editable lifetime stop for this chart; 20% is only the current default, not a maximum. |
+| | Maximum margin this chart may use, % | 30 | >0 | Editable independently; 30% is only the current default, not a maximum. |
 | | I have checked this symbol's commission and fees | false | on/off | Entries are blocked until this is ON. |
 | | Commission + fees per 1.00 lot | **6.0** | ≥0 | Account currency, round turn. Tickmill Raw: $3/side = 6 USD (EURUSD and XAUUSD). Use 0 on a Classic account. Added to every trade's risk and lot sizing. |
 | 3. Trading limits | Skip new trades when spread is wider than (ticks) | 12 | >0–1000 | Applies to every strategy. The STR-03/04/05 modules also have a fixed research cap of 12 (EURUSD) or 60 (XAUUSD) ticks; the tighter of the two applies. |
@@ -132,7 +132,7 @@ Old `.set` files do not load correctly into this version because the input names
   - Account-level charges that carry no position ID are not attributed.
   - A position opened yesterday counts its full floating loss today.
   - Gaps and slippage can exceed the limit.
-- **No combined 20% cap:** two charts can each reach their own 20% threshold, so the combined account loss can exceed 20%. This is intentional because chart risk is not synchronised.
+- **No combined account-wide lifetime cap:** each chart follows its own configured lifetime loss percentage. Two charts can each reach their own configured threshold, so the combined account loss can be higher. The 20% figure above is a default, not a fixed cap.
 
 ## 5. Installing
 
@@ -146,8 +146,8 @@ Start with one chart only so its first DEMO behaviour can be checked before addi
 6. In EA Properties → Common, enable *Allow Algo Trading*. DLL imports and WebRequest are not needed.
 7. Check the Experts tab for:
    - `CHART INSTANCE IDENTITY` with its two magic numbers;
-   - `TICKSCALPER INDEPENDENT CHART EA v1.1.3 READY`.
-8. If the chart has an old saved policy but no loss-baseline file, it refuses to start rather than silently reset the 20% clock. With this chart flat, use *Reset starting equity* once, then return the maintenance action to None.
+   - `TICKSCALPER INDEPENDENT CHART EA v1.1.3 INITIALISED state=READY` (protection=READY). If the state is `POLICY_UPDATE_REQUIRED`, follow section 6 below; do not enable entries.
+8. If the chart has an old saved policy but no loss-baseline file, it refuses to start rather than silently reset the lifetime-loss baseline. With this chart flat, use *Reset starting equity* only if you deliberately intend to create a new baseline.
 9. If you see *settings differ from its saved policy binding*, apply the changed settings while this chart is flat and MT5 Algo Trading is OFF, then return the maintenance action to None.
 
 ## 6. One-time maintenance actions
@@ -163,14 +163,26 @@ Use only one action per initialisation, then set it back to **None**. Actions af
 | Old v0.1.x upgrade: reconcile | Migration from the PR #22 fixed-magic build | One symbol at a time |
 | Old v0.1.x upgrade: clear old account-wide stop | Last step of the PR #22 migration | Whole account flat; every old reservation released |
 
-### Review after the 20% lifetime stop
+### Apply your selected percentage inputs
+
+When the EA reports that this chart's risk settings differ from its saved policy binding, it has detected that the values currently in Inputs do not match the values previously saved for this chart.
+
+1. Keep the values you chose in Inputs. Do not replace them with the defaults in this guide.
+2. Set this chart's **Allow NEW trades** input OFF and turn MT5 global Algo Trading OFF.
+3. Confirm this chart has no open positions, pending orders or active reservations.
+4. Select **Apply changed protection settings** (action 1). This saves the values currently selected in Inputs to this chart's policy binding. It does not change those values or reset starting equity.
+5. Return the one-time maintenance action to **None** and reinitialise. Check the Experts log for `INITIALISED state=READY` and `protection=READY`.
+
+If the chart is not flat or the action refuses to apply, stop and inspect its positions, orders and reservations. Do not delete files or bypass the check. If the lifetime-loss baseline is separately missing or mismatched, investigate that condition separately; do not reset starting equity unless you deliberately intend to do so.
+
+### Review after the configured lifetime loss stop
 
 1. Keep this chart's new-trade switch and MT5 Algo Trading OFF.
 2. Confirm its pending orders and positions are flat. Reconcile any UNKNOWN or unmatched trade from broker history.
 3. After reviewing the cause, use *Reset starting equity* while the chart is flat.
 4. Then use *Clear this chart's emergency stop*. Set the one-time action back to None before considering new entries.
 
-The 20% figure is a trigger, not a guaranteed maximum loss. Gaps, slippage, broker rejection, a lost connection or MT5 being offline can make the final loss larger. Two charts are not coordinated and can exceed 20% combined.
+The configured lifetime threshold is a trigger, not a guaranteed maximum loss. Gaps, slippage, broker rejection, a lost connection or MT5 being offline can make the final loss larger. Two charts are independent and can exceed any combined account-level figure.
 
 ### PR #22 migration
 
@@ -181,7 +193,7 @@ The new EA will not start while it finds an old HALT, an unreleased old reservat
 3. Read the Experts log line starting `LEGACY MIGRATION AUDIT (READ ONLY)`. If the audit cannot read the old ledger, stop and keep the HALT in place.
 4. On each symbol with an old unresolved reservation, run **Old v0.1.x upgrade: reconcile old orders for this symbol** only after checking that symbol's broker positions, pending orders and deal history. Repeat for every old symbol. An open position or uncertain fill must stay unresolved until it is genuinely reconciled.
 5. Only when every old reservation is `RELEASED` and the **whole account has no open positions or pending orders**, run **Old v0.1.x upgrade: clear old account-wide stop** once. This old account-wide action is deliberately stricter than the new per-chart risk system.
-6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log says `TICKSCALPER INDEPENDENT CHART EA v1.1.3 READY`.
+6. Set maintenance back to **None**, reinitialise the new EA, and confirm the log reports `INITIALISED state=READY` and `protection=READY`.
 
 The audit is read-only. The clear action still checks the old ledger and the whole broker account; it does not guess whether a position is safe. Never force-clear HALT, delete the old ledger, or run the old and new EA together.
 

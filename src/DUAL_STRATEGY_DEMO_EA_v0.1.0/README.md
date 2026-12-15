@@ -32,8 +32,10 @@ The **owner guide, section 2** gives every input's default, range and meaning.
 
 Key points:
 - **Risk per trade** defaults to 2% and is editable in Inputs. It is independent of the daily and lifetime percentages; choose values that match your own risk plan.
-- **Overall loss limit** defaults to 20% of starting equity, independently for each chart.
-- **Daily loss limit** defaults to 10%.
+- **Overall loss limit** defaults to 20% of starting equity, independently for each chart; this is an editable default, not a maximum.
+- **Daily loss limit** defaults to 10%; this is editable, not a maximum.
+- **Margin budget** defaults to 30% and is editable independently.
+- All four percentage inputs accept any positive finite value. There are no EA-imposed upper percentage ceilings, and per-trade risk is not forced below the daily or lifetime percentage.
 - **All strategies are off.**
 - **Entry schedule:** no EA-imposed time-of-day, weekday or scheduled-news restriction. Broker market hours, fresh-quote checks, strategy conditions, spread, risk, margin and execution safeguards still apply.
 
