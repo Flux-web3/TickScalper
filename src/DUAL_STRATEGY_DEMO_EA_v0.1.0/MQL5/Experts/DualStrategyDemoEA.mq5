@@ -3601,7 +3601,7 @@ int OnInit(void)
    // Keep the current saved equity reference when only the risk settings change.
    // Reset it only with the one-time maintenance action "Reset starting equity".
    if(!(InpMaintenanceAction==TS_MAINT_RESET_EQUITY) && !policy_binding_exists)
-      reference_equity=AccountInfoDouble(ACCOUNT_BALANCE);
+      reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
    double previously_bound_reference_equity=reference_equity;
    if((InpMaintenanceAction==TS_MAINT_RESET_EQUITY))
       reference_equity=AccountInfoDouble(ACCOUNT_EQUITY);
