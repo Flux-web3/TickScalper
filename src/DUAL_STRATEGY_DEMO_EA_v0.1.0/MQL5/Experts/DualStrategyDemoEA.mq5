@@ -751,7 +751,7 @@ void UpdateStatusPanel(void)
    panel+=" | waiting for fill: "+(g_str02_pending_confirmation.active ? "YES" : "NO")+"\n";
    panel+="Protection settings: "+(g_instance_policy_ready ? "READY" : "NOT READY");
    panel+=" | Positions on this chart: "+(string)CountTickScalperPositions()+" of "+(string)CfgMaxOpenPositions;
-   panel+=" | All account positions: "+(string)PositionsTotal();
+   panel+=" | Other chart positions are not included or managed.";
    if(g_status_halt_active)
       panel+="\nEMERGENCY STOP (HALT) IS ACTIVE ON THIS CHART - new entries blocked until manual review.";
    if(g_overall_loss_limit_triggered)
@@ -3347,6 +3347,12 @@ int OnInit(void)
   {
    g_policy_update_required=false;
    g_policy_update_message="";
+   g_overall_loss_baseline_time=0;
+   g_last_overall_loss_check_ms=0;
+   g_overall_loss_net_pnl=0.0;
+   g_overall_loss_check_ready=false;
+   g_overall_loss_limit_triggered=false;
+   g_overall_loss_check_error="";
    g_maintenance_action_message="";
    g_status_throttle_key="";
    g_status_throttle_last_ms=0;
@@ -3654,6 +3660,28 @@ int OnInit(void)
             PrintFormat("CHART INSTANCE POLICY UPDATE REQUIRED: %s (%s)",g_policy_update_message,reason);
         }
      }
+   if(g_instance_policy_ready)
+     {
+      if(!g_governor.LoadOrCreateInstanceLossBaseline(
+            g_policy,(InpMaintenanceAction==TS_MAINT_RESET_EQUITY),
+            g_overall_loss_baseline_time,reason))
+        {
+         g_overall_loss_check_error=reason;
+         PrintFormat("DUAL EA INIT FAILED: this chart's 20%% loss protection could not be initialized: %s. New entries remain blocked.",
+                     reason);
+         return(INIT_FAILED);
+        }
+      PrintFormat("CHART LOSS BASELINE: instance=%s starting equity=%.2f %s baseline_time=%s overall_loss_cap=%.2f%% (%.2f %s).",
+                  g_instance_id,g_policy.reference_equity,g_currency,
+                  TimeToString(g_overall_loss_baseline_time,TIME_DATE|TIME_SECONDS),
+                  InpMaxOverallLossPercent,g_policy.max_overall_loss_currency,g_currency);
+     }
+   else
+     {
+      g_overall_loss_check_error="CHART_POLICY_MAINTENANCE_REQUIRED";
+      g_overall_loss_check_ready=false;
+     }
+
    if(!g_governor.GetLastStrategyIntentTime(_Symbol,"STR1",g_str01_magic_number,
                                            g_last_str01_entry,reason) ||
       !g_governor.GetLastStrategyIntentTime(_Symbol,"STR2",g_str02_magic_number,
@@ -3713,7 +3741,7 @@ int OnInit(void)
                g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),
                (InpAllowNewTrades ? "ON" : "OFF"));
-   Print("PRIVATE OWNER DEMO BUILD: Each chart owns its independent policy, daily loss limit, risk budgets, magic numbers, ledger and persistent HALT. Broker permissions and actual free margin remain account-wide.");
+   Print("PRIVATE OWNER DEMO BUILD: Each chart tracks only its own trades, lifetime loss, risk budget, ledger and HALT. Charts do not synchronize risk state or margin reservations; each independently reads the broker's current free margin.");
    PrintFormat("CHART INSTANCE DAILY LOSS STOP: %.2f%%; threshold: %.2f %s. Instance=%s",
                InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,g_instance_id);
    PrintFormat("CHART INSTANCE RISK POLICY: starting equity=%.2f %s; max open risk=%.2f %s (two strategies x per-trade limit); per-strategy risk=%.2f %s; margin budget=%.2f%%; max positions=%d; cost allowance=%.2f %s/lot",
@@ -3735,7 +3763,7 @@ int OnInit(void)
                CfgSTR01LookbackChanges,CfgSTR01MinDisplacementTicks,CfgSTR01MinDirectionalPersistence,
                CfgSTR01MinVelocityTicksPerSecond,CfgSTR02LookbackChanges,CfgSTR02MinImpulseTicks,
                CfgSTR02MinPullbackTicks,CfgSTR02MaxPullbackTicks,CfgSTR02ResumeTicks);
-   PrintFormat("INSTANCE IDENTIFIERS: id=%s magic_STR01=%I64u magic_STR02=%I64u; actual broker free-margin remains a common account constraint.",
+   PrintFormat("INSTANCE IDENTIFIERS: id=%s magic_STR01=%I64u magic_STR02=%I64u; no cross-chart risk or margin reservations are shared.",
                g_instance_id,g_str01_magic_number,g_str02_magic_number);
    for(int k=0;k<ArraySize(g_slots);k++)
       PrintFormat("REGISTRY MODULE %s (%s): %s magic=%I64u hold=%d s cooldown=%d ms trail=%s sessions=%s",
@@ -3790,6 +3818,14 @@ void OnTick(void)
    // available tick range, then replay every bid/ask update in exact order.
    g_last_tick_callback_us=GetMicrosecondCount();
    CheckPendingTradeConfirmations();
+   if(g_instance_policy_ready)
+      CheckOverallLossLimit();
+   if(g_overall_loss_limit_triggered)
+     {
+      ManageStr16Order();
+      ManageAllStrategyPositions();
+      return;
+     }
 
    // Risk reduction is deliberately prioritised ahead of feature processing.
    UpdateTrailingStopsForChart();
@@ -3850,7 +3886,6 @@ void OnTimer(void)
 
    UpdateBrokerClock();
    CheckPendingTradeConfirmations();
-   ManageStr16Order();
    // Trailing remains active for identified UNKNOWN fills because it only
    // tightens an existing server-side SL and does not submit new exposure.
    UpdateTrailingStopsForChart();
@@ -3861,6 +3896,8 @@ void OnTimer(void)
    if(TerminalInfoInteger(TERMINAL_CONNECTED))
      {
       RefreshInstanceRiskPolicy();
+      CheckOverallLossLimit();
+      ManageStr16Order();
       ManageAllStrategyPositions();
       RefreshStatusRiskView();
      }
