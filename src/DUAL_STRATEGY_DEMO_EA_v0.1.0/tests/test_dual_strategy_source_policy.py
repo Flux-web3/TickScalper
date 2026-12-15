@@ -367,7 +367,9 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         )
         self.assertIn("HasRecentTickCallback((ulong)max_quote_age_seconds*(ulong)1000)", manager)
         self.assertIn("EXIT_WAITING_FOR_FRESH_QUOTE_", manager)
-        self.assertIn("datetime position_server_time=TimeCurrent();", manager)
+        self.assertIn("if(SymbolInfoTick(_Symbol,position_quote))", manager)
+        self.assertIn("position_server_time=position_quote.time;", manager)
+        self.assertNotIn("position_server_time=TimeCurrent();", manager)
         self.assertNotIn("now-opened_at>(long)max_hold_seconds", manager)
 
     def test_trailing_quote_age_uses_second_resolution_safely(self):
