@@ -114,6 +114,22 @@ class E0SourcePolicyTests(unittest.TestCase):
         self.assertIn("server_time", MQL)
         self.assertIn("deal_ticket", MQL)
 
+    def test_exit_deals_are_joined_by_position_identifier_not_magic(self):
+        reconcile = self.function_body("void ReconcileHistory()", "void OnTick()")
+        marker = "Pass 2: all exits for the identified position are included"
+        self.assertIn(marker, reconcile)
+        exit_scan = reconcile[reconcile.index(marker):]
+        self.assertIn("DEAL_POSITION_ID", exit_scan)
+        self.assertIn("DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY", exit_scan)
+        self.assertNotIn("DEAL_MAGIC", exit_scan)
+
+    def test_request_time_is_persisted_and_used_after_restart(self):
+        self.assertIn("g_time_key", MQL)
+        self.assertIn("GlobalVariableSet(g_time_key", MQL)
+        self.assertIn("GlobalVariableGet(g_time_key)", MQL)
+        self.assertIn("HistorySelect(history_from,now+60)", MQL)
+        self.assertIn("g_request_time-60", MQL)
+
 
 if __name__ == "__main__":
     unittest.main()
