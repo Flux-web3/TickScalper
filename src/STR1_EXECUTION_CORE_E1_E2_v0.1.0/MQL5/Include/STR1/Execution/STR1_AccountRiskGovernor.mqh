@@ -5,7 +5,6 @@
 #include <STR1/Access/STR1_LocalLicense.mqh>
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
-#define STR1_INFLIGHT_MARGIN_WINDOW_SECONDS 15
 
 class CSTR1AccountRiskGovernor
   {
@@ -21,8 +20,7 @@ private:
    string m_kill_path;
    string m_halt_path;
    string m_policy_path;
-   string m_admission_lock_path;
-   string m_admission_data_path;
+   string m_baseline_path;
    bool   m_initialized;
    bool   m_persistent_halt;
    // D14 pending-stop support. Set only for the duration of one call by the
@@ -163,6 +161,7 @@ private:
          DoubleToString(policy.max_daily_loss_currency,12)+"|"+
          (string)policy.max_open_positions+"|"+
          DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+         DoubleToString(policy.max_overall_loss_currency,12)+"|"+
          DoubleToString(policy.max_order_volume_lots,12)+"|"+
          (policy.size_volume_to_risk ? "SIZE_TO_RISK" : "FIXED_LOT")+"|"+
          (string)policy.max_entry_deviation_points+"|"+
@@ -653,7 +652,7 @@ private:
          policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
          policy.reference_equity<=0.0 ||
          policy.max_trade_risk_currency<=0.0 ||
-         policy.max_trade_risk_currency>policy.reference_equity*STR1_MAX_TRADE_RISK_FRACTION*(1.0+1e-9) ||
+         policy.max_overall_loss_currency<=0.0 ||
          policy.max_order_volume_lots<=0.0 ||
          policy.max_total_open_risk_currency<=0.0 ||
          policy.max_symbol_open_risk_currency<=0.0 ||
@@ -668,6 +667,7 @@ private:
          policy.max_entry_deviation_points<0 ||
          !MathIsValidNumber(policy.reference_equity) ||
           !MathIsValidNumber(policy.max_trade_risk_currency) ||
+         !MathIsValidNumber(policy.max_overall_loss_currency) ||
          !MathIsValidNumber(policy.max_order_volume_lots) ||
          !MathIsValidNumber(policy.max_total_open_risk_currency) ||
          !MathIsValidNumber(policy.max_symbol_open_risk_currency) ||
@@ -1095,6 +1095,178 @@ private:
       return true;
      }
 
+   bool ReadInstanceLossBaseline(double &baseline_equity,datetime &baseline_time,
+                                  string &reason)
+     {
+      baseline_equity=0.0;
+      baseline_time=0;
+      reason="";
+      if(!m_is_instance_scoped || m_baseline_path=="")
+        {
+         reason="INSTANCE_LOSS_BASELINE_REQUIRES_CHART_SCOPE";
+         return false;
+        }
+      ResetLastError();
+      int handle=FileOpen(m_baseline_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle==INVALID_HANDLE)
+        {
+         reason="INSTANCE_LOSS_BASELINE_READ_FAILED error="+(string)GetLastError();
+         return false;
+        }
+      string line=FileReadString(handle);
+      bool extra=!FileIsEnding(handle);
+      if(extra) FileReadString(handle);
+      FileClose(handle);
+      if(extra || line=="")
+        {
+         reason="INSTANCE_LOSS_BASELINE_HAS_EXTRA_OR_MISSING_RECORDS";
+         return false;
+        }
+      string fields[];
+      ushort separator=(ushort)StringGetCharacter("|",0);
+      if(StringSplit(line,separator,fields)!=3 || fields[0]!="TSLOSSBASE1")
+        {
+         reason="INSTANCE_LOSS_BASELINE_SCHEMA_INVALID";
+         return false;
+        }
+      baseline_equity=StringToDouble(fields[1]);
+      long encoded_time=StringToInteger(fields[2]);
+      baseline_time=(datetime)encoded_time;
+      if(!MathIsValidNumber(baseline_equity) || baseline_equity<=0.0 ||
+         encoded_time<=0 ||
+         fields[2]!=StringFormat("%I64d",encoded_time))
+        {
+         reason="INSTANCE_LOSS_BASELINE_VALUES_INVALID";
+         return false;
+        }
+      return true;
+     }
+
+   bool CalculateInstanceNetPnlSince(const STR1_RiskPolicy &policy,
+                                     const datetime baseline_time,
+                                     double &net_pnl,string &reason)
+     {
+      net_pnl=0.0;
+      reason="";
+      datetime now=TimeTradeServer();
+      if(now<=0 || baseline_time<=0 || baseline_time>now)
+        {
+         reason="INSTANCE_LIFETIME_PNL_TIME_RANGE_INVALID";
+         return false;
+        }
+      ResetLastError();
+      if(!HistorySelect(baseline_time,now+86400))
+        {
+         reason="INSTANCE_LIFETIME_DEAL_HISTORY_UNAVAILABLE error="+(string)GetLastError();
+         return false;
+        }
+      ulong owned_positions[];
+      int total=HistoryDealsTotal();
+      for(int i=0;i<total;i++)
+        {
+         ulong deal=HistoryDealGetTicket(i);
+         if(deal==0)
+           {
+            reason="INSTANCE_LIFETIME_HISTORY_DEAL_READ_FAILED";
+            return false;
+           }
+         long deal_time=(long)HistoryDealGetInteger(deal,DEAL_TIME);
+         if(deal_time<(long)baseline_time)
+            continue;
+         ulong magic=(ulong)HistoryDealGetInteger(deal,DEAL_MAGIC);
+         ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+         ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
+         ENUM_DEAL_ENTRY deal_entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
+         if(IsPolicyMagic(policy,magic) &&
+            (deal_type==DEAL_TYPE_BUY || deal_type==DEAL_TYPE_SELL) &&
+            (deal_entry==DEAL_ENTRY_IN || deal_entry==DEAL_ENTRY_INOUT) &&
+            position_id>0 && !ContainsPositionIdentifier(owned_positions,position_id))
+           {
+            int n=ArraySize(owned_positions);
+            if(ArrayResize(owned_positions,n+1)!=n+1)
+              {
+               reason="INSTANCE_LIFETIME_POSITION_INDEX_ALLOCATION_FAILED";
+               return false;
+              }
+            owned_positions[n]=position_id;
+           }
+        }
+
+      double realised=0.0;
+      for(int i=0;i<total;i++)
+        {
+         ulong deal=HistoryDealGetTicket(i);
+         if(deal==0)
+           {
+            reason="INSTANCE_LIFETIME_HISTORY_DEAL_READ_FAILED";
+            return false;
+           }
+         ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
+         if(!ContainsPositionIdentifier(owned_positions,position_id))
+            continue;
+         ENUM_DEAL_TYPE deal_type=(ENUM_DEAL_TYPE)HistoryDealGetInteger(deal,DEAL_TYPE);
+         if(deal_type==DEAL_TYPE_CORRECTION ||
+            deal_type==DEAL_TYPE_BUY_CANCELED ||
+            deal_type==DEAL_TYPE_SELL_CANCELED)
+           {
+            reason="INSTANCE_LIFETIME_HISTORY_CORRECTION_REQUIRES_REVIEW";
+            return false;
+           }
+         double profit=HistoryDealGetDouble(deal,DEAL_PROFIT);
+         double commission=HistoryDealGetDouble(deal,DEAL_COMMISSION);
+         double swap=HistoryDealGetDouble(deal,DEAL_SWAP);
+         double fee=HistoryDealGetDouble(deal,DEAL_FEE);
+         if(!MathIsValidNumber(profit) || !MathIsValidNumber(commission) ||
+            !MathIsValidNumber(swap) || !MathIsValidNumber(fee))
+           {
+            reason="INSTANCE_LIFETIME_HISTORY_PNL_INVALID";
+            return false;
+           }
+         realised+=profit+commission+swap+fee;
+        }
+
+      double floating=0.0;
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         ulong ticket=PositionGetTicket(p);
+         if(ticket==0)
+           {
+            reason="INSTANCE_LIFETIME_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         ulong magic=(ulong)PositionGetInteger(POSITION_MAGIC);
+         if(!IsPolicyMagic(policy,magic))
+            continue;
+         ulong position_id=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         if(!ContainsPositionIdentifier(owned_positions,position_id))
+           {
+            reason="INSTANCE_POSITION_MISSING_FROM_LIFETIME_HISTORY";
+            return false;
+           }
+         long open_time=(long)PositionGetInteger(POSITION_TIME);
+         if(open_time<(long)baseline_time)
+           {
+            reason="INSTANCE_POSITION_PREDATES_LOSS_BASELINE";
+            return false;
+           }
+         double profit=PositionGetDouble(POSITION_PROFIT);
+         double swap=PositionGetDouble(POSITION_SWAP);
+         if(!MathIsValidNumber(profit) || !MathIsValidNumber(swap))
+           {
+            reason="INSTANCE_LIFETIME_FLOATING_PNL_INVALID";
+            return false;
+           }
+         floating+=profit+swap;
+        }
+      net_pnl=realised+floating;
+      if(!MathIsValidNumber(net_pnl))
+        {
+         reason="INSTANCE_LIFETIME_NET_PNL_NONFINITE";
+         return false;
+        }
+      return true;
+     }
+
    bool CalculateDailyNetPnl(const STR1_RiskPolicy &policy,
                               double &daily_net,string &reason)
      {
@@ -1240,116 +1412,6 @@ private:
       if(!MathIsValidNumber(daily_net))
         {
          reason="INSTANCE_DAILY_NET_PNL_NONFINITE";
-         return false;
-        }
-      return true;
-     }
-
-   // Account-wide in-flight margin register (see Init). Each admitted entry
-   // records its margin for STR1_INFLIGHT_MARGIN_WINDOW_SECONDS. During that
-   // window the amount is subtracted from broker free margin by every chart,
-   // which is conservative: a filled position may be counted twice briefly,
-   // never zero times. Returns false (fail closed) if the register is busy.
-   bool AdmitAccountFreeMargin(const string intent_id,const double margin,
-                               string &reason)
-     {
-      reason="";
-      if(!MathIsValidNumber(margin) || margin<=0.0 || intent_id=="")
-        {
-         reason="ACCOUNT_MARGIN_ADMISSION_INPUT_INVALID";
-         return false;
-        }
-      int lock_handle=INVALID_HANDLE;
-      int lock_error=0;
-      for(int attempt=0;attempt<4;attempt++)
-        {
-         ResetLastError();
-         lock_handle=FileOpen(m_admission_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
-         if(lock_handle!=INVALID_HANDLE)
-            break;
-         lock_error=GetLastError();
-         if(lock_error!=5004 || attempt==3)
-            break;
-         Sleep(5*(attempt+1));
-        }
-      if(lock_handle==INVALID_HANDLE)
-        {
-         reason="ACCOUNT_MARGIN_REGISTER_BUSY_OR_UNAVAILABLE error="+(string)lock_error;
-         return false;
-        }
-      datetime now=TimeTradeServer();
-      if(now<=0)
-        {
-         FileClose(lock_handle);
-         reason="ACCOUNT_MARGIN_REGISTER_SERVER_TIME_UNAVAILABLE";
-         return false;
-        }
-      string kept[];
-      double inflight=0.0;
-      if(FileIsExist(m_admission_data_path,FILE_COMMON))
-        {
-         ResetLastError();
-         int data=FileOpen(m_admission_data_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
-         if(data==INVALID_HANDLE)
-           {
-            FileClose(lock_handle);
-            reason="ACCOUNT_MARGIN_REGISTER_READ_FAILED error="+(string)GetLastError();
-            return false;
-           }
-         while(!FileIsEnding(data))
-           {
-            string line=FileReadString(data);
-            if(line=="") continue;
-            string f[];
-            if(StringSplit(line,(ushort)StringGetCharacter("|",0),f)!=3)
-               continue; // A malformed line cannot reduce the measured margin below zero.
-            datetime admitted=(datetime)StringToInteger(f[2]);
-            double value=StringToDouble(f[1]);
-            if(!MathIsValidNumber(value) || value<=0.0 || admitted<=0)
-               continue;
-            // Future-dated rows (clock adjustment) are kept and counted.
-            if(admitted<now-STR1_INFLIGHT_MARGIN_WINDOW_SECONDS)
-               continue;
-            inflight+=value;
-            int n=ArraySize(kept);
-            ArrayResize(kept,n+1);
-            kept[n]=line;
-           }
-         FileClose(data);
-        }
-      double free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
-      if(!MathIsValidNumber(free_margin) || free_margin<0.0)
-        {
-         FileClose(lock_handle);
-         reason="BROKER_ACCOUNT_FREE_MARGIN_UNAVAILABLE_OR_INVALID";
-         return false;
-        }
-      if(margin+inflight>free_margin)
-        {
-         FileClose(lock_handle);
-         reason=StringFormat("BROKER_ACCOUNT_FREE_MARGIN_INSUFFICIENT required=%.2f inflight_recent_admissions=%.2f free=%.2f",
-                             margin,inflight,free_margin);
-         return false;
-        }
-      ResetLastError();
-      int out=FileOpen(m_admission_data_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
-      if(out==INVALID_HANDLE)
-        {
-         FileClose(lock_handle);
-         reason="ACCOUNT_MARGIN_REGISTER_WRITE_FAILED error="+(string)GetLastError();
-         return false;
-        }
-      bool ok=true;
-      for(int i=0;i<ArraySize(kept);i++)
-         if(FileWriteString(out,kept[i]+"\r\n")==0) ok=false;
-      if(FileWriteString(out,intent_id+"|"+DoubleToString(margin,8)+"|"+
-                         StringFormat("%I64d",(long)now)+"\r\n")==0) ok=false;
-      FileFlush(out);
-      FileClose(out);
-      FileClose(lock_handle);
-      if(!ok)
-        {
-         reason="ACCOUNT_MARGIN_REGISTER_WRITE_INCOMPLETE";
          return false;
         }
       return true;
@@ -1854,6 +1916,7 @@ public:
       m_kill_path="";
       m_halt_path="";
       m_policy_path="";
+      m_baseline_path="";
       m_initialized=false;
       m_persistent_halt=false;
       m_pending_entry=0.0;
@@ -1934,14 +1997,7 @@ public:
       m_kill_path=folder+"\\"+m_account_key+".kill";
       m_halt_path=folder+"\\"+m_account_key+".halt";
       m_policy_path=folder+"\\"+m_account_key+".policy";
-      // Broker free margin is genuinely account-wide. Every chart instance on
-      // this terminal host shares one short-lived admission register so two
-      // charts cannot both spend the same free margin before either fill is
-      // reflected in ACCOUNT_MARGIN_FREE. FILE_COMMON is per Windows user and
-      // host: it does not coordinate separate machines or VPS instances.
-      string account_folder="TickScalper\\AccountMargin";
-      m_admission_lock_path=account_folder+"\\"+BuildAccountKey()+".lock";
-      m_admission_data_path=account_folder+"\\"+BuildAccountKey()+".inflight";
+      m_baseline_path=folder+"\\"+m_account_key+".baseline";
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
       STR1_Reservation rows[];
@@ -3052,12 +3108,13 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      // Per-instance margin ceilings do not partition the broker's real
-      // account. Always check actual broker free margin, net of margin that
-      // other charts on this host admitted moments ago and that the broker
-      // may not yet reflect, as the final shared constraint.
-      if(!AdmitAccountFreeMargin(intent.intent_id,approved_margin,reason))
+      // Each chart checks the broker's latest free-margin figure independently.
+      // There is no cross-chart reservation or state synchronization.
+      double broker_free_margin=AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+      if(!MathIsValidNumber(broker_free_margin) || broker_free_margin<=0.0 ||
+         approved_margin>broker_free_margin)
         {
+         reason="BROKER_FREE_MARGIN_INSUFFICIENT_FOR_THIS_CHART";
          decision.reason_code=STR1_RISK_MARGIN_LIMIT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
