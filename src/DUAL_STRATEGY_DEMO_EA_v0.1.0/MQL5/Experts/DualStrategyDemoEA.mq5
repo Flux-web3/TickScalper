@@ -558,6 +558,10 @@ bool AcquireChartInstanceLease(string &reason)
       reason="CHART_INSTANCE_LEASE_ALREADY_HELD_BY_THIS_EXPERT";
       return false;
      }
+   // Create the per-chart storage folders before opening the lease or
+   // governor files. A fresh MT5 install may not have either directory yet.
+   FolderCreate("TickScalper",FILE_COMMON);
+   FolderCreate("TickScalper\\ChartInstances",FILE_COMMON);
    ResetLastError();
    // FILE_COMMON plus the default exclusive open semantics prevents the same
    // explicit instance ID being attached twice, including from another MT5
