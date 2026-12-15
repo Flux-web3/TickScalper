@@ -365,7 +365,8 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "void ManageStrategyPosition",
             "void ManageAllStrategyPositions",
         )
-        self.assertIn("HasRecentTickCallback((ulong)max_quote_age_seconds*(ulong)1000)", manager)
+        self.assertIn("HasRecentTickCallback((ulong)CfgMaxEntryQuoteAgeMs)", manager)
+        self.assertNotIn("HasRecentTickCallback((ulong)max_quote_age_seconds*(ulong)1000)", manager)
         self.assertIn("EXIT_WAITING_FOR_FRESH_QUOTE_", manager)
         self.assertIn("if(SymbolInfoTick(_Symbol,position_quote))", manager)
         self.assertIn("position_server_time=position_quote.time;", manager)
