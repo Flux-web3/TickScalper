@@ -395,6 +395,17 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("TimeCurrent()", close_adapter)
         self.assertNotIn("TimeTradeServer()", close_adapter)
         self.assertIn("age< -1", self.adapter)
+        for reason in (
+            "BROKER_QUOTE_CLOCK_UNAVAILABLE",
+            "CURRENT_QUOTE_TIMESTAMP_AHEAD_OF_BROKER_CLOCK",
+            "CURRENT_QUOTE_STALE",
+            "EXECUTION_SPREAD_UNAVAILABLE",
+            "EXECUTION_SPREAD_LIMIT",
+            "CURRENT_QUOTE_PRECEDES_SIGNAL_SOURCE",
+            "INTENT_SOURCE_QUOTE_TOO_OLD",
+        ):
+            self.assertIn(reason, self.adapter)
+        self.assertNotIn("EXECUTION_QUOTE_STALE_OR_POINT_INVALID", self.adapter)
         self.assertIn("quote_age< -1", self.governor)
         for reason in (
             "BROKER_QUOTE_CLOCK_UNAVAILABLE",
