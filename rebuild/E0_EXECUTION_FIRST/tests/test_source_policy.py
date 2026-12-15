@@ -102,6 +102,16 @@ class E0SourcePolicyTests(unittest.TestCase):
         self.assertRegex(MQL, r"input\s+int\s+InpStopLossPoints\s*=\s*0")
         self.assertIn("SERVER_STOP_DISTANCE_REQUIRED", MQL)
 
+    def test_strategy_tester_cannot_submit_demo_probe_orders(self):
+        self.assertIn("MQL_TESTER", MQL)
+        self.assertIn("STRATEGY_TESTER_NOT_ALLOWED", MQL)
+
+    def test_server_stop_rounding_never_tightens_requested_distance(self):
+        self.assertIn("SnapStopPrice", MQL)
+        self.assertIn("MathFloor(units+1e-10)", MQL)
+        self.assertIn("MathCeil(units-1e-10)", MQL)
+        self.assertIn("Round the stop away from entry", MQL)
+
     def test_spread_and_broker_fill_modes_are_checked(self):
         self.assertIn("SPREAD_LIMIT_OR_INVALID", MQL)
         self.assertIn("SYMBOL_FILLING_FOK", MQL)
