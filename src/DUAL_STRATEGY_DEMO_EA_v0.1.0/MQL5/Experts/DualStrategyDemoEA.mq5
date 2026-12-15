@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Tick-Driven Dual DEMO EA v1.1.4                      |
+//| TickScalper Tick-Driven Dual DEMO EA v1.1.5                      |
 //| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.114"
-#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.4."
+#property version   "1.115"
+#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.5."
 // Each chart owns its risk limits, daily PnL, ledger, policy and HALT.
 // Broker permissions and actual free margin remain genuinely account-wide.
 
@@ -3097,7 +3097,7 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
    // A timer can identify a time-based exit while this symbol has stopped
    // ticking. Defer the market close until this chart receives a fresh tick;
    // the broker-side protective stop remains in force meanwhile.
-   if(!HasRecentTickCallback((ulong)max_quote_age_seconds*(ulong)1000))
+   if(!HasRecentTickCallback((ulong)CfgMaxEntryQuoteAgeMs))
      {
       SetTradingStatusThrottled("EXIT_WAITING_FOR_FRESH_QUOTE_"+strategy_id,
                                 strategy_id+" exit trigger is pending; waiting for a fresh broker tick before submitting the close. The existing server-side SL remains in force.",
@@ -3565,7 +3565,7 @@ int OnInit(void)
    string protection_state=(g_policy_update_required || !g_instance_policy_ready ?
                               "POLICY_UPDATE_REQUIRED" :
                               (g_overall_loss_check_ready ? "READY" : "LOSS_CHECK_PENDING"));
-   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.4 INITIALISED state=%s run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s configured_new_trades=%s protection=%s",
+   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.5 INITIALISED state=%s run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s configured_new_trades=%s protection=%s",
                protection_state,CfgRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
                g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),
