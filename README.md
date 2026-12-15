@@ -4,7 +4,7 @@ MT5 tick-scalping research and controlled DEMO execution for EURUSD and XAUUSD.
 
 ## Current build
 
-The private independent-chart EA **v1.1.0** is in [PR #24](https://github.com/Flux-web3/TickScalper/pull/24), branch `feature/tickscalper-independent-chart-risk-2026-12-10`. The PR is **open, draft and unmerged**. Use only a build artifact whose `manifest.json` commit matches the PR head.
+The private independent-chart EA **v1.1.4** is in [PR #24](https://github.com/Flux-web3/TickScalper/pull/24), branch `feature/tickscalper-independent-chart-risk-2026-12-10`. The PR is **open, draft and unmerged**. Use only a build artifact whose `manifest.json` commit matches the PR head.
 
 - Tickmill-Demo, retail hedging only. Netting, LIVE and Strategy Tester are refused.
 - Every chart attachment is independent: its own strategies, 5% daily-loss limit (default), risk policy, magic numbers, ledger and HALT.
