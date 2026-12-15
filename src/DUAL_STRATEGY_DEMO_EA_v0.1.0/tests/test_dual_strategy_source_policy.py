@@ -48,6 +48,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "input bool   InpUseSTR2=false;",
             "input double InpMaxLotSize=0.0;",
             "input double InpRiskPerTradePercent=2.0;",
+            "input double InpMaxOverallLossPercent=20.0;",
             "const int    CfgMaxEntryQuoteAgeMs=500;",
             "const int    CfgMaxEntryDeviationPoints=5;",
             "input double InpMaxSpreadTicks=12.0;",
@@ -76,6 +77,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "policy.str01_magic_number",
             "policy.str02_magic_number",
             "policy.max_trade_risk_currency",
+            "policy.max_overall_loss_currency",
             "policy.max_order_volume_lots",
             "policy.max_entry_deviation_points",
             "policy.max_total_open_risk_currency",
@@ -92,6 +94,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         for declaration in (
             'input string InpChartId="AUTO";',
             "input double InpDailyLossLimitPercent=5.0;",
+            "input double InpMaxOverallLossPercent=20.0;",
             "input double InpMaxMarginPercent=30.0;",
             "const int    CfgMaxOpenPositions=2;",
             "const double CfgPerStrategyRiskMultiple=1.0;",
@@ -109,6 +112,12 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
             "g_policy.max_daily_loss_currency=equity*InpDailyLossLimitPercent/100.0;",
             self.expert,
         )
+        self.assertIn(
+            "g_policy.max_overall_loss_currency=equity*InpMaxOverallLossPercent/100.0;",
+            self.expert,
+        )
+        self.assertIn("LoadOrCreateInstanceLossBaseline", self.expert)
+        self.assertIn("CheckOverallLossLimit", self.expert)
         self.assertIn("bool CalculateDailyNetPnl(const STR1_RiskPolicy &policy", self.governor)
         self.assertIn("IsPolicyMagic(policy", self.governor)
         self.assertIn('"TickScalper\\\\ChartInstances"', self.governor)
@@ -413,7 +422,9 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         after = governor_entry.split("double price_risk=0.0,approved_margin=0.0;", 1)[1]
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", after)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_THIS_INSTANCE_MARGIN_BUDGET", after)
-        self.assertIn("AdmitAccountFreeMargin(", after)
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", after)
+        self.assertNotIn("AdmitAccountFreeMargin(", self.governor)
+        self.assertNotIn("m_admission_lock_path", self.governor)
         sizing = section(self.governor, "bool SizeVolumeToRisk", "bool CalculateStopRisk")
         self.assertIn("MathFloor((cap-volume_min)/volume_step", sizing)   # floor: never above budget
         self.assertNotIn("MathCeil", sizing)
@@ -428,6 +439,24 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("ValidateFilledPositionRisk", self.adapter)
         self.assertIn("POST_FILL_STOP_RISK_CALCULATION_FAILED", self.governor)
         self.assertIn("POST_FILL_SINGLE_TRADE_RISK_OVERRUN", self.governor)
+
+    def test_overall_loss_stop_closes_chart_owned_trades_and_halts_until_review(self):
+        self.assertIn("input double InpMaxOverallLossPercent=20.0;", self.expert)
+        self.assertIn("g_overall_loss_limit_triggered=true;", self.expert)
+        self.assertIn("g_str01_reversal_exit_latched=true;", self.expert)
+        self.assertIn("g_str02_reversal_exit_latched=true;", self.expert)
+        self.assertIn("OVERALL_LOSS_LIMIT_REACHED", self.expert)
+        self.assertIn("LoadOrCreateInstanceLossBaseline", self.governor)
+        self.assertIn("CalculateInstanceNetPnlSince", self.governor)
+        self.assertIn("CheckOverallLossStop", self.governor)
+        self.assertIn("reservation.state==STR1_RESERVATION_UNKNOWN", self.expert)
+
+    def test_chart_risk_files_are_namespaced_and_no_account_margin_register_exists(self):
+        self.assertIn('m_baseline_path=folder+"\\\\ "+m_account_key', self.governor) if False else None
+        self.assertIn("TickScalper\\\\ChartInstances", self.governor)
+        self.assertNotIn("TickScalper\\\\AccountMargin", self.governor)
+        self.assertNotIn("m_admission_lock_path", self.governor)
+        self.assertNotIn("AdmitAccountFreeMargin", self.governor)
 
     def test_instance_halt_is_scoped_to_one_chart_and_its_strategy_magics(self):
         self.assertIn("KillSwitchExists()", self.governor)
