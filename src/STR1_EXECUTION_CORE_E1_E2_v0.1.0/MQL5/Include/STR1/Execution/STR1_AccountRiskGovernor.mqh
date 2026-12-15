@@ -2007,6 +2007,170 @@ public:
       return ok;
      }
 
+   bool LoadOrCreateInstanceLossBaseline(const STR1_RiskPolicy &policy,
+                                         const bool reset_baseline,
+                                         datetime &baseline_time,string &reason)
+     {
+      reason="";
+      baseline_time=0;
+      if(!m_initialized || !m_is_instance_scoped ||
+         policy.instance_id!=m_instance_id ||
+         !MathIsValidNumber(policy.reference_equity) ||
+         policy.reference_equity<=0.0)
+        {
+         reason="INSTANCE_LOSS_BASELINE_POLICY_OR_GOVERNOR_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+
+      bool exists=FileIsExist(m_baseline_path,FILE_COMMON);
+      if(exists && !reset_baseline)
+        {
+         double saved_equity=0.0;
+         if(!ReadInstanceLossBaseline(saved_equity,baseline_time,reason))
+           {
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(MathAbs(saved_equity-policy.reference_equity)>0.0000001)
+           {
+            reason="INSTANCE_LOSS_BASELINE_EQUITY_MISMATCH_USE_RESET_STARTING_EQUITY";
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         EndTransaction(lock_handle,ledger_handle);
+         return true;
+        }
+
+      bool exposure=false;
+      if(HasActiveReservations(rows) ||
+         !InspectPolicyPositionsAndOrders(policy,exposure,reason) || exposure)
+        {
+         if(reason=="") reason="INSTANCE_LOSS_BASELINE_CREATE_OR_RESET_REQUIRES_NO_OWNED_POSITIONS_ORDERS_OR_RESERVATIONS";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0)
+        {
+         reason="INSTANCE_LOSS_BASELINE_SERVER_TIME_UNAVAILABLE";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      string line="TSLOSSBASE1|"+DoubleToString(policy.reference_equity,12)+"|"+
+                  StringFormat("%I64d",(long)now);
+      ResetLastError();
+      int handle=FileOpen(m_baseline_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle==INVALID_HANDLE)
+        {
+         reason="INSTANCE_LOSS_BASELINE_WRITE_OPEN_FAILED error="+(string)GetLastError();
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      ResetLastError();
+      uint written=FileWriteString(handle,line+"\r\n");
+      FileFlush(handle);
+      FileClose(handle);
+      if(written==0)
+        {
+         reason="INSTANCE_LOSS_BASELINE_WRITE_FAILED error="+(string)GetLastError();
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      double verify_equity=0.0;
+      datetime verify_time=0;
+      if(!ReadInstanceLossBaseline(verify_equity,verify_time,reason) ||
+         MathAbs(verify_equity-policy.reference_equity)>0.0000001 ||
+         verify_time!=now)
+        {
+         if(reason=="") reason="INSTANCE_LOSS_BASELINE_READBACK_MISMATCH";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      baseline_time=verify_time;
+      EndTransaction(lock_handle,ledger_handle);
+      return true;
+     }
+
+   bool GetInstanceNetPnlSince(const STR1_RiskPolicy &policy,
+                               const datetime baseline_time,
+                               double &net_pnl,string &reason)
+     {
+      net_pnl=0.0;
+      reason="";
+      if(!m_initialized || !m_is_instance_scoped ||
+         policy.instance_id!=m_instance_id || baseline_time<=0)
+        {
+         reason="INSTANCE_LIFETIME_PNL_POLICY_OR_GOVERNOR_INVALID";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      double baseline_equity=0.0;
+      datetime saved_time=0;
+      if(!ReadInstanceLossBaseline(baseline_equity,saved_time,reason) ||
+         saved_time!=baseline_time ||
+         MathAbs(baseline_equity-policy.reference_equity)>0.0000001)
+        {
+         if(reason=="") reason="INSTANCE_LIFETIME_PNL_BASELINE_BINDING_MISMATCH";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      bool ok=CalculateInstanceNetPnlSince(policy,baseline_time,net_pnl,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   bool CheckOverallLossStop(const STR1_RiskPolicy &policy,double &net_pnl,
+                             string &reason)
+     {
+      net_pnl=0.0;
+      reason="";
+      if(!MathIsValidNumber(policy.max_overall_loss_currency) ||
+         policy.max_overall_loss_currency<=0.0)
+        {
+         reason="OVERALL_LOSS_LIMIT_POLICY_INVALID";
+         return false;
+        }
+      double baseline_equity=0.0;
+      datetime baseline_time=0;
+      if(!ReadInstanceLossBaseline(baseline_equity,baseline_time,reason) ||
+         MathAbs(baseline_equity-policy.reference_equity)>0.0000001)
+        {
+         if(reason=="") reason="INSTANCE_LOSS_BASELINE_EQUITY_MISMATCH";
+         return false;
+        }
+      double net=0.0;
+      if(!GetInstanceNetPnlSince(policy,baseline_time,net,reason))
+         return false;
+      net_pnl=net;
+      if(net<=-policy.max_overall_loss_currency)
+        {
+         string halt_error="";
+         bool halted=EnableMasterKillSwitch("OVERALL_LOSS_LIMIT_REACHED",halt_error);
+         reason="OVERALL_LOSS_LIMIT_REACHED net="+DoubleToString(net,2)+
+                " limit=-"+DoubleToString(policy.max_overall_loss_currency,2)+
+                " persisted="+(halted?"YES":"NO")+" "+halt_error;
+         return false;
+        }
+      return true;
+     }
+
    bool CheckLegacySharedState(string &reason)
      {
       reason="";
