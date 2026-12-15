@@ -84,7 +84,8 @@ input double InpMaxLotSize=0.0;              // Largest lot per trade (0 = broke
 
 input group "2. Account protection (this chart only)"
 input double InpDailyLossLimitPercent=5.0;   // Daily loss limit, % of this chart's starting equity
-input double InpRiskPerTradePercent=2.0;     // Risk per trade, % of this chart's starting equity (max 2; lot is sized to it)
+input double InpRiskPerTradePercent=2.0;     // Default risk per trade; editable, lot is sized to this %
+input double InpMaxOverallLossPercent=20.0;  // Lifetime loss limit for this chart; closes its trades then HALTs
 input double InpMaxMarginPercent=30.0;       // Maximum margin this chart may use, % of starting equity
 input bool   InpCostsChecked=false;          // I have checked this symbol's commission and fees
 input double InpCostAllowancePerLot=6.0;     // Commission + fees per 1.00 lot, round turn (Tickmill Raw: 6 USD)
@@ -133,10 +134,6 @@ input ENUM_TS_MAINTENANCE_ACTION InpMaintenanceAction=TS_MAINT_NONE; // One-time
 // chart, so a chart can hold at most two positions; open-risk limits are
 // derived from the per-trade limit instead of being separately configured.
 const int    CfgMaxOpenPositions=2;
-// Owner hard cap (decision D12): no input or strategy may risk more than 2% of
-// this chart's starting equity on one trade. Also enforced in the governor
-// (STR1_MAX_TRADE_RISK_FRACTION) so a policy built any other way is refused.
-const double CfgMaxRiskPerTradePercent=2.0;
 const double CfgPerStrategyRiskMultiple=1.0; // x per-trade risk
 const double CfgTotalRiskMultiple=2.0;       // x per-trade risk (both strategies)
 // Execution and tick feed.
@@ -352,6 +349,12 @@ CSTR1AccountRiskGovernor g_governor;
 CSTR1AccountRiskGovernor g_legacy_governor;
 CSTR1ExecutionAdapter    g_adapter;
 STR1_RiskPolicy          g_policy;
+datetime                 g_overall_loss_baseline_time=0;
+ulong                    g_last_overall_loss_check_ms=0;
+double                   g_overall_loss_net_pnl=0.0;
+bool                     g_overall_loss_check_ready=false;
+bool                     g_overall_loss_limit_triggered=false;
+string                   g_overall_loss_check_error="";
 CTickBuffer              g_tick_buffer;
 CQuoteCursor             g_tick_cursor;
 CFeatureEngine           g_feature_engine;
@@ -635,6 +638,58 @@ void RefreshStatusRiskView(const bool force=false)
    g_status_halt_active=g_governor.IsHaltActive();
   }
 
+bool CheckOverallLossLimit(void)
+  {
+   if(!g_initialised || !g_instance_policy_ready)
+     {
+      g_overall_loss_check_ready=false;
+      return(false);
+     }
+   ulong now_ms=GetTickCount64();
+   if(g_last_overall_loss_check_ms>0 && now_ms>=g_last_overall_loss_check_ms &&
+      now_ms-g_last_overall_loss_check_ms<1000)
+      return(g_overall_loss_limit_triggered);
+   g_last_overall_loss_check_ms=now_ms;
+
+   double net_pnl=0.0;
+   string reason="";
+   if(!g_governor.CheckOverallLossStop(g_policy,net_pnl,reason))
+     {
+      if(StringFind(reason,"OVERALL_LOSS_LIMIT_REACHED")==0)
+        {
+         bool first_trigger=!g_overall_loss_limit_triggered;
+         g_overall_loss_limit_triggered=true;
+         g_overall_loss_check_ready=true;
+         g_overall_loss_net_pnl=net_pnl;
+         g_str01_reversal_exit_latched=true;
+         g_str01_reversal_exit_reason="OVERALL_LOSS_LIMIT_REACHED";
+         g_str02_reversal_exit_latched=true;
+         g_str02_reversal_exit_reason="OVERALL_LOSS_LIMIT_REACHED";
+         for(int k=0;k<ArraySize(g_slots);k++)
+           {
+            g_slots[k].reversal_latched=true;
+            g_slots[k].reversal_reason="OVERALL_LOSS_LIMIT_REACHED";
+           }
+         SetTradingStatus("OVERALL LOSS LIMIT REACHED. This chart's open trades are being closed, pending orders cancelled and new entries permanently halted until manual review.");
+         if(first_trigger)
+            PrintFormat("CHART OVERALL LOSS LIMIT REACHED: instance=%s net_pnl=%.2f %s limit=%.2f %s. Closing this chart's owned positions and cancelling its pending orders; HALT remains until manual review.",
+                        g_instance_id,net_pnl,g_currency,g_policy.max_overall_loss_currency,g_currency);
+         return(true);
+        }
+      g_overall_loss_check_ready=false;
+      g_overall_loss_check_error=reason;
+      SetTradingStatusThrottled("OVERALL_LOSS_CHECK_FAILED",
+                                "This chart's lifetime loss could not be verified ("+reason+"). New entries are blocked; existing trade protection remains active.",
+                                5000);
+      return(false);
+     }
+
+   g_overall_loss_check_ready=true;
+   g_overall_loss_check_error="";
+   g_overall_loss_net_pnl=net_pnl;
+   return(g_overall_loss_limit_triggered);
+  }
+
 bool DailyLossLimitReachedForStatus(void)
   {
    return(g_status_daily_net_valid && g_policy.max_daily_loss_currency>0.0 &&
@@ -670,6 +725,9 @@ void UpdateStatusPanel(void)
    panel+="Lot: sized to risk (max "+DoubleToString(g_policy.max_order_volume_lots,2)+")";
    panel+=" | Risk per trade: "+DoubleToString(InpRiskPerTradePercent,2)+"% ("+
           DoubleToString(g_policy.max_trade_risk_currency,2)+" "+g_currency+")\n";
+   panel+="Overall loss limit: "+DoubleToString(InpMaxOverallLossPercent,2)+"% ("+
+          DoubleToString(g_policy.max_overall_loss_currency,2)+" "+g_currency+")";
+   panel+=" | This chart net since start: "+DoubleToString(g_overall_loss_net_pnl,2)+" "+g_currency+"\n";
    panel+="Daily loss limit: "+DoubleToString(InpDailyLossLimitPercent,2)+"% ("+
           DoubleToString(g_policy.max_daily_loss_currency,2)+" "+g_currency+")";
    if(g_status_daily_net_valid)
@@ -695,7 +753,11 @@ void UpdateStatusPanel(void)
    panel+=" | Positions on this chart: "+(string)CountTickScalperPositions()+" of "+(string)CfgMaxOpenPositions;
    panel+=" | All account positions: "+(string)PositionsTotal();
    if(g_status_halt_active)
-      panel+="\nEMERGENCY STOP (HALT) IS ACTIVE ON THIS CHART - new trades blocked; existing trades keep their stop-loss.";
+      panel+="\nEMERGENCY STOP (HALT) IS ACTIVE ON THIS CHART - new entries blocked until manual review.";
+   if(g_overall_loss_limit_triggered)
+      panel+="\nOVERALL LOSS CAP HIT - this chart's trades are being closed; HALT is latched.";
+   if(!g_overall_loss_check_ready && g_overall_loss_check_error!="")
+      panel+="\nOVERALL LOSS CHECK NOT READY - new entries are blocked.";
    if(g_instance_lease_handle==INVALID_HANDLE)
       panel+="\nCHART ID LEASE: LOST";
    if(g_last_trading_status!="")
@@ -1101,7 +1163,9 @@ bool ValidInputs(string &reason)
       return(false);
      }
    if(!MathIsValidNumber(InpMaxLotSize) || InpMaxLotSize<0.0 ||
-      !MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0)
+      !MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0 ||
+      !MathIsValidNumber(InpMaxOverallLossPercent) ||
+      InpMaxOverallLossPercent<=0.0 || InpMaxOverallLossPercent>100.0)
      {
       reason="Risk per trade must be positive and the largest lot must be 0 (broker maximum) or positive.";
       return(false);
@@ -1119,9 +1183,9 @@ bool ValidInputs(string &reason)
       reason="Maximum margin must be greater than 0 and no more than 100 percent.";
       return(false);
      }
-   if(InpRiskPerTradePercent>CfgMaxRiskPerTradePercent+1e-9)
+   if(InpRiskPerTradePercent>InpMaxOverallLossPercent)
      {
-      reason="Risk per trade must be no more than 2 percent of this chart's starting equity (owner hard cap).";
+      reason="Risk per trade cannot exceed this chart's overall loss limit.";
       return(false);
      }
    if(InpRiskPerTradePercent>InpDailyLossLimitPercent)
@@ -1310,6 +1374,7 @@ void BuildRiskPolicy(const double reference_equity)
    g_policy.expected_account_mode=ACCOUNT_TRADE_MODE_DEMO;
    g_policy.master_enabled=InpAllowNewTrades;
    g_policy.max_trade_risk_currency=equity*InpRiskPerTradePercent/100.0;
+   g_policy.max_overall_loss_currency=equity*InpMaxOverallLossPercent/100.0;
    // Risk-based sizing (owner direction, decision D8): the governor sizes each
    // entry inside its locked admission step to the largest broker-step lot whose
    // stop risk + costs fits the per-trade/open-risk budget and whose margin fits.
@@ -2000,6 +2065,15 @@ void TryOpenStrategyTrade(const string strategy_id,const ulong magic,
                           ulong &last_entry_local_ms,
                           SPendingTradeConfirmation &pending)
   {
+   if(!g_overall_loss_check_ready)
+     {
+      SetTradingStatusThrottled("OVERALL_LOSS_CHECK_NOT_READY",
+                                "This chart's overall loss protection is not ready. New entries stay OFF until its trade history is verified.",
+                                5000);
+      return;
+     }
+   if(g_overall_loss_limit_triggered)
+      return;
    if(AnyReversalExitLatched())
      {
       SetTradingStatusThrottled("REVERSAL_EXIT_PENDING_"+_Symbol,
