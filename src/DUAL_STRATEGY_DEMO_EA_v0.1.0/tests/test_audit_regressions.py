@@ -204,12 +204,12 @@ class AuditRegressionTests(unittest.TestCase):
         self.assertIn("InpRiskPerTradePercent>InpDailyLossLimitPercent", valid)
         self.assertIn("InpMaxSpreadTicks>1000.0", valid)
         self.assertIn("InpMaxHoldSeconds<1 || InpMaxHoldSeconds>86400", valid)
-        self.assertIn("InpMaintenanceAction>TS_MAINT_LEGACY_CLEAR_HALT", valid)
+        self.assertIn("InpMaintenanceAction>TS_MAINT_LEGACY_AUDIT", valid)
 
     def test_maintenance_actions_are_a_single_enum_not_independent_checkboxes(self):
         for member in ("TS_MAINT_NONE=0", "TS_MAINT_APPLY_SETTINGS=1", "TS_MAINT_RESET_EQUITY=2",
                        "TS_MAINT_CLEAR_HALT=3", "TS_MAINT_RECONCILE_UNCONFIRMED=4",
-                       "TS_MAINT_LEGACY_RECONCILE=5", "TS_MAINT_LEGACY_CLEAR_HALT=6"):
+                       "TS_MAINT_LEGACY_RECONCILE=5", "TS_MAINT_LEGACY_CLEAR_HALT=6",\n                       "TS_MAINT_LEGACY_AUDIT=7"):
             self.assertIn(member, self.expert)
         self.assertIsNone(re.search(r"^input bool\s+Inp(Apply|Reset|Clear|Reconcile)", self.expert, re.M))
 
