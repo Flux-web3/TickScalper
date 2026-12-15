@@ -396,6 +396,17 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("TimeTradeServer()", close_adapter)
         self.assertIn("age< -1", self.adapter)
         self.assertIn("quote_age< -1", self.governor)
+        for reason in (
+            "BROKER_QUOTE_CLOCK_UNAVAILABLE",
+            "CURRENT_QUOTE_TIMESTAMP_AHEAD_OF_BROKER_CLOCK",
+            "CURRENT_QUOTE_STALE",
+            "CURRENT_QUOTE_SPREAD_UNAVAILABLE",
+            "CURRENT_SPREAD_LIMIT",
+            "CURRENT_QUOTE_PRECEDES_SIGNAL_SOURCE",
+            "SIGNAL_SOURCE_QUOTE_TOO_OLD",
+        ):
+            self.assertIn(reason, self.governor)
+        self.assertNotIn("STALE_QUOTE_OR_SPREAD_LIMIT", self.governor)
         daily_pnl = section(
             self.governor,
             "bool CalculateDailyNetPnl",
