@@ -17,6 +17,9 @@ class E0SourcePolicyTests(unittest.TestCase):
     def test_manual_trading_defaults_off(self):
         self.assertRegex(MQL, r"input\s+bool\s+InpEnableManualDemoOrders\s*=\s*false")
 
+    def test_metaeditor_version_uses_market_compatible_format(self):
+        self.assertRegex(MQL, r'#property\s+version\s+"\d{1,3}\.\d{3}"')
+
     def test_expected_broker_server_and_symbol_are_required(self):
         for token in ("InpExpectedCompany", "InpExpectedServer", "InpExpectedSymbol"):
             self.assertIn(token, MQL)
@@ -121,7 +124,8 @@ class E0SourcePolicyTests(unittest.TestCase):
         exit_scan = reconcile[reconcile.index(marker):]
         self.assertIn("DEAL_POSITION_ID", exit_scan)
         self.assertIn("DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY", exit_scan)
-        self.assertNotIn("DEAL_MAGIC", exit_scan)
+        executable_exit_scan = re.sub(r"//.*", "", exit_scan)
+        self.assertNotIn("DEAL_MAGIC", executable_exit_scan)
 
     def test_request_time_is_persisted_and_used_after_restart(self):
         self.assertIn("g_time_key", MQL)
