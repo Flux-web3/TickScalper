@@ -24,6 +24,7 @@ EXPECTED_INPUTS = [
     ("double", "InpMaxLotSize", "0.0"),
     ("double", "InpDailyLossLimitPercent", "5.0"),
     ("double", "InpRiskPerTradePercent", "2.0"),
+    ("double", "InpMaxOverallLossPercent", "20.0"),
     ("double", "InpMaxMarginPercent", "30.0"),
     ("bool", "InpCostsChecked", "false"),
     ("double", "InpCostAllowancePerLot", "6.0"),
@@ -112,23 +113,25 @@ class AuditRegressionTests(unittest.TestCase):
         self.assertIn("CHART_ID_ALREADY_IN_USE_OR_LEASE_UNAVAILABLE", lease)
         self.assertIn("FILE_COMMON", lease)
 
-    # --- Defect 3: cross-chart free-margin race ---
-    def test_account_free_margin_admission_counts_recent_in_flight_reservations(self):
-        self.assertIn("#define STR1_INFLIGHT_MARGIN_WINDOW_SECONDS 15", self.governor)
-        admit = section(self.governor, "bool AdmitAccountFreeMargin", "public:")
-        self.assertIn("TickScalper\\\\AccountMargin", self.governor)
-        self.assertIn("FILE_COMMON", admit)
-        self.assertIn("ACCOUNT_MARGIN_FREE", admit)
-        self.assertIn("inflight", admit)
-        self.assertIn("BROKER_ACCOUNT_FREE_MARGIN_INSUFFICIENT", admit)
-        evaluate = section(self.governor, "bool EvaluateAndReserve", "bool ValidateSubmittedIntent")
-        self.assertIn("AdmitAccountFreeMargin(intent.intent_id,approved_margin,reason)", evaluate)
+    # --- Defect 3: chart-local risk; no cross-chart reservation sync ---
+    def test_each_chart_checks_broker_free_margin_without_shared_reservations(self):
+        self.assertNotIn("STR1_INFLIGHT_MARGIN_WINDOW_SECONDS", self.governor)
+        self.assertNotIn("AdmitAccountFreeMargin", self.governor)
+        self.assertNotIn("m_admission_lock_path", self.governor)
+        self.assertNotIn("m_admission_data_path", self.governor)
+        self.assertNotIn("TickScalper\\\\AccountMargin", self.governor)
+        self.assertIn("TickScalper\\\\ChartInstances", self.governor)
+        evaluate = section(self.governor, "bool EvaluateAndReserve", "bool MarkSubmitted")
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", evaluate)
+        self.assertIn("BROKER_FREE_MARGIN_INSUFFICIENT_FOR_THIS_CHART", evaluate)
         self.assertIn("STR1_RISK_MARGIN_LIMIT", evaluate)
 
-    def test_margin_admission_fails_closed_on_lock_or_io_failure(self):
-        admit = section(self.governor, "bool AdmitAccountFreeMargin", "public:")
-        self.assertIn("INVALID_HANDLE", admit)
-        self.assertGreaterEqual(admit.count("return false"), 3)
+    def test_chart_local_margin_checks_fail_closed_on_invalid_broker_data(self):
+        evaluate = section(self.governor, "bool EvaluateAndReserve", "bool MarkSubmitted")
+        self.assertIn("MathIsValidNumber(broker_free_margin)", evaluate)
+        self.assertIn("broker_free_margin<=0.0", evaluate)
+        self.assertIn("approved_margin>broker_free_margin", evaluate)
+        self.assertIn("BeginTransaction(lock_handle,ledger_handle,reason)", evaluate)
 
     # --- Defect 4: IOC partial fill reported as DONE with lower volume ---
     def test_done_with_lower_volume_is_treated_as_partial_for_entry_and_close(self):
