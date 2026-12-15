@@ -93,7 +93,7 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
     def test_daily_loss_and_risk_limits_are_independent_per_chart(self):
         for declaration in (
             'input string InpChartId="AUTO";',
-            "input double InpDailyLossLimitPercent=5.0;",
+            "input double InpDailyLossLimitPercent=10.0;",
             "input double InpMaxOverallLossPercent=20.0;",
             "input double InpMaxMarginPercent=30.0;",
             "const int    CfgMaxOpenPositions=2;",

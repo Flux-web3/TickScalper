@@ -1,10 +1,10 @@
 //+------------------------------------------------------------------+
-//| TickScalper Tick-Driven Dual DEMO EA v1.1.1                      |
+//| TickScalper Tick-Driven Dual DEMO EA v1.1.2                      |
 //| STR-01 + STR-02 tick scalping; Tickmill DEMO / hedging only      |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.111"
-#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.1."
+#property version   "1.112"
+#property description "Independent chart-instance Tickmill DEMO EA for STR-01/STR-02; owner-test revision 1.1.2."
 // Each chart owns its risk limits, daily PnL, ledger, policy and HALT.
 // Broker permissions and actual free margin remain genuinely account-wide.
 
@@ -65,7 +65,7 @@ input bool   InpAllowNewTrades=false;        // Allow NEW trades on this chart (
 input double InpMaxLotSize=0.0;              // Largest lot per trade (0 = broker maximum); the lot is sized to the risk %
 
 input group "2. Account protection (this chart only)"
-input double InpDailyLossLimitPercent=5.0;   // Daily loss limit, % of this chart's starting equity
+input double InpDailyLossLimitPercent=10.0;   // Daily loss limit, % of this chart's starting equity
 input double InpRiskPerTradePercent=2.0;     // Default risk per trade; editable, lot is sized to this %
 input double InpMaxOverallLossPercent=20.0;  // Lifetime loss limit for this chart; closes its trades then HALTs
 input double InpMaxMarginPercent=30.0;       // Maximum margin this chart may use, % of starting equity
@@ -120,7 +120,7 @@ const int    CfgCursorGroupLimit=10000;
 const int    CfgUnconfirmedSubmissionGraceSeconds=60;
 const int    CfgMaxTickCopyCapacity=100000;
 const int    CfgStatusPnlRefreshSeconds=5;
-const string CfgRunId="OWNER_DEMO_TEST_05";
+const string CfgRunId="OWNER_DEMO_TEST_06";
 // STR1 tick impulse.
 const int    CfgSTR01LookbackChanges=12;
 const double CfgSTR01MinDisplacementTicks=4.0;
@@ -1124,22 +1124,22 @@ bool ValidInputs(string &reason)
    if(!MathIsValidNumber(InpMaxLotSize) || InpMaxLotSize<0.0 ||
       !MathIsValidNumber(InpRiskPerTradePercent) || InpRiskPerTradePercent<=0.0 ||
       !MathIsValidNumber(InpMaxOverallLossPercent) ||
-      InpMaxOverallLossPercent<=0.0 || InpMaxOverallLossPercent>100.0)
+      InpMaxOverallLossPercent<=0.0 || InpMaxOverallLossPercent>20.0)
      {
-      reason="Risk per trade must be positive and the largest lot must be 0 (broker maximum) or positive.";
+      reason="Risk per trade must be positive; lifetime loss limit must be greater than 0 and no more than 20 percent. Largest lot must be 0 (broker maximum) or positive.";
       return(false);
      }
    if(!MathIsValidNumber(InpCostAllowancePerLot) || InpCostAllowancePerLot<0.0 ||
       !MathIsValidNumber(InpDailyLossLimitPercent) ||
-      InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>100.0)
+      InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>10.0)
      {
-      reason="This chart's cost reserve or daily loss limit is invalid. Daily loss must be greater than 0 and no more than 100 percent.";
+      reason="This chart's cost reserve or daily loss limit is invalid. Daily loss must be greater than 0 and no more than 10 percent.";
       return(false);
      }
    if(!MathIsValidNumber(InpMaxMarginPercent) || InpMaxMarginPercent<=0.0 ||
-      InpMaxMarginPercent>100.0)
+      InpMaxMarginPercent>30.0)
      {
-      reason="Maximum margin must be greater than 0 and no more than 100 percent.";
+      reason="Maximum margin must be greater than 0 and no more than 30 percent.";
       return(false);
      }
    if(InpRiskPerTradePercent>InpMaxOverallLossPercent)
@@ -3547,7 +3547,7 @@ int OnInit(void)
    ReconcileStr16Orphans();
    RefreshStatusRiskView(true);
    UpdateStatusPanel();
-   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.1 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
+   PrintFormat("TICKSCALPER INDEPENDENT CHART EA v1.1.2 READY run=%s instance=%s symbol=%s STR01_magic=%I64u STR02_magic=%I64u company=%s server=%s login=%I64d mode=DEMO margin_mode=HEDGING STR01=%s STR02=%s chart_entries=%s",
                CfgRunId,g_instance_id,_Symbol,g_str01_magic_number,g_str02_magic_number,
                g_company,g_server,AccountInfoInteger(ACCOUNT_LOGIN),
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),

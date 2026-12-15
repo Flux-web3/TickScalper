@@ -22,7 +22,7 @@ FEATURES = REPO / "src" / "STR1_INTEGRATED_DEMO_EA_v0.1.0" / "MQL5" / "Include" 
 EXPECTED_INPUTS = [
     ("bool", "InpAllowNewTrades", "false"),
     ("double", "InpMaxLotSize", "0.0"),
-    ("double", "InpDailyLossLimitPercent", "5.0"),
+    ("double", "InpDailyLossLimitPercent", "10.0"),
     ("double", "InpRiskPerTradePercent", "2.0"),
     ("double", "InpMaxOverallLossPercent", "20.0"),
     ("double", "InpMaxMarginPercent", "30.0"),
@@ -191,7 +191,9 @@ class AuditRegressionTests(unittest.TestCase):
 
     def test_input_validation_bounds(self):
         valid = section(self.expert, "bool ValidInputs", "void BuildRiskPolicy")
-        self.assertIn("InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>100.0", valid)
+        self.assertIn("InpDailyLossLimitPercent<=0.0 || InpDailyLossLimitPercent>10.0", valid)
+        self.assertIn("InpMaxOverallLossPercent<=0.0 || InpMaxOverallLossPercent>20.0", valid)
+        self.assertIn("InpMaxMarginPercent>30.0", valid)
         self.assertIn("InpRiskPerTradePercent>InpDailyLossLimitPercent", valid)
         self.assertIn("InpMaxSpreadTicks>1000.0", valid)
         self.assertIn("InpMaxHoldSeconds<1 || InpMaxHoldSeconds>86400", valid)
