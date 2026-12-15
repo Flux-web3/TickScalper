@@ -395,7 +395,9 @@ The observer calculated quote age using `TimeTradeServer() - tick.time`. Both sy
 **What remains unproven.**
 - The observation did not reproduce the earlier `CopyTicksRange` failure; a 14-minute capture does not prove it cannot recur.
 - EURUSD reported zero-point spread in many samples. That requires separate broker/specification verification; no spread ceiling was changed.
-- No native MetaEditor build, full Python regression suite or additional Tickmill-Demo execution has been completed for this correction. Source-level checks are not a substitute for those gates.
-- This correction is not evidence of strategy profitability or authorisation for LIVE trading.
+- No Tickmill-Demo runtime execution, order fill, slippage, commission, pending-order or chart-isolation test has been performed for v1.1.5.
+- The observation and successful build do not establish strategy profitability or authorise LIVE trading.
 
-**Status:** source changes committed on PR #24 at head `0146296752f2f5b1253177028b038f96eae2ebd5`; PR remains Draft, open and unmerged. A manual source-level audit passed 30/30 invariants, including quote-clock selection, preserved limits, chart-local timer guards, diagnostic separation, unchanged risk inputs and MQL delimiter balance. This is not a Python unittest pass or a MetaEditor compile. Native compilation, full regression execution and a controlled DEMO retest remain required before installing this revision.
+**Code verification superseding the initial D16 status (15 Dec 2026).** The corrected EA was versioned as v1.1.5. The full regression workflow passed 250 Python unit tests across five suites: E1/E2 (72), STR-01 candidate (10), integrated DEMO EA (46), dual-strategy EA (117), and offline licence issuer (5). Windows CryptoAPI RSA interoperability passed. The official MetaEditor build completed all seven compile targets with 0 errors and 0 warnings. The exact source commit, compiler version, compile-results, EX5 SHA-256, manifest and package are recorded in the successful native-build workflow artifact. A further 30/30 manual source-level release invariants passed, including unchanged owner risk inputs and risk ceilings, exact configured quote-age gates, MQL delimiter balance and artifact/file hash integrity.
+
+**Runtime status:** ready for controlled owner testing on Tickmill-Demo only. Do not infer runtime safety, real execution quality or profitability from source tests and compilation. The PR remains Draft, open and unmerged; no LIVE release is approved.
