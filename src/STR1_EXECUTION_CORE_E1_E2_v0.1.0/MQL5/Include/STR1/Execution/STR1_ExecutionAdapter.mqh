@@ -904,15 +904,6 @@ public:
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          return false;
         }
-      datetime quote_reference_time=TimeCurrent();
-      long quote_age=(long)quote_reference_time-(long)tick.time;
-      if(quote_reference_time<=0 || quote_age< -1 ||
-         quote_age>max_quote_age_seconds)
-        {
-         reason="CLOSE_QUOTE_INVALID_OR_STALE";
-         report.state=STR1_EXEC_MANUAL_INTERVENTION;
-         return false;
-        }
       ulong close_position_identifier=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
       if(close_position_identifier==0)
         {
