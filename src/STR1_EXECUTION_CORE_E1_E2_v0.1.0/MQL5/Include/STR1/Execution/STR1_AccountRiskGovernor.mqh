@@ -3271,15 +3271,25 @@ public:
       datetime quote_reference_time=TimeCurrent();
       long quote_age=(long)quote_reference_time-(long)tick.time;
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      if(quote_reference_time<=0 || quote_age< -1 ||
-         quote_age>intent.max_quote_age_seconds ||
-         !MathIsValidNumber(point) || point<=0.0 ||
-         !MathIsValidNumber((tick.ask-tick.bid)/point) ||
-         (tick.ask-tick.bid)/point>(double)intent.max_spread_points ||
-         tick.time_msc<intent.source_quote_time_msc ||
-         tick.time_msc-intent.source_quote_time_msc>(long)intent.max_quote_age_seconds*1000)
+      string market_data_reason="";
+      if(quote_reference_time<=0)
+         market_data_reason="BROKER_QUOTE_CLOCK_UNAVAILABLE";
+      else if(quote_age< -1)
+         market_data_reason="CURRENT_QUOTE_TIMESTAMP_AHEAD_OF_BROKER_CLOCK";
+      else if(quote_age>intent.max_quote_age_seconds)
+         market_data_reason="CURRENT_QUOTE_STALE";
+      else if(!MathIsValidNumber(point) || point<=0.0 ||
+              !MathIsValidNumber((tick.ask-tick.bid)/point))
+         market_data_reason="CURRENT_QUOTE_SPREAD_UNAVAILABLE";
+      else if((tick.ask-tick.bid)/point>(double)intent.max_spread_points)
+         market_data_reason="CURRENT_SPREAD_LIMIT";
+      else if(tick.time_msc<intent.source_quote_time_msc)
+         market_data_reason="CURRENT_QUOTE_PRECEDES_SIGNAL_SOURCE";
+      else if(tick.time_msc-intent.source_quote_time_msc>(long)intent.max_quote_age_seconds*1000)
+         market_data_reason="SIGNAL_SOURCE_QUOTE_TOO_OLD";
+      if(market_data_reason!="")
         {
-         reason="STALE_QUOTE_OR_SPREAD_LIMIT";
+         reason=market_data_reason;
          decision.reason_code=STR1_RISK_MARKET_DATA_INVALID;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
