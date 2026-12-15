@@ -2947,7 +2947,15 @@ public:
          decision.reason=reason;
          return false;
         }
-      if(!IsValidIntent(intent,reason))
+      double instance_net_pnl=0.0;
+       if(!CheckOverallLossStop(policy,instance_net_pnl,reason))
+         {
+          decision.reason_code=(StringFind(reason,"OVERALL_LOSS_LIMIT_REACHED")>=0 ?
+                                STR1_RISK_KILL_SWITCH : STR1_RISK_BROKER_CALCULATION_FAILED);
+          decision.reason=reason;
+          return false;
+         }
+       if(!IsValidIntent(intent,reason))
         {
          decision.reason_code=STR1_RISK_INVALID_INTENT;
          decision.reason=reason;
@@ -3941,7 +3949,10 @@ public:
          if(reason=="") reason="CURRENT_ACCOUNT_POLICY_OR_MASTER_ENABLE_MISMATCH";
          return false;
         }
-      if(intent.expires_at<=TimeTradeServer())
+      double instance_net_pnl=0.0;
+       if(!CheckOverallLossStop(policy,instance_net_pnl,reason))
+          return false;
+       if(intent.expires_at<=TimeTradeServer())
         {
          reason="TRADE_INTENT_EXPIRED_BEFORE_SUBMISSION";
          return false;
