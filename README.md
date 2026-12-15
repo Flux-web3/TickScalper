@@ -1,76 +1,85 @@
-# TickScalper — STR-01 Observer
+# TickScalper
 
-**Current project status:** v0.3.0 Exness evidence archived; v0.4.0 source snapshot is historical and was never run; active development is the v0.4.1 Tickmill DEMO successor (draft-only, not compiled)  
-**Repository visibility:** Private  
-**Instrument:** EURUSD family (current test symbol EURUSDm)  
-**Active broker scope:** Tickmill MT5 DEMO only for v0.4.1; Exness v0.3.0 is historical evidence only  
-**Program mode:** read-only observer
+**Private repository · MetaTrader 5 / MQL5 · EURUSD + XAUUSD**
 
-## What this repository contains
+TickScalper is being developed as a tick-driven MT5 scalping Expert Advisor. The intended product is trade-capable, but the current STR-01 implementation is a research candidate and is not connected to broker execution.
 
-This repository preserves the STR-01 MT5 tick-data observer source, immutable release snapshots, owner-side evidence and engineering audits. The observer records quote, callback, polling, feature and run telemetry for market-data research.
+## Current verified state — 20 November 2026
 
-STR-01 is **not a trading bot or an automated trading strategy**. It must not place, modify or close orders or manage positions. Keep the MT5 Algo Trading toolbar switch OFF and the EA's “Allow Algo Trading” permission unchecked during every observer test.
+### Delivery stack
 
-## Current decision — 15 November 2026
+| Track | PR | State |
+|---|---|---|
+| v0.4.1 read-only observer predecessor | [#7](https://github.com/Flux-web3/TickScalper/pull/7) | Open / draft / unmerged |
+| v0.4.2 read-only observer | [#8](https://github.com/Flux-web3/TickScalper/pull/8) | Open / draft / unmerged |
+| Historical Strategy Tester coverage | [#9](https://github.com/Flux-web3/TickScalper/pull/9) | Open / draft / unmerged; parallel workstream |
+| E0 one-shot DEMO execution harness | [#10](https://github.com/Flux-web3/TickScalper/pull/10) | Open / ready for review / unmerged |
+| E1/E2 execution and account-risk core | [#13](https://github.com/Flux-web3/TickScalper/pull/13) | Open / ready for review / unmerged |
+| E0/E1 safety hardening | [#14](https://github.com/Flux-web3/TickScalper/pull/14) | Open / ready for review / unmerged |
+| STR-01 tick-momentum candidate | [#15](https://github.com/Flux-web3/TickScalper/pull/15) | Open / draft / unmerged |
 
-**v0.3.0 remains an internal, immutable historical evidence baseline. Do not distribute it to the community.** Its completed Exness DEMO Runs A/B/C are not Tickmill calibration and are not modified by this pivot.
+The execution stack is layered: PR #10 is based on the v0.4.2 branch from PR #8; PR #13 builds on #10; PR #14 builds on #13; PR #15 builds on #14. PR #9 is a separate historical-data workstream based on v0.4.2. **No listed PR is merged into `main`.** A stacked PR is not independently releasable.
 
-**Corrected v0.4.0 history:** the owner confirms STR-01 v0.4.0 was never run on Exness DEMO. No v0.4.0 Exness runtime capture, session or exporter output exists. The merged v0.4.0 source on `feature/str01-v0.4.0` is preserved as an unrun historical source snapshot, not an Exness test result. Its old Exness runtime plan is superseded.
+**Documentation/evidence review PRs:** [#16 — repository docs and 20 Nov owner evidence](https://github.com/Flux-web3/TickScalper/pull/16) is a draft against `main`; [#17 — implementation-stack documentation](https://github.com/Flux-web3/TickScalper/pull/17) is a draft stacked on the STR-01 candidate branch. Both are documentation/evidence-only, open and unmerged.
 
-**Active development target:** STR-01 v0.4.1 Tickmill DEMO successor on [draft PR #7](https://github.com/Flux-web3/TickScalper/pull/7), branch [`feature/str01-v0.4.1-tickmill-demo`](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo), with dedicated source tree `src/STR1_v0.4.1/MQL5/`. Build ID: `STR1_OBSERVER_0.4.1_TICKMILL_DEMO`. It is a read-only source candidate. Static review is complete, but MetaEditor compile, native MT5 test execution and Tickmill DEMO runtime/reconciliation have **not** been performed. It has no EX5 binary or release approval.
+### Latest native build
 
-| Gate | v0.3.0 outcome |
-|---|---|
-| Evidence receipt — Tasks 1–5 plus Run C | Complete |
-| MetaEditor compile results | 0 errors / 0 warnings for EA, exporter and native-test script; explicit MetaEditor About build still unverified |
-| MT5 native tests | 43 passed / 0 failed |
-| Run A history reconciliation | PASS — 665/665 exact rows |
-| Run B history reconciliation | Three additional history records absent from live capture; likely reconnect/backfill gap |
-| Run C history reconciliation | PASS — 1,311/1,311 exact rows |
-| Tick flag/value consistency | Not certified — 86 records across Runs A/B/C require explicit quality handling |
-| Binary provenance | EX5 files received; SHA-256 and exact runtime source/binary mapping remain open |
-| v0.3.0 community pilot | **NO-GO** |
-| v0.4.0 community pilot | Not authorised; only after internal release gates pass |
+- Current candidate PR head: `d4176acf218d95c0549cdea80773ac400af3e6e8`.
+- [GitHub Actions run 44665949406](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406) succeeded against that PR head.
+- MetaEditor / terminal build in CI: **5.0.0.6327**.
+- Source-policy tests: **75/75 E1/E2 + 9/9 STR-01 candidate** passed.
+- E0 harness, E1/E2 no-trade probe and STR-01 candidate synthetic probe: **0 errors / 0 warnings** for all three compile targets.
+- [Artifact 14597014438](https://github.com/Flux-web3/TickScalper/actions/runs/44665949406/artifacts/14597014438); downloaded ZIP SHA-256: `d3796846929a90bbba275e9d7ba7623a77fd7f61eb8eda25ae6cd946ffb958a6`.
+- Manifest provenance: PR head `d4176acf…`; manifest source commit (the PR merge-context tree) `6f8263e333c6b5c658b6afe08287dd677c7f6b55`. All **15/15** manifest hashes and byte counts were recomputed and matched.
+- Candidate probe EX5 SHA-256: `712F84FA4E4E98DD2047C914B466FF38B407AAAD7A57C8538C2D331EFB4E14FA`.
 
-See the [final v0.3.0 reconciliation](evidence/project-owner/runtime-smoke-test/STR1_v0.3.0/FINAL_RECONCILIATION_AND_NEXT_ITERATION_2026-11-13.md), [Tickmill successor specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/V0.4.1_TICKMILL_DEMO_OBSERVER_SPEC_2026-11-15.md), [STR-01 strategy specification](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/STR01_STRATEGY_SPECIFICATION_v0.1.0.md) and [current testing protocol](https://github.com/Flux-web3/TickScalper/blob/feature/str01-v0.4.1-tickmill-demo/docs/TESTING_PROTOCOL.md).
+Compile and source-policy evidence do not constitute owner-terminal probe execution, broker order acceptance or strategy-performance evidence.
 
-## Key findings that drive v0.4.0
+### Owner E0 submission — 20 November
 
-- Run B's later historical export contains three distinct quote records absent from the live raw CSV shortly after two logged terminal disconnect/reconnect events. The collector marked cursor-only polls CLEAN and did not explicitly backfill after reconnect.
-- After restoring those Run B intermediate ticks, 52 records across Runs A and B remain with the documented BID-change flag set while Bid is unchanged from the prior history record. Run C adds 34 similar cases. Its 1,311 raw rows match its range export exactly.
-- These findings are evidence of collector/history and flag/value handling gaps; they do not establish deliberate broker withholding or prove feed corruption. Preserve all original tick fields and investigate without altering historical files.
+The submission in [the E0 evidence folder](evidence/project-owner/TICKSCALPER%20DEMO%20PREFLIGHT/runtime-execution-e0/) records separate EURUSD and XAUUSD attachments on Tickmill-Demo:
 
-## Repository map
+- Both instances printed `READY_UNARMED`; identity records show Tickmill Ltd / Tickmill-Demo / DEMO and the expected symbol.
+- Both summaries report `NOT_ARMED_NO_TRADE`, `arm_execution=false`, one readiness event and zero order, deal or position tickets.
+- This **passes the unarmed identity/attachment preflight only**. Negative tests, paired BUY/SELL order lifecycle, position-history reconciliation and E1/E2 terminal runtime remain open.
+- The owner run does not contain the attached EX5 SHA-256 or source commit; the exact binary-to-CI-artifact mapping is **unverified**.
+- The terminal Journal contains an earlier Tickmill-Live connection before switching to Tickmill-Demo. The EA readiness/identity records occur after the DEMO login; do not call the entire Journal a DEMO-only session.
+- The settings file was named as EURUSD but its contents identify XAUUSD / PRE-XAUUSD-01. The corrected copy is `pre-xauusd-01.set`; no EURUSD `.set` was supplied.
+- Account identifiers, IP addresses and local paths were redacted from the shared Journal. The unredacted terminal screenshot was excluded.
 
-- `docs/` — v0.3.0 archived evidence protocol and historical v0.4.0 source-scope note; active v0.4.1 strategy/observer specifications are in draft PR #7.
-- Original v0.4.0 source is retained as an unrun historical snapshot on `feature/str01-v0.4.0`; active Tickmill successor is on `feature/str01-v0.4.1-tickmill-demo`.
-- `releases/` — immutable release packages, source snapshots, compiled outputs (when available) and manifests.
-- `evidence/project-owner/` — owner-side compile, test, log and runtime evidence.
-- `evidence/<TESTER-ID>/<RUN-ID>/` — tester-owned original files for a single capture.
-- `evidence/_TEMPLATE/` — session metadata template.
-- `audit/` — validation, reconciliation and review findings.
+## Strategy and execution boundaries
 
-Start with:
-1. [Current testing protocol](docs/TESTING_PROTOCOL.md)
-2. [Tickmill DEMO successor and strategy specifications](https://github.com/Flux-web3/TickScalper/tree/feature/str01-v0.4.1-tickmill-demo/docs)
-3. [How to upload evidence](docs/GITHUB_WORKFLOW.md)
-4. [Security rules](SECURITY.md)
+- **Observer:** v0.4.2 is read-only market-data collection; it is not the execution EA.
+- **E0:** one-shot, DEMO-only mechanical harness; it contains no alpha strategy.
+- **STR-01 candidate:** returns fail-closed BUY/SELL/FLAT research outcomes; it does not create a TradeIntent or call broker APIs.
+- **E2:** independent account-level risk admission and reservation.
+- **E1:** broker request, fill, protection, reconciliation and close lifecycle.
 
-## Canonical project instructions
+A later integrated DEMO EA must connect STR-01 to E2/E1 through typed contracts. The candidate's compile probe does not implement that integration.
 
-- [Notion — STR-01 MT5 Setup & First Validation](https://app.notion.com/p/4131ae148ede81ed87e5de61fc5811cd)
-- [Notion — STR-01 Stage 1 Data Reality Gate & v0.3 Observer Specification](https://app.notion.com/p/4141ae148ede818fab36d009d3f48c71)
+## Next acceptance sequence
 
-The Notion pages govern tester procedures and acceptance criteria. The repository preserves versioned files and evidence. When they conflict, stop and reconcile the documents rather than silently choosing one.
+1. Run `Candidate/STR1_StrategyCandidate_CompileProbe.ex5` from artifact 14597014438 inside the owner's MT5 terminal. Capture the complete Experts output; require `failed=0` and `STR-01 CANDIDATE TESTS: ALL PASSED`. It is synthetic-only and sends no orders.
+2. Replay separate Tickmill DEMO EURUSD and XAUUSD captures through STR-01; preserve profile identity and review tick flags per profile.
+3. Calibrate per-instrument parameters with chronological/out-of-sample evaluation, executable Bid/Ask costs, expected net edge and protective-stop/exit rules.
+4. Complete E0 negative preflight and supervised paired DEMO BUY/SELL lifecycle; complete E1/E2 terminal ledger, restart, concurrency, risk and HALT tests.
+5. Only after those gates, build and owner-validate an integrated continuous DEMO EA. A community 48-hour experiment requires a separate approved build, runbook, strict risk limits and explicit owner release approval.
 
-## Safety and privacy
+## Release and safety rules
 
-- Active v0.4.1 testing is Tickmill MT5 DEMO only; exact `ACCOUNT_COMPANY`, `ACCOUNT_SERVER` and EURUSD symbol suffix must be pinned from the terminal.
-- Do not run the original v0.4.0 Exness-only source; it is unrun historical lineage, not the active observer.
-- Keep MT5 Algo Trading OFF and “Allow Algo Trading” unchecked.
-- Do not place manual trades during observer testing.
-- Never upload passwords, investor passwords, account numbers, identity documents, email addresses or private account credentials.
-- Redact account login identifiers from screenshots before external sharing. The private owner evidence contains screenshots with a demo-account login identifier.
-- Use a unique pseudonymous Tester ID; do not use a person's name as the ID.
-- Preserve original CSVs and logs unchanged. Do not merge sessions or fabricate missing files.
+- LIVE execution is **not approved**. A read-only LIVE quote capture does not authorise trading.
+- Community distribution and the requested 48-hour community experiment are **not approved**.
+- Profitability, positive net expectancy and live execution quality are **not proven**.
+- Do not relax fail-closed gates, reuse a Run ID or infer broker permission from compile output or a screenshot.
+- Never commit account numbers, passwords, investor passwords, IP addresses, identity documents or unredacted local device paths.
+- Keep DEMO and LIVE data separate; do not generalise 17 November LIVE EURUSD tick-flag observations to DEMO or XAUUSD without profile-specific evidence.
+
+## Repository navigation
+
+- [Project documentation](docs/README.md)
+- [Current testing protocol](docs/TESTING_PROTOCOL.md)
+- [Evidence upload workflow](docs/GITHUB_WORKFLOW.md)
+- [Evidence archive](evidence/README.md)
+- [Audit records](audit/README.md)
+- [STR-01 candidate source and acceptance evidence](https://github.com/Flux-web3/TickScalper/tree/feature/str01-strategy-candidate-v0.1.0/src/STR1_STRATEGY_CANDIDATE_v0.1.0)
+- [E0 harness and E1/E2 execution stack](https://github.com/Flux-web3/TickScalper/tree/feature/str01-e0-e1-execution-safety-hardening-v0.1.1)

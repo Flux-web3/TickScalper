@@ -1,49 +1,86 @@
-# GitHub upload workflow for testers and project owner
+# TickScalper evidence upload workflow
 
-Use this repository instead of attaching large evidence bundles in chat.
+This repository is private. Keep observer, owner execution and community tester evidence in separate workstreams. An uploaded file is evidence received, not proof that an acceptance gate passed.
 
-## Before uploading
+## 1. Community registration and release boundary
 
-1. Confirm you are uploading to the private repository `Flux-web3/TickScalper`.
-2. Use the folder pattern `evidence/<TESTER-ID>/<RUN-ID>/`.
-3. Copy the seven original CSVs into that run folder without renaming, editing, opening-and-resaving or merging them.
-4. Add the completed `session-metadata.md` from `evidence/_TEMPLATE/`.
-5. Add the complete MT5 Experts log as a text file.
-6. Redact account numbers and personal details from screenshots. Never upload credentials or account login numbers.
-7. Commit each capture as its own evidence change. Do not put two testers' runs into one directory.
+New community testers who need a Tickmill account must begin registration through the supplied Introducing Broker link:
 
-## Project-owner evidence paths
+https://my.tickmill.com?utm_campaign=ib_link&utm_content=IB63002520&utm_medium=Open+Account&utm_source=link&lp=https%3a%2f%2fmy.tickmill.com%2fen%2fsign-up
 
-- Compile logs: `evidence/project-owner/compilation/`
-- Native-test result and full Experts output: `evidence/project-owner/native-tests/`
-- Runtime smoke-test evidence: `evidence/project-owner/runtime-smoke-test/`
+Do not remove or rewrite its parameters. Explain that IB attribution may support the project owner's partnership; do not promise rebates or benefits. Existing clients must not create duplicate accounts to force attribution.
 
-## Naming
+Follow [Tickmill Community Tester Onboarding](COMMUNITY_TESTER_ONBOARDING_TICKMILL_IB.md) for account setup. Tickmill determines eligibility, account type and jurisdictional requirements.
 
-Use the platform-generated original filenames for CSVs. For supporting files, use descriptive names, for example:
+**Community execution is closed.** PR #15 is a research candidate, not an EA; E0 is an owner-only harness. Do not distribute, install or arm development builds. A separate integrated DEMO EA, exact binaries/hashes, tester runbook and owner release approval are required before any community experiment.
 
-- `compile-ea-2026-11-13.txt`
-- `compile-exporter-2026-11-13.txt`
-- `compile-native-tests-2026-11-13.txt`
-- `native-tests-experts-2026-11-13.txt`
-- `runtime-experts-2026-11-13.txt`
-- `session-metadata.md`
+## 2. Keep evidence tracks distinct
 
-Do not rename source CSVs, as original names and run IDs are part of traceability.
+| Evidence track | Contents | Destination |
+|---|---|---|
+| Read-only observer | Seven observer CSVs, source-run metadata, export reconciliation and observer Experts/Journal logs | `evidence/<TESTER-ID>/<RUN-ID>/` and dated observer subfolders |
+| E0 owner execution harness | One events CSV and one summary CSV per Run ID, matching `.set`, Experts/Journal evidence | `evidence/project-owner/TICKSCALPER DEMO PREFLIGHT/runtime-execution-e0/T_<TESTER-ID>/` |
+| Compile / native tests | Full MetaEditor logs, terminal/MetaEditor versions, source revision, EX5 hashes, native Experts output | `evidence/project-owner/compilation/` and `evidence/project-owner/native-tests/` |
+| Historical runtime archive | Immutable prior Exness/observer captures and reconciliation | Existing dated subfolders under `evidence/project-owner/runtime-smoke-test/` |
 
-## Upload using the GitHub website
+Do not request the observer's seven CSVs from E0. The E0 harness emits a different two-CSV schema.
 
-1. Open [the private TickScalper repository](https://github.com/Flux-web3/TickScalper).
-2. Navigate to the correct destination folder.
+## 3. E0 owner evidence naming and required files
+
+The E0 producer creates one folder per Tester ID and writes files named with each unique Run ID. Keep both symbols in the same Tester-ID folder when that matches the source output; do not invent an extra Run-ID directory.
+
+Example:
+
+```text
+evidence/project-owner/TICKSCALPER DEMO PREFLIGHT/runtime-execution-e0/
+├── 20261120.log
+├── 20261120 (2).log
+├── pre-xauusd-01.set
+└── T_OWNER-001/
+    ├── STR1_EXEC_PRE-EURUSD-01_events.csv
+    ├── STR1_EXEC_PRE-EURUSD-01_summary.csv
+    ├── STR1_EXEC_PRE-XAUUSD-01_events.csv
+    └── STR1_EXEC_PRE-XAUUSD-01_summary.csv
+```
+
+For each Run ID, retain the exact original events/summary CSV pair and matching chart `.set`. CSVs belong in the producer-created `T_<TESTER-ID>` folder; owner-provided `.set`, Experts and Journal logs may sit in the evidence root as shown above. The settings filename, `InpExpectedSymbol`, `InpRunId`, CSV filenames and CSV contents must agree. Check internal values before correcting a misnamed settings file.
+
+Attach complete Experts and relevant Journal logs. Journal logs may include account identifiers, IPs or local paths; redact those fields from the shared copy while preserving relevant timestamps, profile transitions, EA load lines and errors. Keep unredacted originals private.
+
+Screenshots are optional. Redact account/login identifiers from the terminal title, account panel, chart and status bar before uploading. Do not upload an unredacted screenshot because the repository is private.
+
+### E0 unarmed preflight success criteria
+
+- Experts output contains `READY_UNARMED` and the expected exact symbol.
+- Identity output contains the expected Tickmill company/server and `mode=DEMO`.
+- Summary contains `result=NOT_ARMED_NO_TRADE` and `arm_execution=false`.
+- Event sequence and summary identity match Tester ID and Run ID.
+- Order/deal/position tickets and requested/filled volume are zero; no order request was sent.
+- Terminal/MetaEditor builds, source commit and EX5 SHA-256 are captured separately. If the hash or source revision is absent, binary provenance remains unverified.
+
+A successful unarmed preflight does not prove negative tests, broker order execution, fills, closes, E1/E2 runtime, strategy quality or profitability.
+
+## 4. Read-only observer evidence
+
+Keep each observer session in its own Tester ID / Run ID location and schema. Preserve all seven original observer CSVs exactly as generated; do not edit, merge, sort or open-and-resave them. Include completed session metadata, exact source/build identifiers, full Experts/Journal logs and redacted screenshots where needed.
+
+A source-to-export comparison must use the same broker profile, symbol, interval and CopyTicks mode. An INCOMPLETE or unreviewed discrepancy is not PASS.
+
+## 5. Upload procedure
+
+1. Confirm the destination is the private `Flux-web3/TickScalper` repository.
+2. Navigate to the correct evidence track and Tester-ID/Run-ID location.
 3. Select **Add file → Upload files**.
-4. Drag the required files into the upload area.
-5. Review the file list and confirm no credentials or personal identifiers are included.
-6. Commit the upload with a message that includes the Tester ID and run ID, for example: `Add TESTER-001 Exness DEMO run RUN-...`.
+4. Check filenames, internal symbol/Run IDs, schema headers and privacy redactions.
+5. Commit each independent capture as its own evidence change; do not combine testers or unrelated sessions.
+6. Record omissions explicitly. Never manufacture empty CSVs or placeholder output.
 
-If the folder does not yet exist, create it by adding the file at the full path (GitHub creates the directory path when the file is committed).
+Example commit message: `Add OWNER-001 PRE-XAUUSD-01 unarmed Tickmill DEMO evidence`.
 
-## What the project owner reviews
+## 6. Review and security
 
-The project owner will retrieve the committed files, preserve originals, validate the seven-file set and schemas, inspect event/poll/summary consistency, check hashes and manifest identity, and publish a separate review result under `audit/`.
+Reviewers reconcile file presence, schema, row/event counts, event sequencing, Tester ID, Run ID, exact symbol, build ID, account mode/server, summary/event agreement, tickets and order state. They also verify build provenance, hashes, terminal/compiler versions, timestamp domains and privacy redactions.
 
-A successful upload is not the same as a passed technical validation. Do not label a session PASS before it has been reviewed.
+A passing upload or green source-policy check is not a passing native test or broker runtime test. Use distinct labels: PASS, INCOMPLETE, FAIL, NOT RUN and NOT APPROVED.
+
+Never commit MT5 passwords, investor passwords, full account/login identifiers, identity documents, IP addresses, API tokens or private local device paths. Do not put secrets in screenshots, logs, settings, filenames or commit messages. See [SECURITY.md](../SECURITY.md).

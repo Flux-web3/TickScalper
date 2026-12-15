@@ -1,0 +1,26 @@
+﻿; 01 - Exact environment identity
+InpExpectedCompanyToken=Tickmill
+InpExpectedServer=Tickmill-Demo
+InpExpectedSymbol=XAUUSD
+InpTesterId=OWNER-001
+InpRunId=PRE-XAUUSD-01
+InpMagicNumber=0
+; 02 - Explicit one-shot arming
+InpArmExecution=false
+InpArmToken=
+InpSide=0
+; 03 - Strict risk and execution bounds
+InpRiskBudgetAccountCurrency=0.0
+InpMaxVolumeLots=0.01
+InpStopDistancePoints=0
+InpMaxSpreadPoints=0
+InpRoundTurnCommissionReservePerLot=0.0
+InpSlippageReservePerLot=0.0
+InpOtherFeeReservePerLot=0.0
+InpCostModelConfirmed=false
+InpMaxMarginUsePercent=2.0
+InpMaxDeviationPoints=5
+InpMaxQuoteAgeSeconds=3
+InpArmTimeoutSeconds=60
+InpHoldSeconds=15
+InpMaxCloseAttempts=5
