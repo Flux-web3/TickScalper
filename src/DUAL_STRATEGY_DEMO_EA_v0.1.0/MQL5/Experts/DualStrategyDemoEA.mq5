@@ -3925,6 +3925,8 @@ void OnTimer(void)
          SetTradingStatus("Commission and fees for this symbol have not been confirmed on this chart.");
       else if(!g_instance_policy_ready)
          SetTradingStatus("This chart's protection settings are not ready. Check the Experts log.");
+      else if(g_overall_loss_limit_triggered)
+         SetTradingStatus("This chart reached its overall loss limit. Its own trades are being closed; new entries remain blocked until manual review.");
       else if(g_status_halt_active)
          SetTradingStatus("This chart's emergency stop (HALT) is active. Review the Experts log before clearing it.");
       else if(DailyLossLimitReachedForStatus())
