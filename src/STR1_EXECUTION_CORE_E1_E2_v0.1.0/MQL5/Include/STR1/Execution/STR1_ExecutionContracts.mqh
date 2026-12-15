@@ -60,9 +60,6 @@ enum ENUM_STR1_EXECUTION_STATE
   };
 
 #define STR1_MAX_EXTRA_STRATEGIES 8
-// Owner hard cap (D12): per-trade risk may not exceed 2% of the policy's
-// reference equity, whatever the caller requests.
-#define STR1_MAX_TRADE_RISK_FRACTION 0.02
 
 struct STR1_TradeIntent
   {
@@ -109,6 +106,7 @@ struct STR1_RiskPolicy
    bool                master_enabled;
    double              reference_equity; // Saved equity baseline used only by this chart instance's currency risk limits.
    double              max_trade_risk_currency;
+   double              max_overall_loss_currency; // Lifetime loss limit for this chart instance, from its saved baseline.
    double              max_order_volume_lots;
    // false: requested_volume is a fixed lot that is admitted or denied, never resized.
    // true: the governor sizes the lot inside the locked admission step to the largest
