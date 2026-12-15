@@ -3282,8 +3282,10 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
         }
       return;
      }
-   if(reservation.state!=STR1_RESERVATION_VISIBLE)
-      return; // SUBMITTED/UNKNOWN states require reconciliation, not a new action.
+   if(reservation.state!=STR1_RESERVATION_VISIBLE &&
+      !(g_overall_loss_limit_triggered &&
+        reservation.state==STR1_RESERVATION_UNKNOWN))
+      return; // Only the overall-loss emergency may close a durably identified UNKNOWN position.
 
    bool time_exit=(opened_at>0 && now>opened_at &&
                    now-opened_at>(long)max_hold_seconds);
@@ -3742,8 +3744,10 @@ int OnInit(void)
                (InpUseSTR1 ? "ON" : "OFF"),(InpUseSTR2 ? "ON" : "OFF"),
                (InpAllowNewTrades ? "ON" : "OFF"));
    Print("PRIVATE OWNER DEMO BUILD: Each chart tracks only its own trades, lifetime loss, risk budget, ledger and HALT. Charts do not synchronize risk state or margin reservations; each independently reads the broker's current free margin.");
-   PrintFormat("CHART INSTANCE DAILY LOSS STOP: %.2f%%; threshold: %.2f %s. Instance=%s",
-               InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,g_instance_id);
+   PrintFormat("CHART INSTANCE LOSS LIMITS: daily=%.2f%% (%.2f %s); lifetime=%.2f%% (%.2f %s); per-trade=%.2f%% (%.2f %s). Instance=%s",
+               InpDailyLossLimitPercent,g_policy.max_daily_loss_currency,g_currency,
+               InpMaxOverallLossPercent,g_policy.max_overall_loss_currency,g_currency,
+               InpRiskPerTradePercent,g_policy.max_trade_risk_currency,g_currency,g_instance_id);
    PrintFormat("CHART INSTANCE RISK POLICY: starting equity=%.2f %s; max open risk=%.2f %s (two strategies x per-trade limit); per-strategy risk=%.2f %s; margin budget=%.2f%%; max positions=%d; cost allowance=%.2f %s/lot",
                g_policy.reference_equity,g_currency,g_policy.max_total_open_risk_currency,g_currency,
                g_policy.max_strategy_open_risk_currency,g_currency,
