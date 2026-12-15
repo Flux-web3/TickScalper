@@ -3,7 +3,7 @@
 //| Manual, one-shot, one-chart execution evidence harness.           |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "000.100"
+#property version   "1.000"
 #property description "TickScalper E0: operator-triggered Tickmill DEMO execution probe. No automated strategy."
 
 input group "01 - Safety and broker identity"
