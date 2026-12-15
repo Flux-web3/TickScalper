@@ -1028,8 +1028,9 @@ private:
             reason="EXISTING_POSITION_CURRENT_QUOTE_INVALID_"+symbol;
             return false;
            }
-         long exposure_age=(long)TimeTradeServer()-(long)exposure_tick.time;
-         if(exposure_age<0 || exposure_age>max_quote_age_seconds)
+         // Use the broker-sourced quote clock, not the client-PC estimate.
+         long exposure_age=(long)TimeCurrent()-(long)exposure_tick.time;
+         if(exposure_age< -1 || exposure_age>max_quote_age_seconds)
            {
             reason="EXISTING_POSITION_QUOTE_STALE_"+symbol;
             return false;
@@ -3266,9 +3267,11 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      long quote_age=(long)TimeTradeServer()-(long)tick.time;
+      datetime quote_reference_time=TimeCurrent();
+      long quote_age=(long)quote_reference_time-(long)tick.time;
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      if(quote_age<0 || quote_age>intent.max_quote_age_seconds ||
+      if(quote_reference_time<=0 || quote_age< -1 ||
+         quote_age>intent.max_quote_age_seconds ||
          !MathIsValidNumber(point) || point<=0.0 ||
          !MathIsValidNumber((tick.ask-tick.bid)/point) ||
          (tick.ask-tick.bid)/point>(double)intent.max_spread_points ||
@@ -3996,8 +3999,22 @@ public:
       if(!SymbolInfoTick(intent.symbol,tick) ||
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
          tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
-         tick.time<=0 || (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>intent.max_quote_age_seconds)
+         tick.time<=0)
+        {
+         reason="POST_FILL_CURRENT_QUOTE_INVALID_OR_STALE";
+         string halt_error="";
+         bool kill_written=PersistAccountHalt(ledger_handle,"POST_FILL_MARKET_DATA_UNAVAILABLE",halt_error);
+         string event_reason="";
+         bool event_written=AppendEvent(ledger_handle,"UNKNOWN",row,position_id,event_reason);
+         reason+=" kill_switch_written="+(kill_written?"true":"false")+
+                 " reservation_event_written="+(event_written?"true":"false");
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      datetime quote_reference_time=TimeCurrent();
+      long quote_age=(long)quote_reference_time-(long)tick.time;
+      if(quote_reference_time<=0 || quote_age< -1 ||
+         quote_age>intent.max_quote_age_seconds)
         {
          reason="POST_FILL_CURRENT_QUOTE_INVALID_OR_STALE";
          string halt_error="";
