@@ -998,8 +998,8 @@ bool RegisterStrategySlots(const ulong magic_suffix,string &reason)
 
 // Adds one accepted quote to the module day history. The history and every
 // module restart at each broker-server day (the 17:00 New York rollover on
-// Tickmill), which is outside every trading session; research restarts at
-// each contiguous data segment with a one-hour warm-up before any session.
+// Tickmill); research modules also restart at each contiguous data segment
+// in the historical dataset, with a one-hour warm-up before each segment.
 bool TsmAddQuote(const MqlTick &tick)
   {
    if(g_trade_tick_size<=0.0 || tick.time_msc<=0)
@@ -1243,7 +1243,7 @@ bool ValidInputs(string &reason)
       (InpSTR16Bands!=TS_STR16_LWMA && InpSTR16Bands!=TS_STR16_ENVELOPE) ||
       (InpSTR16Timeframe!=TS_STR16_M1 && InpSTR16Timeframe!=TS_STR16_M5))
      {
-      reason="Registry module or session-clock configuration is invalid.";
+      reason="Registry module configuration is invalid.";
       return(false);
      }
    // A single dropdown selects at most one maintenance action per start.

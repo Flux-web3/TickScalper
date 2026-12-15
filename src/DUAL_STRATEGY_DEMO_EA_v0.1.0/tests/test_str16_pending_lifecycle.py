@@ -98,7 +98,9 @@ class EaPendingLifecycleTests(unittest.TestCase):
         self.assertIn("g_adapter.SubmitPendingStopOnce(", place)
         self.assertIn("ValidateRestingPendingOrder", place)
         entry = section(EA, "void TryOpenStrategyTrade", "void CheckPendingTradeConfirmation")
-        self.assertLess(entry.index("SessionAllowsEntry(strategy_id"), entry.index("PlaceStr16Order("))
+        self.assertNotIn("SessionAllowsEntry", entry)
+        self.assertLess(entry.index("TradingPermissionsReady"), entry.index("PlaceStr16Order("))
+        self.assertLess(entry.index("OppositeChartPositionExists(magic"), entry.index("PlaceStr16Order("))
         self.assertLess(entry.index("OppositeChartPositionExists(magic"), entry.index("PlaceStr16Order("))
         self.assertIn('if(strategy_id=="STR16" && g_str16.active)', entry)
 
@@ -106,9 +108,11 @@ class EaPendingLifecycleTests(unittest.TestCase):
         why = section(EA, "bool Str16CancelReason", "void TrailStr16Order")
         for needle in ("g_slots[k].enabled", "InpAllowNewTrades", "IsHaltActive", "maintenance active",
                        "TradingPermissionsReady", "broker day changed", "CfgSTR16OrderExpiryMs",
-                       "ModuleSpreadCapTicks()", 'SessionAllowsEntry("STR16"', "OppositeChartPositionExists",
+                       "ModuleSpreadCapTicks()", "OppositeChartPositionExists",
                        "max_daily_loss_currency"):
             self.assertIn(needle, why)
+        self.assertNotIn("SessionAllowsEntry", why)
+        self.assertNotIn("session closed", why)
 
     def test_trailing_moves_only_toward_market_and_rechecks(self):
         tr = section(EA, "void TrailStr16Order", "ulong Str16PositionIdFromHistory")
