@@ -147,9 +147,14 @@ class EaPendingLifecycleTests(unittest.TestCase):
         opp = section(EA, "bool OppositeChartPositionExists", "bool BuildModuleStopAndTarget")
         self.assertIn("STR16 resting stop order", opp)
 
-    def test_manager_runs_on_ticks_and_timer(self):
-        self.assertIn("ManageStr16Order();", section(EA, "void OnTimer", "UpdateTrailingStopsForChart();"))
+    def test_manager_runs_on_ticks_and_connected_timer(self):
+        # Timer maintenance is intentionally guarded by terminal connectivity;
+        # loss-limit monitoring and trailing protection remain separate.
+        self.assertIn("ManageStr16Order();", EA.split("void OnTimer", 1)[1])
         self.assertIn("ManageStr16Order();", section(EA, "void OnTick", "void OnTimer"))
+        timer = EA.split("void OnTimer", 1)[1]
+        self.assertLess(timer.index("if(TerminalInfoInteger(TERMINAL_CONNECTED))"),
+                        timer.index("ManageStr16Order();"))
 
 
 if __name__ == "__main__":
