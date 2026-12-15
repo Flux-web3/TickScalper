@@ -9,6 +9,7 @@ on:
       - feature/str01-integrated-demo-ea-v0.1.0
       - feature/str01-str02-runtime-auth-execution-integration-v0.2.0
       - feature/dual-strategy-demo-ea-v0.1.0
+      - feature/tickscalper-independent-chart-risk-2026-12-10
   pull_request:
     paths:
       - "src/STR1_DEMO_EXEC_HARNESS_v0.1.0/**"
@@ -25,6 +26,7 @@ on:
       - "docs/GITHUB_WORKFLOW.md"
       - "tools/tickscalper_license/**"
       - ".github/workflows/compile-mt5-native.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,6 +40,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Create source-policy diagnostic directory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force test-artifacts | Out-Null
+
+
       - name: Set up Python for E1/E2 source-policy tests
         if: hashFiles('src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/tests/test_e1_e2_source_policy.py') != ''
         uses: actions/setup-python@v5
@@ -50,9 +59,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Set-Location "src/STR1_EXECUTION_CORE_E1_E2_v0.1.0"
-          python -m compileall -q tests
-          python -m unittest discover -s tests -v
-
+          python -m compileall -q tests 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\e1-e2-compileall.log"
+          if ($LASTEXITCODE -ne 0) { throw "E1/E2 Python compileall failed; see test-artifacts/e1-e2-compileall.log" }
+          python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\e1-e2-unittest.log"
+          if ($LASTEXITCODE -ne 0) { throw "E1/E2 source-policy tests failed; see test-artifacts/e1-e2-unittest.log" }
       - name: Run STR-01 candidate source-policy regression suite
         if: hashFiles('src/STR1_STRATEGY_CANDIDATE_v0.1.0/tests/test_strategy_candidate_source_policy.py') != ''
         shell: pwsh
@@ -77,9 +87,10 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           Set-Location "src/DUAL_STRATEGY_DEMO_EA_v0.1.0"
-          python -m compileall -q tests
-          python -m unittest discover -s tests -v
-
+          python -m compileall -q tests 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\dual-ea-compileall.log"
+          if ($LASTEXITCODE -ne 0) { throw "Dual-EA Python compileall failed; see test-artifacts/dual-ea-compileall.log" }
+          python -m unittest discover -s tests -v 2>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\test-artifacts\dual-ea-unittest.log"
+          if ($LASTEXITCODE -ne 0) { throw "Dual-EA source-policy tests failed; see test-artifacts/dual-ea-unittest.log" }
       - name: Run offline licence issuer tests
         if: hashFiles('tools/tickscalper_license/tests/test_license_issuer.py') != ''
         shell: pwsh
@@ -292,7 +303,8 @@ jobs:
           $dualTickBuffer = Join-Path $dualIncludeRoot "MarketData\TickBuffer.mqh"
           $dualQuoteCursor = Join-Path $dualIncludeRoot "MarketData\QuoteCursor.mqh"
           $dualTickMomentum = Join-Path $dualIncludeRoot "Strategies\TickMomentum.mqh"
-          foreach ($required in @($dualExpert,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum)) {
+          $dualModulesRoot = "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/MQL5/Include/TickScalperModules"
+          foreach ($required in @($dualExpert,$dualExecutionRoot,$localLicense,$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum,$dualModulesRoot)) {
             if (-not (Test-Path $required)) { throw "Dual-strategy DEMO EA dependency missing: $required" }
           }
           $dualExpertTarget = Join-Path $mql5Root "Experts\TickScalper"
@@ -301,13 +313,16 @@ jobs:
           $dualFeatureTarget = Join-Path $mql5Root "Include\TickScalper\Features"
           $dualMarketTarget = Join-Path $mql5Root "Include\TickScalper\MarketData"
           $dualTickStrategyTarget = Join-Path $mql5Root "Include\TickScalper\Strategies"
-          New-Item -ItemType Directory -Force $dualExpertTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,build-artifacts/DualStrategyEA | Out-Null
+          $dualModulesTarget = Join-Path $mql5Root "Include\TickScalperModules"
+          New-Item -ItemType Directory -Force $dualExpertTarget,$dualAccessTarget,$dualExecutionTarget,$dualFeatureTarget,$dualMarketTarget,$dualTickStrategyTarget,$dualModulesTarget,build-artifacts/DualStrategyEA | Out-Null
           Copy-Item $dualExpert (Join-Path $dualExpertTarget "DualStrategyDemoEA.mq5") -Force
           Copy-Item $localLicense $dualAccessTarget -Force
           Copy-Item "$dualExecutionRoot\*.mqh" $dualExecutionTarget -Force
           Copy-Item $dualFeature $dualFeatureTarget -Force
           Copy-Item $dualTickBuffer,$dualQuoteCursor $dualMarketTarget -Force
           Copy-Item $dualTickMomentum $dualTickStrategyTarget -Force
+          Copy-Item "$dualModulesRoot\*.mqh" $dualModulesTarget -Force
+          Copy-Item "$dualModulesRoot\*.mqh" build-artifacts/DualStrategyEA/ -Force
           Copy-Item $dualExpert build-artifacts/DualStrategyEA/ -Force
           Copy-Item $localLicense,"$dualExecutionRoot\*.mqh",$dualFeature,$dualTickBuffer,$dualQuoteCursor,$dualTickMomentum build-artifacts/DualStrategyEA/ -Force
           Copy-Item "src/DUAL_STRATEGY_DEMO_EA_v0.1.0/README.md","src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md" build-artifacts/DualStrategyEA/ -Force
@@ -416,5 +431,14 @@ jobs:
         with:
           name: TickScalper-MetaEditor-build
           path: build-artifacts/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload source-policy test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TickScalper-Independent-Chart-Test-Logs
+          path: test-artifacts/
           if-no-files-found: warn
           retention-days: 30

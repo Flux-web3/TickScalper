@@ -1,51 +1,82 @@
-# TickScalper Tick-Driven Dual DEMO EA v0.1.6
+# TickScalper Independent Chart DEMO EA v1.1.5
 
-Private MT5 owner-test build for a Tickmill-Demo retail-hedging account. This revision replaces the prior M1/session-momentum entry logic with two tick-scalping strategies. It is not approved for LIVE use and has no demonstrated profitability.
+Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, starting-equity baseline, daily and lifetime loss tracking, risk policy, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
 
-## Strategy model
+## Strategies
 
-- **STR-01 — Tick impulse continuation.** Evaluates recent Bid/Ask updates for directional displacement, persistence, velocity, spread and inter-tick timing.
-- **STR-02 — Tick pullback continuation.** Detects a short tick impulse, waits for a bounded pullback, then looks for a continuation move before the setup expires.
+- **STR1 — tick momentum (impulse continuation).** On each new Bid/Ask quote it measures, over the last 12 quote changes, net displacement (≥ 4 trade ticks), directional persistence (≥ 0.72), velocity (≥ 4 ticks/s), spread, inter-tick gap (≤ 500 ms) and horizon (≤ 3 s). A signal is only acted on if it belongs to the newest quote. Cooldown 750 ms.
+- **STR2 — pullback then continuation.** A state machine: an impulse (≥ 6 ticks, persistence ≥ 0.70, ≥ 3 ticks/s) arms a setup; price must pull back 2–8 ticks, then resume 2 ticks in the impulse direction within 3 s. A pullback deeper than 8 ticks or an expired setup resets it. Cooldown 1000 ms.
+- **STR-03 quiet-market breakout, STR-04 measured pullback continuation, STR-05 shock fade.** These are research modules in `MQL5/Include/TickScalperModules/`. Their stops and targets come from the research rules, and they match the Python research code exactly (see `research/tests/test_mql5_equivalence.py`). They use the same per-trade risk sizing and governor admission as STR1/STR2.
 
-Both strategies are evaluated on each newly recovered Bid/Ask tick, in timestamp order. MT5 can coalesce `OnTick` notifications while an EA is busy, so the EA uses `CopyTicksRange(COPY_TICKS_ALL)` and a millisecond/within-millisecond cursor to recover the available terminal tick sequence. If history synchronization, ordering, cursor reconciliation or batch processing is uncertain, new entries fail closed. It does not infer missing ticks.
+- **STR-16 band breakout (stop orders).** Places one resting buy-stop/sell-stop with a server SL. The risk governor holds the order's risk reservation while it rests, and the order is trailed toward the market, expired or cancelled. Fills are confirmed through the ordinary post-fill checks; partial or unproven outcomes HALT the chart (D14).
 
-This is **retail MT5 tick scalping**, not exchange-colocated institutional HFT. A Tickmill retail/CFD account does not expose exchange matching-engine access, direct market-by-order data or colocated execution. Entry latency and fill quality remain broker-, terminal-, VPS- and market-dependent.
+**Every strategy is OFF by default (D13).** None has passed the pre-registered research gates. Each has its own switch. The EA has no session, weekday or scheduled-news entry restrictions.
 
-## Exits: no fixed take-profit
+Ticks are recovered with `CopyTicksRange(COPY_TICKS_ALL)` and a duplicate-safe millisecond cursor, because MT5 can coalesce `OnTick` events. If history, ordering or cursor state is uncertain, new entries fail closed. This is retail MT5 tick scalping, not colocated HFT.
 
-The EA sends **no fixed TP**. Each accepted entry must have a broker-side initial SL. The editable `Initial Stop Ticks` input is chart-local: `0` selects automatic starting defaults (EURUSD: **10 trade ticks**; XAUUSD: **100 trade ticks**), while any positive value overrides that chart's default. These are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips. Once unrealised movement reaches the chart's trailing activation threshold, the EA requests a server-side SL improvement at the configured trailing distance and step.
+Each strategy can hold at most **one position per chart**, and the chart holds at most two. The lot is **sized down to the risk %** (largest broker step that fits). It is never rounded up; if even the minimum lot does not fit, the entry is skipped. Every entry carries a broker-side stop-loss.
+- STR1/STR2 send no take-profit and exit by trailing stop, tick-reversal exit, opposite signal, maximum hold time or the server stop-loss.
+- STR-03/04/05 send their research stop and take-profit, plus the maximum hold time.
 
-A separate **tick-reversal exit** evaluates recent quote displacement, adverse velocity, directional persistence, spread and inter-tick quality. When the configured adverse move is confirmed, the EA latches the exit and attempts a close after validating the matching durable position reservation. New entries pause until the close is reconciled. It can exit before the initial SL, including at a loss; it can also produce false exits and must be calibrated on DEMO.
+## Inputs (what the owner sees)
 
-Trailing updates are monotonic: a BUY stop can only move higher; a SELL stop can only move lower. The EA preserves any existing TP rather than adding one, checks broker stop/freeze distances, verifies the modified position values after a successful response and continues risk-reducing trailing for an identified UNKNOWN fill when trade permissions and a fresh quote are available.
+The Inputs page has six groups:
+1. Basic operation
+2. Account protection
+3. Trading limits
+4. Strategy selection
+5. Strategy-specific settings
+6. Chart identity and maintenance
 
-A separate maximum-hold time exit is a failsafe. If the market never reaches trailing activation, the initial broker-side SL remains the primary protection. Stop execution can still be affected by gaps, slippage, liquidity and broker rules; a trailing stop does not guarantee a particular exit price.
+The **owner guide, section 2** gives every input's default, range and meaning.
 
-## Per-chart settings versus account-wide safeguards
+Key points:
+- **Risk per trade** defaults to 2% and is editable in Inputs. It is independent of the daily and lifetime percentages; choose values that match your own risk plan.
+- **Overall loss limit** defaults to 20% of starting equity, independently for each chart; this is an editable default, not a maximum.
+- **Daily loss limit** defaults to 10%; this is editable, not a maximum.
+- **Margin budget** defaults to 30% and is editable independently.
+- All four percentage inputs accept any positive finite value. There are no EA-imposed upper percentage ceilings, and per-trade risk is not forced below the daily or lifetime percentage.
+- **All strategies are off.**
+- **Entry schedule:** no EA-imposed time-of-day, weekday or scheduled-news restriction. Broker market hours, fresh-quote checks, strategy conditions, spread, risk, margin and execution safeguards still apply.
 
-Each chart instance owns its own:
-- New-entry switch and STR-01 / STR-02 switches.
-- Requested lot size and per-trade risk percentage.
-- Spread ceiling, quote-age guard and entry-deviation tolerance.
-- Tick lookbacks, impulse/pullback thresholds, velocity gates and cooldowns.
-- Initial stop override, reversal-exit sensitivity, trailing activation/distance/step and maximum holding time.
-- Broker-cost review status.
+"Ticks" are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips. Old `.set` preset files from v0.1.x/v1.0.0 **do not apply**: every input was renamed or regrouped.
 
-EURUSD and XAUUSD can therefore use different settings. Lot size, per-trade risk, execution settings and strategy thresholds are **not bound to the other chart's configuration**.
+Everything else (strategy thresholds, timeouts, buffer sizes, reversal sensitivity, trailing step, open-risk ceilings, position cap) is an internal constant in the `INTERNAL` section of the source, with the same values the previous inputs had. See the owner guide for the full list and reasons.
 
-The account ledger, emergency HALT, daily-loss limit, equity reference, total/per-symbol/per-strategy exposure ceilings, position cap and margin ceiling remain account-wide. The per-lot cost reserve is also part of the shared account policy and must be kept identical across charts. The shared FILE_COMMON lock coordinates instances in the same MT5 terminal installation/host; it does not coordinate separate VPSs or separate computers.
+## Per-chart protection
 
-## Execution and safety
+- **Starting equity.** The first chart baseline uses current account equity when its policy is first bound. The saved baseline is reused after restart and changes only with *Reset starting equity*.
+- **Daily loss.** Today's realised PnL of this chart's trades (profit + commission + swap + fee) since **broker-server midnight** (`TimeTradeServer`), plus negative floating PnL of this chart's open positions. When it reaches the limit, new entries stop until the next broker-server day. Stops, trailing, reversal exits and time exits keep running. A restart does not reset it: the figure is recomputed from broker deal history.
+- **Open-risk ceilings** are derived from the per-trade limit: one trade's risk per strategy, two per chart, max 2 positions.
+- **Lifetime loss stop.** The 20% default is per chart, measured from its saved starting equity using that chart's realised PnL (including costs) plus its open-trade PnL. At the limit, the chart latches HALT, blocks entries, cancels its own pending orders and requests closes for its own identified trades. Manual review is required before restart.
+- **HALT.** Latched per chart on partial fills, unconfirmed closes, post-fill risk breaches, uncertain outcomes or the lifetime loss stop. It blocks new entries on that chart only.
+- **Margin.** Each chart has its own margin budget and independently checks the broker's latest real free margin. There is no cross-chart reservation or risk synchronization.
 
-- Every strategy/symbol has an independent Magic Number, intent ID, cooldown and pending-fill confirmation.
-- Requested volume is validated against the live broker minimum, maximum and volume step. It is never silently resized.
-- Planned risk to the initial SL is calculated for the exact requested volume before reservation.
-- The E1/E2 governor counts visible positions and durable reservations across the account.
-- Market Execution may use broker-supported IOC when FOK is unavailable. Partial or ambiguous execution remains UNKNOWN/HALTED and is never auto-retried.
-- An identified fill with verified server-side protection but adverse slippage beyond the configured tolerance is kept visible/manageable; a persistent account entry HALT blocks new exposure while trailing/time exits can continue. Actual stop-risk, SL/TP identity and combined account-risk checks remain hard fail-closed conditions.
-- Missing/wrong server SL, volume/identity mismatch, unmeasurable risk or uncertain order history still requires manual reconciliation.
-- The account HALT blocks new entries on every chart. It is only cleared after the account is flat, active orders are absent and all reservations are RELEASED.
+**There is no combined account-wide loss cap.** Two charts can each reach their own 20% threshold, so combined account losses can exceed 20%. The 20% is a trigger, not a guaranteed maximum: gaps, slippage, rejected closes, connection loss or MT5 being offline can cause a larger loss.
 
-See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md) for chart setup, account-policy migration and the demo acceptance sequence.
+## Measurement and numerical safety
 
-**Release boundary:** private DEMO testing only. Native MetaEditor compilation, source-policy tests, broker-side stop verification and observed demo execution evidence are required before owner acceptance. No profitability or LIVE-readiness claim is made.
+- **Latency log.** One CSV row per entry/exit attempt in `MQL5/Files/TickScalper/Latency/`, with tick→signal, signal→send, OrderSend round-trip and send→position-visible times in µs, retcode, outcome, slippage and spread. `tools/latency_report.py` turns it into p50/p90/p99 and rejection/partial-fill rates. See the owner guide, section 7.
+- **Tick conversions are rounded to 1e-6 tick** (`TS_PriceToTicks`). Plain `(price difference)/tick_size` can give 1.9999999999 for an exact 2-tick move, so `>= 2 ticks` gates could silently miss. This affected the STR2 pullback/resume gates, STR1 displacement, spread gates and trailing profit.
+
+## Identity
+
+`AUTO` resolves to `AUTO_<symbol>`. It is stable across EA, chart and terminal restarts, so a reopened chart continues the same daily-loss count and still manages its positions. A second chart on the same symbol must use a unique explicit Chart ID (e.g. `EURUSD_2`); the exclusive lease rejects duplicates.
+
+*Upgrading from v1.0.0 (PR #24 before this change):* v1.0.0 AUTO identities were `CHART_<ChartID>`. To manage positions left open by such an instance, attach the EA with Chart ID set to that exact `CHART_<number>` (shown in the old Experts log line `CHART INSTANCE IDENTITY`), let them close, then switch back to AUTO. The changed defaults also change the policy fingerprint: run *Apply changed protection settings* once on each flat chart.
+
+## Shared, and limits
+
+- Shared account facts: MT5 Algo Trading button, broker trade permission, balance/equity, real free margin.
+- **Netting accounts are blocked** at start-up (hedging is required).
+- With STR1 and STR2 both on one chart, opposite-direction positions can coexist (hedging).
+- `FILE_COMMON` coordinates terminals of one Windows user on **one host only**. Separate VPSs/computers do not share chart leases, ledgers, baselines or HALT. Use globally unique Chart IDs and do not rely on cross-host protection.
+- Account-level commission deals without a position ID are not attributed to any chart. Floating loss on a position opened yesterday counts in full today.
+- The daily limit stops new entries. The 20% lifetime limit requests a close and HALT, but neither is a guaranteed maximum loss under gaps, slippage or connectivity failures.
+- Permissions: the build needs no WebRequest, sockets or shell. The shared execution core includes the offline-licence module, which declares `advapi32.dll` CryptoAPI imports. In this DEMO build the licence bypass removes every call path to them, but MT5 may still list the DLL dependency.
+
+## Legacy (PR #22) state
+
+The build refuses to start while an old account-wide HALT, an active old reservation, or any position/order with old magic `8600101`/`8600201` exists. Never delete the old `FILE_COMMON` files to bypass this. Start with the new **read-only legacy audit** action, then reconcile each old symbol from broker history. Clear the old account-wide stop only after every reservation is released and the whole broker account has no open positions or orders. See [OWNER_TEST_GUIDE.md](OWNER_TEST_GUIDE.md).
+
+**Release boundary:** private Tickmill-Demo testing only. Native MetaEditor compilation of the exact commit, source-policy tests and observed DEMO execution are all required before owner acceptance.

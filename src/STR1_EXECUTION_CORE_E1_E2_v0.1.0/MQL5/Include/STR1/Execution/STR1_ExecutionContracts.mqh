@@ -59,6 +59,8 @@ enum ENUM_STR1_EXECUTION_STATE
    STR1_EXEC_MANUAL_INTERVENTION
   };
 
+#define STR1_MAX_EXTRA_STRATEGIES 8
+
 struct STR1_TradeIntent
   {
    string              intent_id;
@@ -83,15 +85,35 @@ struct STR1_TradeIntent
 struct STR1_RiskPolicy
   {
    string              policy_id;
+   // Empty instance_id and zero magic values preserve legacy account-scoped
+   // behaviour for older E0/E1/E2 and observer consumers. The dual-strategy
+   // EA always supplies a non-empty chart instance and two unique magics.
+   string              instance_id;
+   ulong               str01_magic_number;
+   ulong               str02_magic_number;
+   // Strategy registry extension (D10). Additional chart-owned strategies,
+   // each with its own unique magic and strategy_id, sharing this chart's one
+   // risk budget, position ceiling and ledger. Zero count = the original
+   // two-strategy behaviour and an unchanged policy fingerprint.
+   int                 extra_strategy_count;
+   ulong               extra_magic_numbers[STR1_MAX_EXTRA_STRATEGIES];
+   string              extra_strategy_ids[STR1_MAX_EXTRA_STRATEGIES];
    string              expected_company;
    string              expected_server;
    string              expected_account_currency;
    long                expected_account_login;
    ENUM_ACCOUNT_TRADE_MODE expected_account_mode;
    bool                master_enabled;
-   double              reference_equity; // Equity snapshot used to bind fixed account-currency limits.
+   double              reference_equity; // Saved equity baseline used only by this chart instance's currency risk limits.
    double              max_trade_risk_currency;
+   double              max_overall_loss_currency; // Lifetime loss limit for this chart instance, from its saved baseline.
    double              max_order_volume_lots;
+   // false: requested_volume is a fixed lot that is admitted or denied, never resized.
+   // true: the governor sizes the lot inside the locked admission step to the largest
+   // broker-step volume whose stop risk + costs fits the remaining per-trade/open-risk
+   // budget and whose margin fits this instance's margin budget and broker free margin.
+   // requested_volume and max_order_volume_lots are then upper caps. Never rounds up.
+   bool                size_volume_to_risk;
    double              max_total_open_risk_currency;
    double              max_symbol_open_risk_currency;
    double              max_strategy_open_risk_currency;

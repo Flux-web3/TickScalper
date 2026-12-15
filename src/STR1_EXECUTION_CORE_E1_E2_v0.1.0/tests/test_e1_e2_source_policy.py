@@ -86,6 +86,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("FILE_SHARE_READ", lock_open)
         self.assertNotIn("FILE_SHARE_WRITE", lock_open)
 
+    def test_no_cross_chart_margin_reservation_or_state_synchronization(self):
+        self.assertNotIn("AdmitAccountFreeMargin", GOVERNOR)
+        self.assertNotIn("m_admission_lock_path", GOVERNOR)
+        self.assertNotIn("m_admission_data_path", GOVERNOR)
+        self.assertNotIn("TickScalper\\\\AccountMargin", GOVERNOR)
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", GOVERNOR)
+        self.assertIn("TickScalper\\\\ChartInstances", GOVERNOR)
+
     def test_ledger_is_append_only_and_fail_closed_on_corruption(self):
         append = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool KillSwitchExists", 1)[0]
         self.assertIn("FileSeek(ledger_handle,0,SEEK_END)", append)
@@ -117,7 +125,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
-        for field in ("reference_equity", "max_trade_risk_currency", "max_order_volume_lots", "max_total_open_risk_currency",
+        for field in ("reference_equity", "max_trade_risk_currency", "max_overall_loss_currency", "max_order_volume_lots", "max_total_open_risk_currency",
                       "max_symbol_open_risk_currency", "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions", "swap_reserve_per_lot"):
             self.assertIn(field, validate)
@@ -143,43 +151,47 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("POSITION_SL", GOVERNOR)
         self.assertIn("OrderCalcProfit", GOVERNOR)
 
-    def test_pending_orders_block_new_risk_until_reconciled(self):
-        self.assertIn("OrdersTotal()>0", GOVERNOR)
-        self.assertIn("PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION", GOVERNOR)
+    def test_pending_orders_block_only_their_own_chart_instance(self):
+        self.assertIn("OrdersTotal()", GOVERNOR)
+        self.assertIn("INSTANCE_PENDING_ORDER_PRESENT_REQUIRES_RECONCILIATION", GOVERNOR)
+        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
+        self.assertIn("IsPolicyMagic(policy", measure)
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", GOVERNOR)
         self.assertNotIn("SAME_SYMBOL_POSITION_ALREADY_OPEN_V0_1_SINGLE_POSITION_MODE", GOVERNOR)
         self.assertIn("HEDGING_ACCOUNT_REQUIRED_FOR_INDEPENDENT_SAME_SYMBOL_STRATEGIES", GOVERNOR)
-
-    def test_reservations_are_included_in_account_and_symbol_risk(self):
+    def test_reservations_are_included_in_each_instance_risk_and_margin(self):
         measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
         self.assertIn("rows[r].risk_currency", measure)
         self.assertIn("rows[r].symbol==proposed_symbol", measure)
         self.assertIn("rows[r].strategy_id==proposed_strategy", measure)
         self.assertIn("strategy_risk", measure)
         self.assertIn("rows[r].margin_currency", measure)
-        self.assertIn("ACCOUNT_MARGIN", measure)
+        self.assertIn("OrderCalcMargin", measure)
+        self.assertIn("margin_used=0.0;", measure)
+        self.assertIn("IsPolicyMagic(policy", measure)
         self.assertIn("MathMax(0.0,actual_risk-reserved)", measure)
-
     def test_positions_are_matched_by_symbol_magic_and_not_double_counted(self):
         self.assertIn("FindMatchingActive(rows,symbol,magic)", GOVERNOR)
         self.assertIn("matched[reservation_index]=true", GOVERNOR)
         self.assertIn("open_position_count++", GOVERNOR)
 
-    def test_daily_loss_excludes_cashflows_and_never_nets_floating_gains(self):
-        daily = GOVERNOR.split("bool CalculateDailyNetPnl", 1)[1].split("int FindRowsAndCheckDuplicate", 1)[0]
-        for token in ("DEAL_TYPE_BUY", "DEAL_TYPE_SELL", "DEAL_COMMISSION",
-                      "DEAL_SWAP", "DEAL_FEE", "DEAL_TAX", "DEAL_TYPE_BALANCE",
-                      "DEAL_TYPE_CREDIT", "DEAL_TYPE_CORRECTION",
-                      "POSITION_PROFIT", "POSITION_SWAP",
-                      "MathMin(0.0,position_net)"):
+    def test_daily_loss_excludes_cashflows_and_only_counts_instance_trades(self):
+        daily = GOVERNOR.split("bool CalculateDailyNetPnl", 1)[1].split("bool FindRowsAndCheckDuplicate", 1)[0]
+        for token in ("const STR1_RiskPolicy &policy", "DEAL_TYPE_BUY", "DEAL_TYPE_SELL",
+                      "DEAL_COMMISSION", "DEAL_SWAP", "DEAL_FEE", "DEAL_TAX",
+                      "DEAL_TYPE_BALANCE", "DEAL_TYPE_CREDIT", "DEAL_TYPE_CORRECTION",
+                      "POSITION_PROFIT", "POSITION_SWAP", "MathMin(0.0,position_net)",
+                      "IsPolicyMagic(policy,magic)", "owned_positions"):
             self.assertIn(token, daily)
         self.assertNotIn("ACCOUNT_PROFIT", daily)
         self.assertNotIn("DEAL_TYPE_TAX", daily)
-        self.assertIn("DAILY_HISTORY_CORRECTION_OR_CANCELED_TRADE_REQUIRES_RECONCILIATION", daily)
+        self.assertIn("INSTANCE_DAILY_HISTORY_CORRECTION_OR_CANCELED_TRADE_REQUIRES_RECONCILIATION", daily)
         admission = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
+        self.assertIn("CalculateDailyNetPnl(policy,daily_net,reason)", admission)
         self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY", admission)
-        self.assertNotIn("PersistAccountHalt", admission.split("DAILY_NET_PNL_LIMIT_REACHED_FOR_BROKER_DAY", 1)[0].split("double daily_net", 1)[-1])
-
+        presubmit = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
+        self.assertIn("CalculateDailyNetPnl(policy,daily_net,daily_reason)", presubmit)
+        self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION", presubmit)
     def test_kill_switch_is_persistent_and_clear_requires_operator_confirmation(self):
         self.assertIn(".kill", GOVERNOR)
         self.assertIn("EnableMasterKillSwitch", GOVERNOR)
@@ -200,9 +212,12 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("double volume_steps=(intent.requested_volume-volume_min)/volume_step", block)
         self.assertIn("MathRound(volume_steps)", block)
         self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", block)
-        self.assertIn("double approved_volume=NormalizeDouble(intent.requested_volume,8)", block)
+        self.assertIn("approved_volume=NormalizeDouble(intent.requested_volume,8)", block)
+        # fixed-lot semantics apply unless the policy opts in to risk sizing (decision D8)
+        fixed = block.split("if(policy.size_volume_to_risk)", 1)[1].split("double price_risk=0.0", 1)[0]
+        self.assertIn("REQUESTED_VOLUME_NOT_ALIGNED_TO_BROKER_VOLUME_STEP", fixed)
         self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_TRADE_OR_OPEN_RISK_BUDGET", block)
-        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_REMAINING_MARGIN_BUDGET", block)
+        self.assertIn("REQUESTED_LOT_SIZE_EXCEEDS_THIS_INSTANCE_MARGIN_BUDGET", block)
         self.assertNotIn("MathMin(intent.requested_volume,policy.max_order_volume_lots)", block)
         self.assertNotIn("for(int step=steps;step>=0;step--)", block)
         stop_calc = GOVERNOR.split("bool CalculateStopRisk", 1)[1].split("bool CalculateExistingStopRisk", 1)[0]
@@ -264,10 +279,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
                       "live_take_profit", "intent.take_profit_price",
                       "POST_FILL_VOLUME_OR_SERVER_SLTP_DOES_NOT_MATCH_APPROVED_INTENT",
                       "POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
-                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_RISK_LIMIT_OVERRUN",
                       "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
                       "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_MARGIN_LIMIT_OVERRUN",
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN"):
             self.assertIn(token, filled)
 
@@ -341,63 +356,57 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("swap_reserve_per_lot", measure)
         self.assertIn("EXISTING_POSITION_QUOTE_STALE_", measure)
 
-    def test_policy_fingerprint_covers_account_wide_risk_critical_fields_only(self):
-        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("bool BeginTransaction", 1)[0]
-        for field in ("expected_company", "expected_server", "expected_account_currency",
+    def test_policy_fingerprint_binds_all_chart_instance_risk_controls(self):
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        for field in ("instance_id", "str01_magic_number", "str02_magic_number",
+                      "expected_company", "expected_server", "expected_account_currency",
                       "expected_account_login", "expected_account_mode", "reference_equity",
+                      "max_trade_risk_currency", "max_overall_loss_currency", "max_order_volume_lots",
                       "max_total_open_risk_currency", "max_symbol_open_risk_currency",
                       "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions",
-                      "commission_reserve_per_lot", "swap_reserve_per_lot",
-                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
+                      "max_entry_deviation_points", "commission_reserve_per_lot",
+                      "swap_reserve_per_lot", "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
             self.assertIn(field, fingerprint)
-        for chart_local in ("master_enabled", "max_order_volume_lots",
-                            "max_trade_risk_currency", "max_entry_deviation_points"):
-            self.assertNotIn(chart_local, fingerprint)
-
+        self.assertNotIn("master_enabled", fingerprint)
     def test_v01_symbol_scope_is_only_eurusd_and_xauusd(self):
         symbols = GOVERNOR.split("bool SupportedSymbol", 1)[1].split("string PolicyFingerprint", 1)[0]
         self.assertIn('StringFind(symbol,"EURUSD")==0', symbols)
         self.assertIn('StringFind(symbol,"XAUUSD")==0', symbols)
         self.assertIn("!SupportedSymbol(intent.symbol)", GOVERNOR)
 
-    def test_account_partition_and_policy_fingerprint_use_64_bit_hashing(self):
+    def test_account_and_chart_partition_use_64_bit_hashing_and_bind_instance_limits(self):
         account_hash = GOVERNOR.split("ulong AccountHash", 1)[1].split("string BuildAccountKey", 1)[0]
         self.assertIn("1469598103934665603", account_hash)
         self.assertIn("1099511628211", account_hash)
         self.assertNotIn("0xFFFFFFFF", account_hash)
+        self.assertIn("string BuildInstanceKey(const string instance_id)", GOVERNOR)
+        self.assertIn('"TickScalper\\\\ChartInstances"', GOVERNOR)
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
-        self.assertNotIn("max_order_volume_lots", fingerprint)
+        self.assertIn("max_order_volume_lots", fingerprint)
+        self.assertIn("max_trade_risk_currency", fingerprint)
+        self.assertIn("instance_id", fingerprint)
         self.assertIn("max_total_open_risk_currency", fingerprint)
-
-    def test_account_policy_fingerprint_excludes_chart_local_settings_but_covers_all_account_limits(self):
+    def test_instance_policy_fingerprint_includes_chart_local_settings(self):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
-        for local_field in ("master_enabled", "max_order_volume_lots",
-                            "max_trade_risk_currency", "max_entry_deviation_points"):
-            self.assertNotIn(local_field, fingerprint)
-        for field in ("expected_company", "expected_server", "expected_account_currency",
-                      "expected_account_login", "expected_account_mode", "reference_equity",
+        for field in ("instance_id", "str01_magic_number", "str02_magic_number",
+                      "max_order_volume_lots", "max_trade_risk_currency", "max_overall_loss_currency",
+                      "max_entry_deviation_points", "max_daily_loss_currency",
+                      "max_total_open_risk_currency", "max_margin_use_percent_equity",
+                      "commission_reserve_per_lot"):
+            self.assertIn(field, fingerprint)
+        self.assertNotIn("master_enabled", fingerprint)
+    def test_instance_fingerprint_covers_every_instance_safety_limit(self):
+        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        for field in ("instance_id", "str01_magic_number", "str02_magic_number",
+                      "expected_company", "expected_server", "expected_account_login",
+                      "reference_equity", "max_trade_risk_currency", "max_overall_loss_currency", "max_order_volume_lots",
                       "max_total_open_risk_currency", "max_symbol_open_risk_currency",
                       "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions",
-                      "commission_reserve_per_lot", "swap_reserve_per_lot",
-                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
+                      "max_entry_deviation_points", "commission_reserve_per_lot",
+                      "swap_reserve_per_lot", "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
             self.assertIn(field, fingerprint)
-
-    def test_policy_fingerprint_covers_all_account_wide_risk_critical_fields(self):
-        fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
-        for field in ("expected_company", "expected_server", "expected_account_currency",
-                      "expected_account_login", "expected_account_mode", "reference_equity",
-                      "max_total_open_risk_currency", "max_symbol_open_risk_currency",
-                      "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
-                      "max_daily_loss_currency", "max_open_positions",
-                      "commission_reserve_per_lot", "swap_reserve_per_lot",
-                      "slippage_reserve_per_lot", "other_fee_reserve_per_lot"):
-            self.assertIn(field, fingerprint)
-        for chart_local in ("master_enabled", "max_order_volume_lots",
-                            "max_trade_risk_currency", "max_entry_deviation_points"):
-            self.assertNotIn(chart_local, fingerprint)
-
     def test_market_execution_prefers_fok_then_ioc_and_handles_partial_results_safely(self):
         supported = ADAPTER.split("bool SelectSupportedFillMode", 1)[1].split("bool TradePermissions", 1)[0]
         self.assertIn("(modes & SYMBOL_FILLING_FOK)==SYMBOL_FILLING_FOK", supported)
@@ -407,11 +416,17 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("request.price=(price_bounded_execution ? entry : 0.0)", request)
         self.assertIn("policy.max_entry_deviation_points : 0", request)
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
-        self.assertIn("TRADE_RETCODE_DONE_PARTIAL", submit)
+        helper = ADAPTER.split("bool IsReportedPartialFill", 1)[1].split("public:", 1)[0]
+        self.assertIn("result.retcode==TRADE_RETCODE_DONE_PARTIAL", helper)
+        self.assertIn("result.volume<requested_volume-tolerance", helper)
+        self.assertIn("partial_entry=IsReportedPartialFill(result,intent.symbol,decision.approved_volume)", submit)
+        self.assertIn("result.retcode==TRADE_RETCODE_DONE && !partial_entry", submit)
         self.assertIn("IOC_PARTIAL_ENTRY_REQUIRES_OPERATOR_RECONCILIATION", submit)
         self.assertIn("governor.EnableMasterKillSwitch", submit)
         self.assertNotIn("for(", submit)
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("partial_close=IsReportedPartialFill(result,symbol,request.volume)", close)
+        self.assertIn("result.retcode==TRADE_RETCODE_DONE && !partial_close", close)
         self.assertIn("IOC_PARTIAL_CLOSE_REQUIRES_OPERATOR_RECONCILIATION", close)
         self.assertIn("governor.EnableMasterKillSwitch", close)
         self.assertIn("POST_FILL_ACTUAL_ENTRY_PRICE_EXCEEDS_INTENT_DEVIATION", GOVERNOR)
@@ -435,16 +450,16 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
             self.assertIn(token, filled)
         self.assertNotIn("CalculateDailyNetPnl", filled)
         presend = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool MarkBrokerVisible", 1)[0]
-        self.assertIn("CalculateDailyNetPnl(daily_net,daily_reason)", presend)
+        self.assertIn("CalculateDailyNetPnl(policy,daily_net,daily_reason)", presend)
         self.assertIn("DAILY_NET_PNL_LIMIT_REACHED_BEFORE_SUBMISSION", presend)
 
     def test_postfill_risk_breach_preserves_unknown_reservation_and_halts_account(self):
         filled = GOVERNOR.split("bool ValidateFilledPositionRisk", 1)[1].split("bool ValidateReservedIntent", 1)[0]
         for token in ("POST_FILL_SINGLE_TRADE_RISK_OVERRUN",
-                      "POST_FILL_ACCOUNT_RISK_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_RISK_LIMIT_OVERRUN",
                       "POST_FILL_SYMBOL_RISK_LIMIT_OVERRUN",
                       "POST_FILL_STRATEGY_RISK_LIMIT_OVERRUN",
-                      "POST_FILL_ACCOUNT_MARGIN_LIMIT_OVERRUN",
+                      "POST_FILL_INSTANCE_MARGIN_LIMIT_OVERRUN",
                       "POST_FILL_MAX_POSITION_COUNT_OVERRUN",
                       "PersistAccountHalt(ledger_handle,breach,halt_error)"):
             self.assertIn(token, filled)
@@ -479,13 +494,16 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("m_kill_path", writer)
         self.assertIn("m_halt_path", writer)
 
-    def test_operator_clear_requires_flat_account_and_persistent_clear_event(self):
+    def test_instance_halt_clear_requires_only_owned_positions_and_reservations_flat(self):
         clear = GOVERNOR.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
         self.assertIn('operator_confirmation!="CLEAR_STR1_ACCOUNT_KILL_SWITCH"', clear)
-        self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
+        self.assertIn("IsGovernorMagic((ulong)PositionGetInteger(POSITION_MAGIC))", clear)
+        self.assertIn("IsGovernorMagic((ulong)OrderGetInteger(ORDER_MAGIC))", clear)
+        self.assertIn("CANNOT_CLEAR_INSTANCE_KILL_SWITCH_WHILE_OWNED_POSITIONS_EXIST", clear)
+        self.assertIn("CANNOT_CLEAR_INSTANCE_KILL_SWITCH_WHILE_OWNED_ORDERS_EXIST", clear)
+        self.assertIn("CANNOT_CLEAR_KILL_SWITCH_WITH_ACTIVE_RESERVATIONS", clear)
         self.assertIn("AppendHaltEvent(ledger_handle,\"CLEAR\",\"OPERATOR_CONFIRMED_CLEAR\",clear_reason)", clear)
         self.assertIn("m_persistent_halt=false", clear)
-
     def test_emergency_halt_attempts_marker_files_when_lock_or_ledger_unavailable(self):
         enable = GOVERNOR.split("bool EnableMasterKillSwitch", 1)[1].split("bool ClearMasterKillSwitch", 1)[0]
         self.assertIn("if(!BeginTransaction(lock_handle,ledger_handle,error))", enable)
@@ -603,6 +621,58 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("if(KillSwitchExists())", activate)
         self.assertIn("PERSISTENT_ACCOUNT_KILL_SWITCH_ALREADY_ACTIVE", activate)
 
+
+    def test_unreserved_position_risk_is_attributed_to_the_proposed_strategy_only(self):
+        measure = GOVERNOR.split("bool MeasureAccountExposure", 1)[1].split("bool CalculateDailyNetPnl", 1)[0]
+        # D10 registry: attribution goes through the magic->strategy map, which
+        # keeps STR1/STR2 first (legacy magic-0 behaviour preserved) and adds
+        # registered extra strategies.
+        self.assertIn('StrategyIdForMagic(policy,magic)==proposed_strategy', measure)
+        mapping = GOVERNOR.split("string StrategyIdForMagic", 1)[1].split("bool IsGovernorMagic", 1)[0]
+        self.assertLess(mapping.index('if(magic==policy.str01_magic_number) return "STR1";'),
+                        mapping.index('if(magic==policy.str02_magic_number) return "STR2";'))
+        self.assertIn('return policy.extra_strategy_ids[k];', mapping)
+
+    def test_strategy_registry_extension_is_validated_and_fingerprint_stable(self):
+        validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
+        for token in ("policy.extra_strategy_count>STR1_MAX_EXTRA_STRATEGIES",
+                      "mk==0 || mk==policy.str01_magic_number || mk==policy.str02_magic_number",
+                      'idk=="STR1" || idk=="STR2"',
+                      "policy.extra_magic_numbers[q]==mk || policy.extra_strategy_ids[q]==idk"):
+            self.assertIn(token, validate)
+        fp = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
+        # Extras are appended after the pre-D10 serialisation only when present.
+        self.assertLess(fp.index("policy.other_fee_reserve_per_lot,12);"), fp.index("for(int k=0;k<extra_n;k++)"))
+        init = GOVERNOR.split("const ulong &extra_magics[],string &reason)", 1)[1].split("bool CheckLegacySharedState", 1)[0]
+        self.assertIn("extra_magics[k]==0 || extra_magics[k]==magic1 || extra_magics[k]==magic2", init)
+        self.assertIn("extra_magics[q]==extra_magics[k]", init)
+        owned = GOVERNOR.split("bool IsGovernorMagic", 1)[1].split("bool InspectPolicyPositionsAndOrders", 1)[0]
+        self.assertIn("m_instance_extra_magics[k]", owned)
+
+
+    def test_instance_namespace_is_distinct_from_legacy_account_namespace(self):
+        identity = GOVERNOR.split("string BuildInstanceKey", 1)[1].split("bool IsPolicyMagic", 1)[0]
+        self.assertIn('BuildAccountKey()+"|"+instance_id', identity)
+        init = GOVERNOR.split("bool Init(const string instance_id", 1)[1].split("bool CheckLegacySharedState", 1)[0]
+        self.assertIn('"TickScalper\\\\ChartInstances"', init)
+        self.assertIn('".lock"', init)
+        self.assertIn('".events"', init)
+        self.assertIn('".kill"', init)
+        self.assertIn('".halt"', init)
+        self.assertIn('".policy"', init)
+        self.assertIn('".baseline"', init)
+        self.assertIn('return Init("LEGACY_SHARED",0,0,reason);', GOVERNOR)
+
+    def test_instance_magic_filters_and_legacy_state_checks_fail_closed(self):
+        policy_magic = GOVERNOR.split("bool IsPolicyMagic", 1)[1].split("bool IsGovernorMagic", 1)[0]
+        self.assertIn('policy.instance_id==""', policy_magic)
+        self.assertIn("magic==policy.str01_magic_number", policy_magic)
+        self.assertIn("magic==policy.str02_magic_number", policy_magic)
+        legacy = GOVERNOR.split("bool CheckLegacySharedState", 1)[1].split("bool IsInitialized", 1)[0]
+        self.assertIn("LEGACY_ACCOUNT_WIDE_HALT_REQUIRES_OPERATOR_RECONCILIATION", legacy)
+        self.assertIn("LEGACY_ACTIVE_RESERVATION_REQUIRES_RECONCILIATION", legacy)
+        self.assertIn("LEGACY_TICKSCALPER_POSITION_REQUIRES_RECONCILIATION", legacy)
+        self.assertIn("LEGACY_TICKSCALPER_ORDER_REQUIRES_RECONCILIATION", legacy)
 
 if __name__ == "__main__":
     unittest.main()

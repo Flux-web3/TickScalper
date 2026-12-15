@@ -3,6 +3,14 @@
 
 #include <TickScalper/MarketData/TickBuffer.mqh>
 
+// Converts a price difference to trade ticks, rounded to 1e-6 tick. Without the rounding a
+// move of exactly N ticks can evaluate to N-1e-12 (binary representation of prices), so a
+// ">= N ticks" threshold silently fails on an exact N-tick move.
+double TS_PriceToTicks(const double price_difference,const double trade_tick_size)
+  {
+   return(MathRound(price_difference/trade_tick_size*1000000.0)/1000000.0);
+  }
+
 struct SFeatureSnapshot
   {
    bool   valid;
@@ -96,9 +104,9 @@ public:
       out.bid=latest.bid;
       out.ask=latest.ask;
       out.spread_price=latest.spread;
-      out.spread_ticks=latest.spread/trade_tick_size;
+      out.spread_ticks=TS_PriceToTicks(latest.spread,trade_tick_size);
       out.displacement_price=latest.mid-oldest.mid;
-      out.displacement_ticks=out.displacement_price/trade_tick_size;
+      out.displacement_ticks=TS_PriceToTicks(out.displacement_price,trade_tick_size);
       out.directional_persistence=(sum_abs_moves>0.0 ? MathMin(1.0,MathAbs(out.displacement_price)/sum_abs_moves) : 0.0);
       long elapsed_ms=latest.time_msc-oldest.time_msc;
       if(elapsed_ms<=0)

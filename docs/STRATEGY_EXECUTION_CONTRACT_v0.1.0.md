@@ -14,7 +14,7 @@ STR-01 and STR-02 have independent IDs, Magic Numbers, signals, cooldowns, pendi
 
 A TradeIntent binds unique intent ID, strategy/version, account/symbol, side, Magic Number, exact requested volume, source quote/timestamp, SL/TP, per-trade cash-risk budget, spread, quote age and expiry.
 
-The governor accepts the exact requested volume or denies it against broker min/max/step and risk/margin limits. It never silently resizes volume. Planned loss is calculated from the actual broker-side initial SL and exact lot.
+In fixed-lot mode (the default for other EAs), the governor accepts the exact requested volume or denies it against broker min/max/step and risk/margin limits; it never silently resizes volume. In risk-sizing mode (`size_volume_to_risk`, used by the dual-strategy EA since decision D8), the requested volume is a cap and the governor sizes the lot inside the same locked admission step. The lot is floored to the broker step, is never rounded up, and must still pass the unchanged risk and margin checks. Planned loss is calculated from the actual broker-side initial SL and exact lot.
 
 Initial Stop Ticks is chart-local. Input `0` resolves to 10 trade ticks for EURUSD and 100 trade ticks for XAUUSD; any positive input overrides that chart. All trade-tick distances use `SYMBOL_TRADE_TICK_SIZE`, not pips. New intents request server SL and TP=0.
 

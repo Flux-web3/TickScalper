@@ -4,31 +4,37 @@ MT5 tick-scalping research and controlled DEMO execution for EURUSD and XAUUSD.
 
 ## Current build
 
-[PR #22](https://github.com/Flux-web3/TickScalper/pull/22) carries the private dual-strategy EA v0.1.6. It remains **open, draft and unmerged**. Use only the exact build artifact whose manifest commit matches the PR head.
+The private independent-chart EA **v1.1.5** is in [PR #24](https://github.com/Flux-web3/TickScalper/pull/24), branch `feature/tickscalper-independent-chart-risk-2026-12-10`. The PR is **open, draft and unmerged**. Use only a build artifact whose `manifest.json` commit matches the PR head.
 
-- Dedicated Tickmill-Demo account; retail-hedging mode; one MT5 terminal/host.
-- One EA instance on the exact EURUSD Market Watch symbol and one on XAUUSD.
-- Read the [owner guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md) and [current DEMO protocol](docs/TESTING_PROTOCOL.md) before attaching.
+- Tickmill-Demo, retail hedging only. Netting, LIVE and Strategy Tester are refused.
+- Every chart attachment is independent: its own strategies, 5% daily-loss limit (default), risk policy, magic numbers, ledger and HALT.
+- `AUTO` Chart ID = one instance per symbol, stable across restarts.
+- Start with the [EA README](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/README.md) and the [owner guide](src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md).
 
 ## Strategies and exits
 
-STR-01 is tick-impulse continuation; STR-02 is tick-pullback continuation. New entries are triggered from recovered tick updates, not M1-bar signals. The EA sends no fixed TP. Every entry requires a broker-side initial SL; trailing tightens it, an adverse tick-reversal rule can close before the SL, and a maximum-hold exit remains a failsafe.
+- **STR1** is tick momentum, an impulse continuation.
+- **STR2** is an impulse, then a bounded pullback, then a continuation.
+- New entries are triggered from recovered tick updates, not bar signals.
+- At most one position per strategy per chart.
+- Every entry carries a broker-side stop-loss and no take-profit. Exits are by trailing stop, adverse tick reversal, opposite signal, maximum hold time, or the server stop.
 
-**Initial Stop Ticks** is chart-local and editable:
-- `0` selects EURUSD **10 trade ticks** or XAUUSD **100 trade ticks**.
-- Any positive value overrides the default on that chart.
-- These are MT5 trade ticks (`SYMBOL_TRADE_TICK_SIZE`), not pips.
+## Owner inputs
 
-Reversal-exit sensitivity is also chart-local. It requires fresh adverse displacement, velocity and directional persistence, with spread and inter-tick quality gates. It can close a losing position or exit prematurely; the starting thresholds are not performance-validated.
+The Inputs page has 17 plain-language settings in five groups:
 
-## Chart inputs and shared safeguards
+1. Basic operation
+2. Account protection
+3. Trade limits
+4. Exits
+5. Chart identity and maintenance
 
-Each chart independently controls its lot, per-trade risk, strategies, tick thresholds, spread/quote limits, initial-stop override, reversal sensitivity, trailing and time-exit settings. Exact requested volume is accepted or denied against broker rules and risk; it is never silently resized.
+Strategy thresholds and engine timings are internal constants. See the EA README for the full list.
 
-These account safeguards remain fixed and shared across chart instances: **10% daily-loss threshold, 30% margin ceiling, 8-position cap, and 20% total/per-symbol/per-strategy risk ceilings**. The persistent HALT, reservation ledger and saved equity reference are account-wide. The trading-cost reserve per lot is also shared and must be identical on both charts.
+## Boundaries
 
-## Execution boundary
-
-Market Execution prefers FOK and uses IOC only if that is the broker-advertised eligible fill mode. Partial or uncertain fills become UNKNOWN/HALTED and require reconciliation; no blind remainder or duplicate retry is sent. A confirmed reversal close also requires a durably identified EA-owned position and a VISIBLE reservation. Its exit latch remains until flat-history reconciliation releases that reservation.
-
-CI compilation and source-policy tests are not evidence of broker-terminal fills or profitability. The v0.1.6 reversal and stop behavior still requires controlled Tickmill-Demo validation. **LIVE use, community execution and profitability claims are not approved.**
+- The daily-loss limit blocks new entries only. Protective exits always continue.
+- There is no combined account-wide daily cap.
+- Cross-chart coordination (leases, the margin register) uses MT5 `FILE_COMMON` and covers **one Windows host only**.
+- Partial or uncertain fills become UNKNOWN and HALT the chart. Nothing is retried blindly.
+- Source-policy tests and compilation are not evidence of fills or profitability. **LIVE use and profitability claims are not approved.**

@@ -1,0 +1,822 @@
+{
+ "data": {
+  "EURUSD": {
+   "quotes": 3123010,
+   "segments": 99,
+   "fx_days": 38,
+   "hours_present": 570,
+   "hours_expected": 570,
+   "hours_missing": [],
+   "windows_admissible": 189,
+   "windows_excluded": [
+    [
+     "2026-03-20",
+     "TOKYO",
+     "TOKYO_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "TOKYO",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "LDN_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "LDN_NY_OVERLAP",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "NY_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "NY_LATE",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "TOKYO",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "LDN_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "LDN_NY_OVERLAP",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "NY_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "NY_LATE",
+     "MARKET_HOLIDAY"
+    ]
+   ],
+   "quotes_in_windows": 2666985
+  },
+  "XAUUSD": {
+   "quotes": 10898789,
+   "segments": 99,
+   "fx_days": 38,
+   "hours_present": 570,
+   "hours_expected": 570,
+   "hours_missing": [],
+   "windows_admissible": 189,
+   "windows_excluded": [
+    [
+     "2026-03-20",
+     "TOKYO",
+     "TOKYO_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "TOKYO",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "LDN_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "LDN_NY_OVERLAP",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "NY_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-03",
+     "NY_LATE",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "TOKYO",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "LDN_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "LDN_NY_OVERLAP",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "NY_OPEN",
+     "MARKET_HOLIDAY"
+    ],
+    [
+     "2026-04-06",
+     "NY_LATE",
+     "MARKET_HOLIDAY"
+    ]
+   ],
+   "quotes_in_windows": 9286531
+  }
+ },
+ "dev_spread_p99": {
+  "EURUSD": {
+   "TOKYO": 2.3333333333486195,
+   "LDN_OPEN": 2.0000000000131024,
+   "LDN_NY_OVERLAP": 2.0000000000131024,
+   "NY_OPEN": 2.3333333333486195,
+   "NY_LATE": 2.0000000000131024
+  },
+  "XAUUSD": {
+   "TOKYO": 31.42011834315781,
+   "LDN_OPEN": 27.90532544386224,
+   "LDN_NY_OVERLAP": 27.994082840268675,
+   "NY_OPEN": 29.360946745509864,
+   "NY_LATE": 21.90532544373127
+  }
+ },
+ "selection": {
+  "EURUSD|S1_EXISTING": {
+   "status": "SELECTED",
+   "params": {},
+   "dev_primary_pooled": {
+    "trades": 3435,
+    "fx_days": 24,
+    "win_rate": 0.2201,
+    "net_mean_ticks": -6.651,
+    "gross_mean_ticks": -0.651,
+    "mid_move_mean_ticks": 0.447,
+    "entry_spread_mean_ticks": 1.103,
+    "spread_cost_mean_ticks": 1.098,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -22847.0,
+    "profit_factor": 0.264,
+    "max_drawdown_ticks": 22847.0,
+    "hold_mean_s": 10.72,
+    "hold_median_s": 4.93,
+    "hold_p90_s": 29.11,
+    "hold_p99_s": 62.49,
+    "closed_within_s": {
+     "1": 0.126,
+     "5": 0.503,
+     "10": 0.689,
+     "30": 0.904,
+     "60": 0.969
+    },
+    "exit_mix": {
+     "stop": 0.361,
+     "target": 0.0,
+     "time": 0.03,
+     "thesis": 0.609,
+     "data_end": 0.0
+    }
+   }
+  },
+  "EURUSD|S2_EXISTING": {
+   "status": "SELECTED",
+   "params": {},
+   "dev_primary_pooled": {
+    "trades": 1298,
+    "fx_days": 24,
+    "win_rate": 0.2365,
+    "net_mean_ticks": -6.239,
+    "gross_mean_ticks": -0.239,
+    "mid_move_mean_ticks": 0.883,
+    "entry_spread_mean_ticks": 1.117,
+    "spread_cost_mean_ticks": 1.122,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -8098.0,
+    "profit_factor": 0.288,
+    "max_drawdown_ticks": 8102.7,
+    "hold_mean_s": 6.45,
+    "hold_median_s": 3.04,
+    "hold_p90_s": 14.51,
+    "hold_p99_s": 56.51,
+    "closed_within_s": {
+     "1": 0.163,
+     "5": 0.663,
+     "10": 0.831,
+     "30": 0.962,
+     "60": 0.992
+    },
+    "exit_mix": {
+     "stop": 0.289,
+     "target": 0.0,
+     "time": 0.008,
+     "thesis": 0.703,
+     "data_end": 0.0
+    }
+   }
+  },
+  "EURUSD|STR03_BRK": {
+   "status": "SELECTED",
+   "params": {
+    "wc_ms": 60000,
+    "c": 4.0,
+    "b": 0.5,
+    "hold_ms": 10000,
+    "tp_sig": 2.0,
+    "sl_sig": 1.0
+   },
+   "dev_primary_pooled": {
+    "trades": 1071,
+    "fx_days": 24,
+    "win_rate": 0.0131,
+    "net_mean_ticks": -6.965,
+    "gross_mean_ticks": -0.965,
+    "mid_move_mean_ticks": 0.303,
+    "entry_spread_mean_ticks": 1.061,
+    "spread_cost_mean_ticks": 1.269,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -7459.8,
+    "profit_factor": 0.002,
+    "max_drawdown_ticks": 7459.8,
+    "hold_mean_s": 8.27,
+    "hold_median_s": 6.76,
+    "hold_p90_s": 16.94,
+    "hold_p99_s": 35.61,
+    "closed_within_s": {
+     "1": 0.134,
+     "5": 0.42,
+     "10": 0.641,
+     "30": 0.982,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.43,
+     "target": 0.245,
+     "time": 0.324,
+     "thesis": 0.0,
+     "data_end": 0.002
+    }
+   }
+  },
+  "EURUSD|STR04_NORM": {
+   "status": "SELECTED",
+   "params": {
+    "lookback": 12,
+    "min_disp": 8.0,
+    "fr": [
+     0.2,
+     0.5
+    ],
+    "exits": "EA"
+   },
+   "dev_primary_pooled": {
+    "trades": 213,
+    "fx_days": 22,
+    "win_rate": 0.3615,
+    "net_mean_ticks": -4.355,
+    "gross_mean_ticks": 1.645,
+    "mid_move_mean_ticks": 2.779,
+    "entry_spread_mean_ticks": 1.121,
+    "spread_cost_mean_ticks": 1.135,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -927.7,
+    "profit_factor": 0.521,
+    "max_drawdown_ticks": 999.0,
+    "hold_mean_s": 11.78,
+    "hold_median_s": 5.76,
+    "hold_p90_s": 31.24,
+    "hold_p99_s": 63.01,
+    "closed_within_s": {
+     "1": 0.089,
+     "5": 0.46,
+     "10": 0.657,
+     "30": 0.878,
+     "60": 0.958
+    },
+    "exit_mix": {
+     "stop": 0.958,
+     "target": 0.0,
+     "time": 0.042,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "EURUSD|STR05_SNAP": {
+   "status": "SELECTED",
+   "params": {
+    "w": 2000,
+    "k": 6.0,
+    "f": 1.0,
+    "hold_ms": 10000
+   },
+   "dev_primary_pooled": {
+    "trades": 508,
+    "fx_days": 24,
+    "win_rate": 0.248,
+    "net_mean_ticks": -6.343,
+    "gross_mean_ticks": -0.343,
+    "mid_move_mean_ticks": 0.889,
+    "entry_spread_mean_ticks": 1.031,
+    "spread_cost_mean_ticks": 1.232,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -3222.2,
+    "profit_factor": 0.256,
+    "max_drawdown_ticks": 3222.2,
+    "hold_mean_s": 8.14,
+    "hold_median_s": 10.27,
+    "hold_p90_s": 12.85,
+    "hold_p99_s": 20.46,
+    "closed_within_s": {
+     "1": 0.094,
+     "5": 0.315,
+     "10": 0.441,
+     "30": 0.998,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.346,
+     "target": 0.106,
+     "time": 0.547,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "EURUSD|STR06_IMB": {
+   "status": "SELECTED",
+   "params": {
+    "N": 20,
+    "theta": 0.7,
+    "hold_ms": 5000,
+    "tp_sig": 2.0,
+    "sl_sig": 1.0
+   },
+   "dev_primary_pooled": {
+    "trades": 4354,
+    "fx_days": 24,
+    "win_rate": 0.0469,
+    "net_mean_ticks": -6.934,
+    "gross_mean_ticks": -0.934,
+    "mid_move_mean_ticks": 0.286,
+    "entry_spread_mean_ticks": 1.043,
+    "spread_cost_mean_ticks": 1.219,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -30188.6,
+    "profit_factor": 0.012,
+    "max_drawdown_ticks": 30188.6,
+    "hold_mean_s": 3.72,
+    "hold_median_s": 3.0,
+    "hold_p90_s": 7.46,
+    "hold_p99_s": 13.35,
+    "closed_within_s": {
+     "1": 0.233,
+     "5": 0.65,
+     "10": 0.966,
+     "30": 1.0,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.481,
+     "target": 0.206,
+     "time": 0.313,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "EURUSD|STR16_ENV": {
+   "status": "SELECTED",
+   "params": {
+    "filt": 50,
+    "sl": 20,
+    "limit": 5,
+    "dist": 10,
+    "gate": 12,
+    "dev": 0.02,
+    "mode": "REF"
+   },
+   "dev_primary_pooled": {
+    "trades": 1545,
+    "fx_days": 24,
+    "win_rate": 0.2447,
+    "net_mean_ticks": -5.691,
+    "gross_mean_ticks": 0.309,
+    "mid_move_mean_ticks": 1.428,
+    "entry_spread_mean_ticks": 1.095,
+    "spread_cost_mean_ticks": 1.119,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -8793.3,
+    "profit_factor": 0.394,
+    "max_drawdown_ticks": 8793.3,
+    "hold_mean_s": 10.64,
+    "hold_median_s": 5.34,
+    "hold_p90_s": 24.54,
+    "hold_p99_s": 71.23,
+    "closed_within_s": {
+     "1": 0.094,
+     "5": 0.474,
+     "10": 0.688,
+     "30": 0.924,
+     "60": 0.979
+    },
+    "exit_mix": {
+     "stop": 1.0,
+     "target": 0.0,
+     "time": 0.0,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "EURUSD|STR16_MA": {
+   "status": "SELECTED",
+   "params": {
+    "filt": 15,
+    "sl": 5,
+    "limit": 2,
+    "dist": 2,
+    "gate": null,
+    "dev": 0.0,
+    "mode": "REF",
+    "period": 3,
+    "bands": "LWMA",
+    "tf_min": 1
+   },
+   "dev_primary_pooled": {
+    "trades": 27666,
+    "fx_days": 24,
+    "win_rate": 0.11,
+    "net_mean_ticks": -5.996,
+    "gross_mean_ticks": 0.004,
+    "mid_move_mean_ticks": 1.08,
+    "entry_spread_mean_ticks": 1.046,
+    "spread_cost_mean_ticks": 1.076,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -165886.3,
+    "profit_factor": 0.095,
+    "max_drawdown_ticks": 165886.3,
+    "hold_mean_s": 4.34,
+    "hold_median_s": 2.49,
+    "hold_p90_s": 10.18,
+    "hold_p99_s": 26.91,
+    "closed_within_s": {
+     "1": 0.231,
+     "5": 0.731,
+     "10": 0.897,
+     "30": 0.993,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 1.0,
+     "target": 0.0,
+     "time": 0.0,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|S1_EXISTING": {
+   "status": "SELECTED",
+   "params": {},
+   "dev_primary_pooled": {
+    "trades": 20172,
+    "fx_days": 24,
+    "win_rate": 0.3515,
+    "net_mean_ticks": -16.645,
+    "gross_mean_ticks": -10.645,
+    "mid_move_mean_ticks": 1.101,
+    "entry_spread_mean_ticks": 11.637,
+    "spread_cost_mean_ticks": 11.747,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -335769.3,
+    "profit_factor": 0.425,
+    "max_drawdown_ticks": 335959.2,
+    "hold_mean_s": 2.11,
+    "hold_median_s": 1.21,
+    "hold_p90_s": 4.58,
+    "hold_p99_s": 14.55,
+    "closed_within_s": {
+     "1": 0.422,
+     "5": 0.915,
+     "10": 0.977,
+     "30": 0.999,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.498,
+     "target": 0.0,
+     "time": 0.0,
+     "thesis": 0.502,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|S2_EXISTING": {
+   "status": "SELECTED",
+   "params": {},
+   "dev_primary_pooled": {
+    "trades": 6217,
+    "fx_days": 24,
+    "win_rate": 0.3313,
+    "net_mean_ticks": -17.628,
+    "gross_mean_ticks": -11.628,
+    "mid_move_mean_ticks": -0.646,
+    "entry_spread_mean_ticks": 10.858,
+    "spread_cost_mean_ticks": 10.982,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -109596.1,
+    "profit_factor": 0.38,
+    "max_drawdown_ticks": 109706.7,
+    "hold_mean_s": 2.21,
+    "hold_median_s": 1.31,
+    "hold_p90_s": 4.93,
+    "hold_p99_s": 12.86,
+    "closed_within_s": {
+     "1": 0.389,
+     "5": 0.903,
+     "10": 0.979,
+     "30": 0.999,
+     "60": 0.999
+    },
+    "exit_mix": {
+     "stop": 0.47,
+     "target": 0.0,
+     "time": 0.001,
+     "thesis": 0.529,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|STR03_BRK": {
+   "status": "SELECTED",
+   "params": {
+    "wc_ms": 30000,
+    "c": 4.0,
+    "b": 0.5,
+    "hold_ms": 10000,
+    "tp_sig": 2.0,
+    "sl_sig": 1.0
+   },
+   "dev_primary_pooled": {
+    "trades": 6746,
+    "fx_days": 24,
+    "win_rate": 0.2554,
+    "net_mean_ticks": -20.756,
+    "gross_mean_ticks": -14.756,
+    "mid_move_mean_ticks": 1.221,
+    "entry_spread_mean_ticks": 13.377,
+    "spread_cost_mean_ticks": 15.977,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -140022.0,
+    "profit_factor": 0.391,
+    "max_drawdown_ticks": 140066.3,
+    "hold_mean_s": 3.36,
+    "hold_median_s": 1.92,
+    "hold_p90_s": 10.16,
+    "hold_p99_s": 12.23,
+    "closed_within_s": {
+     "1": 0.335,
+     "5": 0.745,
+     "10": 0.898,
+     "30": 1.0,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.703,
+     "target": 0.199,
+     "time": 0.098,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|STR04_NORM": {
+   "status": "SELECTED",
+   "params": {
+    "lookback": 12,
+    "min_disp": 4.0,
+    "fr": [
+     0.2,
+     0.5
+    ],
+    "exits": "EA"
+   },
+   "dev_primary_pooled": {
+    "trades": 3736,
+    "fx_days": 24,
+    "win_rate": 0.3841,
+    "net_mean_ticks": -19.995,
+    "gross_mean_ticks": -13.995,
+    "mid_move_mean_ticks": 1.406,
+    "entry_spread_mean_ticks": 15.29,
+    "spread_cost_mean_ticks": 15.401,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -74700.6,
+    "profit_factor": 0.735,
+    "max_drawdown_ticks": 75137.0,
+    "hold_mean_s": 9.03,
+    "hold_median_s": 5.29,
+    "hold_p90_s": 21.89,
+    "hold_p99_s": 60.25,
+    "closed_within_s": {
+     "1": 0.107,
+     "5": 0.482,
+     "10": 0.713,
+     "30": 0.944,
+     "60": 0.988
+    },
+    "exit_mix": {
+     "stop": 0.988,
+     "target": 0.0,
+     "time": 0.012,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|STR05_SNAP": {
+   "status": "SELECTED",
+   "params": {
+    "w": 2000,
+    "k": 6.0,
+    "f": 1.0,
+    "hold_ms": 30000
+   },
+   "dev_primary_pooled": {
+    "trades": 731,
+    "fx_days": 24,
+    "win_rate": 0.3981,
+    "net_mean_ticks": -12.4,
+    "gross_mean_ticks": -6.4,
+    "mid_move_mean_ticks": 10.037,
+    "entry_spread_mean_ticks": 13.795,
+    "spread_cost_mean_ticks": 16.436,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -9064.1,
+    "profit_factor": 0.863,
+    "max_drawdown_ticks": 10643.9,
+    "hold_mean_s": 16.17,
+    "hold_median_s": 13.49,
+    "hold_p90_s": 30.72,
+    "hold_p99_s": 32.39,
+    "closed_within_s": {
+     "1": 0.062,
+     "5": 0.282,
+     "10": 0.436,
+     "30": 0.67,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.487,
+     "target": 0.185,
+     "time": 0.328,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|STR06_IMB": {
+   "status": "SELECTED",
+   "params": {
+    "N": 20,
+    "theta": 0.5,
+    "hold_ms": 5000,
+    "tp_sig": 2.0,
+    "sl_sig": 1.0
+   },
+   "dev_primary_pooled": {
+    "trades": 47607,
+    "fx_days": 24,
+    "win_rate": 0.2852,
+    "net_mean_ticks": -21.781,
+    "gross_mean_ticks": -15.781,
+    "mid_move_mean_ticks": 0.969,
+    "entry_spread_mean_ticks": 14.036,
+    "spread_cost_mean_ticks": 16.75,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -1036941.5,
+    "profit_factor": 0.438,
+    "max_drawdown_ticks": 1036948.7,
+    "hold_mean_s": 2.5,
+    "hold_median_s": 1.87,
+    "hold_p90_s": 5.42,
+    "hold_p99_s": 6.89,
+    "closed_within_s": {
+     "1": 0.328,
+     "5": 0.783,
+     "10": 0.999,
+     "30": 1.0,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 0.621,
+     "target": 0.171,
+     "time": 0.208,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|STR16_ENV": {
+   "status": "SELECTED",
+   "params": {
+    "filt": 15,
+    "sl": 5,
+    "limit": 2,
+    "dist": 2,
+    "gate": null,
+    "dev": 0.02,
+    "mode": "REF"
+   },
+   "dev_primary_pooled": {
+    "trades": 746938,
+    "fx_days": 24,
+    "win_rate": 0.1196,
+    "net_mean_ticks": -17.54,
+    "gross_mean_ticks": -11.54,
+    "mid_move_mean_ticks": 2.557,
+    "entry_spread_mean_ticks": 14.072,
+    "spread_cost_mean_ticks": 14.097,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -13101144.1,
+    "profit_factor": 0.176,
+    "max_drawdown_ticks": 13101178.5,
+    "hold_mean_s": 0.42,
+    "hold_median_s": 0.2,
+    "hold_p90_s": 1.01,
+    "hold_p99_s": 2.92,
+    "closed_within_s": {
+     "1": 0.897,
+     "5": 0.998,
+     "10": 1.0,
+     "30": 1.0,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 1.0,
+     "target": 0.0,
+     "time": 0.0,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  },
+  "XAUUSD|STR16_MA": {
+   "status": "SELECTED",
+   "params": {
+    "filt": 15,
+    "sl": 5,
+    "limit": 2,
+    "dist": 2,
+    "gate": null,
+    "dev": 0.0,
+    "mode": "REF",
+    "period": 3,
+    "bands": "LWMA",
+    "tf_min": 5
+   },
+   "dev_primary_pooled": {
+    "trades": 235603,
+    "fx_days": 24,
+    "win_rate": 0.1265,
+    "net_mean_ticks": -17.373,
+    "gross_mean_ticks": -11.373,
+    "mid_move_mean_ticks": 2.679,
+    "entry_spread_mean_ticks": 14.02,
+    "spread_cost_mean_ticks": 14.052,
+    "commission_ticks": 6.0,
+    "net_total_ticks": -4093237.1,
+    "profit_factor": 0.192,
+    "max_drawdown_ticks": 4093266.2,
+    "hold_mean_s": 0.41,
+    "hold_median_s": 0.2,
+    "hold_p90_s": 0.96,
+    "hold_p99_s": 2.71,
+    "closed_within_s": {
+     "1": 0.906,
+     "5": 0.999,
+     "10": 1.0,
+     "30": 1.0,
+     "60": 1.0
+    },
+    "exit_mix": {
+     "stop": 1.0,
+     "target": 0.0,
+     "time": 0.0,
+     "thesis": 0.0,
+     "data_end": 0.0
+    }
+   }
+  }
+ }
+}

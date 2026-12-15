@@ -2,10 +2,10 @@
 
 **Status through 20 November:** E1/E2 no-trade compile probe passed MetaEditor 5.0.0.6327 with 0 errors / 0 warnings in PR #15 CI run 44665949406. The current package is artifact 14597014438. The probe has not yet been executed in the owner's MT5 terminal; ledger/runtime acceptance and strategy integration remain pending. No order is authorised by this compile-probe package.
 
-This branch starts the reusable execution and account-level risk foundation for the TickScalper strategy family.
+This branch provides the reusable execution adapter and risk governor used by TickScalper. The governor supports both legacy shared-risk clients and independent chart-scoped clients; the Dual Strategy DEMO EA uses chart-scoped mode.
 
 - **E1 — Execution adapter:** validates a protected price-bounded Request/Instant execution request, submits at most once, preserves uncertain outcomes, validates actual broker fill risk before marking the position visible, and supports an exclusive one-shot close plus flat-history release.
-- **E2 — Account risk governor:** maintains account-scoped reservations and one immutable account-wide risk-policy binding, fingerprints each full TradeIntent, calculates pre-trade and post-fill exposure/risk/margin, checks daily account P&L, enforces account/symbol/strategy budgets, and provides persistent marker-file plus ledger HALT/CLEAR controls.
+- **E2 — Risk governor:** maintains durable reservations, fingerprints each full TradeIntent, calculates pre-trade and post-fill exposure/risk/margin, checks P&L and enforces risk budgets. In chart-scoped mode, each EA instance uses its own ledger, policy binding, loss baseline and persistent HALT/CLEAR markers. Legacy unscoped clients retain the older shared-risk namespace.
 
 **Hard v0.1 DEMO envelope (not production settings):** EURUSD/XAUUSD symbol families only (broker suffixes allowed); DEMO account only; maximum 0.01 lot per order; maximum two open positions; maximum 4% account-equity margin use. Each owner-supplied risk policy must still provide explicit positive account-currency risk ceilings and cost reserves. The 0.01/2-position/4% caps cannot be relaxed by configuration in v0.1.
 
@@ -44,11 +44,12 @@ This is a mechanical execution layer, not a strategy. It has no signal generatio
 The governor currently enforces:
 
 - exact company, server, account login, account currency and account-mode match;
+- chart-scoped mode attributes positions and deal history to the chart's registered strategy magic numbers and durable position identifiers;
 - explicit master-enable policy and a persistent account kill switch;
 - unique intent IDs and one active reservation per symbol / Magic Number / account;
 - one active position/reservation per symbol in v0.1, avoiding netting/ownership ambiguity;
 - per-trade, total-account, per-symbol and per-strategy risk ceilings;
-- account-wide margin-use ceiling expressed as a percentage of current equity;
+- per-chart margin-use ceiling expressed as a percentage of the chart's saved starting equity; each chart independently checks the broker's current free margin;
 - maximum open-position count;
 - broker-day realised deal P&L (profit, commission, swap, fees) plus current account floating P&L against a daily loss limit;
 - fail-closed handling for unprotected existing positions, uncomputable stop risk, pending orders, corrupt ledger and unavailable broker calculations.
@@ -66,11 +67,11 @@ Volume is rounded down to the broker volume step. If broker minimum volume canno
 - A definitive pre-send/server rejection can release only after no matching position or order exists.
 - A filled trade reservation is released only after the symbol is flat and the position history contains matching entry/exit deals and equal total volume.
 
-## Cross-terminal coordination boundary
+## Chart isolation and storage boundary
 
-The ledger and lock are stored in MT5 \`FILE_COMMON\`. The lock file is opened without \`FILE_SHARE_READ\` or \`FILE_SHARE_WRITE\`, using the platform's exclusive file-access behavior. This coordinates terminals/programs that share the Common Files folder **on the same host**.
+In chart-scoped mode, every Chart ID receives its own lock, ledger, policy binding, loss baseline and HALT markers under MT5 \`FILE_COMMON\\TickScalper\\ChartInstances\`. Separate charts do not synchronise positions, PnL, risk budgets or in-flight margin reservations. Each independently reads the broker's current free-margin value; that is a broker fact, not a shared EA reservation.
 
-It does **not** coordinate separate VPS hosts or computers. Until a central coordination service exists, all instances trading one account must run on a single host with access to the same Common Files folder. Do not deploy duplicate instances across machines and assume this governor coordinates them.
+The older unscoped compatibility mode still uses \`SharedRisk\` paths. Files under \`FILE_COMMON\` are local to one Windows host and are not shared between different VPSs or computers. A 20% loss cap in chart-scoped mode is not combined across charts.
 
 The append-only ledger has a 50,000 unique-intent lifetime cap in v0.1. Reaching it fails closed. Production use needs an archive/compaction design with a verified snapshot and audit-retention policy before approaching that cap.
 

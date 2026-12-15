@@ -1,5 +1,7 @@
 # E1/E2 — shared MT5 execution adapter and account-risk governor
 
+> **Superseded for the independent-chart EA v1.1.0 (PR #24).** Sections that mention the shared account-wide ledger, policy `TS_DUAL_DEMO_V012`, "Allow DEMO Trading" or separate maintenance checkboxes describe the PR #22 build. For v1.1.0 use [OWNER_TEST_GUIDE.md](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md): the switch is *Allow NEW trades on this chart* and maintenance is a single *One-time maintenance action* list.
+
 **Document type:** as-built component reference for the private dual-strategy DEMO EA in PR #22 (v0.1.6)  
 **Last reconciled:** 9 December 2026
 

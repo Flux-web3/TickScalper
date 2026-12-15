@@ -25,3 +25,6 @@ secrets.*
 *.log.old
 *.dmp
 *.cache
+__pycache__/
+*.pyc
+.ci-local/

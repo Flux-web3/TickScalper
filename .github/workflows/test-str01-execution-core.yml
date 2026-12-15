@@ -25,5 +25,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m compileall -q tests
-      - run: python -m unittest discover -s tests -v
+      - name: Compile source-policy test modules
+        run: python -m compileall -q tests 2>&1 | tee e1-e2-compileall.log
+      - name: Run E1/E2 source-policy regression suite
+        run: python -m unittest discover -s tests -v 2>&1 | tee e1-e2-unittest.log
+      - name: Upload source-policy diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: E1-E2-source-policy-${{ github.run_id }}
+          path: |
+            src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/e1-e2-compileall.log
+            src/STR1_EXECUTION_CORE_E1_E2_v0.1.0/e1-e2-unittest.log
+          if-no-files-found: warn

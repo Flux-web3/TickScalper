@@ -1,5 +1,7 @@
 # TickScalper — current DEMO testing protocol
 
+> **Superseded for the independent-chart EA v1.1.0 (PR #24).** Sections that mention the shared account-wide ledger, policy `TS_DUAL_DEMO_V012`, "Allow DEMO Trading" or separate maintenance checkboxes describe the PR #22 build. For v1.1.0 use [OWNER_TEST_GUIDE.md](../src/DUAL_STRATEGY_DEMO_EA_v0.1.0/OWNER_TEST_GUIDE.md): the switch is *Allow NEW trades on this chart* and maintenance is a single *One-time maintenance action* list.
+
 **Build:** Dual Strategy DEMO EA v0.1.6, PR #22  
 **Stage:** controlled owner DEMO testing only  
 **Account:** dedicated Tickmill-Demo retail-hedging account, one terminal/host  
@@ -18,8 +20,8 @@ These are starting values, not optimized parameters or code-level performance cl
 
 | Control | Default | Scope |
 |---|---:|---|
-| Requested lot | 0.01 | Exact chart request; broker min/max/step apply |
-| Risk per trade | 0.25% | Chart-local budget against saved equity reference |
+| Lot | Sized to risk % | Largest broker-step lot within risk %, margin budget and broker free margin; optional max-lot cap (0 = broker max) |
+| Risk per trade | 2% (editable, >0–2% hard cap, ≤ daily limit) | Chart-local budget against saved equity reference |
 | Max entry quote age | 500 ms | Chart-local |
 | Max entry deviation | 5 points | Chart-local; Market Execution is checked after fill |
 | Max entry spread | 12 trade ticks | Chart-local |
