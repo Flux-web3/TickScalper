@@ -33,6 +33,9 @@ string   g_journal_path="TickScalper_E0\\events.csv";
 string   g_buy_button="TS_E0_BUY";
 string   g_sell_button="TS_E0_SELL";
 string   g_lock_key="";
+string   g_volume_key="";
+string   g_reference_key="";
+string   g_side_key="";
 string   g_intent_id="";
 string   g_status="STARTING";
 string   g_halt_reason="";
@@ -43,6 +46,9 @@ bool     g_order_seen=false;
 bool     g_deal_seen=false;
 bool     g_position_protected=false;
 bool     g_closed_confirmed=false;
+bool     g_deal_reconciled_logged=false;
+bool     g_protection_observed=false;
+bool     g_closed_logged=false;
 ulong    g_last_tick_local_ms=0;
 ulong    g_submit_local_ms=0;
 ulong    g_order_ticket=0;
@@ -92,6 +98,7 @@ bool Journal(const string event_name,
                 "order_ticket","deal_ticket","position_id","volume","price",
                 "server_sl","retcode");
 
+   ResetLastError();
    FileSeek(handle,0,SEEK_END);
    FileWrite(handle,
              TimeToString(TimeCurrent(),TIME_DATE|TIME_SECONDS),
@@ -451,6 +458,10 @@ void SubmitManual(const ENUM_ORDER_TYPE side)
 
    g_requested_volume=InpTestVolume;
    g_order_side=side;
+   GlobalVariableSet(g_volume_key,g_requested_volume);
+   GlobalVariableSet(g_reference_key,g_reference_price);
+   GlobalVariableSet(g_side_key,(double)side);
+   GlobalVariablesFlush();
    g_status="SUBMISSION_SENT";
    g_submission_started=true;
    g_submit_local_ms=GetTickCount64();
@@ -516,19 +527,18 @@ void ReconcileHistory()
       if(HistoryDealGetString(deal,DEAL_SYMBOL)!=_Symbol)
          continue;
       ulong order=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER);
-      if(g_order_ticket>0 && order!=g_order_ticket)
-         continue;
-      if(latest_order==0)
-         latest_order=order;
-      if(g_order_ticket==0 && order>0)
-         g_order_ticket=order;
-
       ENUM_DEAL_ENTRY entry=(ENUM_DEAL_ENTRY)HistoryDealGetInteger(deal,DEAL_ENTRY);
       double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
       double price=HistoryDealGetDouble(deal,DEAL_PRICE);
       ulong position_id=(ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID);
       if(entry==DEAL_ENTRY_IN || entry==DEAL_ENTRY_INOUT)
         {
+         if(g_order_ticket>0 && order!=g_order_ticket)
+            continue;
+         if(latest_order==0)
+            latest_order=order;
+         if(g_order_ticket==0 && order>0)
+            g_order_ticket=order;
          entry_volume+=volume;
          matched_position_id=position_id;
          matching_deals++;
@@ -542,7 +552,8 @@ void ReconcileHistory()
                max_adverse=adverse;
            }
         }
-      else if(entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY)
+      else if((entry==DEAL_ENTRY_OUT || entry==DEAL_ENTRY_OUT_BY) &&
+              (g_position_identifier==0 || position_id==g_position_identifier))
          exit_volume+=volume;
      }
 
@@ -558,14 +569,20 @@ void ReconcileHistory()
      {
       g_deal_seen=true;
       g_position_identifier=matched_position_id;
-      if(!Journal("BROKER_DEAL_RECONCILED",
-                  "deal_count="+(string)matching_deals+
-                  ";entry_volume="+DoubleToString(entry_volume,8)+
-                  ";exit_volume="+DoubleToString(exit_volume,8),
-                  g_order_ticket,0,g_position_identifier,entry_volume,
-                  g_reference_price,0,0))
-         Halt("BROKER_DEAL_JOURNAL_FAILED");
+      if(!g_deal_reconciled_logged)
+        {
+         if(!Journal("BROKER_DEAL_RECONCILED",
+                     "deal_count="+(string)matching_deals+
+                     ";entry_volume="+DoubleToString(entry_volume,8)+
+                     ";exit_volume="+DoubleToString(exit_volume,8),
+                     g_order_ticket,0,g_position_identifier,entry_volume,
+                     g_reference_price,0,0))
+            Halt("BROKER_DEAL_JOURNAL_FAILED");
+         g_deal_reconciled_logged=true;
+        }
 
+      if(entry_volume>0.0 && entry_volume<g_requested_volume-1e-8)
+         Halt("PARTIAL_FILL_REQUIRES_OPERATOR_RECONCILIATION");
       if(max_adverse>InpMaxAdverseDeviationPoints)
          Halt("POST_FILL_ADVERSE_DEVIATION_OVERRUN");
 
@@ -580,23 +597,31 @@ void ReconcileHistory()
             Halt("LIVE_POSITION_VOLUME_DOES_NOT_RECONCILE_TO_DEALS");
          if(server_sl<=0.0)
             Halt("BROKER_POSITION_HAS_NO_SERVER_SIDE_STOP");
-         else if(!g_halted)
+         else
            {
-            g_position_protected=true;
-            g_status="POSITION_PROTECTED";
-            Journal("POSITION_PROTECTED",
-                    "server-side position read confirmed",
-                    g_order_ticket,0,position_id,position_volume,
-                    PositionGetDouble(POSITION_PRICE_OPEN),server_sl,0);
+            g_protection_observed=true;
+            if(!g_position_protected)
+              {
+               if(!g_halted) g_status="POSITION_PROTECTED";
+               Journal("POSITION_PROTECTED",
+                       "server-side position and stop read from MT5",
+                       g_order_ticket,0,position_id,position_volume,
+                       PositionGetDouble(POSITION_PRICE_OPEN),server_sl,0);
+               g_position_protected=true;
+              }
            }
         }
       else if(exit_volume+1e-8>=entry_volume && entry_volume>0.0)
         {
          g_closed_confirmed=true;
-         g_status="CLOSED_CONFIRMED";
-         Journal("CLOSED_CONFIRMED",
-                 "entry and exit deal volumes reconciled; no matching position remains",
-                 g_order_ticket,0,g_position_identifier,entry_volume,0,0,0);
+         if(!g_halted) g_status="CLOSED_CONFIRMED";
+         if(!g_closed_logged)
+           {
+            Journal("CLOSED_CONFIRMED",
+                    "entry and exit deal volumes reconciled; no matching position remains",
+                    g_order_ticket,0,g_position_identifier,entry_volume,0,0,0);
+            g_closed_logged=true;
+           }
         }
       else
          Halt("BROKER_DEAL_EXISTS_BUT_POSITION_AND_EXIT_HISTORY_DO_NOT_RECONCILE");
@@ -649,6 +674,9 @@ void OnTradeTransaction(const MqlTradeTransaction &trans,
 int OnInit()
   {
    g_lock_key=MakeLockKey();
+   g_volume_key=StringSubstr(g_lock_key,0,55)+"_VOL";
+   g_reference_key=StringSubstr(g_lock_key,0,55)+"_REF";
+   g_side_key=StringSubstr(g_lock_key,0,55)+"_SIDE";
    FolderCreate("TickScalper_E0",FILE_COMMON);
    if(!CreateButton(g_buy_button,"DEMO BUY (ONE SHOT)",26) ||
       !CreateButton(g_sell_button,"DEMO SELL (ONE SHOT)",58))
@@ -657,13 +685,24 @@ int OnInit()
    if(GlobalVariableCheck(g_lock_key))
      {
       g_consumed=true;
-      g_status="ONE_SHOT_ALREADY_USED";
+      g_halted=true;
+      g_halt_reason="ONE_SHOT_LOCK_FOUND_RESTART_RECONCILIATION_REQUIRED";
+      g_status="UNKNOWN_HALTED";
+      g_submission_started=true;
+      g_submit_local_ms=GetTickCount64();
+      g_intent_id="E0-RECOVERY";
+      if(GlobalVariableCheck(g_volume_key))
+         g_requested_volume=GlobalVariableGet(g_volume_key);
+      if(GlobalVariableCheck(g_reference_key))
+         g_reference_price=GlobalVariableGet(g_reference_key);
+      if(GlobalVariableCheck(g_side_key))
+         g_order_side=(ENUM_ORDER_TYPE)(int)GlobalVariableGet(g_side_key);
      }
    if(HasAnyPositionOnSymbol() || HasAnyPendingOrderOnSymbol())
      {
       g_consumed=true;
       g_halted=true;
-      g_halt_reason="EXISTING_SYMBOL_EXPOSURE_AT_STARTUP";
+      if(g_halt_reason=="") g_halt_reason="EXISTING_SYMBOL_EXPOSURE_AT_STARTUP";
       g_status="UNKNOWN_HALTED";
      }
 
