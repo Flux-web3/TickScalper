@@ -1323,8 +1323,8 @@ private:
       ResetLastError();
       // Select all available history so a close today can be attributed to a
       // chart-owned position opened before today's broker-server midnight.
-      // Use a future upper bound: TimeTradeServer() is a local estimate and a
-      // just-closed losing deal must never be excluded by clock drift.
+      // Use a future upper bound so a just-closed losing deal is not omitted
+      // while the terminal is still receiving its final deal/quote updates.
       if(!HistorySelect(0,now+86400))
         {
          reason="INSTANCE_DAILY_DEAL_HISTORY_UNAVAILABLE error="+(string)GetLastError();
