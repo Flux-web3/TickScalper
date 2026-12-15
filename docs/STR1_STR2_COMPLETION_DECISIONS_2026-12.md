@@ -398,4 +398,4 @@ The observer calculated quote age using `TimeTradeServer() - tick.time`. Both sy
 - No native MetaEditor build, full Python regression suite or additional Tickmill-Demo execution has been completed for this correction. Source-level checks are not a substitute for those gates.
 - This correction is not evidence of strategy profitability or authorisation for LIVE trading.
 
-**Status:** source changes committed on PR #24; PR remains Draft, open and unmerged. Native compilation, full regression execution and a controlled DEMO retest remain required before installing this revision.
+**Status:** source changes committed on PR #24 at head `0146296752f2f5b1253177028b038f96eae2ebd5`; PR remains Draft, open and unmerged. A manual source-level audit passed 30/30 invariants, including quote-clock selection, preserved limits, chart-local timer guards, diagnostic separation, unchanged risk inputs and MQL delimiter balance. This is not a Python unittest pass or a MetaEditor compile. Native compilation, full regression execution and a controlled DEMO retest remain required before installing this revision.
