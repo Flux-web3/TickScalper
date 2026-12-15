@@ -75,6 +75,29 @@ class E0SourcePolicyTests(unittest.TestCase):
         self.assertIn("InpRiskPerTradePercent>E0_HARD_MAX_RISK_PERCENT", MQL)
         self.assertIn("OrderCalcProfit", MQL)
 
+    def test_account_currency_is_pinned_for_cost_reserve(self):
+        self.assertIn('InpExpectedAccountCurrency="USD"', MQL)
+        self.assertIn("ACCOUNT_CURRENCY)!=InpExpectedAccountCurrency", MQL)
+
+    def test_margin_budget_is_hard_capped_at_thirty_percent(self):
+        self.assertIn("#define E0_HARD_MAX_MARGIN_PERCENT 30.0", MQL)
+        self.assertIn("InpMaxMarginPercent>E0_HARD_MAX_MARGIN_PERCENT", MQL)
+        self.assertIn("OrderCalcMargin", MQL)
+        self.assertIn("ACCOUNT_MARGIN_FREE", MQL)
+        self.assertIn("ACCOUNT_MARGIN_BUDGET_EXCEEDED", MQL)
+
+    def test_critical_event_journal_failures_halt_the_probe(self):
+        for reason in ("SEND_RESULT_JOURNAL_FAILED",
+                       "TRADE_TRANSACTION_JOURNAL_FAILED",
+                       "POSITION_PROTECTION_JOURNAL_FAILED",
+                       "CLOSE_RECONCILIATION_JOURNAL_FAILED"):
+            self.assertIn(reason, MQL)
+
+    def test_actual_position_risk_is_recomputed_after_fill(self):
+        self.assertIn("POST_FILL_STOP_RISK_RECALCULATION_FAILED", MQL)
+        self.assertIn("POST_FILL_RISK_CAP_EXCEEDED", MQL)
+        self.assertIn("OrderCalcProfit(calc_side", MQL)
+
     def test_stop_distance_zero_blocks_orders(self):
         self.assertRegex(MQL, r"input\s+int\s+InpStopLossPoints\s*=\s*0")
         self.assertIn("SERVER_STOP_DISTANCE_REQUIRED", MQL)
