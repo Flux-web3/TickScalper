@@ -21,10 +21,13 @@ private:
          reason="EXECUTION_QUOTE_INVALID";
          return false;
         }
-      long age=(long)TimeTradeServer()-(long)tick.time;
+      // TimeCurrent is server-sourced; TimeTradeServer is estimated from the
+      // client PC clock and can incorrectly mark valid broker quotes as future.
+      datetime quote_reference_time=TimeCurrent();
+      long age=(long)quote_reference_time-(long)tick.time;
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      if(!MathIsValidNumber(point) || point<=0.0 ||
-         age<0 || age>intent.max_quote_age_seconds)
+      if(quote_reference_time<=0 || !MathIsValidNumber(point) || point<=0.0 ||
+         age< -1 || age>intent.max_quote_age_seconds)
         {
          reason="EXECUTION_QUOTE_STALE_OR_POINT_INVALID";
          return false;
@@ -895,9 +898,16 @@ public:
       if(!SymbolInfoTick(symbol,tick) || tick.time<=0 ||
          !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
          !MathIsValidNumber(point) || point<=0.0 ||
-         tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid ||
-         (long)TimeTradeServer()-(long)tick.time<0 ||
-         (long)TimeTradeServer()-(long)tick.time>max_quote_age_seconds)
+         tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
+        {
+         reason="CLOSE_QUOTE_INVALID_OR_STALE";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+      datetime quote_reference_time=TimeCurrent();
+      long quote_age=(long)quote_reference_time-(long)tick.time;
+      if(quote_reference_time<=0 || quote_age< -1 ||
+         quote_age>max_quote_age_seconds)
         {
          reason="CLOSE_QUOTE_INVALID_OR_STALE";
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
