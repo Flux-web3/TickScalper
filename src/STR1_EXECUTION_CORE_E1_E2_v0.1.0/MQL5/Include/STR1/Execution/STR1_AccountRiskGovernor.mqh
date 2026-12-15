@@ -1305,7 +1305,8 @@ private:
      {
       reason="";
       daily_net=0.0;
-      datetime now=TimeTradeServer();
+      // Daily PnL boundaries use broker-sourced time, not the client-PC estimate.
+      datetime now=TimeCurrent();
       if(now<=0)
         {
          reason="TRADE_SERVER_TIME_UNAVAILABLE";
