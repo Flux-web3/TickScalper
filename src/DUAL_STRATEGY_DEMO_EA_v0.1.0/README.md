@@ -1,6 +1,6 @@
 # TickScalper Independent Chart DEMO EA v1.1.0
 
-Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, risk policy, daily-loss count, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
+Private MT5 owner-test build for a **Tickmill-Demo retail-hedging** account. Every attached chart is an independent instance with its own strategies, starting-equity baseline, daily and lifetime loss tracking, risk policy, magic numbers, reservation ledger and emergency HALT. It is not approved for LIVE use and has no demonstrated profitability.
 
 ## Strategies
 
@@ -32,7 +32,8 @@ The Inputs page has seven groups:
 The **owner guide, section 2** gives every input's default, range and meaning, plus the session presets.
 
 Key points:
-- **Risk per trade** defaults to 2% and is capped at 2% (D12).
+- **Risk per trade** defaults to 2% and is editable in Inputs. There is no hard-coded 2% ceiling; the value must remain within the selected overall and daily limits.
+- **Overall loss limit** defaults to 20% of starting equity, independently for each chart.
 - **Daily loss limit** defaults to 5%.
 - **All strategies are off.**
 - **Sessions** apply to new entries only, and the default is Tue–Thu only, avoiding US news times.
@@ -43,13 +44,14 @@ Everything else (strategy thresholds, timeouts, buffer sizes, reversal sensitivi
 
 ## Per-chart protection
 
-- **Starting equity.** Saved when the chart's policy is first bound (account balance at that moment). It changes only with the maintenance action *Reset starting equity*.
+- **Starting equity.** The first chart baseline uses current account equity when its policy is first bound. The saved baseline is reused after restart and changes only with *Reset starting equity*.
 - **Daily loss.** Today's realised PnL of this chart's trades (profit + commission + swap + fee) since **broker-server midnight** (`TimeTradeServer`), plus negative floating PnL of this chart's open positions. When it reaches the limit, new entries stop until the next broker-server day. Stops, trailing, reversal exits and time exits keep running. A restart does not reset it: the figure is recomputed from broker deal history.
 - **Open-risk ceilings** are derived from the per-trade limit: one trade's risk per strategy, two per chart, max 2 positions.
-- **HALT.** Latched per chart on partial fills, unconfirmed closes, post-fill risk breaches or uncertain outcomes. It blocks new entries on that chart only.
-- **Margin.** Each chart has its own margin budget, and every reservation must also fit the account's real free margin **minus margin admitted by any chart in the last 15 s** (shared `FILE_COMMON` register). This prevents two charts from passing the free-margin check simultaneously before either fill is visible.
+- **Lifetime loss stop.** The 20% default is per chart, measured from its saved starting equity using that chart's realised PnL (including costs) plus its open-trade PnL. At the limit, the chart latches HALT, blocks entries, cancels its own pending orders and requests closes for its own identified trades. Manual review is required before restart.
+- **HALT.** Latched per chart on partial fills, unconfirmed closes, post-fill risk breaches, uncertain outcomes or the lifetime loss stop. It blocks new entries on that chart only.
+- **Margin.** Each chart has its own margin budget and independently checks the broker's latest real free margin. There is no cross-chart reservation or risk synchronization.
 
-**There is no combined account-wide daily-loss cap.** Two charts at 5% each can lose about 10% of a common equity base before both stop.
+**There is no combined account-wide loss cap.** Two charts can each reach their own 20% threshold, so combined account losses can exceed 20%. The 20% is a trigger, not a guaranteed maximum: gaps, slippage, rejected closes, connection loss or MT5 being offline can cause a larger loss.
 
 ## Measurement and numerical safety
 
@@ -67,9 +69,9 @@ Everything else (strategy thresholds, timeouts, buffer sizes, reversal sensitivi
 - Shared account facts: MT5 Algo Trading button, broker trade permission, balance/equity, real free margin.
 - **Netting accounts are blocked** at start-up (hedging is required).
 - With STR1 and STR2 both on one chart, opposite-direction positions can coexist (hedging).
-- `FILE_COMMON` coordinates terminals of one Windows user on **one host only**. Separate VPSs/computers do not share leases, ledgers, HALT or the margin register. Use globally unique Chart IDs and do not rely on cross-host protection.
+- `FILE_COMMON` coordinates terminals of one Windows user on **one host only**. Separate VPSs/computers do not share chart leases, ledgers, baselines or HALT. Use globally unique Chart IDs and do not rely on cross-host protection.
 - Account-level commission deals without a position ID are not attributed to any chart. Floating loss on a position opened yesterday counts in full today.
-- The daily limit is a stop on new entries, not a guaranteed maximum loss (gaps, slippage).
+- The daily limit stops new entries. The 20% lifetime limit requests a close and HALT, but neither is a guaranteed maximum loss under gaps, slippage or connectivity failures.
 - Permissions: the build needs no WebRequest, sockets or shell. The shared execution core includes the offline-licence module, which declares `advapi32.dll` CryptoAPI imports. In this DEMO build the licence bypass removes every call path to them, but MT5 may still list the DLL dependency.
 
 ## Legacy (PR #22) state
