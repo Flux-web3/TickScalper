@@ -396,6 +396,13 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("TimeTradeServer()", close_adapter)
         self.assertIn("age< -1", self.adapter)
         self.assertIn("quote_age< -1", self.governor)
+        daily_pnl = section(
+            self.governor,
+            "bool CalculateDailyNetPnl",
+            "bool CalculateLifetimeNetPnl",
+        )
+        self.assertIn("datetime now=TimeCurrent();", daily_pnl)
+        self.assertNotIn("datetime now=TimeTradeServer();", daily_pnl)
 
     def test_unknown_fill_is_not_retried_and_still_receives_risk_reducing_trailing(self):
         self.assertIn("MarkUnknown", self.expert)
