@@ -548,7 +548,10 @@ class TickScalperSourcePolicyTests(unittest.TestCase):
         self.assertIn("IsGovernorMagic", self.governor)
     def test_max_hold_failsafe_is_in_seconds_and_position_exits_remain_reduced_risk(self):
         self.assertIn("input int    InpMaxHoldSeconds=60;", self.expert)
-        self.assertIn("now-opened_at>(long)max_hold_seconds", self.expert)
+        manager = section(self.expert, "void ManageStrategyPosition", "void ManageAllStrategyPositions")
+        self.assertIn("position_server_time=position_quote.time;", manager)
+        self.assertIn("position_server_time-opened_at>(long)max_hold_seconds", manager)
+        self.assertNotIn("now-opened_at>(long)max_hold_seconds", manager)
         self.assertIn("CloseOwnedPositionOnce", self.expert)
 
     def test_local_license_clock_guard_is_retained(self):
