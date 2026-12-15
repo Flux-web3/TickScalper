@@ -3079,8 +3079,11 @@ void ManageStrategyPosition(const string strategy_id,const ulong magic,
         reservation.state==STR1_RESERVATION_UNKNOWN))
       return; // Only the overall-loss emergency may close a durably identified UNKNOWN position.
 
-   bool time_exit=(opened_at>0 && now>opened_at &&
-                   now-opened_at>(long)max_hold_seconds);
+   // Position open time is broker time; use the broker quote clock for the
+   // hold-duration comparison, not the PC-clock-based TimeTradeServer estimate.
+   datetime position_server_time=TimeCurrent();
+   bool time_exit=(opened_at>0 && position_server_time>opened_at &&
+                   position_server_time-opened_at>(long)max_hold_seconds);
    bool opposite_signal_exit=(signal.active &&
                               ((side==POSITION_TYPE_BUY && signal.direction<0) ||
                                (side==POSITION_TYPE_SELL && signal.direction>0)));
