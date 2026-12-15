@@ -26,21 +26,43 @@ private:
       datetime quote_reference_time=TimeCurrent();
       long age=(long)quote_reference_time-(long)tick.time;
       double point=SymbolInfoDouble(intent.symbol,SYMBOL_POINT);
-      if(quote_reference_time<=0 || !MathIsValidNumber(point) || point<=0.0 ||
-         age< -1 || age>intent.max_quote_age_seconds)
+      if(quote_reference_time<=0)
         {
-         reason="EXECUTION_QUOTE_STALE_OR_POINT_INVALID";
+         reason="BROKER_QUOTE_CLOCK_UNAVAILABLE";
+         return false;
+        }
+      if(age< -1)
+        {
+         reason="CURRENT_QUOTE_TIMESTAMP_AHEAD_OF_BROKER_CLOCK";
+         return false;
+        }
+      if(age>intent.max_quote_age_seconds)
+        {
+         reason="CURRENT_QUOTE_STALE";
+         return false;
+        }
+      if(!MathIsValidNumber(point) || point<=0.0)
+        {
+         reason="EXECUTION_SPREAD_UNAVAILABLE";
          return false;
         }
       double spread_points=(tick.ask-tick.bid)/point;
-      if(!MathIsValidNumber(spread_points) ||
-         spread_points>(double)intent.max_spread_points)
+      if(!MathIsValidNumber(spread_points))
+        {
+         reason="EXECUTION_SPREAD_UNAVAILABLE";
+         return false;
+        }
+      if(spread_points>(double)intent.max_spread_points)
         {
          reason="EXECUTION_SPREAD_LIMIT";
          return false;
         }
-      if(tick.time_msc<intent.source_quote_time_msc ||
-         tick.time_msc-intent.source_quote_time_msc>(long)intent.max_quote_age_seconds*1000)
+      if(tick.time_msc<intent.source_quote_time_msc)
+        {
+         reason="CURRENT_QUOTE_PRECEDES_SIGNAL_SOURCE";
+         return false;
+        }
+      if(tick.time_msc-intent.source_quote_time_msc>(long)intent.max_quote_age_seconds*1000)
         {
          reason="INTENT_SOURCE_QUOTE_TOO_OLD";
          return false;
