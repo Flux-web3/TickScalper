@@ -11,6 +11,10 @@ on:
       - ".github/workflows/rebuild-e0-execution-first.yml"
   workflow_dispatch:
 
+concurrency:
+  group: tickscalper-e0-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
