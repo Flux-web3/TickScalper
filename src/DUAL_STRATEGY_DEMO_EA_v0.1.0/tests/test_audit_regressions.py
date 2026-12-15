@@ -111,6 +111,9 @@ class AuditRegressionTests(unittest.TestCase):
     def test_duplicate_identity_is_rejected_by_exclusive_lease(self):
         lease = section(self.expert, "bool AcquireChartInstanceLease", "void ReleaseChartInstanceLease")
         self.assertIn("CHART_ID_ALREADY_IN_USE_OR_LEASE_UNAVAILABLE", lease)
+        self.assertIn('FolderCreate("TickScalper",FILE_COMMON)', lease)
+        self.assertIn('FolderCreate("TickScalper\\\\ChartInstances",FILE_COMMON)', lease)
+        self.assertLess(lease.index("FolderCreate"), lease.index("FileOpen"))
         self.assertIn("FILE_COMMON", lease)
 
     # --- Defect 3: chart-local risk; no cross-chart reservation sync ---
