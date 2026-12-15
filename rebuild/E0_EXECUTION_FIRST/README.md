@@ -13,12 +13,12 @@ The first deliverable is a deliberately narrow, operator-triggered DEMO executio
 ## E0 scope
 
 - One MT5 chart and one exact symbol selected by the owner.
-- Tickmill DEMO only; exact company and server strings must be supplied and match byte-for-byte.
+- Tickmill DEMO only; exact company, server, symbol and account currency must be supplied and match byte-for-byte (the current default currency is USD).
 - Hedging account only.
 - One explicitly enabled, manually triggered test order, one-shot per magic/symbol terminal lock.
-- Fixed test volume; hard per-trade loss ceiling of 2% of **current account balance** for this probe. This is a probe preflight, not the eventual portfolio governor.
+- Fixed test volume; hard per-trade loss ceiling of 2% of **current account balance** and a 30% total account-margin ceiling for this probe. This is a probe preflight, not the eventual portfolio governor.
 - Mandatory broker-side initial stop. The probe refuses to submit if the owner has not configured a positive stop distance or the broker does not permit it.
-- Preflight uses current quote, spread, broker symbol constraints, `OrderCalcProfit`, commission reserve and `OrderCheck`.
+- Preflight uses current quote, spread, broker symbol constraints, `OrderCalcProfit`, commission reserve, `OrderCalcMargin`, free-margin budget and `OrderCheck`.
 - `OrderSend` return, `TRADE_RETCODE_DONE`, order ticket and request acknowledgement are recorded as submission facts only.
 - A fill is recognised only from a broker deal in history, correlated by magic, symbol and order.
 - Open protection is recognised only after the actual MT5 position is read and a server-side SL is present.
