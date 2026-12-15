@@ -86,6 +86,14 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("FILE_SHARE_READ", lock_open)
         self.assertNotIn("FILE_SHARE_WRITE", lock_open)
 
+    def test_no_cross_chart_margin_reservation_or_state_synchronization(self):
+        self.assertNotIn("AdmitAccountFreeMargin", GOVERNOR)
+        self.assertNotIn("m_admission_lock_path", GOVERNOR)
+        self.assertNotIn("m_admission_data_path", GOVERNOR)
+        self.assertNotIn("TickScalper\\\\AccountMargin", GOVERNOR)
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", GOVERNOR)
+        self.assertIn("TickScalper\\\\ChartInstances", GOVERNOR)
+
     def test_ledger_is_append_only_and_fail_closed_on_corruption(self):
         append = GOVERNOR.split("bool AppendEvent", 1)[1].split("bool KillSwitchExists", 1)[0]
         self.assertIn("FileSeek(ledger_handle,0,SEEK_END)", append)
@@ -117,7 +125,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_risk_policy_requires_explicit_positive_limits(self):
         validate = GOVERNOR.split("bool ValidatePolicy", 1)[1].split("bool AccountMatchesPolicy", 1)[0]
-        for field in ("reference_equity", "max_trade_risk_currency", "max_order_volume_lots", "max_total_open_risk_currency",
+        for field in ("reference_equity", "max_trade_risk_currency", "max_overall_loss_currency", "max_order_volume_lots", "max_total_open_risk_currency",
                       "max_symbol_open_risk_currency", "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions", "swap_reserve_per_lot"):
             self.assertIn(field, validate)
@@ -353,7 +361,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         for field in ("instance_id", "str01_magic_number", "str02_magic_number",
                       "expected_company", "expected_server", "expected_account_currency",
                       "expected_account_login", "expected_account_mode", "reference_equity",
-                      "max_trade_risk_currency", "max_order_volume_lots",
+                      "max_trade_risk_currency", "max_overall_loss_currency", "max_order_volume_lots",
                       "max_total_open_risk_currency", "max_symbol_open_risk_currency",
                       "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions",
@@ -382,7 +390,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_instance_policy_fingerprint_includes_chart_local_settings(self):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
         for field in ("instance_id", "str01_magic_number", "str02_magic_number",
-                      "max_order_volume_lots", "max_trade_risk_currency",
+                      "max_order_volume_lots", "max_trade_risk_currency", "max_overall_loss_currency",
                       "max_entry_deviation_points", "max_daily_loss_currency",
                       "max_total_open_risk_currency", "max_margin_use_percent_equity",
                       "commission_reserve_per_lot"):
@@ -392,7 +400,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         fingerprint = GOVERNOR.split("string PolicyFingerprint", 1)[1].split("string IntentFingerprint", 1)[0]
         for field in ("instance_id", "str01_magic_number", "str02_magic_number",
                       "expected_company", "expected_server", "expected_account_login",
-                      "reference_equity", "max_trade_risk_currency", "max_order_volume_lots",
+                      "reference_equity", "max_trade_risk_currency", "max_overall_loss_currency", "max_order_volume_lots",
                       "max_total_open_risk_currency", "max_symbol_open_risk_currency",
                       "max_strategy_open_risk_currency", "max_margin_use_percent_equity",
                       "max_daily_loss_currency", "max_open_positions",
@@ -652,6 +660,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn('".kill"', init)
         self.assertIn('".halt"', init)
         self.assertIn('".policy"', init)
+        self.assertIn('".baseline"', init)
         self.assertIn('return Init("LEGACY_SHARED",0,0,reason);', GOVERNOR)
 
     def test_instance_magic_filters_and_legacy_state_checks_fail_closed(self):
