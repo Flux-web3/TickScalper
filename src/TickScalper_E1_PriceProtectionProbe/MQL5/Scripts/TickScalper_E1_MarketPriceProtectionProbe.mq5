@@ -4,7 +4,7 @@
 //| Never submits, modifies, cancels, or closes a trade.              |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.102"
+#property version   "1.103"
 #property script_show_inputs
 #property description "E1 Market/IOC and bounded Stop-Limit feasibility probe; OrderCheck only."
 
@@ -228,6 +228,12 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
         }
       sl=RoundDownToTick(limit_price-InpStopLossDistancePoints*point,tick_size,digits);
       tp=RoundUpToTick(limit_price+InpTakeProfitDistancePoints*point,tick_size,digits);
+      if(!(sl<limit_price && tp>limit_price))
+        {
+         Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
+               " type=",label," reason=BUY_PROTECTIVE_PRICE_GEOMETRY_INVALID");
+         return;
+        }
      }
    else if(pending_type==ORDER_TYPE_SELL_STOP_LIMIT)
      {
@@ -243,6 +249,12 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
         }
       sl=RoundUpToTick(limit_price+InpStopLossDistancePoints*point,tick_size,digits);
       tp=RoundDownToTick(limit_price-InpTakeProfitDistancePoints*point,tick_size,digits);
+      if(!(tp<limit_price && sl>limit_price && tp>0.0))
+        {
+         Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
+               " type=",label," reason=SELL_PROTECTIVE_PRICE_GEOMETRY_INVALID");
+         return;
+        }
      }
    else
       return;
@@ -284,7 +296,9 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
    Print("E1 PRICE PROTECTION STOP_LIMIT GEOMETRY symbol=",symbol,
          " type=",label,
          " trigger=",DoubleToString(trigger,digits),
+         " request_price=",DoubleToString(request.price,digits),
          " protected_limit=",DoubleToString(limit_price,digits),
+         " request_stoplimit=",DoubleToString(request.stoplimit,digits),
          " price_relationship=",(pending_type==ORDER_TYPE_BUY_STOP_LIMIT?
                                  "BUY_LIMIT_BELOW_TRIGGER":"SELL_LIMIT_ABOVE_TRIGGER"),
          " sl=",DoubleToString(sl,digits),
@@ -396,7 +410,8 @@ void OnStart()
          " limit_buffer_points=",InpLimitBufferPoints,
          " sl_points=",InpStopLossDistancePoints,
          " tp_points=",InpTakeProfitDistancePoints,
-         " quote_age_limit_seconds=",InpMaxQuoteAgeSeconds);
+         " quote_age_limit_seconds=",InpMaxQuoteAgeSeconds,
+         " specified_expiry_seconds=",InpSpecifiedExpirySeconds);
 
    if(InpVolumeHundredths<=0 || InpTriggerOffsetPoints<=0 ||
       InpLimitBufferPoints<=0 || InpStopLossDistancePoints<=0 ||
