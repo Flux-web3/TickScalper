@@ -76,6 +76,10 @@ private:
          DoubleToString(intent.requested_volume,12)+"|"+
          DoubleToString(intent.reference_bid,12)+"|"+
          DoubleToString(intent.reference_ask,12)+"|"+
+         (string)intent.entry_kind+"|"+
+         DoubleToString(intent.pending_trigger_price,12)+"|"+
+         DoubleToString(intent.pending_limit_price,12)+"|"+
+         StringFormat("%I64d",(long)intent.pending_expiration)+"|"+
          StringFormat("%I64d",intent.source_quote_time_msc)+"|"+
          DoubleToString(intent.stop_loss_price,12)+"|"+
          DoubleToString(intent.take_profit_price,12)+"|"+
@@ -586,6 +590,15 @@ private:
          !MathIsValidNumber(intent.max_risk_account_currency) ||
          intent.max_risk_account_currency<=0.0 ||
          !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
+         (intent.entry_kind!=STR1_ENTRY_MARKET && intent.entry_kind!=STR1_ENTRY_STOP_LIMIT) ||
+         (intent.entry_kind==STR1_ENTRY_MARKET &&
+          (intent.pending_trigger_price!=0.0 || intent.pending_limit_price!=0.0 ||
+           intent.pending_expiration!=0)) ||
+         (intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+          (!MathIsValidNumber(intent.pending_trigger_price) ||
+           !MathIsValidNumber(intent.pending_limit_price) ||
+           intent.pending_trigger_price<=0.0 || intent.pending_limit_price<=0.0 ||
+           intent.pending_expiration<=now)) ||
          intent.max_spread_points<=0 ||
          intent.max_quote_age_seconds<1 || intent.max_quote_age_seconds>30 ||
          intent.created_at<=0 || intent.expires_at<=now || intent.expires_at<=intent.created_at)
@@ -1674,11 +1687,13 @@ public:
          return false;
         }
 
-      double stop_reference=(intent.side==STR1_SIDE_BUY?tick.bid:tick.ask);
+      double stop_reference=(intent.entry_kind==STR1_ENTRY_STOP_LIMIT?
+                             intent.pending_limit_price:
+                             (intent.side==STR1_SIDE_BUY?tick.bid:tick.ask));
       if((intent.side==STR1_SIDE_BUY && intent.stop_loss_price>=stop_reference) ||
          (intent.side==STR1_SIDE_SELL && intent.stop_loss_price<=stop_reference))
         {
-         reason="STOP_ON_WRONG_SIDE_OF_MARKET";
+         reason="STOP_ON_WRONG_SIDE_OF_RISK_ENTRY";
          decision.reason_code=STR1_RISK_INVALID_INTENT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
@@ -1736,7 +1751,53 @@ public:
         }
 
       ENUM_ORDER_TYPE order_type=(intent.side==STR1_SIDE_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
-      double entry=(intent.side==STR1_SIDE_BUY?tick.ask:tick.bid);
+      double entry=(intent.entry_kind==STR1_ENTRY_STOP_LIMIT?
+                    intent.pending_limit_price:
+                    (intent.side==STR1_SIDE_BUY?tick.ask:tick.bid));
+      if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT)
+        {
+         double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
+         double trigger_units=intent.pending_trigger_price/tick_size;
+         double limit_units=intent.pending_limit_price/tick_size;
+         double reference=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
+         double entry_deviation=MathAbs(entry-reference)/point;
+         long order_flags=SymbolInfoInteger(intent.symbol,SYMBOL_ORDER_MODE);
+         long expiry_flags=SymbolInfoInteger(intent.symbol,SYMBOL_EXPIRATION_MODE);
+         bool geometry=(intent.side==STR1_SIDE_BUY?
+                        (intent.pending_trigger_price>tick.ask &&
+                         intent.pending_limit_price<intent.pending_trigger_price):
+                        (intent.pending_trigger_price<tick.bid &&
+                         intent.pending_limit_price>intent.pending_trigger_price));
+         if(!MathIsValidNumber(tick_size) || tick_size<=0.0 ||
+            MathAbs(trigger_units-MathRound(trigger_units))>1e-6 ||
+            MathAbs(limit_units-MathRound(limit_units))>1e-6 ||
+            !geometry ||
+            !MathIsValidNumber(entry_deviation) ||
+            entry_deviation>(double)policy.max_entry_deviation_points ||
+            (order_flags & SYMBOL_ORDER_STOP_LIMIT)!=SYMBOL_ORDER_STOP_LIMIT ||
+            (expiry_flags & SYMBOL_EXPIRATION_SPECIFIED)!=SYMBOL_EXPIRATION_SPECIFIED ||
+            intent.pending_expiration<=TimeTradeServer())
+           {
+            reason="STOP_LIMIT_GEOMETRY_TICK_ALIGNMENT_EXPIRY_OR_DEVIATION_INVALID";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if((intent.side==STR1_SIDE_BUY &&
+             (intent.stop_loss_price>=entry ||
+              (intent.take_profit_price>0.0 && intent.take_profit_price<=entry))) ||
+            (intent.side==STR1_SIDE_SELL &&
+             (intent.stop_loss_price<=entry ||
+              (intent.take_profit_price>0.0 && intent.take_profit_price>=entry))))
+           {
+            reason="STOP_LIMIT_SERVER_PROTECTION_GEOMETRY_INVALID";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+        }
       double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
       double volume_max=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MAX);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
@@ -1902,7 +1963,8 @@ public:
    bool ValidateFilledPositionRisk(const STR1_TradeIntent &intent,
                                      const STR1_RiskPolicy &policy,
                                      const STR1_RiskDecision &decision,
-                                     const ulong position_id,string &reason)
+                                     const ulong position_id,string &reason,
+                                     const double confirmed_filled_volume=0.0)
      {
       reason="";
       if(!m_initialized || position_id==0 ||
@@ -1989,8 +2051,18 @@ public:
          !MathIsValidNumber(volume_step) || live_volume<=0.0 ||
          live_entry<=0.0 || live_stop<=0.0 || tick_size<=0.0 ||
          volume_step<=0.0 ||
-         MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
-         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51)
+         (intent.entry_kind==STR1_ENTRY_STOP_LIMIT?
+          (confirmed_filled_volume<=0.0 ||
+           confirmed_filled_volume>decision.approved_volume+volume_step*0.5 ||
+           MathAbs(live_volume-confirmed_filled_volume)>volume_step*0.5):
+          (confirmed_filled_volume>0.0 ||
+           MathAbs(live_volume-decision.approved_volume)>volume_step*0.5)) ||
+         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
+         (intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+          ((intent.side==STR1_SIDE_BUY &&
+            live_entry>intent.pending_limit_price+tick_size*0.51) ||
+           (intent.side==STR1_SIDE_SELL &&
+            live_entry<intent.pending_limit_price-tick_size*0.51))))
         {
          reason="POST_FILL_VOLUME_OR_SERVER_STOP_DOES_NOT_MATCH_APPROVED_INTENT";
          string halt_error="";
