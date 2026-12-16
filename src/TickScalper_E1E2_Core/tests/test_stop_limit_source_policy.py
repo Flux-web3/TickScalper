@@ -184,8 +184,9 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         reconcile = PENDING_ADAPTER.split("bool ReconcilePendingOrder", 1)[1].split("bool ReconcileAll", 1)[0]
         self.assertIn('if(!position_found && position_reason!="")', reconcile)
         self.assertIn("PENDING_POSITION_IDENTITY_OR_ENUMERATION_FAILURE", reconcile)
-        self.assertLess(reconcile.index('if(!position_found && position_reason!="")'),
-                        reconcile.index("ReleaseAfterFlatHistory"))
+        post_fill = reconcile.split("bool position_found=FindLivePosition", 1)[1]
+        self.assertLess(post_fill.index('if(!position_found && position_reason!="")'),
+                        post_fill.index("ReleaseAfterFlatHistory"))
 
     def test_native_compile_probe_includes_adapter_but_never_calls_it(self):
         self.assertIn("STR1_PendingStopLimitAdapter.mqh", PROBE)
