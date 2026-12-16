@@ -4,7 +4,7 @@
 //| Never submits, modifies, cancels, or closes a trade.              |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.101"
+#property version   "1.102"
 #property script_show_inputs
 #property description "E1 Market/IOC and bounded Stop-Limit feasibility probe; OrderCheck only."
 
@@ -217,11 +217,13 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
    if(pending_type==ORDER_TYPE_BUY_STOP_LIMIT)
      {
       trigger=RoundUpToTick(tick.ask+trigger_points*point,tick_size,digits);
-      limit_price=RoundDownToTick(trigger+limit_buffer_points*point,tick_size,digits);
-      if(limit_price<=trigger)
+      // A Buy Stop Limit triggers above Ask, then places a Buy Limit below
+      // the trigger. The limit price is the maximum acceptable purchase price.
+      limit_price=RoundDownToTick(trigger-limit_buffer_points*point,tick_size,digits);
+      if(limit_price>=trigger)
         {
          Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
-               " type=",label," reason=BUY_LIMIT_CAP_NOT_ABOVE_TRIGGER");
+               " type=",label," reason=BUY_LIMIT_CAP_NOT_BELOW_TRIGGER");
          return;
         }
       sl=RoundDownToTick(limit_price-InpStopLossDistancePoints*point,tick_size,digits);
@@ -230,11 +232,13 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
    else if(pending_type==ORDER_TYPE_SELL_STOP_LIMIT)
      {
       trigger=RoundDownToTick(tick.bid-trigger_points*point,tick_size,digits);
-      limit_price=RoundUpToTick(trigger-limit_buffer_points*point,tick_size,digits);
-      if(limit_price<=0.0 || limit_price>=trigger)
+      // A Sell Stop Limit triggers below Bid, then places a Sell Limit above
+      // the trigger. The limit price is the minimum acceptable sale price.
+      limit_price=RoundUpToTick(trigger+limit_buffer_points*point,tick_size,digits);
+      if(limit_price<=trigger)
         {
          Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
-               " type=",label," reason=SELL_LIMIT_FLOOR_NOT_BELOW_TRIGGER");
+               " type=",label," reason=SELL_LIMIT_FLOOR_NOT_ABOVE_TRIGGER");
          return;
         }
       sl=RoundUpToTick(limit_price+InpStopLossDistancePoints*point,tick_size,digits);
@@ -281,6 +285,8 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
          " type=",label,
          " trigger=",DoubleToString(trigger,digits),
          " protected_limit=",DoubleToString(limit_price,digits),
+         " price_relationship=",(pending_type==ORDER_TYPE_BUY_STOP_LIMIT?
+                                 "BUY_LIMIT_BELOW_TRIGGER":"SELL_LIMIT_ABOVE_TRIGGER"),
          " sl=",DoubleToString(sl,digits),
          " tp=",DoubleToString(tp,digits),
          " finite_expiry=",expiry_description,
@@ -381,6 +387,10 @@ void OnStart()
          " terminal_algo_trading=",TerminalInfoInteger(TERMINAL_TRADE_ALLOWED),
          " account_trade_allowed=",AccountInfoInteger(ACCOUNT_TRADE_ALLOWED),
          " expert_trade_allowed=",AccountInfoInteger(ACCOUNT_TRADE_EXPERT),
+         " account_balance=",DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE),2),
+         " account_equity=",DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2),
+         " account_margin=",DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN),2),
+         " account_free_margin=",DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN_FREE),2),
          " probe_volume=",DoubleToString((double)InpVolumeHundredths/100.0,2),
          " trigger_offset_points=",InpTriggerOffsetPoints,
          " limit_buffer_points=",InpLimitBufferPoints,
