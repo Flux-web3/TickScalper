@@ -25,7 +25,7 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
         market = SOURCE.split("void CheckMarketIOC", 1)[1].split("bool SelectFiniteExpiry", 1)[0]
         self.assertIn("TRADE_ACTION_DEAL", market)
         self.assertIn("ORDER_FILLING_IOC", market)
-        self.assertIn("price=0 price_ceiling=NONE", market)
+        self.assertIn("price_field=0 price_ceiling=NONE", market)
         self.assertIn("COMPATIBILITY_ONLY_NOT_APPROVED_FOR_E1", market)
 
     def test_stoplimit_requests_use_pending_action_and_return_fill(self):

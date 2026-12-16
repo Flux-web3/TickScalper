@@ -186,11 +186,29 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
       return;
      }
 
+   long order_mode=SymbolInfoInteger(symbol,SYMBOL_TRADE_MODE);
+   if(order_mode!=SYMBOL_TRADE_MODE_FULL)
+     {
+      Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
+            " type=",label," reason=SYMBOL_NOT_FULL_TRADE_MODE");
+      return;
+     }
+   if((order_modes & SYMBOL_ORDER_SL)!=SYMBOL_ORDER_SL ||
+      (order_modes & SYMBOL_ORDER_TP)!=SYMBOL_ORDER_TP)
+     {
+      Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
+            " type=",label," reason=BROKER_DOES_NOT_ALLOW_BOTH_SERVER_SL_TP");
+      return;
+     }
+
+   int trigger_points=(int)MathMax(InpTriggerOffsetPoints,
+                     (int)SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL)+1);
+   int limit_buffer_points=(int)MathMax(InpLimitBufferPoints,1);
    double trigger=0.0,limit_price=0.0,sl=0.0,tp=0.0;
    if(pending_type==ORDER_TYPE_BUY_STOP_LIMIT)
      {
-      trigger=RoundUpToTick(tick.ask+InpTriggerOffsetPoints*point,tick_size,digits);
-      limit_price=RoundDownToTick(trigger+InpLimitBufferPoints*point,tick_size,digits);
+      trigger=RoundUpToTick(tick.ask+trigger_points*point,tick_size,digits);
+      limit_price=RoundDownToTick(trigger+limit_buffer_points*point,tick_size,digits);
       if(limit_price<=trigger)
         {
          Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
@@ -202,8 +220,8 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
      }
    else if(pending_type==ORDER_TYPE_SELL_STOP_LIMIT)
      {
-      trigger=RoundDownToTick(tick.bid-InpTriggerOffsetPoints*point,tick_size,digits);
-      limit_price=RoundUpToTick(trigger-InpLimitBufferPoints*point,tick_size,digits);
+      trigger=RoundDownToTick(tick.bid-trigger_points*point,tick_size,digits);
+      limit_price=RoundUpToTick(trigger-limit_buffer_points*point,tick_size,digits);
       if(limit_price<=0.0 || limit_price>=trigger)
         {
          Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
@@ -315,6 +333,8 @@ void ProbeSymbol(const string symbol)
          " order_flags=",orders,
          " expiration_flags=",expiration,
          " gtc_mode=",gtc_mode,
+         " stops_level_points=",SymbolInfoInteger(symbol,SYMBOL_TRADE_STOPS_LEVEL),
+         " freeze_level_points=",SymbolInfoInteger(symbol,SYMBOL_TRADE_FREEZE_LEVEL),
          " point=",DoubleToString(point,10),
          " tick_size=",DoubleToString(tick_size,10),
          " digits=",digits,
