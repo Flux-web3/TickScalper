@@ -557,6 +557,19 @@ void CancelOnePendingOrder(void)
       return;
      }
 
+   bool cancel_already_requested=(
+      reconciled_record.state==STR1_PENDING_CANCEL_REQUESTED ||
+      reconciled_record.state==STR1_PENDING_CANCEL_ACKNOWLEDGED);
+   if(cancel_already_requested)
+     {
+      Print("STR1 DEMO HARNESS CANCEL STATUS: the one-shot cancellation request is already recorded for this intent. No duplicate request will be sent. state=",
+            reconciled_record.state,
+            " order_ticket=",reconciled_record.order_ticket,
+            " broker_retcode=",reconciliation_report.trade_retcode,
+            " note=",reconciliation_report.reconciliation_note);
+      return;
+     }
+
    bool safe_working_order=(reconciled &&
                             reconciliation_report.state==STR1_EXEC_SUBMITTED &&
                             (reconciled_record.state==STR1_PENDING_WORKING ||
