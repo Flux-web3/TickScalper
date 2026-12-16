@@ -338,6 +338,20 @@ private:
            }
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
+      else if(action=="RELEASE_PENDING")
+        {
+         // Pending risk can be released only after the execution adapter has
+         // independently reconciled the exact history order as terminal and
+         // proven that it produced no deals and no live position.
+         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
+             prior_state!=STR1_RESERVATION_UNKNOWN) ||
+            rows[index].position_identifier!=0 || event_position_id!=0)
+           {
+            reason="LEDGER_PENDING_RELEASE_REQUIRES_SUBMITTED_OR_UNKNOWN_WITHOUT_POSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_RELEASED;
+        }
       else
         {
          reason="LEDGER_UNKNOWN_EVENT_TYPE";
@@ -2526,6 +2540,159 @@ public:
          return false;
         }
       bool ok=AppendEvent(ledger_handle,"RELEASE",row,0,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   bool ReleasePendingNoFill(const STR1_TradeIntent &intent,
+                              const STR1_RiskDecision &decision,
+                              const ulong order_ticket,string &reason)
+     {
+      reason="";
+      if(!m_initialized || order_ticket==0 ||
+         intent.entry_kind!=STR1_ENTRY_STOP_LIMIT ||
+         !decision.allowed || decision.reason_code!=STR1_RISK_ALLOW ||
+         decision.intent_id!=intent.intent_id ||
+         decision.intent_fingerprint!=IntentFingerprint(intent))
+        {
+         reason="PENDING_NO_FILL_RELEASE_BINDING_INVALID";
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0 || intent.created_at<=0 ||
+         !HistorySelect(intent.created_at-60,now+60))
+        {
+         reason="PENDING_NO_FILL_HISTORY_UNAVAILABLE";
+         return false;
+        }
+
+      bool history_order_found=false;
+      ENUM_ORDER_STATE terminal_state=ORDER_STATE_STARTED;
+      for(int i=0;i<HistoryOrdersTotal();i++)
+        {
+         ulong ticket=HistoryOrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason="PENDING_NO_FILL_HISTORY_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         if(ticket!=order_ticket) continue;
+         history_order_found=true;
+         terminal_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+         ENUM_ORDER_TYPE expected_type=(intent.side==STR1_SIDE_BUY?
+                                        ORDER_TYPE_BUY_STOP_LIMIT:
+                                        ORDER_TYPE_SELL_STOP_LIMIT);
+         bool exact=(HistoryOrderGetString(ticket,ORDER_SYMBOL)==intent.symbol &&
+                     (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)==intent.magic_number &&
+                     (ENUM_ORDER_TYPE)HistoryOrderGetInteger(ticket,ORDER_TYPE)==expected_type &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_VOLUME_INITIAL)-
+                             decision.approved_volume)<=0.00000001 &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_PRICE_OPEN)-
+                             intent.pending_trigger_price)<=
+                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_PRICE_STOPLIMIT)-
+                             intent.pending_limit_price)<=
+                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_SL)-
+                             intent.stop_loss_price)<=
+                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_TP)-
+                             intent.take_profit_price)<=
+                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
+                     (datetime)HistoryOrderGetInteger(ticket,ORDER_TIME_EXPIRATION)==
+                             intent.pending_expiration);
+         if(!exact)
+           {
+            reason="PENDING_NO_FILL_HISTORY_ORDER_IDENTITY_MISMATCH";
+            return false;
+           }
+         break;
+        }
+      if(!history_order_found)
+        {
+         reason="PENDING_NO_FILL_HISTORY_ORDER_NOT_FOUND";
+         return false;
+        }
+      if(terminal_state!=ORDER_STATE_CANCELED &&
+         terminal_state!=ORDER_STATE_EXPIRED &&
+         terminal_state!=ORDER_STATE_REJECTED)
+        {
+         reason="PENDING_NO_FILL_ORDER_NOT_IN_CONFIRMED_TERMINAL_STATE";
+         return false;
+        }
+
+      for(int i=0;i<OrdersTotal();i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason="PENDING_NO_FILL_ACTIVE_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         if(ticket==order_ticket)
+           {
+            reason="PENDING_NO_FILL_ORDER_STILL_ACTIVE";
+            return false;
+           }
+        }
+
+      for(int i=0;i<HistoryDealsTotal();i++)
+        {
+         ulong deal=HistoryDealGetTicket(i);
+         if(deal==0)
+           {
+            reason="PENDING_NO_FILL_HISTORY_DEAL_ENUMERATION_FAILED";
+            return false;
+           }
+         if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)==order_ticket)
+           {
+            reason="PENDING_NO_FILL_ORDER_HAS_EXECUTED_DEAL";
+            return false;
+           }
+        }
+
+      for(int i=0;i<PositionsTotal();i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0)
+           {
+            reason="PENDING_NO_FILL_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==intent.symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number)
+           {
+            reason="PENDING_NO_FILL_MATCHING_POSITION_EXISTS";
+            return false;
+           }
+        }
+
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent.intent_id);
+      if(index<0 ||
+         (rows[index].state!=STR1_RESERVATION_SUBMITTED &&
+          rows[index].state!=STR1_RESERVATION_UNKNOWN) ||
+         rows[index].position_identifier!=0 ||
+         rows[index].intent_fingerprint!=decision.intent_fingerprint ||
+         rows[index].risk_policy_fingerprint!=decision.policy_fingerprint ||
+         MathAbs(rows[index].approved_volume-decision.approved_volume)>0.00000001 ||
+         MathAbs(rows[index].risk_currency-decision.reserved_risk)>0.01 ||
+         MathAbs(rows[index].margin_currency-decision.required_margin)>0.01)
+        {
+         reason="PENDING_NO_FILL_DURABLE_RESERVATION_MISMATCH";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      bool ok=AppendEvent(ledger_handle,"RELEASE_PENDING",row,0,reason);
       EndTransaction(lock_handle,ledger_handle);
       return ok;
      }
