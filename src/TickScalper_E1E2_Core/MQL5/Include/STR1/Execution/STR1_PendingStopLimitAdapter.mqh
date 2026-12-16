@@ -369,7 +369,8 @@ private:
                         double &current_volume,string &reason)
      {
       reason="";
-      order_ticket=0;
+      ulong expected_ticket=order_ticket;
+      order_ticket=expected_ticket;
       current_volume=0.0;
       int matches=0;
       for(int i=0;i<OrdersTotal();i++)
@@ -385,6 +386,11 @@ private:
             (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number &&
             OrderGetString(ORDER_COMMENT)==OrderComment(intent))
            {
+            if(expected_ticket>0 && candidate!=expected_ticket)
+              {
+               reason="PENDING_ACTIVE_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT";
+               return false;
+              }
             ENUM_ORDER_TYPE candidate_type;
             double candidate_volume=0.0;
             string match_reason="";
@@ -414,6 +420,7 @@ private:
                          string &reason)
      {
       reason="";
+      ulong expected_ticket=order_ticket;
       int matches=0;
       ulong matched_ticket=0;
       ENUM_ORDER_STATE matched_state=ORDER_STATE_STARTED;
@@ -429,6 +436,11 @@ private:
             (ulong)HistoryOrderGetInteger(candidate,ORDER_MAGIC)!=intent.magic_number ||
             HistoryOrderGetString(candidate,ORDER_COMMENT)!=OrderComment(intent))
             continue;
+         if(expected_ticket>0 && candidate!=expected_ticket)
+           {
+            reason="PENDING_HISTORY_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT";
+            return false;
+           }
          ENUM_ORDER_STATE candidate_state;
          string match_reason="";
          if(!HistoryOrderMatches(candidate,intent,decision,candidate_state,match_reason))
@@ -834,8 +846,7 @@ public:
         }
       if(record.state!=STR1_PENDING_WORKING &&
          record.state!=STR1_PENDING_ACTIVATED &&
-         record.state!=STR1_PENDING_PARTIAL_FILL &&
-         record.state!=STR1_PENDING_UNKNOWN_HALTED)
+         record.state!=STR1_PENDING_PARTIAL_FILL)
         {
          reason="PENDING_CANCEL_STATE_DOES_NOT_ALLOW_ONE_SHOT_CANCEL";
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
