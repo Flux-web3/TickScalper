@@ -7,7 +7,7 @@ SOURCE = (ROOT / "MQL5" / "Scripts" / "TickScalper_E1_MarketPriceProtectionProbe
 
 class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
     def test_probe_is_versioned_and_targets_exact_symbols(self):
-        self.assertIn('#property version   "1.102"', SOURCE)
+        self.assertIn('#property version   "1.103"', SOURCE)
         self.assertIn('input string InpEURUSDSymbol="EURUSD";', SOURCE)
         self.assertIn('input string InpXAUUSDSymbol="XAUUSD";', SOURCE)
 
@@ -45,8 +45,8 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
             "limit_price=RoundDownToTick(trigger-limit_buffer_points*point,tick_size,digits)",
             pending,
         )
-        self.assertIn("if(limit_price>=trigger)", pending)
-        self.assertIn("BUY_LIMIT_BELOW_TRIGGER", pending)
+        self.assertIn("if(trigger<=tick.ask || limit_price<=0.0 || limit_price>=trigger)", pending)
+        self.assertIn("BUY_STOP_LIMIT_GEOMETRY_INVALID", pending)
         self.assertNotIn(
             "limit_price=RoundDownToTick(trigger+limit_buffer_points*point,tick_size,digits)",
             pending,
@@ -58,8 +58,8 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
             "limit_price=RoundUpToTick(trigger+limit_buffer_points*point,tick_size,digits)",
             pending,
         )
-        self.assertIn("if(limit_price<=trigger)", pending)
-        self.assertIn("SELL_LIMIT_ABOVE_TRIGGER", pending)
+        self.assertIn("if(trigger>=tick.bid || limit_price<=trigger)", pending)
+        self.assertIn("SELL_STOP_LIMIT_GEOMETRY_INVALID", pending)
         self.assertNotIn(
             "limit_price=RoundUpToTick(trigger-limit_buffer_points*point,tick_size,digits)",
             pending,
@@ -83,6 +83,25 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
             "tp=RoundDownToTick(limit_price-InpTakeProfitDistancePoints*point",
             pending,
         )
+
+    def test_trigger_prices_are_on_the_correct_side_of_the_live_quote(self):
+        pending = SOURCE.split("void CheckStopLimit", 1)[1].split("void ProbeSymbol", 1)[0]
+        self.assertIn("trigger=RoundUpToTick(tick.ask+trigger_points*point", pending)
+        self.assertIn("trigger=RoundDownToTick(tick.bid-trigger_points*point", pending)
+        self.assertIn("trigger<=tick.ask", pending)
+        self.assertIn("trigger>=tick.bid", pending)
+
+    def test_request_price_and_stoplimit_are_logged_explicitly(self):
+        pending = SOURCE.split("void CheckStopLimit", 1)[1].split("void ProbeSymbol", 1)[0]
+        self.assertIn("request.price=trigger;", pending)
+        self.assertIn("request.stoplimit=limit_price;", pending)
+        self.assertIn("request_price=", pending)
+        self.assertIn("request_stoplimit=", pending)
+
+    def test_specified_expiry_input_is_logged_for_reproducibility(self):
+        begin = SOURCE.split("void OnStart()", 1)[1]
+        self.assertIn("specified_expiry_seconds=", begin)
+        self.assertIn("InpSpecifiedExpirySeconds", begin)
 
     def test_actual_account_values_are_separate_from_ordercheck_projection(self):
         begin = SOURCE.split("void OnStart()", 1)[1]
