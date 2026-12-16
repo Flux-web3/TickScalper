@@ -1,7 +1,7 @@
 # TickScalper E1 — Market/IOC and price-protection feasibility probe
 
 **Purpose:** Determine whether Tickmill's Market/IOC symbols accept hypothetical market-deal and price-bounded Stop-Limit requests at OrderCheck stage.
-**Status:** Read-only diagnostic. No trading or pending-order submission.
+**Status:** v1.103 read-only diagnostic. No trading or pending-order submission.
 **Base:** Accepted E0 execution-first branch and E1/E2 current-baseline candidate.
 
 ## Why this probe exists
@@ -31,19 +31,19 @@ For each exact symbol input (default EURUSD and XAUUSD):
 
 ## Inputs
 
-Defaults: 0.01 lot, 10-point trigger offset, 10-point limit buffer, 500-point stop, 1,000-point target, 15-second quote freshness and 300-second specified expiry (when supported). These are diagnostic geometry only, not approved strategy or risk settings. Do not interpret them as the owner's final entry tolerance or stop distance.
+Defaults: 0.01 lot, 10-point trigger offset, 10-point limit buffer, 500-point stop, 1,000-point target, 15-second quote freshness and 300-second specified expiry (when supported). v1.103 logs `specified_expiry_seconds` at startup so the actual configured input is visible; confirm it is 300 for the default five-minute diagnostic expiry. These are diagnostic geometry only, not approved strategy or risk settings. Do not interpret them as the owner's final entry tolerance or stop distance.
 
-The probe rounds trigger/limit/SL/TP values to the symbol's tick size. BUY Stop-Limit uses a limit cap above the stop trigger; SELL Stop-Limit uses a minimum sale price below the stop trigger. For an activated limit order, the execution price must not be worse than that limit price, but the order may remain unfilled if the market gaps beyond the limit.
+The probe rounds trigger/limit/SL/TP values to the symbol's tick size. BUY Stop-Limit activates above Ask and places its Buy Limit below the stop trigger; this is the maximum acceptable buy price. SELL Stop-Limit activates below Bid and places its Sell Limit above the stop trigger; this is the minimum acceptable sale price. v1.103 additionally rejects invalid trigger/limit/protective-level geometry before calling `OrderCheck`, and prints both `request_price` and `request_stoplimit`. A limit order may remain unfilled if the market gaps beyond its limit.
 
 ## Owner procedure
 
 **Use only the separate, clean Tickmill DEMO terminal. Do not run this replacement in the original terminal.** Verify that its account shows Tickmill Ltd / Tickmill-Demo / USD / DEMO / Retail Hedging. Keep the original terminal's Algo Trading OFF and do not modify its EAs, HALT state, ledger, or MQL5 data.
 
 1. In the separate diagnostic terminal, confirm no Expert Advisors are attached to any chart and no other automated trading software is running. Do not copy v1.1.5, STR-01, STR-02, or the E1/E2 persistence probe into this terminal.
-2. In that diagnostic terminal only, open **File → Open Data Folder → MQL5 → Scripts**. Replace the old `TickScalper_E1_MarketPriceProtectionProbe.ex5` with this v1.101 build. Do not leave two copies with the same script name in different Scripts subfolders.
+2. In that diagnostic terminal only, open **File → Open Data Folder → MQL5 → Scripts**. Replace the old `TickScalper_E1_MarketPriceProtectionProbe.ex5` with this v1.103 build. Do not leave two copies with the same script name in different Scripts subfolders.
 3. Return to MT5, open Navigator, right-click Scripts and choose Refresh. Confirm the probe is listed.
 4. Initially leave the diagnostic terminal's global Algo Trading switch OFF. Once you have verified the terminal is the new DEMO installation and no EAs are attached, temporarily enable Algo Trading in this isolated terminal only. This is required because your earlier `OrderCheck` attempts returned retcode 10027 when the terminal-wide permission was OFF. The reviewed script calls `OrderCheck` only and contains no order-submission, order-modification, order-cancellation, or position-management calls.
-5. Open an EURUSD M1 chart and run the script once from Navigator → Scripts. Keep default inputs unless Market Watch uses different exact symbol names.
+5. Open an EURUSD M1 chart and run the script once from Navigator → Scripts. Confirm `InpSpecifiedExpirySeconds=300` unless a different finite expiry has been explicitly selected. The startup log must show `specified_expiry_seconds=300` for the default five-minute test. Keep other defaults unless Market Watch uses different exact symbol names.
 6. As soon as the script finishes, turn the diagnostic terminal's global Algo Trading switch OFF again. Do not click New Order, Buy, Sell, or any order-management controls.
 7. In Toolbox → Experts, copy all lines beginning `E1 PRICE PROTECTION` and share them for review.
 
@@ -53,7 +53,7 @@ If `OrderCheck` still reports 10027 or another permission-related retcode, do no
 
 - Market IOC OrderCheck pass: broker-side request syntax/parameter compatibility only. It does not solve price-bound execution.
 - Stop-Limit OrderCheck pass: broker-side hypothetical pending Stop-Limit request checks passed for that symbol and request geometry. Still not broker placement/fill proof.
-- Stop-Limit check failure: preserve the fail-closed Market/IOC block and investigate the exact retcode/comment.
+- Stop-Limit check failure: preserve the fail-closed Market/IOC block and investigate the exact retcode/comment. In particular, distinguish `10015 INVALID_PRICE` from `10016 INVALID_STOPS`, `10022 INVALID_EXPIRATION` and `10030 INVALID_FILL`.
 - The probe does not enable trading or authorize any order.
 
 ## Next engineering gate
