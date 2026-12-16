@@ -4,7 +4,7 @@
 //| This revision is source-gated OBSERVATION ONLY.                   |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "0.100"
+#property version   "1.000"
 #property description "Isolated Tickmill DEMO Stop-Limit harness. Broker actions are source-disabled in this build."
 
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
@@ -93,6 +93,8 @@ bool ExactTickmillDemoPin(string &reason)
       reason="STR1_DEMO_HARNESS_SERVER_MISMATCH";
    else if(AccountInfoString(ACCOUNT_CURRENCY)!="USD")
       reason="STR1_DEMO_HARNESS_CURRENCY_MISMATCH";
+   else if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+      reason="STR1_DEMO_HARNESS_HEDGING_ACCOUNT_REQUIRED";
    else if(InpExpectedAccountLogin<=0 ||
            AccountInfoInteger(ACCOUNT_LOGIN)!=InpExpectedAccountLogin)
       reason="STR1_DEMO_HARNESS_EXACT_ACCOUNT_LOGIN_REQUIRED_OR_MISMATCH";
@@ -342,7 +344,7 @@ void PrintAccountFingerprint(void)
    Print("STR1 DEMO HARNESS ACCOUNT",
          " company=",AccountInfoString(ACCOUNT_COMPANY),
          " server=",AccountInfoString(ACCOUNT_SERVER),
-         " login=",AccountInfoInteger(ACCOUNT_LOGIN),
+         " login_verified=true",
          " currency=",AccountInfoString(ACCOUNT_CURRENCY),
          " trade_mode=",AccountInfoInteger(ACCOUNT_TRADE_MODE),
          " balance=",DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE),2),
@@ -366,6 +368,22 @@ void SubmitOnePendingOrder(void)
       InpOperatorConfirmation!=STR1_DEMO_ARM_PHRASE)
      {
       Print("STR1 DEMO HARNESS BLOCKED: explicit manual arm and confirmation phrase are required.");
+      return;
+     }
+   int submit_confirmation=MessageBox(
+      "Confirm ONE Tickmill DEMO Stop-Limit submission only.\n"
+      "Symbol: "+InpSymbol+"\n"
+      "Side: "+(InpSide==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
+      "Volume: "+DoubleToString(InpRequestedVolume,2)+"\n"
+      "Trigger: "+DoubleToString(InpTriggerPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "Protected limit: "+DoubleToString(InpProtectedLimitPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "SL: "+DoubleToString(InpStopLossPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "Expiry: 300 seconds. No market-order fallback.",
+      "TickScalper DEMO — Confirm one pending order",
+      MB_YESNO|MB_ICONWARNING);
+   if(submit_confirmation!=IDYES)
+     {
+      Print("STR1 DEMO HARNESS SUBMIT CANCELLED BY OPERATOR BEFORE RISK RESERVATION.");
       return;
      }
    if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
@@ -468,6 +486,17 @@ void CancelOnePendingOrder(void)
    if(!STR1_IsSafeToken(InpCancelIntentId,8,40))
      {
       Print("STR1 DEMO HARNESS BLOCKED: valid durable intent ID required for cancellation.");
+      return;
+     }
+   int cancel_confirmation=MessageBox(
+      "Confirm ONE cancellation request for durable intent "+InpCancelIntentId+"?\n"
+      "A partial fill may already exist. The harness will not close or modify any position.\n"
+      "A cancel acknowledgement is not proof that the order is absent.",
+      "TickScalper DEMO — Confirm pending-order cancel",
+      MB_YESNO|MB_ICONWARNING);
+   if(cancel_confirmation!=IDYES)
+     {
+      Print("STR1 DEMO HARNESS CANCEL DECLINED BY OPERATOR.");
       return;
      }
 
