@@ -117,6 +117,9 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("reconciled_record.state==STR1_PENDING_WORKING", cancel)
         self.assertIn("reconciled_record.state==STR1_PENDING_ACTIVATED", cancel)
         self.assertIn("reconciled_record.state==STR1_PENDING_PARTIAL_FILL", cancel)
+        self.assertIn("reconciled_record.state==STR1_PENDING_CANCEL_REQUESTED", cancel)
+        self.assertIn("reconciled_record.state==STR1_PENDING_CANCEL_ACKNOWLEDGED", cancel)
+        self.assertIn("No duplicate request will be sent", cancel)
         self.assertNotIn("g_adapter.ReconcileAll(", cancel)
         self.assertLess(cancel.index("ReconcilePendingOrder("), cancel.index("CancelPendingOrderOnce("))
 
