@@ -49,8 +49,8 @@ bool CheckFreshQuote(const string symbol,MqlTick &tick,double &point,
 
    // TimeTradeServer() and MqlTick.time are datetime values with
    // whole-second resolution. MqlTick.time_msc has millisecond resolution.
-   // Comparing TimeTradeServer()*1000 directly with time_msc can falsely
-   // report a fresh quote as being up to 999 ms in the future.
+   // A whole-second server clock cannot be expanded into millisecond
+   // precision; compare the two second-resolution fields instead.
    long server_now_seconds=(long)TimeTradeServer();
    long quote_time_seconds=(long)tick.time;
    long age_seconds_floor=server_now_seconds-quote_time_seconds;
