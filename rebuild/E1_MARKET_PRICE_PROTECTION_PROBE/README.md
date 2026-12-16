@@ -37,14 +37,17 @@ The probe rounds trigger/limit/SL/TP values to the symbol's tick size. BUY Stop-
 
 ## Owner procedure
 
-1. Keep global Algo Trading OFF. Keep all EAs detached/disabled.
-2. Extract the ZIP.
-3. Copy `TickScalper_E1_MarketPriceProtectionProbe.ex5` to `MQL5/Scripts/TickScalper/`.
-4. Refresh Navigator → Scripts and run once on a chart.
-5. Keep the two default symbols unless your Market Watch uses suffixes; then enter the exact symbol names.
-6. Share all Experts lines beginning `E1 PRICE PROTECTION`.
+**Use only the separate, clean Tickmill DEMO terminal. Do not run this replacement in the original terminal.** Verify that its account shows Tickmill Ltd / Tickmill-Demo / USD / DEMO / Retail Hedging. Keep the original terminal's Algo Trading OFF and do not modify its EAs, HALT state, ledger, or MQL5 data.
 
-Do not enable Algo Trading to force an inconclusive OrderCheck result. If OrderCheck reports client-side trading disabled or another permission-related retcode, we will record it as inconclusive rather than relaxing terminal permissions.
+1. In the separate diagnostic terminal, confirm no Expert Advisors are attached to any chart and no other automated trading software is running. Do not copy v1.1.5, STR-01, STR-02, or the E1/E2 persistence probe into this terminal.
+2. In that diagnostic terminal only, open **File → Open Data Folder → MQL5 → Scripts**. Replace the old `TickScalper_E1_MarketPriceProtectionProbe.ex5` with this v1.101 build. Do not leave two copies with the same script name in different Scripts subfolders.
+3. Return to MT5, open Navigator, right-click Scripts and choose Refresh. Confirm the probe is listed.
+4. Initially leave the diagnostic terminal's global Algo Trading switch OFF. Once you have verified the terminal is the new DEMO installation and no EAs are attached, temporarily enable Algo Trading in this isolated terminal only. This is required because your earlier `OrderCheck` attempts returned retcode 10027 when the terminal-wide permission was OFF. The reviewed script calls `OrderCheck` only and contains no order-submission, order-modification, order-cancellation, or position-management calls.
+5. Open an EURUSD M1 chart and run the script once from Navigator → Scripts. Keep default inputs unless Market Watch uses different exact symbol names.
+6. As soon as the script finishes, turn the diagnostic terminal's global Algo Trading switch OFF again. Do not click New Order, Buy, Sell, or any order-management controls.
+7. In Toolbox → Experts, copy all lines beginning `E1 PRICE PROTECTION` and share them for review.
+
+If `OrderCheck` still reports 10027 or another permission-related retcode, do not change permissions further. We will treat that request as inconclusive and inspect the output. Never enable Algo Trading in the original terminal for this diagnostic.
 
 ## Interpretation
 
