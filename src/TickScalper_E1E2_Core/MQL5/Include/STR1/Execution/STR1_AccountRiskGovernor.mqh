@@ -2579,26 +2579,37 @@ public:
          if(ticket!=order_ticket) continue;
          history_order_found=true;
          terminal_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
-         ENUM_ORDER_TYPE expected_type=(intent.side==STR1_SIDE_BUY?
-                                        ORDER_TYPE_BUY_STOP_LIMIT:
-                                        ORDER_TYPE_SELL_STOP_LIMIT);
-         bool exact=(HistoryOrderGetString(ticket,ORDER_SYMBOL)==intent.symbol &&
+         ENUM_ORDER_TYPE stop_type=(intent.side==STR1_SIDE_BUY?
+                                    ORDER_TYPE_BUY_STOP_LIMIT:
+                                    ORDER_TYPE_SELL_STOP_LIMIT);
+         ENUM_ORDER_TYPE limit_type=(intent.side==STR1_SIDE_BUY?
+                                     ORDER_TYPE_BUY_LIMIT:
+                                     ORDER_TYPE_SELL_LIMIT);
+         ENUM_ORDER_TYPE observed_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(ticket,ORDER_TYPE);
+         double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
+         double history_price=HistoryOrderGetDouble(ticket,ORDER_PRICE_OPEN);
+         double history_stoplimit=HistoryOrderGetDouble(ticket,ORDER_PRICE_STOPLIMIT);
+         bool pending_geometry=(observed_type==stop_type &&
+                                tick_size>0.0 &&
+                                MathAbs(history_price-intent.pending_trigger_price)<=tick_size*0.51 &&
+                                MathAbs(history_stoplimit-intent.pending_limit_price)<=tick_size*0.51);
+         bool activated_limit_geometry=(observed_type==limit_type &&
+                                        tick_size>0.0 &&
+                                        MathAbs(history_price-intent.pending_limit_price)<=tick_size*0.51 &&
+                                        (history_stoplimit==0.0 ||
+                                         MathAbs(history_stoplimit-intent.pending_limit_price)<=tick_size*0.51));
+         bool exact=(tick_size>0.0 &&
+                     HistoryOrderGetString(ticket,ORDER_SYMBOL)==intent.symbol &&
+                     HistoryOrderGetString(ticket,ORDER_COMMENT)==
+                        "S1_"+StringSubstr(intent.intent_id,0,24) &&
                      (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)==intent.magic_number &&
-                     (ENUM_ORDER_TYPE)HistoryOrderGetInteger(ticket,ORDER_TYPE)==expected_type &&
+                     (pending_geometry || activated_limit_geometry) &&
                      MathAbs(HistoryOrderGetDouble(ticket,ORDER_VOLUME_INITIAL)-
                              decision.approved_volume)<=0.00000001 &&
-                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_PRICE_OPEN)-
-                             intent.pending_trigger_price)<=
-                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
-                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_PRICE_STOPLIMIT)-
-                             intent.pending_limit_price)<=
-                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
                      MathAbs(HistoryOrderGetDouble(ticket,ORDER_SL)-
-                             intent.stop_loss_price)<=
-                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
+                             intent.stop_loss_price)<=tick_size*0.51 &&
                      MathAbs(HistoryOrderGetDouble(ticket,ORDER_TP)-
-                             intent.take_profit_price)<=
-                             SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE)*0.51 &&
+                             intent.take_profit_price)<=tick_size*0.51 &&
                      (datetime)HistoryOrderGetInteger(ticket,ORDER_TIME_EXPIRATION)==
                              intent.pending_expiration);
          if(!exact)
@@ -2629,9 +2640,11 @@ public:
             reason="PENDING_NO_FILL_ACTIVE_ORDER_ENUMERATION_FAILED";
             return false;
            }
-         if(ticket==order_ticket)
+         if(ticket==order_ticket ||
+            (OrderGetString(ORDER_SYMBOL)==intent.symbol &&
+             (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number))
            {
-            reason="PENDING_NO_FILL_ORDER_STILL_ACTIVE";
+            reason="PENDING_NO_FILL_MATCHING_ORDER_STILL_ACTIVE";
             return false;
            }
         }
