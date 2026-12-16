@@ -691,19 +691,32 @@ public:
       if(!BuildPendingRequest(intent,policy,decision,request,
                               request_quote_time_msc,reason))
         {
+         // Release the E2 reservation before making the journal terminal.
+         // If release fails, keep PREPARED visible to recovery and latch HALT;
+         // never hide an unresolved reservation behind an ABORTED journal row.
+         bool released=governor.ReleasePreSend(intent.intent_id,journal_reason);
+         if(!released)
+           {
+            LatchUnknownAndHalt(intent.intent_id,0,
+                                "PENDING_PREFLIGHT_RELEASE_FAILED",governor);
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.reconciliation_note="PREFLIGHT_FAILED_RESERVATION_NOT_RELEASED_KEEP_PREPARED_RECORD";
+            reason="PENDING_PREFLIGHT_RESERVATION_RELEASE_FAILED "+journal_reason;
+            return false;
+           }
          bool journal_aborted=journal.Update(intent.intent_id,STR1_PENDING_ABORTED,
                                              0,0.0,0,0,journal_reason);
-         bool released=governor.ReleasePreSend(intent.intent_id,journal_reason);
-         report.state=(journal_aborted && released?
-                       STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
-         report.reconciliation_note=(journal_aborted && released?
-                                     "NO_ORDER_SENT_PREFLIGHT_FAILED_RESERVATION_RELEASED":
-                                     "PREFLIGHT_FAILED_BUT_JOURNAL_OR_RESERVATION_RECONCILIATION_FAILED");
-         if(!journal_aborted || !released)
+         if(!journal_aborted)
            {
-            string ignored="";
-            governor.EnableMasterKillSwitch("PENDING_PREFLIGHT_RELEASE_FAILED",ignored);
+            LatchUnknownAndHalt(intent.intent_id,0,
+                                "PENDING_PREFLIGHT_ABORT_JOURNAL_WRITE_FAILED",governor);
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.reconciliation_note="RESERVATION_RELEASED_BUT_PREPARED_JOURNAL_REQUIRES_OPERATOR_RECONCILIATION";
+            reason="PENDING_PREFLIGHT_ABORT_JOURNAL_WRITE_FAILED "+journal_reason;
+            return false;
            }
+         report.state=STR1_EXEC_REJECTED;
+         report.reconciliation_note="NO_ORDER_SENT_PREFLIGHT_FAILED_RESERVATION_RELEASED";
          return false;
         }
       report.request_quote_time_msc=request_quote_time_msc;
@@ -717,20 +730,33 @@ public:
       report.order_check_retcode=check.retcode;
       if(!check_ok || check.retcode!=0)
         {
-         bool aborted=journal.Update(intent.intent_id,STR1_PENDING_ABORTED,
-                                     0,0.0,0,0,journal_reason);
-         bool released=governor.ReleasePreSend(intent.intent_id,journal_reason);
          reason="PENDING_ORDERCHECK_FAILED retcode="+(string)check.retcode+
                 " comment="+check.comment;
-         report.state=(aborted && released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
-         report.reconciliation_note=(aborted && released?
-                                     "ORDERCHECK_FAILED_NO_ORDER_SENT_RESERVATION_RELEASED":
-                                     "ORDERCHECK_FAILED_BUT_DURABLE_STATE_REQUIRES_OPERATOR_RECONCILIATION");
-         if(!aborted || !released)
+         // OrderCheck is non-submitting. Release the reservation first; only
+         // then mark the journal terminal. A failed release remains visible.
+         bool released=governor.ReleasePreSend(intent.intent_id,journal_reason);
+         if(!released)
            {
-            string ignored="";
-            governor.EnableMasterKillSwitch("PENDING_ORDERCHECK_RELEASE_FAILED",ignored);
+            LatchUnknownAndHalt(intent.intent_id,0,
+                                "PENDING_ORDERCHECK_RELEASE_FAILED",governor);
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.reconciliation_note="ORDERCHECK_FAILED_RESERVATION_NOT_RELEASED_KEEP_PREPARED_RECORD";
+            reason+="; PENDING_RESERVATION_RELEASE_FAILED "+journal_reason;
+            return false;
            }
+         bool aborted=journal.Update(intent.intent_id,STR1_PENDING_ABORTED,
+                                     0,0.0,0,0,journal_reason);
+         if(!aborted)
+           {
+            LatchUnknownAndHalt(intent.intent_id,0,
+                                "PENDING_ORDERCHECK_ABORT_JOURNAL_WRITE_FAILED",governor);
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.reconciliation_note="ORDERCHECK_RESERVATION_RELEASED_BUT_JOURNAL_REQUIRES_OPERATOR_RECONCILIATION";
+            reason+="; PENDING_ABORT_JOURNAL_WRITE_FAILED "+journal_reason;
+            return false;
+           }
+         report.state=STR1_EXEC_REJECTED;
+         report.reconciliation_note="ORDERCHECK_FAILED_NO_ORDER_SENT_RESERVATION_RELEASED";
          return false;
         }
 
@@ -991,13 +1017,23 @@ public:
         {
          // PREPARED is durable but MarkSubmitted has not happened. The only
          // legal recovery is a no-send abort and pre-send reservation release.
+         // PREPARED is written before OrderCheck/MarkSubmitted/SENDING. It
+         // proves this process did not reach the only OrderSend call. Keep the
+         // row non-terminal if reservation release fails so recovery can see it.
          bool released=governor.ReleasePreSend(intent_id,reason);
-         bool aborted=journal.Update(intent_id,STR1_PENDING_ABORTED,0,0.0,0,0,journal_reason);
-         if(!released || !aborted)
+         if(!released)
            {
             LatchUnknownAndHalt(intent_id,0,"PENDING_PREPARED_RECOVERY_RELEASE_FAILED",governor);
             report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="PREPARED_RECOVERY_COULD_NOT_PROVE_NO_SEND_OR_RELEASE_RISK";
+            report.reconciliation_note="PREPARED_RECORD_RETAINED_RESERVATION_RELEASE_FAILED_OPERATOR_RECONCILIATION";
+            return false;
+           }
+         bool aborted=journal.Update(intent_id,STR1_PENDING_ABORTED,0,0.0,0,0,journal_reason);
+         if(!aborted)
+           {
+            LatchUnknownAndHalt(intent_id,0,"PENDING_PREPARED_RECOVERY_ABORT_JOURNAL_FAILED",governor);
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.reconciliation_note="PREPARED_RECORD_RETAINED_AFTER_RELEASE_JOURNAL_RECONCILIATION_REQUIRED";
             return false;
            }
          report.state=STR1_EXEC_REJECTED;
