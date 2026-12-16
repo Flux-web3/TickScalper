@@ -99,6 +99,9 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("submit_confirmation!=IDYES", submit)
         self.assertIn("MessageBox(", cancel)
         self.assertIn("cancel_confirmation!=IDYES", cancel)
+        self.assertIn('target_record.strategy_id!="DEMO_HARNESS"', cancel)
+        self.assertIn("target_record.symbol!=InpSymbol", cancel)
+        self.assertIn("target_record.magic_number!=InpMagicNumber", cancel)
 
     def test_submitted_intent_is_one_shot_and_uses_existing_risk_governor(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
@@ -107,6 +110,15 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("g_adapter.SubmitPendingStopLimitOnce", submit)
         self.assertNotIn("OrderSend(", submit)
         self.assertNotIn("OrderSendAsync(", submit)
+
+    def test_cancel_reconciles_only_the_named_harness_owned_intent(self):
+        cancel = HARNESS.split("void CancelOnePendingOrder", 1)[1].split("void RunReconciliation", 1)[0]
+        self.assertIn("g_adapter.ReconcilePendingOrder(InpCancelIntentId", cancel)
+        self.assertIn("reconciled_record.state==STR1_PENDING_WORKING", cancel)
+        self.assertIn("reconciled_record.state==STR1_PENDING_ACTIVATED", cancel)
+        self.assertIn("reconciled_record.state==STR1_PENDING_PARTIAL_FILL", cancel)
+        self.assertNotIn("g_adapter.ReconcileAll(", cancel)
+        self.assertLess(cancel.index("ReconcilePendingOrder("), cancel.index("CancelPendingOrderOnce("))
 
     def test_submit_requires_empty_account_and_no_unresolved_pending_record(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
