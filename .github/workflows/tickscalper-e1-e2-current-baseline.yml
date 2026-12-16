@@ -48,6 +48,9 @@ jobs:
           Invoke-WebRequest "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe" -OutFile $installer
           $signature = Get-AuthenticodeSignature $installer
           if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "MetaQuotes") { throw "Installer signature invalid or not MetaQuotes." }
+          $dataParent = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+          New-Item -ItemType Directory -Force $dataParent | Out-Null
+          $preInstallDataDirs = @(Get-ChildItem $dataParent -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           $setup = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -PassThru
           $deadline = (Get-Date).AddMinutes(5)
           $meta = $null
@@ -61,16 +64,36 @@ jobs:
             Start-Sleep -Seconds 5
           } while ((Get-Date) -lt $deadline)
           if (-not $meta -or -not $terminal) { throw "MT5 install did not produce MetaEditor and terminal binaries." }
+
           $terminalProcess = Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru
-          $headersReady = Join-Path $installRoot "MQL5\Include\Trade\Trade.mqh"
+          $dataMql5Root = $null
           $headerDeadline = (Get-Date).AddMinutes(3)
-          while (-not (Test-Path $headersReady) -and (Get-Date) -lt $headerDeadline) { Start-Sleep -Seconds 3 }
-          if (-not (Test-Path $headersReady)) { if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }; throw "MT5 standard headers unavailable." }
+          do {
+            $dataCandidates = @(Get-ChildItem $dataParent -Directory -ErrorAction SilentlyContinue | Where-Object {
+              Test-Path (Join-Path $_.FullName "MQL5\Include\Trade\Trade.mqh")
+            })
+            $newCandidates = @($dataCandidates | Where-Object { $_.FullName -notin $preInstallDataDirs })
+            if ($newCandidates.Count -eq 1) {
+              $dataMql5Root = Join-Path $newCandidates[0].FullName "MQL5"
+              break
+            }
+            if ($newCandidates.Count -gt 1) { throw "Multiple new MT5 terminal data folders found: $($newCandidates.FullName -join ', ')" }
+            if ($dataCandidates.Count -eq 1) {
+              $dataMql5Root = Join-Path $dataCandidates[0].FullName "MQL5"
+              break
+            }
+            if ($dataCandidates.Count -gt 1) { throw "Ambiguous MT5 terminal data folders: $($dataCandidates.FullName -join ', ')" }
+            Start-Sleep -Seconds 3
+          } while ((Get-Date) -lt $headerDeadline)
+          if (-not $dataMql5Root) {
+            if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }
+            throw "Could not identify the active MT5 terminal data directory containing MQL5 standard headers."
+          }
           if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force; Wait-Process -Id $terminalProcess.Id -Timeout 20 -ErrorAction SilentlyContinue }
           New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\build-artifacts" | Out-Null
           "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          "MT5_MQL5_ROOT=$installRoot\MQL5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          @("Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)","Installer signer: $($signature.SignerCertificate.Subject)","MetaEditor version: $($meta.VersionInfo.FileVersion)","Terminal version: $($terminal.VersionInfo.FileVersion)","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-environment.txt" -Encoding utf8
+          "MT5_MQL5_ROOT=$dataMql5Root" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          @("Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)","Installer signer: $($signature.SignerCertificate.Subject)","MetaEditor version: $($meta.VersionInfo.FileVersion)","Terminal version: $($terminal.VersionInfo.FileVersion)","Active terminal MQL5 data root: $dataMql5Root","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-environment.txt" -Encoding utf8
 
       - name: Stage E1/E2 core and compile probe
         shell: pwsh
@@ -101,7 +124,11 @@ jobs:
           $process = Start-Process -FilePath $env:METAEDITOR_PATH -ArgumentList @("/compile:$env:PROBE_SOURCE_PATH", "/log:$log") -Wait -PassThru
           if (-not (Test-Path $log)) { throw "MetaEditor compiler log missing. Exit=$($process.ExitCode)" }
           $compileText = Get-Content $log -Raw
-          if ($compileText -notmatch "Result:\s*0 errors,\s*0 warnings") { throw "E1/E2 compile did not report zero errors and zero warnings." }
+          if ($compileText -notmatch "Result:\s*0 errors,\s*0 warnings") {
+            Write-Output "MetaEditor compiler transcript:"
+            Write-Output $compileText
+            throw "E1/E2 compile did not report zero errors and zero warnings."
+          }
           if (-not (Test-Path $env:PROBE_EX5_PATH)) { throw "Native E1/E2 EX5 output missing." }
           Copy-Item $env:PROBE_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ExecutionCore_CompileProbe.ex5" -Force
           $sourceHash = (Get-FileHash "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ExecutionCore_CompileProbe.mq5" -Algorithm SHA256).Hash
