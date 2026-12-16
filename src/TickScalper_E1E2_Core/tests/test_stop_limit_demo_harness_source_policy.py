@@ -15,6 +15,7 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("STR1_DEMO_OBSERVE_ONLY=0", HARNESS)
         self.assertIn("InpAction=STR1_DEMO_OBSERVE_ONLY", HARNESS)
         self.assertIn("if(!STR1_E1_DEMO_BROKER_ACTIONS_ENABLED)", HARNESS)
+        self.assertIn('#property version   "1.000"', HARNESS)
 
     def test_broker_send_cancel_and_reconcile_paths_are_behind_hard_source_gate(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
@@ -33,6 +34,7 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
             'AccountInfoString(ACCOUNT_COMPANY)!="Tickmill Ltd"',
             'AccountInfoString(ACCOUNT_SERVER)!="Tickmill-Demo"',
             'AccountInfoString(ACCOUNT_CURRENCY)!="USD"',
+            "ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING",
             "InpExpectedAccountLogin<=0",
             "ACCOUNT_LOGIN)!=InpExpectedAccountLogin",
             "TERMINAL_CONNECTED",
@@ -75,6 +77,11 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
             self.assertIn(field, fingerprint)
         self.assertIn("PolicyFingerprint", GOVERNOR)
 
+    def test_account_login_is_not_written_to_experts_log(self):
+        log_block = HARNESS.split("void PrintAccountFingerprint", 1)[1].split("void SubmitOnePendingOrder", 1)[0]
+        self.assertIn("login_verified=true", log_block)
+        self.assertNotIn("AccountInfoInteger(ACCOUNT_LOGIN)", log_block)
+
     def test_no_automatic_policy_rebind_or_halt_clear(self):
         self.assertNotIn("RebindAccountRiskPolicy(", HARNESS)
         self.assertNotIn("ClearMasterKillSwitch(", HARNESS)
@@ -86,6 +93,12 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("STR1_DEMO_ARM_PHRASE", HARNESS)
         self.assertIn("InpOperatorConfirmation!=STR1_DEMO_ARM_PHRASE", HARNESS)
         self.assertIn("STR1_DEMO_CANCEL_PHRASE", HARNESS)
+        submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
+        cancel = HARNESS.split("void CancelOnePendingOrder", 1)[1].split("void RunReconciliation", 1)[0]
+        self.assertIn("MessageBox(", submit)
+        self.assertIn("submit_confirmation!=IDYES", submit)
+        self.assertIn("MessageBox(", cancel)
+        self.assertIn("cancel_confirmation!=IDYES", cancel)
 
     def test_submitted_intent_is_one_shot_and_uses_existing_risk_governor(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
