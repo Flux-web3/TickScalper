@@ -7,7 +7,7 @@ SOURCE = (ROOT / "MQL5" / "Scripts" / "TickScalper_E1_MarketPriceProtectionProbe
 
 class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
     def test_probe_is_versioned_and_targets_exact_symbols(self):
-        self.assertIn('#property version   "1.100"', SOURCE)
+        self.assertIn('#property version   "1.101"', SOURCE)
         self.assertIn('input string InpEURUSDSymbol="EURUSD";', SOURCE)
         self.assertIn('input string InpXAUUSDSymbol="XAUUSD";', SOURCE)
 
