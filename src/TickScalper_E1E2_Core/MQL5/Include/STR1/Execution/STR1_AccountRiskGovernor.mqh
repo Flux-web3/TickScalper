@@ -1811,6 +1811,20 @@ public:
             EndTransaction(lock_handle,ledger_handle);
             return false;
            }
+         if(intent.take_profit_price>0.0)
+           {
+            double take_profit_points=MathAbs(intent.take_profit_price-entry)/point;
+            long minimum_stop_points=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_STOPS_LEVEL);
+            if(!MathIsValidNumber(take_profit_points) ||
+               take_profit_points<(double)minimum_stop_points+1.0)
+              {
+               reason="STOP_LIMIT_TAKE_PROFIT_DISTANCE_BELOW_BROKER_MINIMUM";
+               decision.reason_code=STR1_RISK_INVALID_INTENT;
+               decision.reason=reason;
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+           }
         }
       double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
       double volume_max=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MAX);
