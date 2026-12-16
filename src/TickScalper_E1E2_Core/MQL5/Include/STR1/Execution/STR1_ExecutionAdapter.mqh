@@ -129,6 +129,11 @@ private:
       reason="";
       request_quote_time_msc=0;
       ZeroMemory(request);
+      if(intent.entry_kind!=STR1_ENTRY_MARKET)
+        {
+         reason="MARKET_ADAPTER_REJECTS_NON_MARKET_ENTRY_INTENT";
+         return false;
+        }
       if(!ValidateIntentDecision(intent,policy,decision,reason)) return false;
       if(!TradePermissions(reason)) return false;
 

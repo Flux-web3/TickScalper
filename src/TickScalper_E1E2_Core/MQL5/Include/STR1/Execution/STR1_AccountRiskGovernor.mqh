@@ -76,6 +76,10 @@ private:
          DoubleToString(intent.requested_volume,12)+"|"+
          DoubleToString(intent.reference_bid,12)+"|"+
          DoubleToString(intent.reference_ask,12)+"|"+
+         (string)intent.entry_kind+"|"+
+         DoubleToString(intent.pending_trigger_price,12)+"|"+
+         DoubleToString(intent.pending_limit_price,12)+"|"+
+         StringFormat("%I64d",(long)intent.pending_expiration)+"|"+
          StringFormat("%I64d",intent.source_quote_time_msc)+"|"+
          DoubleToString(intent.stop_loss_price,12)+"|"+
          DoubleToString(intent.take_profit_price,12)+"|"+
@@ -334,6 +338,20 @@ private:
            }
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
+      else if(action=="RELEASE_PENDING")
+        {
+         // Pending risk can be released only after the execution adapter has
+         // independently reconciled the exact history order as terminal and
+         // proven that it produced no deals and no live position.
+         if((prior_state!=STR1_RESERVATION_SUBMITTED &&
+             prior_state!=STR1_RESERVATION_UNKNOWN) ||
+            rows[index].position_identifier!=0 || event_position_id!=0)
+           {
+            reason="LEDGER_PENDING_RELEASE_REQUIRES_SUBMITTED_OR_UNKNOWN_WITHOUT_POSITION";
+            return false;
+           }
+         rows[index].state=STR1_RESERVATION_RELEASED;
+        }
       else
         {
          reason="LEDGER_UNKNOWN_EVENT_TYPE";
@@ -586,6 +604,15 @@ private:
          !MathIsValidNumber(intent.max_risk_account_currency) ||
          intent.max_risk_account_currency<=0.0 ||
          !MathIsValidNumber(intent.take_profit_price) || intent.take_profit_price<0.0 ||
+         (intent.entry_kind!=STR1_ENTRY_MARKET && intent.entry_kind!=STR1_ENTRY_STOP_LIMIT) ||
+         (intent.entry_kind==STR1_ENTRY_MARKET &&
+          (intent.pending_trigger_price!=0.0 || intent.pending_limit_price!=0.0 ||
+           intent.pending_expiration!=0)) ||
+         (intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+          (!MathIsValidNumber(intent.pending_trigger_price) ||
+           !MathIsValidNumber(intent.pending_limit_price) ||
+           intent.pending_trigger_price<=0.0 || intent.pending_limit_price<=0.0 ||
+           intent.pending_expiration<=now)) ||
          intent.max_spread_points<=0 ||
          intent.max_quote_age_seconds<1 || intent.max_quote_age_seconds>30 ||
          intent.created_at<=0 || intent.expires_at<=now || intent.expires_at<=intent.created_at)
@@ -1674,11 +1701,13 @@ public:
          return false;
         }
 
-      double stop_reference=(intent.side==STR1_SIDE_BUY?tick.bid:tick.ask);
+      double stop_reference=(intent.entry_kind==STR1_ENTRY_STOP_LIMIT?
+                             intent.pending_limit_price:
+                             (intent.side==STR1_SIDE_BUY?tick.bid:tick.ask));
       if((intent.side==STR1_SIDE_BUY && intent.stop_loss_price>=stop_reference) ||
          (intent.side==STR1_SIDE_SELL && intent.stop_loss_price<=stop_reference))
         {
-         reason="STOP_ON_WRONG_SIDE_OF_MARKET";
+         reason="STOP_ON_WRONG_SIDE_OF_RISK_ENTRY";
          decision.reason_code=STR1_RISK_INVALID_INTENT;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
@@ -1736,7 +1765,67 @@ public:
         }
 
       ENUM_ORDER_TYPE order_type=(intent.side==STR1_SIDE_BUY?ORDER_TYPE_BUY:ORDER_TYPE_SELL);
-      double entry=(intent.side==STR1_SIDE_BUY?tick.ask:tick.bid);
+      double entry=(intent.entry_kind==STR1_ENTRY_STOP_LIMIT?
+                    intent.pending_limit_price:
+                    (intent.side==STR1_SIDE_BUY?tick.ask:tick.bid));
+      if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT)
+        {
+         double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
+         double reference=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
+         double entry_deviation=MathAbs(entry-reference)/point;
+         long order_flags=SymbolInfoInteger(intent.symbol,SYMBOL_ORDER_MODE);
+         long expiry_flags=SymbolInfoInteger(intent.symbol,SYMBOL_EXPIRATION_MODE);
+         bool geometry=(intent.side==STR1_SIDE_BUY?
+                        (intent.pending_trigger_price>tick.ask &&
+                         intent.pending_limit_price<intent.pending_trigger_price):
+                        (intent.pending_trigger_price<tick.bid &&
+                         intent.pending_limit_price>intent.pending_trigger_price));
+         if(!MathIsValidNumber(tick_size) || tick_size<=0.0 ||
+            MathAbs(intent.pending_trigger_price/tick_size-
+                    MathRound(intent.pending_trigger_price/tick_size))>1e-6 ||
+            MathAbs(intent.pending_limit_price/tick_size-
+                    MathRound(intent.pending_limit_price/tick_size))>1e-6 ||
+            !geometry ||
+            !MathIsValidNumber(entry_deviation) ||
+            entry_deviation>(double)policy.max_entry_deviation_points ||
+            (order_flags & SYMBOL_ORDER_STOP_LIMIT)!=SYMBOL_ORDER_STOP_LIMIT ||
+            (expiry_flags & SYMBOL_EXPIRATION_SPECIFIED)!=SYMBOL_EXPIRATION_SPECIFIED ||
+            intent.pending_expiration<=TimeTradeServer())
+           {
+            reason="STOP_LIMIT_GEOMETRY_TICK_ALIGNMENT_EXPIRY_OR_DEVIATION_INVALID";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if((intent.side==STR1_SIDE_BUY &&
+             (intent.stop_loss_price>=entry ||
+              (intent.take_profit_price>0.0 && intent.take_profit_price<=entry))) ||
+            (intent.side==STR1_SIDE_SELL &&
+             (intent.stop_loss_price<=entry ||
+              (intent.take_profit_price>0.0 && intent.take_profit_price>=entry))))
+           {
+            reason="STOP_LIMIT_SERVER_PROTECTION_GEOMETRY_INVALID";
+            decision.reason_code=STR1_RISK_INVALID_INTENT;
+            decision.reason=reason;
+            EndTransaction(lock_handle,ledger_handle);
+            return false;
+           }
+         if(intent.take_profit_price>0.0)
+           {
+            double take_profit_points=MathAbs(intent.take_profit_price-entry)/point;
+            long minimum_stop_points=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_STOPS_LEVEL);
+            if(!MathIsValidNumber(take_profit_points) ||
+               take_profit_points<(double)minimum_stop_points+1.0)
+              {
+               reason="STOP_LIMIT_TAKE_PROFIT_DISTANCE_BELOW_BROKER_MINIMUM";
+               decision.reason_code=STR1_RISK_INVALID_INTENT;
+               decision.reason=reason;
+               EndTransaction(lock_handle,ledger_handle);
+               return false;
+              }
+           }
+        }
       double volume_min=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MIN);
       double volume_max=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_MAX);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
@@ -1902,7 +1991,8 @@ public:
    bool ValidateFilledPositionRisk(const STR1_TradeIntent &intent,
                                      const STR1_RiskPolicy &policy,
                                      const STR1_RiskDecision &decision,
-                                     const ulong position_id,string &reason)
+                                     const ulong position_id,string &reason,
+                                     const double confirmed_filled_volume=0.0)
      {
       reason="";
       if(!m_initialized || position_id==0 ||
@@ -1989,8 +2079,18 @@ public:
          !MathIsValidNumber(volume_step) || live_volume<=0.0 ||
          live_entry<=0.0 || live_stop<=0.0 || tick_size<=0.0 ||
          volume_step<=0.0 ||
-         MathAbs(live_volume-decision.approved_volume)>volume_step*0.5 ||
-         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51)
+         (intent.entry_kind==STR1_ENTRY_STOP_LIMIT?
+          (confirmed_filled_volume<=0.0 ||
+           confirmed_filled_volume>decision.approved_volume+volume_step*0.5 ||
+           MathAbs(live_volume-confirmed_filled_volume)>volume_step*0.5):
+          (confirmed_filled_volume>0.0 ||
+           MathAbs(live_volume-decision.approved_volume)>volume_step*0.5)) ||
+         MathAbs(live_stop-intent.stop_loss_price)>tick_size*0.51 ||
+         (intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+          ((intent.side==STR1_SIDE_BUY &&
+            live_entry>intent.pending_limit_price+tick_size*0.51) ||
+           (intent.side==STR1_SIDE_SELL &&
+            live_entry<intent.pending_limit_price-tick_size*0.51))))
         {
          reason="POST_FILL_VOLUME_OR_SERVER_STOP_DOES_NOT_MATCH_APPROVED_INTENT";
          string halt_error="";
@@ -2454,6 +2554,170 @@ public:
          return false;
         }
       bool ok=AppendEvent(ledger_handle,"RELEASE",row,0,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   bool ReleasePendingNoFill(const STR1_TradeIntent &intent,
+                              const STR1_RiskDecision &decision,
+                              const ulong order_ticket,string &reason)
+     {
+      reason="";
+      if(!m_initialized || order_ticket==0 ||
+         intent.entry_kind!=STR1_ENTRY_STOP_LIMIT ||
+         !decision.allowed || decision.reason_code!=STR1_RISK_ALLOW ||
+         decision.intent_id!=intent.intent_id ||
+         decision.intent_fingerprint!=IntentFingerprint(intent))
+        {
+         reason="PENDING_NO_FILL_RELEASE_BINDING_INVALID";
+         return false;
+        }
+      datetime now=TimeTradeServer();
+      if(now<=0 || intent.created_at<=0 ||
+         !HistorySelect(intent.created_at-60,now+60))
+        {
+         reason="PENDING_NO_FILL_HISTORY_UNAVAILABLE";
+         return false;
+        }
+
+      bool history_order_found=false;
+      ENUM_ORDER_STATE terminal_state=ORDER_STATE_STARTED;
+      for(int i=0;i<HistoryOrdersTotal();i++)
+        {
+         ulong ticket=HistoryOrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason="PENDING_NO_FILL_HISTORY_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         if(ticket!=order_ticket) continue;
+         history_order_found=true;
+         terminal_state=(ENUM_ORDER_STATE)HistoryOrderGetInteger(ticket,ORDER_STATE);
+         ENUM_ORDER_TYPE stop_type=(intent.side==STR1_SIDE_BUY?
+                                    ORDER_TYPE_BUY_STOP_LIMIT:
+                                    ORDER_TYPE_SELL_STOP_LIMIT);
+         ENUM_ORDER_TYPE limit_type=(intent.side==STR1_SIDE_BUY?
+                                     ORDER_TYPE_BUY_LIMIT:
+                                     ORDER_TYPE_SELL_LIMIT);
+         ENUM_ORDER_TYPE observed_type=(ENUM_ORDER_TYPE)HistoryOrderGetInteger(ticket,ORDER_TYPE);
+         double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
+         double history_price=HistoryOrderGetDouble(ticket,ORDER_PRICE_OPEN);
+         double history_stoplimit=HistoryOrderGetDouble(ticket,ORDER_PRICE_STOPLIMIT);
+         bool pending_geometry=(observed_type==stop_type &&
+                                tick_size>0.0 &&
+                                MathAbs(history_price-intent.pending_trigger_price)<=tick_size*0.51 &&
+                                MathAbs(history_stoplimit-intent.pending_limit_price)<=tick_size*0.51);
+         bool activated_limit_geometry=(observed_type==limit_type &&
+                                        tick_size>0.0 &&
+                                        MathAbs(history_price-intent.pending_limit_price)<=tick_size*0.51 &&
+                                        (history_stoplimit==0.0 ||
+                                         MathAbs(history_stoplimit-intent.pending_limit_price)<=tick_size*0.51));
+         bool exact=(tick_size>0.0 &&
+                     HistoryOrderGetString(ticket,ORDER_SYMBOL)==intent.symbol &&
+                     (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)==intent.magic_number &&
+                     (pending_geometry || activated_limit_geometry) &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_VOLUME_INITIAL)-
+                             decision.approved_volume)<=0.00000001 &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_SL)-
+                             intent.stop_loss_price)<=tick_size*0.51 &&
+                     MathAbs(HistoryOrderGetDouble(ticket,ORDER_TP)-
+                             intent.take_profit_price)<=tick_size*0.51 &&
+                     (datetime)HistoryOrderGetInteger(ticket,ORDER_TIME_EXPIRATION)==
+                             intent.pending_expiration);
+         if(!exact)
+           {
+            reason="PENDING_NO_FILL_HISTORY_ORDER_IDENTITY_MISMATCH";
+            return false;
+           }
+         break;
+        }
+      if(!history_order_found)
+        {
+         reason="PENDING_NO_FILL_HISTORY_ORDER_NOT_FOUND";
+         return false;
+        }
+      if(terminal_state!=ORDER_STATE_CANCELED &&
+         terminal_state!=ORDER_STATE_EXPIRED &&
+         terminal_state!=ORDER_STATE_REJECTED)
+        {
+         reason="PENDING_NO_FILL_ORDER_NOT_IN_CONFIRMED_TERMINAL_STATE";
+         return false;
+        }
+
+      for(int i=0;i<OrdersTotal();i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0)
+           {
+            reason="PENDING_NO_FILL_ACTIVE_ORDER_ENUMERATION_FAILED";
+            return false;
+           }
+         if(ticket==order_ticket ||
+            (OrderGetString(ORDER_SYMBOL)==intent.symbol &&
+             (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number))
+           {
+            reason="PENDING_NO_FILL_MATCHING_ORDER_STILL_ACTIVE";
+            return false;
+           }
+        }
+
+      for(int i=0;i<HistoryDealsTotal();i++)
+        {
+         ulong deal=HistoryDealGetTicket(i);
+         if(deal==0)
+           {
+            reason="PENDING_NO_FILL_HISTORY_DEAL_ENUMERATION_FAILED";
+            return false;
+           }
+         if((ulong)HistoryDealGetInteger(deal,DEAL_ORDER)==order_ticket)
+           {
+            reason="PENDING_NO_FILL_ORDER_HAS_EXECUTED_DEAL";
+            return false;
+           }
+        }
+
+      for(int i=0;i<PositionsTotal();i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0)
+           {
+            reason="PENDING_NO_FILL_POSITION_ENUMERATION_FAILED";
+            return false;
+           }
+         if(PositionGetString(POSITION_SYMBOL)==intent.symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==intent.magic_number)
+           {
+            reason="PENDING_NO_FILL_MATCHING_POSITION_EXISTS";
+            return false;
+           }
+        }
+
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      int index=FindReservation(rows,intent.intent_id);
+      if(index<0 ||
+         (rows[index].state!=STR1_RESERVATION_SUBMITTED &&
+          rows[index].state!=STR1_RESERVATION_UNKNOWN) ||
+         rows[index].position_identifier!=0 ||
+         rows[index].intent_fingerprint!=decision.intent_fingerprint ||
+         rows[index].risk_policy_fingerprint!=decision.policy_fingerprint ||
+         MathAbs(rows[index].approved_volume-decision.approved_volume)>0.00000001 ||
+         MathAbs(rows[index].risk_currency-decision.reserved_risk)>0.01 ||
+         MathAbs(rows[index].margin_currency-decision.required_margin)>0.01)
+        {
+         reason="PENDING_NO_FILL_DURABLE_RESERVATION_MISMATCH";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      bool ok=AppendEvent(ledger_handle,"RELEASE_PENDING",row,0,reason);
       EndTransaction(lock_handle,ledger_handle);
       return ok;
      }

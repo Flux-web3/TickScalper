@@ -46,8 +46,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("row.intent_fingerprint=IntentFingerprint(intent)", GOVERNOR)
 
     def test_versioned_contracts_exist(self):
-        self.assertIn('STR1_EXEC_CONTRACT_VERSION "1.0.0"', CONTRACTS)
-        self.assertIn('STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.1"', CONTRACTS)
+        self.assertIn('STR1_EXEC_CONTRACT_VERSION "1.1.0"', CONTRACTS)
+        self.assertIn('STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.2"', CONTRACTS)
         for name in ("STR1_TradeIntent", "STR1_RiskPolicy", "STR1_RiskDecision",
                      "STR1_ExecutionReport", "STR1_Reservation"):
             self.assertIn("struct " + name, CONTRACTS)

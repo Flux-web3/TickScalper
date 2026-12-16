@@ -1,13 +1,19 @@
 #ifndef STR1_EXECUTION_CONTRACTS_MQH
 #define STR1_EXECUTION_CONTRACTS_MQH
 
-#define STR1_EXEC_CONTRACT_VERSION "1.0.0"
-#define STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.1"
+#define STR1_EXEC_CONTRACT_VERSION "1.1.0"
+#define STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.2"
 
 enum ENUM_STR1_SIDE
   {
    STR1_SIDE_BUY=0,
    STR1_SIDE_SELL=1
+  };
+
+enum ENUM_STR1_ENTRY_KIND
+  {
+   STR1_ENTRY_MARKET=0,
+   STR1_ENTRY_STOP_LIMIT=1
   };
 
 enum ENUM_STR1_RISK_REASON
@@ -66,6 +72,10 @@ struct STR1_TradeIntent
    string              strategy_version;
    string              symbol;
    ENUM_STR1_SIDE      side;
+   ENUM_STR1_ENTRY_KIND entry_kind;
+   double              pending_trigger_price;
+   double              pending_limit_price;
+   datetime            pending_expiration;
    ulong               magic_number;
    double              requested_volume;
    double              reference_bid;

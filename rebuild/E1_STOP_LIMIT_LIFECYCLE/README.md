@@ -1,0 +1,88 @@
+# E1 Stop-Limit pending-order lifecycle
+
+**Status:** Development implementation; Draft PR #30. No strategy integration or runtime order execution is enabled.  
+**Owner broker evidence:** v1.103 Tickmill DEMO OrderCheck accepted all four Buy/Sell Stop-Limit request variants on EURUSD and XAUUSD on 2026-12-16.  
+**Execution permission:** Not approved. OrderCheck is hypothetical request validation, not order placement or a fill.
+
+## 1. What the broker test proved
+
+The owner-run v1.103 read-only probe returned check_api_ok=true, retcode=0, comment=Done for:
+
+| Symbol | Buy Stop-Limit | Sell Stop-Limit |
+|---|---:|---:|
+| EURUSD | Accepted | Accepted |
+| XAUUSD | Accepted | Accepted |
+
+Those checks used ORDER_FILLING_RETURN, ORDER_TIME_SPECIFIED, a five-minute expiry, attached SL/TP, and the corrected stop/limit geometry. Algo Trading was turned off after the successful run. The probe made no OrderSend call and created no pending orders.
+
+The apparent expiry-time discrepancy in the raw log was a timezone comparison issue. The Experts-tab prefix is Lagos local time (UTC+1); expiry_server_time is broker-server UTC. The logged epoch quote time and expiry differ by approximately 300 seconds, and v1.103 independently logged specified_expiry_seconds=300.
+
+The successful Market IOC checks do not approve Market IOC for E1. The existing market adapter still refuses Market/Exchange execution modes when no broker-enforced entry-price ceiling exists.
+
+## 2. Stop-Limit request contract
+
+The versioned STR1_TradeIntent now distinguishes STR1_ENTRY_MARKET from STR1_ENTRY_STOP_LIMIT. For a Stop-Limit intent it binds:
+
+- trigger price (pending_trigger_price);
+- protected limit (pending_limit_price);
+- finite broker expiry (pending_expiration).
+
+All three values are part of the intent fingerprint. Changing one after the risk decision invalidates the reservation binding.
+
+The broker request is a TRADE_ACTION_PENDING request:
+
+- Buy: trigger above current Ask; price=trigger; stoplimit=Buy Limit cap below trigger.
+- Sell: trigger below current Bid; price=trigger; stoplimit=Sell Limit floor above trigger.
+- Filling: ORDER_FILLING_RETURN, matching the successful Tickmill OrderCheck.
+- Lifetime: ORDER_TIME_SPECIFIED; GTC is not used.
+- Protection: SL/TP are attached and must satisfy broker tick alignment and stop-distance rules.
+
+The account risk governor calculates stop risk and margin from the protected limit price, not the current Ask/Bid. It also validates broker STOP_LIMIT and SPECIFIED-expiry flags, fresh quote and spread, trigger geometry, quote deviation, broker volume step, SL/TP geometry, and the existing risk/margin policy.
+
+## 3. Durable lifecycle
+
+CSTR1PendingOrderJournal uses an account-scoped FILE_COMMON journal and exclusive lock. It stores the original intent, policy fingerprints, reference quote, requested volume, trigger and limit prices, SL/TP, expiry, reserved risk/margin, broker order ticket, filled volume, position identifier and position ticket. Each state snapshot is appended and flushed; replay checks immutable fields, timestamps, legal transitions, monotonic filled volume and overfill.
+
+The adapter exposes explicit methods but is not wired to a strategy or host EA in this PR:
+
+1. **Prepare:** persist the full pending intent before any broker request.
+2. **Preflight:** validate permissions and broker metadata, rebuild price/risk/margin checks, then call OrderCheck.
+3. **Submit once:** persist the E2 reservation as submitted and journal state as sending before the only OrderSend call.
+4. **Acknowledgement:** a returned order ticket is saved as acknowledged. It is not counted as a fill.
+5. **Reconcile:** correlate active/history orders by durable ticket and exact intent identity; correlate deals by DEAL_ORDER; verify position ID, volume, entry price and server SL/TP.
+6. **Activation:** the Stop-Limit ticket may change from Stop-Limit to the corresponding Limit type when triggered. The adapter checks the same durable ticket and protected limit. It does not mistake activation for a deal.
+7. **Partial fill:** preserve the full risk reservation, latch the account HALT and issue at most one remainder-cancel request. A cancel acknowledgement is not proof that the remainder disappeared. Terminal broker history and live position evidence are required.
+8. **No-fill release:** release the E2 reservation only after exact terminal history (cancelled, expired or rejected), no matching active order, no deals attached to the order and no matching live position.
+9. **Position protection:** a filled position is not accepted until its identity, filled quantity, protected entry-price boundary, server SL/TP and account-risk limits are reconciled.
+10. **Close:** release the risk reservation only after exit history reconciles to the stable position identifier and the live position is absent.
+
+Ambiguous send/cancel outcomes, ticket mismatches, inconsistent history, overfills, missing protection, missing positions and journal corruption fail closed. No automatic submission retry or speculative reservation release is allowed.
+
+## 4. Safety boundaries
+
+- No STR-01/STR-02 TradeIntent is connected to this adapter.
+- No existing EA calls SubmitPendingStopLimitOnce, CancelPendingOrderOnce or ReconcileAll.
+- The native compile probe only includes the adapter so MetaEditor parses/compiles it. The probe does not initialise the journal or call OrderCheck, OrderSend, cancel or position-management methods.
+- The adapter's order methods are not yet approved for broker use. Do not copy it into an active EA or call those methods.
+- Market IOC remains blocked from E1.
+- Existing E1/E2 demo-account, volume, risk, margin and persistent HALT controls remain in place.
+- The separate v1.1.5 XAUUSD HALT has not been cleared or modified.
+- No PR is merged, no deployment is made and no LIVE trading is authorised.
+
+## 5. Validation still required
+
+The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then performs a native MetaEditor compile of a no-trade script that includes the complete Stop-Limit adapter and journal.
+
+After those gates are green, the next engineering step is a separate, explicitly controlled demo-only host/harness. That harness must call ReconcileAll on a controlled schedule and expose one manually armed pending-order submission and one cancel path, with a fresh empty demo account, exact Tickmill server/symbol identity, no strategy connection and a hard kill switch. The owner-side test must compare the journal, Experts log, Trade tab, History tab and final broker position/order state. It must prove:
+
+- pending order placement and exact ticket correlation;
+- activation to Limit on the same ticket;
+- full and partial fills;
+- one-shot remainder cancellation and terminal cancellation evidence;
+- finite expiry and no-fill risk release;
+- server SL/TP after fill;
+- restart/crash recovery at every durable transition;
+- exit-deal and position-flat reconciliation;
+- kill-switch persistence and operator-only clear.
+
+Only after that dedicated harness passes should any strategy integration be considered. A source test, model test, native compile, or successful OrderCheck cannot substitute for broker-side lifecycle evidence.
