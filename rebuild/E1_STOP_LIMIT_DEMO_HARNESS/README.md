@@ -43,6 +43,8 @@ The default action is `OBSERVE_ONLY`. The EA:
 7. Does not call `OrderCheck`, `OrderSend`, `OrderSendAsync`, order removal, position modification or position close.
 8. Does not rebind or clear any risk policy or HALT state.
 
+The governor and journal initialisers open the account-scoped `.events` and `.lock` files with read/write handles under their exclusive locks so they can replay state. If those files do not yet exist, MT5 may create empty `.lock` or `.events` placeholders. In this observation-only build, the initialisers do not append ledger snapshots or write kill-switch, HALT or policy-binding markers. This is not a zero-filesystem-write sandbox; do not run it merely to inspect the UI.
+
 In this build, the periodic reconciliation call is also blocked by the source-level broker-action gate. The timer itself is compiled so the future approved build can call `ReconcileAll` on a controlled schedule.
 
 ## 4. Policy binding protection
