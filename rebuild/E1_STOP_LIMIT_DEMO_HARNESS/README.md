@@ -1,6 +1,6 @@
 # TickScalper E1 Stop-Limit DEMO harness
 
-**Build status:** source implementation added; native compile and policy CI are pending.  
+**Build status:** source implementation added; CI is being rerun after correcting the MetaEditor version warning and tightening the account/operator guards.  
 **Current runtime mode:** OBSERVATION ONLY. A hard source-level constant disables submission, cancellation and reconciliation in this build.  
 **Broker scope:** exact Tickmill Ltd / Tickmill-Demo / USD / DEMO identity only.  
 **Strategy scope:** no STR-01/STR-02 integration, no signal generation and no production-EA changes.
@@ -21,6 +21,7 @@ At runtime, the harness refuses to initialise unless all checks pass:
 - Broker company is exactly `Tickmill Ltd`.
 - Server is exactly `Tickmill-Demo`.
 - Account currency is exactly `USD`.
+- Account margin mode is `RETAIL_HEDGING`, matching the approved Tickmill DEMO account configuration.
 - Account login equals the mandatory `InpExpectedAccountLogin` input. Zero is invalid.
 - The terminal is connected and not in Strategy Tester.
 - The chart symbol exactly matches `InpSymbol`.
@@ -36,7 +37,7 @@ The default action is `OBSERVE_ONLY`. The EA:
 1. Validates the exact account and chart pin.
 2. Initialises the existing account-scoped risk governor and pending-order journal.
 3. Reads and logs the pending-journal row count and schema.
-4. Logs account identity and balance/equity/margin metadata.
+4. Logs account identity and balance/equity/margin metadata. The raw account login is not written to the Experts log.
 5. Starts a bounded timer (2–30 seconds).
 6. Keeps `OnTick` empty; it has no signal engine.
 7. Does not call `OrderCheck`, `OrderSend`, `OrderSendAsync`, order removal, position modification or position close.
@@ -71,12 +72,12 @@ The future explicitly approved DEMO build will require:
 - Maximum account-currency risk and maximum permitted spread.
 - Five-minute pending expiry (300 seconds).
 - The exact existing risk-policy ID and every original policy field.
-- Manual arm input plus a separate exact confirmation phrase.
-- For cancellation, the durable intent ID and its separate cancellation confirmation phrase.
+- Manual arm input plus a separate exact confirmation phrase, followed by a native MT5 YES/NO confirmation dialog that displays the exact instrument, side, size, trigger, protected limit and stop.
+- For cancellation, the durable intent ID and its separate cancellation confirmation phrase, followed by a separate YES/NO dialog explaining that a partial fill may already exist and that cancellation is not proof of order absence.
 
 The risk policy is not a new test policy. It must match the already bound account policy fingerprint. The account must be flat and have no active orders before a first controlled submission.
 
-The future submission function is invoked once on EA initialisation only. There is no OnTick submission loop. The future periodic reconciler will inspect the durable ticket, broker active/history books, deals and live position and can issue the one-shot remainder-cancel safety action after a partial fill. Ambiguous results retain reservations and latch the persistent HALT.
+The future action dispatch is one-shot on EA initialisation only. Before submission or cancellation can reach the core adapter, the operator must pass the input arm and exact phrase checks and then explicitly select YES in the native MT5 confirmation dialog. Selecting NO aborts before risk reservation (submit) or before reconciliation/cancel (cancel). There is no OnTick submission loop. The future periodic reconciler will inspect the durable ticket, broker active/history books, deals and live position and can issue the one-shot remainder-cancel safety action after a partial fill. Ambiguous results retain reservations and latch the persistent HALT.
 
 ## 6. Activation is a separate approval gate
 
