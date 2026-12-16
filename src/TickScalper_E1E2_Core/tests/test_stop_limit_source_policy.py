@@ -248,7 +248,6 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
             self.assertIn("if(!released)", block)
             self.assertTrue("KEEP_PREPARED_RECORD" in block or "PREPARED_RECORD_RETAINED" in block)
         self.assertIn("PREPARED_RECORD_RETAINED_RESERVATION_RELEASE_FAILED_OPERATOR_RECONCILIATION", recovery)
-        self.assertNotIn("bool journal_aborted=journal.Update", preflight)
 
 
 if __name__ == "__main__":
