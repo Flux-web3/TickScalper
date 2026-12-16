@@ -169,6 +169,24 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         self.assertIn("next==STR1_PENDING_CLOSED_CONFIRMED", transitions)
         self.assertIn("case STR1_PENDING_UNKNOWN_HALTED:", transitions)
 
+
+    def test_recovery_keeps_the_original_broker_order_ticket(self):
+        active = PENDING_ADAPTER.split("bool FindActiveOrder", 1)[1].split("bool FindHistoryOrder", 1)[0]
+        history = PENDING_ADAPTER.split("bool FindHistoryOrder", 1)[1].split("bool ReconcileEntryDeals", 1)[0]
+        self.assertIn("ulong expected_ticket=order_ticket", active)
+        self.assertIn("candidate!=expected_ticket", active)
+        self.assertIn("ulong expected_ticket=order_ticket", history)
+        self.assertIn("candidate!=expected_ticket", history)
+        self.assertIn("PENDING_ACTIVE_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT", active)
+        self.assertIn("PENDING_HISTORY_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT", history)
+
+    def test_identity_mismatch_is_not_treated_as_position_already_flat(self):
+        reconcile = PENDING_ADAPTER.split("bool ReconcilePendingOrder", 1)[1].split("bool ReconcileAll", 1)[0]
+        self.assertIn('if(!position_found && position_reason!="")', reconcile)
+        self.assertIn("PENDING_POSITION_IDENTITY_OR_ENUMERATION_FAILURE", reconcile)
+        self.assertLess(reconcile.index('if(!position_found && position_reason!="")'),
+                        reconcile.index("ReleaseAfterFlatHistory"))
+
     def test_native_compile_probe_includes_adapter_but_never_calls_it(self):
         self.assertIn("STR1_PendingStopLimitAdapter.mqh", PROBE)
         self.assertIn("pending_adapter_class_ready=true", PROBE)
