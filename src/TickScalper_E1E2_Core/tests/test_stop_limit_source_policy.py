@@ -7,6 +7,7 @@ CONTRACTS = (ROOT / "MQL5/Include/STR1/Execution/STR1_ExecutionContracts.mqh").r
 GOVERNOR = (ROOT / "MQL5/Include/STR1/Execution/STR1_AccountRiskGovernor.mqh").read_text()
 MARKET_ADAPTER = (ROOT / "MQL5/Include/STR1/Execution/STR1_ExecutionAdapter.mqh").read_text()
 JOURNAL = (ROOT / "MQL5/Include/STR1/Execution/STR1_PendingOrderJournal.mqh").read_text()
+PENDING_ADAPTER = (ROOT / "MQL5/Include/STR1/Execution/STR1_PendingStopLimitAdapter.mqh").read_text()
 PROBE = (ROOT / "MQL5/Scripts/STR1_StopLimitLifecycle_CompileProbe.mq5").read_text()
 MODEL = (ROOT / "model/stop_limit_lifecycle.py").read_text()
 
@@ -95,6 +96,84 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         for api in ("Init(", "OrderCheck(", "OrderSend(", "OrderSendAsync(",
                     "PositionModify(", "PositionClose("):
             self.assertNotIn(api, PROBE)
+
+
+    def test_pending_submit_is_durable_one_shot_and_ordercheck_precedes_send(self):
+        submit = PENDING_ADAPTER.split("bool SubmitPendingStopLimitOnce", 1)[1].split("bool CancelPendingOrderOnce", 1)[0]
+        self.assertEqual(submit.count("OrderSend("), 1)
+        self.assertNotIn("OrderSendAsync(", submit)
+        self.assertLess(submit.index("journal.StorePrepared"), submit.index("OrderCheck(request,check)"))
+        self.assertLess(submit.index("OrderCheck(request,check)"), submit.index("governor.MarkSubmitted"))
+        self.assertLess(submit.index("governor.MarkSubmitted"), submit.index("STR1_PENDING_SENDING"))
+        self.assertLess(submit.index("STR1_PENDING_SENDING"), submit.index("OrderSend(request,result)"))
+        self.assertIn("PENDING_ORDER_SEND_OUTCOME_UNKNOWN", submit)
+        self.assertIn("NEVER_RESEND", submit)
+
+    def test_pending_order_request_uses_protected_stoplimit_fields_and_return(self):
+        builder = PENDING_ADAPTER.split("bool BuildPendingRequest", 1)[1].split("void LatchUnknownAndHalt", 1)[0]
+        for token in (
+            "TRADE_ACTION_PENDING", "ORDER_TYPE_BUY_STOP_LIMIT",
+            "ORDER_TYPE_SELL_STOP_LIMIT", "request.price=intent.pending_trigger_price",
+            "request.stoplimit=intent.pending_limit_price",
+            "request.type_filling=ORDER_FILLING_RETURN",
+            "request.type_time=ORDER_TIME_SPECIFIED",
+            "request.expiration=intent.pending_expiration",
+            "intent.pending_limit_price,intent.stop_loss_price",
+            "PENDING_REQUEST_WORST_CASE_RISK_EXCEEDS_RESERVATION",
+        ):
+            self.assertIn(token, builder)
+
+    def test_pending_cancel_is_one_shot_and_cancel_ack_does_not_release_reservation(self):
+        cancel = PENDING_ADAPTER.split("bool CancelPendingOrderOnce", 1)[1].split("bool ReconcilePendingOrder", 1)[0]
+        self.assertEqual(cancel.count("OrderSend("), 1)
+        self.assertLess(cancel.index("STR1_PENDING_CANCEL_REQUESTED"), cancel.index("OrderSend(request,result)"))
+        self.assertIn("STR1_PENDING_CANCEL_ACKNOWLEDGED", cancel)
+        self.assertIn("ORDER_ABSENCE_NOT_YET_CONFIRMED", cancel)
+        self.assertNotIn("ReleasePendingNoFill", cancel)
+        self.assertNotIn("ReleaseAfterFlatHistory", cancel)
+        self.assertNotIn("record.state!=STR1_PENDING_UNKNOWN_HALTED", cancel)
+
+    def test_pending_reconciliation_uses_active_history_deal_and_position_evidence(self):
+        reconcile = PENDING_ADAPTER.split("bool ReconcilePendingOrder", 1)[1].split("bool ReconcileAll", 1)[0]
+        for token in (
+            "FindActiveOrder", "FindHistoryOrder", "ReconcileEntryDeals",
+            "FindLivePosition", "ValidateFilledPositionRisk",
+            "ReleasePendingNoFill", "ReleaseAfterFlatHistory",
+            "STOP_LIMIT_PARTIAL_FILL_REQUIRES_RECONCILIATION",
+            "PENDING_POST_FILL_SERVER_PROTECTION_FAILED",
+        ):
+            self.assertIn(token, reconcile)
+
+    def test_no_fill_release_requires_exact_terminal_history_and_zero_active_order_deals_position(self):
+        release = GOVERNOR.split("bool ReleasePendingNoFill", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        for token in (
+            "ORDER_STATE_CANCELED", "ORDER_STATE_EXPIRED", "ORDER_STATE_REJECTED",
+            "PENDING_NO_FILL_MATCHING_ORDER_STILL_ACTIVE",
+            "PENDING_NO_FILL_ORDER_HAS_EXECUTED_DEAL",
+            "PENDING_NO_FILL_MATCHING_POSITION_EXISTS",
+            'AppendEvent(ledger_handle,"RELEASE_PENDING",row,0,reason)',
+        ):
+            self.assertIn(token, release)
+        self.assertIn("ORDER_TYPE_BUY_LIMIT", release)
+        self.assertIn("ORDER_TYPE_SELL_LIMIT", release)
+
+    def test_activated_order_history_is_accepted_only_at_original_limit_price(self):
+        release = GOVERNOR.split("bool ReleasePendingNoFill", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
+        self.assertIn("activated_limit_geometry", release)
+        self.assertIn("intent.pending_limit_price", release)
+        self.assertIn("ORDER_PRICE_OPEN", release)
+
+    def test_journal_allows_close_only_after_filled_or_unknown_reconciled_state(self):
+        transitions = JOURNAL.split("bool ValidTransition", 1)[1].split("bool SameImmutableFields", 1)[0]
+        self.assertIn("case STR1_PENDING_PARTIAL_FILL:", transitions)
+        self.assertIn("next==STR1_PENDING_CLOSED_CONFIRMED", transitions)
+        self.assertIn("case STR1_PENDING_UNKNOWN_HALTED:", transitions)
+
+    def test_native_compile_probe_includes_adapter_but_never_calls_it(self):
+        self.assertIn("STR1_PendingStopLimitAdapter.mqh", PROBE)
+        self.assertIn("pending_adapter_class_ready=true", PROBE)
+        self.assertNotIn("SubmitPendingStopLimitOnce(", PROBE)
+        self.assertNotIn("CancelPendingOrderOnce(", PROBE)
 
     def test_reference_model_keeps_acknowledgement_distinct_from_fill(self):
         self.assertIn("State.ACKNOWLEDGED", MODEL)
