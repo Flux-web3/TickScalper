@@ -388,16 +388,22 @@ private:
          bool same_symbol_magic=(intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
                                  OrderGetString(ORDER_SYMBOL)==intent.symbol &&
                                  (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number);
+         if(same_symbol_magic && expected_ticket>0 && candidate!=expected_ticket)
+           {
+            reason="PENDING_ACTIVE_ORDER_TICKET_CHANGED_OR_COLLIDED_WITH_DURABLE_INTENT";
+            return false;
+           }
+         if(same_symbol_magic && expected_ticket==0 &&
+            OrderGetString(ORDER_COMMENT)!=OrderComment(intent))
+           {
+            reason="PENDING_ACTIVE_ORDER_COLLISION_DURING_TICKET_RECOVERY";
+            return false;
+           }
          bool correlated=(expected_ticket>0?
                           candidate==expected_ticket:
                           OrderGetString(ORDER_COMMENT)==OrderComment(intent));
          if(same_symbol_magic && correlated)
            {
-            if(expected_ticket>0 && candidate!=expected_ticket)
-              {
-               reason="PENDING_ACTIVE_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT";
-               return false;
-              }
             ENUM_ORDER_TYPE candidate_type;
             double candidate_volume=0.0;
             string match_reason="";
@@ -442,15 +448,14 @@ private:
          if(HistoryOrderGetString(candidate,ORDER_SYMBOL)!=intent.symbol ||
             (ulong)HistoryOrderGetInteger(candidate,ORDER_MAGIC)!=intent.magic_number)
             continue;
-         bool correlated=(expected_ticket>0?
-                          candidate==expected_ticket:
-                          HistoryOrderGetString(candidate,ORDER_COMMENT)==OrderComment(intent));
-         if(!correlated) continue;
-         if(expected_ticket>0 && candidate!=expected_ticket)
+         bool comment_match=(HistoryOrderGetString(candidate,ORDER_COMMENT)==OrderComment(intent));
+         if(expected_ticket>0 && candidate!=expected_ticket && comment_match)
            {
-            reason="PENDING_HISTORY_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT";
+            reason="PENDING_HISTORY_ORDER_TICKET_COLLISION_FOR_DURABLE_INTENT";
             return false;
            }
+         bool correlated=(expected_ticket>0?candidate==expected_ticket:comment_match);
+         if(!correlated) continue;
          ENUM_ORDER_STATE candidate_state;
          string match_reason="";
          if(!HistoryOrderMatches(candidate,intent,decision,candidate_state,match_reason))
