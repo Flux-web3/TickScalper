@@ -177,8 +177,8 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         self.assertIn("candidate!=expected_ticket", active)
         self.assertIn("ulong expected_ticket=order_ticket", history)
         self.assertIn("candidate!=expected_ticket", history)
-        self.assertIn("PENDING_ACTIVE_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT", active)
-        self.assertIn("PENDING_HISTORY_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT", history)
+        self.assertIn("PENDING_ACTIVE_ORDER_TICKET_CHANGED_OR_COLLIDED_WITH_DURABLE_INTENT", active)
+        self.assertIn("PENDING_HISTORY_ORDER_TICKET_COLLISION_FOR_DURABLE_INTENT", history)
 
     def test_identity_mismatch_is_not_treated_as_position_already_flat(self):
         reconcile = PENDING_ADAPTER.split("bool ReconcilePendingOrder", 1)[1].split("bool ReconcileAll", 1)[0]
