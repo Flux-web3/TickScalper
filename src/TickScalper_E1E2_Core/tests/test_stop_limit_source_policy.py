@@ -194,6 +194,29 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("SubmitPendingStopLimitOnce(", PROBE)
         self.assertNotIn("CancelPendingOrderOnce(", PROBE)
 
+
+    def test_journal_replays_expired_orders_after_the_expiry_timestamp(self):
+        parser = JOURNAL.split("bool ParseRecord", 1)[1].split("bool LoadRecords", 1)[0]
+        self.assertIn("row.expiration_time<=row.intent_created_at", parser)
+        self.assertNotIn("row.expiration_time<=row.updated_at", parser)
+
+    def test_filled_terminal_order_must_match_approved_volume(self):
+        reconcile = PENDING_ADAPTER.split("bool ReconcilePendingOrder", 1)[1].split("bool ReconcileAll", 1)[0]
+        self.assertIn("history_state==ORDER_STATE_FILLED", reconcile)
+        self.assertIn("PENDING_FILLED_ORDER_VOLUME_DOES_NOT_MATCH_APPROVED_VOLUME", reconcile)
+        self.assertIn("confirmed_volume_step*0.51", reconcile)
+
+    def test_stoplimit_sl_and_tp_both_obey_broker_minimum_distance(self):
+        builder = PENDING_ADAPTER.split("bool BuildPendingRequest", 1)[1].split("void LatchUnknownAndHalt", 1)[0]
+        self.assertIn("PENDING_REQUEST_SERVER_SLTP_DISTANCE_INVALID", builder)
+        self.assertIn("take_profit_points<(double)stops_level+1.0", builder)
+        risk = GOVERNOR.split('if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT)', 1)[1].split("double volume_min", 1)[0]
+        self.assertIn("STOP_LIMIT_TAKE_PROFIT_DISTANCE_BELOW_BROKER_MINIMUM", risk)
+
+    def test_contract_version_reflects_stoplimit_entry_fields(self):
+        self.assertIn('#define STR1_EXEC_CONTRACT_VERSION "1.1.0"', CONTRACTS)
+        self.assertIn('#define STR1_EXEC_SCHEMA_VERSION   "STR1_EXEC_CORE_0.2"', CONTRACTS)
+
     def test_reference_model_keeps_acknowledgement_distinct_from_fill(self):
         self.assertIn("State.ACKNOWLEDGED", MODEL)
         self.assertIn("State.FILLED_UNPROTECTED", MODEL)
