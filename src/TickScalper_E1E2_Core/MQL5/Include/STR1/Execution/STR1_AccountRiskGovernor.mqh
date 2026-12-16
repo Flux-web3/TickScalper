@@ -2614,8 +2614,6 @@ public:
                                          MathAbs(history_stoplimit-intent.pending_limit_price)<=tick_size*0.51));
          bool exact=(tick_size>0.0 &&
                      HistoryOrderGetString(ticket,ORDER_SYMBOL)==intent.symbol &&
-                     HistoryOrderGetString(ticket,ORDER_COMMENT)==
-                        "S1_"+StringSubstr(intent.intent_id,0,24) &&
                      (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)==intent.magic_number &&
                      (pending_geometry || activated_limit_geometry) &&
                      MathAbs(HistoryOrderGetDouble(ticket,ORDER_VOLUME_INITIAL)-
