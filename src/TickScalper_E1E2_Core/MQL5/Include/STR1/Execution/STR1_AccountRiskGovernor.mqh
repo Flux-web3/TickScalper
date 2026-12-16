@@ -1757,8 +1757,6 @@ public:
       if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT)
         {
          double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
-         double trigger_units=intent.pending_trigger_price/tick_size;
-         double limit_units=intent.pending_limit_price/tick_size;
          double reference=(intent.side==STR1_SIDE_BUY?intent.reference_ask:intent.reference_bid);
          double entry_deviation=MathAbs(entry-reference)/point;
          long order_flags=SymbolInfoInteger(intent.symbol,SYMBOL_ORDER_MODE);
@@ -1769,8 +1767,10 @@ public:
                         (intent.pending_trigger_price<tick.bid &&
                          intent.pending_limit_price>intent.pending_trigger_price));
          if(!MathIsValidNumber(tick_size) || tick_size<=0.0 ||
-            MathAbs(trigger_units-MathRound(trigger_units))>1e-6 ||
-            MathAbs(limit_units-MathRound(limit_units))>1e-6 ||
+            MathAbs(intent.pending_trigger_price/tick_size-
+                    MathRound(intent.pending_trigger_price/tick_size))>1e-6 ||
+            MathAbs(intent.pending_limit_price/tick_size-
+                    MathRound(intent.pending_limit_price/tick_size))>1e-6 ||
             !geometry ||
             !MathIsValidNumber(entry_deviation) ||
             entry_deviation>(double)policy.max_entry_deviation_points ||
