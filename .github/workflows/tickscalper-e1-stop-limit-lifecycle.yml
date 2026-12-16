@@ -1,9 +1,6 @@
 name: TickScalper E1 — Stop-Limit Lifecycle Foundation
 
 on:
-  push:
-    branches:
-      - build/e1-stop-limit-pending-lifecycle-2026-12-16
   pull_request:
     paths:
       - "src/TickScalper_E1E2_Core/**"
