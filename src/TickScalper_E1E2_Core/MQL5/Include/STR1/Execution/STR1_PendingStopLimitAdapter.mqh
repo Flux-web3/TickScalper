@@ -306,7 +306,6 @@ private:
 
       bool exact=(OrderGetString(ORDER_SYMBOL)==intent.symbol &&
                   (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number &&
-                  OrderGetString(ORDER_COMMENT)==OrderComment(intent) &&
                   MathAbs(initial_volume-decision.approved_volume)<=0.00000001 &&
                   MathIsValidNumber(current_volume) && current_volume>0.0 &&
                   current_volume<=initial_volume+0.00000001 &&
@@ -350,7 +349,6 @@ private:
                        SamePrice(stoplimit,intent.pending_limit_price,tick_size)));
       bool exact=(HistoryOrderGetString(ticket,ORDER_SYMBOL)==intent.symbol &&
                   (ulong)HistoryOrderGetInteger(ticket,ORDER_MAGIC)==intent.magic_number &&
-                  HistoryOrderGetString(ticket,ORDER_COMMENT)==OrderComment(intent) &&
                   MathAbs(HistoryOrderGetDouble(ticket,ORDER_VOLUME_INITIAL)-
                           decision.approved_volume)<=0.00000001 &&
                   MathAbs(HistoryOrderGetDouble(ticket,ORDER_SL)-
@@ -387,10 +385,13 @@ private:
             reason="PENDING_ACTIVE_ORDER_ENUMERATION_FAILED";
             return false;
            }
-         if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
-            OrderGetString(ORDER_SYMBOL)==intent.symbol &&
-            (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number &&
-            OrderGetString(ORDER_COMMENT)==OrderComment(intent))
+         bool same_symbol_magic=(intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+                                 OrderGetString(ORDER_SYMBOL)==intent.symbol &&
+                                 (ulong)OrderGetInteger(ORDER_MAGIC)==intent.magic_number);
+         bool correlated=(expected_ticket>0?
+                          candidate==expected_ticket:
+                          OrderGetString(ORDER_COMMENT)==OrderComment(intent));
+         if(same_symbol_magic && correlated)
            {
             if(expected_ticket>0 && candidate!=expected_ticket)
               {
@@ -439,9 +440,12 @@ private:
             return false;
            }
          if(HistoryOrderGetString(candidate,ORDER_SYMBOL)!=intent.symbol ||
-            (ulong)HistoryOrderGetInteger(candidate,ORDER_MAGIC)!=intent.magic_number ||
-            HistoryOrderGetString(candidate,ORDER_COMMENT)!=OrderComment(intent))
+            (ulong)HistoryOrderGetInteger(candidate,ORDER_MAGIC)!=intent.magic_number)
             continue;
+         bool correlated=(expected_ticket>0?
+                          candidate==expected_ticket:
+                          HistoryOrderGetString(candidate,ORDER_COMMENT)==OrderComment(intent));
+         if(!correlated) continue;
          if(expected_ticket>0 && candidate!=expected_ticket)
            {
             reason="PENDING_HISTORY_ORDER_TICKET_CHANGED_FOR_DURABLE_INTENT";
