@@ -7,7 +7,7 @@ SOURCE = (ROOT / "MQL5" / "Scripts" / "TickScalper_E1_MarketPriceProtectionProbe
 
 class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
     def test_probe_is_versioned_and_targets_exact_symbols(self):
-        self.assertIn('#property version   "1.101"', SOURCE)
+        self.assertIn('#property version   "1.102"', SOURCE)
         self.assertIn('input string InpEURUSDSymbol="EURUSD";', SOURCE)
         self.assertIn('input string InpXAUUSDSymbol="XAUUSD";', SOURCE)
 
@@ -33,19 +33,67 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
         self.assertIn("TRADE_ACTION_PENDING", pending)
         self.assertIn("ORDER_TYPE_BUY_STOP_LIMIT", pending)
         self.assertIn("ORDER_TYPE_SELL_STOP_LIMIT", pending)
+        self.assertIn("request.price=trigger", pending)
         self.assertIn("request.stoplimit=limit_price", pending)
         self.assertIn("request.type_filling=ORDER_FILLING_RETURN", pending)
         self.assertIn("request.type_time=order_time", pending)
         self.assertIn("request.expiration=expiration", pending)
 
-    def test_buy_and_sell_limit_geometry_are_bounded_and_opposite(self):
+    def test_buy_stoplimit_limit_is_below_trigger(self):
         pending = SOURCE.split("void CheckStopLimit", 1)[1].split("void ProbeSymbol", 1)[0]
-        self.assertIn("limit_price<=trigger", pending)
-        self.assertIn("limit_price>=trigger", pending)
-        self.assertIn("trigger+limit_buffer_points*point", pending)
-        self.assertIn("trigger-limit_buffer_points*point", pending)
-        self.assertIn("sl=RoundDownToTick(limit_price-InpStopLossDistancePoints*point", pending)
-        self.assertIn("sl=RoundUpToTick(limit_price+InpStopLossDistancePoints*point", pending)
+        self.assertIn(
+            "limit_price=RoundDownToTick(trigger-limit_buffer_points*point,tick_size,digits)",
+            pending,
+        )
+        self.assertIn("if(limit_price>=trigger)", pending)
+        self.assertIn("BUY_LIMIT_BELOW_TRIGGER", pending)
+        self.assertNotIn(
+            "limit_price=RoundDownToTick(trigger+limit_buffer_points*point,tick_size,digits)",
+            pending,
+        )
+
+    def test_sell_stoplimit_limit_is_above_trigger(self):
+        pending = SOURCE.split("void CheckStopLimit", 1)[1].split("void ProbeSymbol", 1)[0]
+        self.assertIn(
+            "limit_price=RoundUpToTick(trigger+limit_buffer_points*point,tick_size,digits)",
+            pending,
+        )
+        self.assertIn("if(limit_price<=trigger)", pending)
+        self.assertIn("SELL_LIMIT_ABOVE_TRIGGER", pending)
+        self.assertNotIn(
+            "limit_price=RoundUpToTick(trigger-limit_buffer_points*point,tick_size,digits)",
+            pending,
+        )
+
+    def test_protective_levels_are_anchored_to_the_limit_price(self):
+        pending = SOURCE.split("void CheckStopLimit", 1)[1].split("void ProbeSymbol", 1)[0]
+        self.assertIn(
+            "sl=RoundDownToTick(limit_price-InpStopLossDistancePoints*point",
+            pending,
+        )
+        self.assertIn(
+            "tp=RoundUpToTick(limit_price+InpTakeProfitDistancePoints*point",
+            pending,
+        )
+        self.assertIn(
+            "sl=RoundUpToTick(limit_price+InpStopLossDistancePoints*point",
+            pending,
+        )
+        self.assertIn(
+            "tp=RoundDownToTick(limit_price-InpTakeProfitDistancePoints*point",
+            pending,
+        )
+
+    def test_actual_account_values_are_separate_from_ordercheck_projection(self):
+        begin = SOURCE.split("void OnStart()", 1)[1]
+        self.assertIn("account_balance=", begin)
+        self.assertIn("AccountInfoDouble(ACCOUNT_BALANCE)", begin)
+        self.assertIn("account_equity=", begin)
+        self.assertIn("AccountInfoDouble(ACCOUNT_EQUITY)", begin)
+        self.assertIn("account_margin=", begin)
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN)", begin)
+        self.assertIn("account_free_margin=", begin)
+        self.assertIn("AccountInfoDouble(ACCOUNT_MARGIN_FREE)", begin)
 
     def test_finite_expiration_is_required_and_reported(self):
         expiry = SOURCE.split("bool SelectFiniteExpiry", 1)[1].split("void CheckStopLimit", 1)[0]
