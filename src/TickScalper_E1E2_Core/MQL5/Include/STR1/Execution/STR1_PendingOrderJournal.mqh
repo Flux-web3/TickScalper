@@ -370,7 +370,7 @@ private:
          row.max_spread_points<=0 || row.max_quote_age_seconds<1 ||
          row.max_quote_age_seconds>30 ||
          row.intent_created_at<=0 || row.intent_expires_at<=row.intent_created_at ||
-         row.expiration_time<=0 || row.expiration_time<=row.updated_at ||
+         row.expiration_time<=row.intent_created_at ||
          row.reserved_risk<=0.0 || row.reserved_margin<=0.0 ||
          row.updated_at<=0 || row.filled_volume<0.0 ||
          row.filled_volume>row.volume+0.00000001 ||
