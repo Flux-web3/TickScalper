@@ -5,6 +5,7 @@ on:
     paths:
       - "src/TickScalper_E1E2_Core/**"
       - "rebuild/E1_STOP_LIMIT_LIFECYCLE/**"
+      - "rebuild/E1_STOP_LIMIT_DEMO_HARNESS/**"
       - ".github/workflows/tickscalper-e1-stop-limit-lifecycle.yml"
   workflow_dispatch:
 
@@ -92,13 +93,14 @@ jobs:
           "MT5_MQL5_ROOT=$dataMql5Root" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           @("Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)","Installer signer: $($signature.SignerCertificate.Subject)","MetaEditor version: $($meta.VersionInfo.FileVersion)","Terminal version: $($terminal.VersionInfo.FileVersion)","Active terminal MQL5 data root: $dataMql5Root","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-environment.txt" -Encoding utf8
 
-      - name: Stage E1/E2 and Stop-Limit journal headers
+      - name: Stage E1/E2, Stop-Limit journal and DEMO harness sources
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $includeTarget = Join-Path $env:MT5_MQL5_ROOT "Include\STR1\Execution"
           $scriptTarget = Join-Path $env:MT5_MQL5_ROOT "Scripts\TickScalper"
-          New-Item -ItemType Directory -Force $includeTarget,$scriptTarget | Out-Null
+          $expertTarget = Join-Path $env:MT5_MQL5_ROOT "Experts\TickScalper"
+          New-Item -ItemType Directory -Force $includeTarget,$scriptTarget,$expertTarget | Out-Null
           $includeSource = "src/TickScalper_E1E2_Core/MQL5/Include/STR1/Execution"
           foreach ($file in @("STR1_ExecutionContracts.mqh","STR1_AccountRiskGovernor.mqh","STR1_ExecutionAdapter.mqh","STR1_PendingOrderJournal.mqh","STR1_PendingStopLimitAdapter.mqh")) {
             $source = Join-Path $includeSource $file
@@ -112,6 +114,12 @@ jobs:
           Copy-Item $probe "$env:GITHUB_WORKSPACE\build-artifacts\STR1_StopLimitLifecycle_CompileProbe.mq5" -Force
           "PROBE_SOURCE_PATH=$((Join-Path $scriptTarget 'STR1_StopLimitLifecycle_CompileProbe.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "PROBE_EX5_PATH=$((Join-Path $scriptTarget 'STR1_StopLimitLifecycle_CompileProbe.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $harness = "src/TickScalper_E1E2_Core/MQL5/Experts/TickScalper_E1_StopLimit_DemoHarness.mq5"
+          if (-not (Test-Path $harness)) { throw "DEMO harness source missing: $harness" }
+          Copy-Item $harness (Join-Path $expertTarget "TickScalper_E1_StopLimit_DemoHarness.mq5") -Force
+          Copy-Item $harness "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5" -Force
+          "HARNESS_SOURCE_PATH=$((Join-Path $expertTarget 'TickScalper_E1_StopLimit_DemoHarness.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "HARNESS_EX5_PATH=$((Join-Path $expertTarget 'TickScalper_E1_StopLimit_DemoHarness.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Compile with native MetaEditor
         shell: pwsh
@@ -132,11 +140,31 @@ jobs:
           $ex5Hash = (Get-FileHash $env:PROBE_EX5_PATH -Algorithm SHA256).Hash
           @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:PROBE_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\compile-verdict.txt" -Encoding utf8
 
+      - name: Compile source-gated DEMO harness with native MetaEditor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $log = "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-metaeditor-compile.log"
+          $process = Start-Process -FilePath $env:METAEDITOR_PATH -ArgumentList @("/compile:$env:HARNESS_SOURCE_PATH", "/log:$log") -Wait -PassThru
+          if (-not (Test-Path $log)) { throw "DEMO harness compiler log missing. Exit=$($process.ExitCode)" }
+          $compileText = Get-Content $log -Raw
+          if ($compileText -notmatch "Result:\s*0 errors,\s*0 warnings") {
+            Write-Output "MetaEditor DEMO harness compiler transcript:"
+            Write-Output $compileText
+            throw "DEMO harness compile did not report zero errors and zero warnings."
+          }
+          if (-not (Test-Path $env:HARNESS_EX5_PATH)) { throw "Native DEMO harness EX5 missing." }
+          Copy-Item $env:HARNESS_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.ex5" -Force
+          $sourceHash = (Get-FileHash "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5" -Algorithm SHA256).Hash
+          $ex5Hash = (Get-FileHash $env:HARNESS_EX5_PATH -Algorithm SHA256).Hash
+          @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:HARNESS_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA","Runtime broker-action source gate: false") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt" -Encoding utf8
+
       - name: Package source, owner guide and hashes
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\OWNER-INSTRUCTIONS.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\LIFECYCLE-IMPLEMENTATION-NOTES.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_DEMO_HARNESS/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\DEMO-HARNESS-INSTRUCTIONS.md" -Force
           $files = Get-ChildItem "$env:GITHUB_WORKSPACE\build-artifacts" -File | Where-Object { $_.Name -notin @("manifest-sha256.txt","TickScalper-E1-StopLimit-Lifecycle.zip") } | Sort-Object Name
           $lines = foreach ($file in $files) { "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash)  $($file.Name)  $($file.Length) bytes" }
           $lines | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\manifest-sha256.txt" -Encoding ascii
