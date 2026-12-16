@@ -73,7 +73,8 @@ The future explicitly approved DEMO build will require:
 - Five-minute pending expiry (300 seconds).
 - The exact existing risk-policy ID and every original policy field.
 - Manual arm input plus a separate exact confirmation phrase, followed by a native MT5 YES/NO confirmation dialog that displays the exact instrument, side, size, trigger, protected limit and stop.
-- For cancellation, the durable intent ID and its separate cancellation confirmation phrase, followed by a separate YES/NO dialog explaining that a partial fill may already exist and that cancellation is not proof of order absence.
+- For cancellation, the durable intent ID must resolve to a pending record owned by this harness instance with the same configured strategy ID, chart symbol and dedicated magic number. The dialog displays the durable intent ID, order ticket, symbol, side and volume; a separate confirmation phrase and YES/NO confirmation are required.
+- The cancellation path reconciles only that named intent, not every account journal record. It sends at most one cancel request for a verified working/activated order or a verified partial-fill remainder. It does not close or modify any position.
 
 The risk policy is not a new test policy. It must match the already bound account policy fingerprint. The account must be flat and have no active orders before a first controlled submission.
 
