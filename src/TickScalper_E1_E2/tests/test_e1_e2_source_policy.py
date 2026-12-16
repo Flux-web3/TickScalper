@@ -11,7 +11,7 @@ PROBE = (ROOT / "MQL5" / "Scripts" / "STR1_ExecutionCore_CompileProbe.mq5").read
 
 class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_native_compile_probe_is_metadata_only_and_never_submits_orders(self):
-        self.assertIn('#property version "1.010"', PROBE)
+        self.assertIn('#property version "1.020"', PROBE)
         self.assertIn('#include <STR1/Execution/STR1_ExecutionContracts.mqh>', PROBE)
         self.assertIn('#include <STR1/Execution/STR1_AccountRiskGovernor.mqh>', PROBE)
         self.assertIn('#include <STR1/Execution/STR1_ExecutionAdapter.mqh>', PROBE)
@@ -656,6 +656,21 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("TimeTradeServer()*1000", submit)
         self.assertLess(submit.index("report.request_quote_time_msc=request_quote_time_msc"),
                         submit.index("OrderCheck(request,check)"))
+
+
+    def test_account_identity_is_owner_pinned_not_a_compiled_public_allowlist(self):
+        self.assertIn("AccountMatchesPolicy(policy)", GOVERNOR)
+        self.assertIn("expected_account_login", GOVERNOR)
+        self.assertNotIn("STR1_IsAccountLoginAllowlisted", GOVERNOR)
+        self.assertNotIn("STR1_AccountAllowlist.mqh", GOVERNOR + ADAPTER)
+        for token in ("25397846", "25397488", "25405929"):
+            self.assertNotIn(token, GOVERNOR + ADAPTER + CONTRACTS)
+
+    def test_compile_probe_checks_optional_login_without_printing_the_raw_value(self):
+        self.assertIn("InpExpectedAccountLogin", PROBE)
+        self.assertIn("login_configured=", PROBE)
+        self.assertIn("login_matches=", PROBE)
+        self.assertNotIn('" login=",AccountInfoInteger(ACCOUNT_LOGIN)', PROBE)
 
 
 if __name__ == "__main__":
