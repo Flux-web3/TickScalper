@@ -220,10 +220,10 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
       // A Buy Stop Limit triggers above Ask, then places a Buy Limit below
       // the trigger. The limit price is the maximum acceptable purchase price.
       limit_price=RoundDownToTick(trigger-limit_buffer_points*point,tick_size,digits);
-      if(limit_price>=trigger)
+      if(trigger<=tick.ask || limit_price<=0.0 || limit_price>=trigger)
         {
          Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
-               " type=",label," reason=BUY_LIMIT_CAP_NOT_BELOW_TRIGGER");
+               " type=",label," reason=BUY_STOP_LIMIT_GEOMETRY_INVALID");
          return;
         }
       sl=RoundDownToTick(limit_price-InpStopLossDistancePoints*point,tick_size,digits);
@@ -241,10 +241,10 @@ void CheckStopLimit(const string symbol,const ENUM_ORDER_TYPE pending_type,
       // A Sell Stop Limit triggers below Bid, then places a Sell Limit above
       // the trigger. The limit price is the minimum acceptable sale price.
       limit_price=RoundUpToTick(trigger+limit_buffer_points*point,tick_size,digits);
-      if(limit_price<=trigger)
+      if(trigger>=tick.bid || limit_price<=trigger)
         {
          Print("E1 PRICE PROTECTION STOP_LIMIT SKIP symbol=",symbol,
-               " type=",label," reason=SELL_LIMIT_FLOOR_NOT_ABOVE_TRIGGER");
+               " type=",label," reason=SELL_STOP_LIMIT_GEOMETRY_INVALID");
          return;
         }
       sl=RoundUpToTick(limit_price+InpStopLossDistancePoints*point,tick_size,digits);
