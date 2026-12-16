@@ -42,8 +42,8 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
         pending = SOURCE.split("void CheckStopLimit", 1)[1].split("void ProbeSymbol", 1)[0]
         self.assertIn("limit_price<=trigger", pending)
         self.assertIn("limit_price>=trigger", pending)
-        self.assertIn("trigger+InpLimitBufferPoints*point", pending)
-        self.assertIn("trigger-InpLimitBufferPoints*point", pending)
+        self.assertIn("trigger+limit_buffer_points*point", pending)
+        self.assertIn("trigger-limit_buffer_points*point", pending)
         self.assertIn("sl=RoundDownToTick(limit_price-InpStopLossDistancePoints*point", pending)
         self.assertIn("sl=RoundUpToTick(limit_price+InpStopLossDistancePoints*point", pending)
 
