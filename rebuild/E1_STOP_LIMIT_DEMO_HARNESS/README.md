@@ -117,15 +117,15 @@ An accepted `OrderCheck`, passing source tests or a native EX5 compile does not 
 
 ## 8. Automated build and source-policy validation (2026-12-16)
 
-The final source revision at PR head `8125f203a79a9b8e19b34982b3bbf7650540ee98` passed:
+The final source revision at PR head `01734d4f558fa35507fa46d3771240bc6becf72b` passed:
 
 - Source-policy suite: **160 tests passed** (existing E1/E2 + Stop-Limit lifecycle + DEMO harness guards).
 - Native MetaEditor lifecycle compile probe: **0 errors / 0 warnings**, EX5 generated.
 - Native MetaEditor DEMO harness compile: **0 errors / 0 warnings**, EX5 generated.
-- Workflow run: [49925832658](https://github.com/Flux-web3/TickScalper/actions/runs/49925832658) (run 47), both jobs successful.
-- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49925832658/artifacts/17057242782), SHA-256 `433f566125b56e6c3d309ee2d779b58addf74ce0c1bc68dd0d2970cb3971cab8`, 238,581 bytes.
-- Harness source SHA-256: `B00A21489D05F4435A04718C4E20C63BE693C940FABE73BDFBDA2359BB3F08E3`.
-- Harness EX5 SHA-256: `258FE57BE142E93E3E0650B3841E33B81C18CF159EB04F62E412D8471759A9B1` (53,028 bytes).
+- Workflow run: [49926390431](https://github.com/Flux-web3/TickScalper/actions/runs/49926390431) (run 50), both jobs successful.
+- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49926390431/artifacts/17058477717), SHA-256 `4d271917861235e7ee0969548b80c4c60de100f54aa809aac9a9cc3513fca7a1`, 246,278 bytes.
+- Harness source SHA-256: `798BD433BEDA0D102DD38350292AA6973380AEE1071F76AABA8B71D1459F8A9E`.
+- Harness EX5 SHA-256: `B35C0C6109676905A6754C42A217A65F9F54AB347D0450726ACF85C4964F05C5` (54,154 bytes).
 
 MetaEditor returned process exit code 1 in the CI runner, as it does for the existing compile probe. The acceptance verdict is taken from each compiler transcript (`Result: 0 errors, 0 warnings`) together with the generated EX5 file and its hash. The compiler transcripts, source, EX5 files, build environment and manifest are inside the artifact.
 
