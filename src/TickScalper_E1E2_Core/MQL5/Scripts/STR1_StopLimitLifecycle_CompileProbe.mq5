@@ -10,6 +10,7 @@
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
 #include <STR1/Execution/STR1_ExecutionAdapter.mqh>
 #include <STR1/Execution/STR1_PendingOrderJournal.mqh>
+#include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
 
 void OnStart()
   {
@@ -17,6 +18,7 @@ void OnStart()
          " execution_contract=",STR1_EXEC_CONTRACT_VERSION,
          " schema=",STR1_EXEC_SCHEMA_VERSION,
          " pending_journal_schema=",STR1_PENDING_JOURNAL_SCHEMA,
+         " pending_adapter_class_ready=true",
          " stop_limit_entry_kind=",STR1_ENTRY_STOP_LIMIT,
          " compile_only=true",
          " journal_init_not_called=true",
