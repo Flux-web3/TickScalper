@@ -136,6 +136,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\OWNER-INSTRUCTIONS.md" -Force
           $files = Get-ChildItem "$env:GITHUB_WORKSPACE\build-artifacts" -File | Where-Object { $_.Name -notin @("manifest-sha256.txt","TickScalper-E1-StopLimit-Lifecycle.zip") } | Sort-Object Name
           $lines = foreach ($file in $files) { "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash)  $($file.Name)  $($file.Length) bytes" }
           $lines | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\manifest-sha256.txt" -Encoding ascii
