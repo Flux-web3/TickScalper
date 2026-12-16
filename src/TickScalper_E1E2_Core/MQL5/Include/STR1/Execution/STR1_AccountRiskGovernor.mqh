@@ -1256,6 +1256,7 @@ private:
                                      deal_type==DEAL_TYPE_SELL:
                                      deal_type==DEAL_TYPE_BUY);
             bool expected_exit_reason=(deal_reason==DEAL_REASON_SL ||
+                                       deal_reason==DEAL_REASON_TP ||
                                        (deal_reason==DEAL_REASON_EXPERT && deal_magic==magic));
             if(!expected_exit_type || !expected_exit_reason)
               {
@@ -1370,6 +1371,9 @@ public:
          error="KILL_SWITCH_REASON_REQUIRED";
          return false;
         }
+      // Latch locally before lock acquisition or persistence attempts. If both
+      // marker writes fail, this instance must still fail closed.
+      m_persistent_halt=true;
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
       if(!BeginTransaction(lock_handle,ledger_handle,error))
         {
@@ -1388,6 +1392,9 @@ public:
       STR1_Reservation rows[];
       if(!LoadLedger(ledger_handle,rows,error))
         {
+         // LoadLedger resets/replays the ledger latch; restore the emergency
+         // in-memory latch before attempting marker-only persistence.
+         m_persistent_halt=true;
          bool marker_only=WriteKillSwitch(reason);
          EndTransaction(lock_handle,ledger_handle);
          if(marker_only)

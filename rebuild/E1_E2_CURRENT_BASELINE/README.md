@@ -34,6 +34,10 @@ The policy must also define positive account-currency limits for per-trade, tota
 
 These v0.1 limits are implementation caps for controlled testing, not approved production settings. This build does not change the owner's separate 2% per-trade ceiling, 10% daily-loss setting or 20% lifetime-loss requirement. E2's current daily-loss calculation is broker-day realised deal P&L/costs plus current floating account P&L; it is not a persistent intraday equity high-water drawdown model.
 
+## Close-history acceptance
+
+After a position is flat, the ledger releases its reservation only after matching the stable position identifier, symbol, entry magic, opposite exit direction, and reconciled entry/exit volume. Accepted broker closure reasons are server SL, server TP, or an adapter-owned expert close carrying the expected magic. A manual client close is not silently trusted by this automated reconciler; it remains an operator-reconciliation case.
+
 ## Native runtime probe side effects
 
 Running STR1_ExecutionCore_CompileProbe calls governor.Init(). This creates or opens the account-scoped E2 Common Files lock and append-only ledger, then validates ledger readability. It does not bind a policy, create a reservation or submit trades. It is a deliberate E2 persistence smoke test. Do not run it if you do not want the E2 ledger files created.

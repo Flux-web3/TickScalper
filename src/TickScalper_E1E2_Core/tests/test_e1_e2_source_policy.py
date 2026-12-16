@@ -244,9 +244,17 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
         for token in ("PositionSelect(symbol)", "HasMatchingPositionOrOrder", "HistorySelectByPosition",
                       "DEAL_POSITION_ID", "DEAL_ENTRY_INOUT", "DEAL_VOLUME",
-                      "DEAL_REASON_SL", "DEAL_REASON_EXPERT"):
+                      "DEAL_REASON_SL", "DEAL_REASON_TP", "DEAL_REASON_EXPERT"):
             self.assertIn(token, verify)
+        self.assertNotIn("DEAL_REASON_CLIENT", verify)
         self.assertIn("POSITION_HISTORY_ENTRY_EXIT_VOLUME_MISMATCH", verify)
+
+    def test_broker_take_profit_exit_is_reconciled_but_client_exit_is_not_implicitly_trusted(self):
+        verify = GOVERNOR.split("bool VerifyFlatHistory", 1)[1].split("public:", 1)[0]
+        self.assertIn("deal_reason==DEAL_REASON_TP", verify)
+        self.assertIn("deal_reason==DEAL_REASON_SL", verify)
+        self.assertIn("deal_reason==DEAL_REASON_EXPERT && deal_magic==magic", verify)
+        self.assertNotIn("DEAL_REASON_CLIENT", verify)
 
     def test_broker_order_routing_is_not_inside_contract_or_governor(self):
         self.assertNotIn("OrderSend(", CONTRACTS)
@@ -561,6 +569,10 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("EMERGENCY_HALT_MARKER_WRITTEN_LOCK_UNAVAILABLE_LEDGER_EVENT_PENDING", enable)
         self.assertIn("EMERGENCY_HALT_MARKER_WRITTEN_LEDGER_CORRUPT_LEDGER_EVENT_UNAVAILABLE", enable)
         self.assertIn("m_persistent_halt=true", enable)
+        self.assertLess(enable.index("m_persistent_halt=true;"),
+                        enable.index("if(!BeginTransaction(lock_handle,ledger_handle,error))"))
+        ledger_failure = enable.split("if(!LoadLedger(ledger_handle,rows,error))", 1)[1].split("bool ok=PersistAccountHalt", 1)[0]
+        self.assertIn("m_persistent_halt=true;", ledger_failure)
 
     def test_postfill_wrong_magic_or_side_preserves_observed_position_id(self):
         confirm = ADAPTER.split("bool ConfirmPositionVisible", 1)[1].split("bool CloseOwnedPositionOnce", 1)[0]

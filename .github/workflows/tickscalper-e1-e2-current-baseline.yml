@@ -65,7 +65,8 @@ jobs:
           } while ((Get-Date) -lt $deadline)
           if (-not $meta -or -not $terminal) { throw "MT5 install did not produce MetaEditor and terminal binaries." }
 
-          $terminalProcess = Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru
+          # Start non-portable: MetaEditor below uses the default AppData terminal data folder.
+          $terminalProcess = Start-Process -FilePath $terminal.FullName -PassThru
           $dataMql5Root = $null
           $headerDeadline = (Get-Date).AddMinutes(3)
           do {
