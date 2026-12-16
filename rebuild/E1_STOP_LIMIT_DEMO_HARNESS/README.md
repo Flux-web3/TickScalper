@@ -1,6 +1,6 @@
 # TickScalper E1 Stop-Limit DEMO harness
 
-**Build status:** source implementation added; CI is being rerun after correcting the MetaEditor version warning and tightening the account/operator guards.  
+**Build status:** automated source-policy and native MetaEditor validation passed on 2026-12-16. The current build remains OBSERVATION ONLY; broker actions are source-disabled.  
 **Current runtime mode:** OBSERVATION ONLY. A hard source-level constant disables submission, cancellation and reconciliation in this build.  
 **Broker scope:** exact Tickmill Ltd / Tickmill-Demo / USD / DEMO identity only.  
 **Strategy scope:** no STR-01/STR-02 integration, no signal generation and no production-EA changes.
@@ -65,7 +65,7 @@ The existing separate v1.1.5 XAUUSD HALT must remain untouched. If the shared ac
 
 The future explicitly approved DEMO build will require:
 
-- Exact account login and a unique harness instance ID.
+- Exact account login and a fresh, unique `InpHarnessInstanceId` for each new pending-order intent. That identifier is immutable for the life of the intent; reuse it only when cancelling/reconciling that same intent, and never reuse it for a later test.
 - Exact Market Watch chart symbol.
 - A dedicated magic number unused by another EA.
 - One side, requested lot size, trigger, protected limit, SL and optional TP.
@@ -76,7 +76,7 @@ The future explicitly approved DEMO build will require:
 - For cancellation, the durable intent ID must resolve to a pending record owned by this harness instance with the same configured strategy ID, chart symbol and dedicated magic number. The dialog displays the durable intent ID, order ticket, symbol, side and volume; a separate confirmation phrase and YES/NO confirmation are required.
 - The cancellation path reconciles only that named intent, not every account journal record. It sends at most one cancel request for a verified working/activated order or a verified partial-fill remainder. It does not close or modify any position.
 
-The risk policy is not a new test policy. It must match the already bound account policy fingerprint. The account must be flat and have no active orders before a first controlled submission.
+The risk policy is not a new test policy. It must match the already bound account policy fingerprint. The account must be flat and have no active orders before a first controlled submission. Operate only one harness instance per account at a time: the periodic reconciler scans the account-scoped pending journal, so do not attach simultaneous EURUSD and XAUUSD harness instances. Run symbol/side cases sequentially after the prior intent is fully terminal and flat.
 
 The future action dispatch is one-shot on EA initialisation only. Before submission or cancellation can reach the core adapter, the operator must pass the input arm and exact phrase checks and then explicitly select YES in the native MT5 confirmation dialog. Selecting NO aborts before risk reservation (submit) or before reconciliation/cancel (cancel). There is no OnTick submission loop. The future periodic reconciler will inspect the durable ticket, broker active/history books, deals and live position and can issue the one-shot remainder-cancel safety action after a partial fill. Ambiguous results retain reservations and latch the persistent HALT.
 
@@ -113,7 +113,23 @@ The later test must record the Experts, Trade and History tabs and prove:
 
 An accepted `OrderCheck`, passing source tests or a native EX5 compile does not satisfy these broker-side checks.
 
-## 8. Current deployment instruction
+## 8. Automated build and source-policy validation (2026-12-16)
+
+The final source revision at PR head `8125f203a79a9b8e19b34982b3bbf7650540ee98` passed:
+
+- Source-policy suite: **160 tests passed** (existing E1/E2 + Stop-Limit lifecycle + DEMO harness guards).
+- Native MetaEditor lifecycle compile probe: **0 errors / 0 warnings**, EX5 generated.
+- Native MetaEditor DEMO harness compile: **0 errors / 0 warnings**, EX5 generated.
+- Workflow run: [49925832658](https://github.com/Flux-web3/TickScalper/actions/runs/49925832658) (run 47), both jobs successful.
+- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49925832658/artifacts/17057242782), SHA-256 `433f566125b56e6c3d309ee2d779b58addf74ce0c1bc68dd0d2970cb3971cab8`, 238,581 bytes.
+- Harness source SHA-256: `B00A21489D05F4435A04718C4E20C63BE693C940FABE73BDFBDA2359BB3F08E3`.
+- Harness EX5 SHA-256: `258FE57BE142E93E3E0650B3841E33B81C18CF159EB04F62E412D8471759A9B1` (53,028 bytes).
+
+MetaEditor returned process exit code 1 in the CI runner, as it does for the existing compile probe. The acceptance verdict is taken from each compiler transcript (`Result: 0 errors, 0 warnings`) together with the generated EX5 file and its hash. The compiler transcripts, source, EX5 files, build environment and manifest are inside the artifact.
+
+These are source-policy and compile results only. They do not prove runtime attachment, broker order placement, fill, cancellation, protection or recovery.
+
+## 9. Current deployment instruction
 
 **Do not install or run this source-gated build for trading.** The current artifact is a compile/test deliverable only. Keep the original terminal Algo Trading setting unchanged, keep the separate XAUUSD HALT in place, and do not attach the EA to any production chart.
 
