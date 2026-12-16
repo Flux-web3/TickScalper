@@ -56,3 +56,8 @@ Do not enable Algo Trading to force an inconclusive OrderCheck result. If OrderC
 ## Next engineering gate
 
 If Stop-Limit checks pass, build a separately versioned E1 pending-entry adapter with durable pending-order reservations, finite expiry, activation/fill/partial-fill reconciliation, cancellation, restart recovery, and emergency-stop semantics. Do not route STR-01/STR-02 into it until those runtime and recovery tests pass.
+
+
+## Quote-time precision note
+
+The probe validates freshness using the second-resolution `TimeTradeServer()` value and `MqlTick.time`. The millisecond `MqlTick.time_msc` is retained for diagnostics only; it is not directly compared against a second-resolution clock multiplied by 1,000.
