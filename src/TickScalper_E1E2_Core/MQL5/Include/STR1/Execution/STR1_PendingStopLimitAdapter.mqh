@@ -177,10 +177,16 @@ private:
 
       double stop_points=MathAbs(intent.pending_limit_price-intent.stop_loss_price)/point;
       long stops_level=SymbolInfoInteger(intent.symbol,SYMBOL_TRADE_STOPS_LEVEL);
+      double take_profit_points=0.0;
+      if(intent.take_profit_price>0.0)
+         take_profit_points=MathAbs(intent.take_profit_price-intent.pending_limit_price)/point;
       if(!MathIsValidNumber(stop_points) ||
-         stop_points<(double)stops_level+1.0)
+         stop_points<(double)stops_level+1.0 ||
+         (intent.take_profit_price>0.0 &&
+          (!MathIsValidNumber(take_profit_points) ||
+           take_profit_points<(double)stops_level+1.0)))
         {
-         reason="PENDING_REQUEST_SERVER_STOP_DISTANCE_INVALID";
+         reason="PENDING_REQUEST_SERVER_SLTP_DISTANCE_INVALID";
          return false;
         }
 
