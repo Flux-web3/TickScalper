@@ -1265,12 +1265,39 @@ public:
          return false;
         }
 
+      // Persist a broker-confirmed deal state before attempting position
+      // adoption or flat-history release. This makes restart recovery legal
+      // from ACKNOWLEDGED / WORKING / CANCEL_ACKNOWLEDGED / UNKNOWN states.
+      ENUM_STR1_PENDING_STATE fill_state=(partial?
+                                          STR1_PENDING_PARTIAL_FILL:
+                                          STR1_PENDING_FILLED_UNPROTECTED);
+      if(record.state!=fill_state &&
+         !journal.Update(intent_id,fill_state,order_ticket,filled_volume,
+                         position_identifier,0,journal_reason))
+        {
+         reason="PENDING_FILL_STATE_JOURNAL_WRITE_FAILED "+journal_reason;
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "PENDING_FILL_STATE_JOURNAL_WRITE_FAILED",governor);
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+
       ulong position_ticket=0;
       double live_volume=0.0,live_entry=0.0,live_sl=0.0,live_tp=0.0;
       string position_reason="";
       bool position_found=FindLivePosition(intent,position_identifier,
                                             position_ticket,live_volume,live_entry,
                                             live_sl,live_tp,position_reason);
+      if(!position_found && position_reason!="")
+        {
+         reason="PENDING_POSITION_IDENTITY_OR_ENUMERATION_FAILURE "+position_reason;
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "PENDING_POSITION_IDENTITY_OR_ENUMERATION_FAILURE",
+                             governor);
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         return false;
+        }
+
       if(!position_found)
         {
          string mark_reason="";
