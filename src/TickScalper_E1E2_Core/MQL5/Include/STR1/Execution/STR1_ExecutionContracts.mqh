@@ -10,6 +10,12 @@ enum ENUM_STR1_SIDE
    STR1_SIDE_SELL=1
   };
 
+enum ENUM_STR1_ENTRY_KIND
+  {
+   STR1_ENTRY_MARKET=0,
+   STR1_ENTRY_STOP_LIMIT=1
+  };
+
 enum ENUM_STR1_RISK_REASON
   {
    STR1_RISK_ALLOW=0,
@@ -66,6 +72,10 @@ struct STR1_TradeIntent
    string              strategy_version;
    string              symbol;
    ENUM_STR1_SIDE      side;
+   ENUM_STR1_ENTRY_KIND entry_kind;
+   double              pending_trigger_price;
+   double              pending_limit_price;
+   datetime            pending_expiration;
    ulong               magic_number;
    double              requested_volume;
    double              reference_bid;
