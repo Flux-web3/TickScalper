@@ -631,22 +631,6 @@ private:
       decision.decision_time=record.updated_at;
      }
 
-   bool HandleFailure(const string intent_id,const string journal_intent_id,
-                      const string halt_reason,const ulong position_identifier,
-                      CSTR1_AccountRiskGovernor &governor,
-                      CSTR1PendingOrderJournal &journal,
-                      const ulong order_ticket,const double filled_volume,
-                      const ulong position_ticket,string &reason)
-     {
-      reason=halt_reason;
-      LatchUnknownAndHalt(intent_id,position_identifier,halt_reason,governor);
-      string journal_reason="";
-      journal.Update(journal_intent_id,STR1_PENDING_UNKNOWN_HALTED,
-                     order_ticket,filled_volume,position_identifier,
-                     position_ticket,journal_reason);
-      return false;
-     }
-
 public:
    CSTR1PendingStopLimitAdapter(void) {}
 
@@ -1361,14 +1345,19 @@ public:
 
       double tick_size=SymbolInfoDouble(intent.symbol,SYMBOL_TRADE_TICK_SIZE);
       double volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+      bool entry_within_protected_limit=
+         (intent.side==STR1_SIDE_BUY?
+          live_entry<=intent.pending_limit_price+tick_size*0.51:
+          live_entry>=intent.pending_limit_price-tick_size*0.51);
       if(!MathIsValidNumber(tick_size) || tick_size<=0.0 ||
          !MathIsValidNumber(volume_step) || volume_step<=0.0 ||
+         !MathIsValidNumber(live_entry) || live_entry<=0.0 ||
+         !entry_within_protected_limit ||
          MathAbs(live_volume-filled_volume)>volume_step*0.51 ||
          !SamePrice(live_sl,intent.stop_loss_price,tick_size) ||
-         (intent.take_profit_price>0.0 &&
-          !SamePrice(live_tp,intent.take_profit_price,tick_size)))
+         !SamePrice(live_tp,intent.take_profit_price,tick_size))
         {
-         reason="PENDING_LIVE_POSITION_VOLUME_OR_SERVER_SLTP_MISMATCH";
+         reason="PENDING_LIVE_POSITION_VOLUME_ENTRY_OR_SERVER_SLTP_MISMATCH";
          LatchUnknownAndHalt(intent_id,position_identifier,
                              "PENDING_POST_FILL_SERVER_PROTECTION_FAILED",governor);
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
