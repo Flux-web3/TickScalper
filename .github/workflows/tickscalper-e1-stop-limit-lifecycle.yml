@@ -103,7 +103,7 @@ jobs:
           $scriptTarget = Join-Path $env:MT5_MQL5_ROOT "Scripts\TickScalper"
           New-Item -ItemType Directory -Force $includeTarget,$scriptTarget | Out-Null
           $includeSource = "src/TickScalper_E1E2_Core/MQL5/Include/STR1/Execution"
-          foreach ($file in @("STR1_ExecutionContracts.mqh","STR1_AccountRiskGovernor.mqh","STR1_ExecutionAdapter.mqh","STR1_PendingOrderJournal.mqh")) {
+          foreach ($file in @("STR1_ExecutionContracts.mqh","STR1_AccountRiskGovernor.mqh","STR1_ExecutionAdapter.mqh","STR1_PendingOrderJournal.mqh","STR1_PendingStopLimitAdapter.mqh")) {
             $source = Join-Path $includeSource $file
             if (-not (Test-Path $source)) { throw "Required include missing: $source" }
             Copy-Item $source (Join-Path $includeTarget $file) -Force
