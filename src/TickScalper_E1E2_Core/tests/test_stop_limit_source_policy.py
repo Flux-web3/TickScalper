@@ -238,5 +238,18 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
             self.assertIn(guard, MODEL)
 
 
+    def test_failed_reservation_release_never_hides_pending_intent_as_terminal(self):
+        submit = PENDING_ADAPTER.split("bool SubmitPendingStopLimitOnce", 1)[1].split("bool CancelPendingOrderOnce", 1)[0]
+        preflight = submit.split("if(!BuildPendingRequest", 1)[1].split("report.request_quote_time_msc", 1)[0]
+        ordercheck = submit.split("if(!check_ok || check.retcode!=0)", 1)[1].split("// The E2 reservation", 1)[0]
+        recovery = PENDING_ADAPTER.split("if(record.state==STR1_PENDING_PREPARED)", 1)[1].split("if(record.state==STR1_PENDING_PROTECTED)", 1)[0]
+        for block in (preflight, ordercheck, recovery):
+            self.assertLess(block.index("ReleasePreSend"), block.index("STR1_PENDING_ABORTED"))
+            self.assertIn("if(!released)", block)
+            self.assertIn("KEEP_PREPARED_RECORD", block)
+        self.assertIn("PREPARED_RECORD_RETAINED_RESERVATION_RELEASE_FAILED_OPERATOR_RECONCILIATION", recovery)
+        self.assertNotIn("bool journal_aborted=journal.Update", preflight)
+
+
 if __name__ == "__main__":
     unittest.main()
