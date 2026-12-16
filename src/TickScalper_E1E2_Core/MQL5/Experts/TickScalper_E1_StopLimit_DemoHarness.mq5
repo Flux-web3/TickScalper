@@ -347,6 +347,7 @@ void PrintAccountFingerprint(void)
          " login_verified=true",
          " currency=",AccountInfoString(ACCOUNT_CURRENCY),
          " trade_mode=",AccountInfoInteger(ACCOUNT_TRADE_MODE),
+         " margin_mode=RETAIL_HEDGING",
          " balance=",DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE),2),
          " equity=",DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2),
          " margin=",DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN),2),
@@ -488,8 +489,31 @@ void CancelOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: valid durable intent ID required for cancellation.");
       return;
      }
+   STR1_PendingOrderRecord target_record;
+   bool target_found=false;
+   string target_journal_reason="";
+   if(!g_journal.Get(InpCancelIntentId,target_record,target_found,target_journal_reason) ||
+      !target_found)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: durable intent not found: ",target_journal_reason);
+      return;
+     }
+   if(target_record.intent_id!=InpCancelIntentId ||
+      target_record.strategy_id!="DEMO_HARNESS" ||
+      target_record.symbol!=InpSymbol ||
+      target_record.magic_number!=InpMagicNumber)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: intent is not owned by this harness instance (strategy/symbol/magic mismatch).");
+      return;
+     }
+
    int cancel_confirmation=MessageBox(
-      "Confirm ONE cancellation request for durable intent "+InpCancelIntentId+"?\n"
+      "Confirm ONE cancellation request?\n"
+      "Intent: "+target_record.intent_id+"\n"
+      "Order ticket: "+(string)target_record.order_ticket+"\n"
+      "Symbol: "+target_record.symbol+"\n"
+      "Side: "+(target_record.side==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
+      "Volume: "+DoubleToString(target_record.volume,2)+"\n"
       "A partial fill may already exist. The harness will not close or modify any position.\n"
       "A cancel acknowledgement is not proof that the order is absent.",
       "TickScalper DEMO — Confirm pending-order cancel",
@@ -512,13 +536,46 @@ void CancelOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
       return;
      }
-   int reconciled=0,unresolved=0;
+   STR1_ExecutionReport reconciliation_report;
    string reconcile_reason="";
-   if(!g_adapter.ReconcileAll(policy,g_governor,g_journal,
-                              reconciled,unresolved,reconcile_reason))
+   bool reconciled=g_adapter.ReconcilePendingOrder(InpCancelIntentId,policy,
+                                                    g_governor,g_journal,
+                                                    reconciliation_report,
+                                                    reconcile_reason);
+   STR1_PendingOrderRecord reconciled_record;
+   bool reconciled_record_found=false;
+   string refreshed_journal_reason="";
+   if(!g_journal.Get(InpCancelIntentId,reconciled_record,
+                     reconciled_record_found,refreshed_journal_reason) ||
+      !reconciled_record_found ||
+      reconciled_record.strategy_id!="DEMO_HARNESS" ||
+      reconciled_record.symbol!=InpSymbol ||
+      reconciled_record.magic_number!=InpMagicNumber)
      {
-      Print("STR1 DEMO HARNESS CANCEL BLOCKED: reconciliation unresolved count=",
-            unresolved," detail=",reconcile_reason);
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: target identity could not be revalidated after reconciliation: ",
+            refreshed_journal_reason);
+      return;
+     }
+
+   bool safe_working_order=(reconciled &&
+                            reconciliation_report.state==STR1_EXEC_SUBMITTED &&
+                            (reconciled_record.state==STR1_PENDING_WORKING ||
+                             reconciled_record.state==STR1_PENDING_ACTIVATED));
+   bool verified_partial_remainder=(!reconciled &&
+                                    reconciliation_report.state==STR1_EXEC_PARTIAL &&
+                                    reconciliation_report.order_ticket>0 &&
+                                    reconciliation_report.filled_volume>0.0 &&
+                                    reconciliation_report.filled_volume<
+                                      reconciliation_report.requested_volume &&
+                                    reconciled_record.state==STR1_PENDING_PARTIAL_FILL);
+   if(!safe_working_order && !verified_partial_remainder)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: targeted reconciliation did not prove a cancellable working order or a verified partial-fill remainder. state=",
+            reconciliation_report.state,
+            " journal_state=",reconciled_record.state,
+            " order_ticket=",reconciliation_report.order_ticket,
+            " filled=",DoubleToString(reconciliation_report.filled_volume,8),
+            " reason=",reconcile_reason);
       return;
      }
 
