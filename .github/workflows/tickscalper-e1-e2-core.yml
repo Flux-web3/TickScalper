@@ -65,12 +65,20 @@ jobs:
           if (-not $meta -or -not $terminal) { throw "MetaTrader install did not produce MetaEditor and terminal binaries." }
 
           $terminalProcess = Start-Process -FilePath $terminal.FullName -ArgumentList "/portable" -PassThru
-          $headersReady = Join-Path $installRoot "MQL5\Include\Trade\Trade.mqh"
+          $dataRoot = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+          $dataMql5 = $null
           $headerDeadline = (Get-Date).AddMinutes(3)
-          while (-not (Test-Path $headersReady) -and (Get-Date) -lt $headerDeadline) { Start-Sleep -Seconds 3 }
-          if (-not (Test-Path $headersReady)) {
+          do {
+            $dataMql5 = Get-ChildItem $dataRoot -Directory -ErrorAction SilentlyContinue |
+              ForEach-Object { Join-Path $_.FullName "MQL5" } |
+              Where-Object { Test-Path (Join-Path $_ "Include\Trade\Trade.mqh") } |
+              Select-Object -First 1
+            if ($dataMql5) { break }
+            Start-Sleep -Seconds 3
+          } while ((Get-Date) -lt $headerDeadline)
+          if (-not $dataMql5) {
             if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }
-            throw "MT5 first-start did not unpack standard MQL5 headers."
+            throw "MT5 first-start did not create a terminal data directory with standard MQL5 headers."
           }
           if (-not $terminalProcess.HasExited) {
             Stop-Process -Id $terminalProcess.Id -Force
@@ -78,7 +86,7 @@ jobs:
           }
           New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\build-artifacts" | Out-Null
           "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          "MT5_MQL5_ROOT=$installRoot\MQL5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_MQL5_ROOT=$dataMql5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           @(
             "Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)"
             "Installer signer: $($signature.SignerCertificate.Subject)"
