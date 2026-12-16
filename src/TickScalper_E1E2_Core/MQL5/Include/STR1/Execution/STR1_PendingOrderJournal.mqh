@@ -230,9 +230,11 @@ private:
          case STR1_PENDING_PARTIAL_FILL:
             return(next==STR1_PENDING_CANCEL_REQUESTED ||
                    next==STR1_PENDING_PROTECTED ||
+                   next==STR1_PENDING_CLOSED_CONFIRMED ||
                    next==STR1_PENDING_UNKNOWN_HALTED);
          case STR1_PENDING_FILLED_UNPROTECTED:
             return(next==STR1_PENDING_PROTECTED ||
+                   next==STR1_PENDING_CLOSED_CONFIRMED ||
                    next==STR1_PENDING_UNKNOWN_HALTED);
          case STR1_PENDING_PROTECTED:
             return(next==STR1_PENDING_CLOSED_CONFIRMED ||
@@ -247,7 +249,8 @@ private:
                    next==STR1_PENDING_FILLED_UNPROTECTED ||
                    next==STR1_PENDING_PROTECTED ||
                    next==STR1_PENDING_CANCELLED_NO_FILL ||
-                   next==STR1_PENDING_REJECTED_NO_FILL);
+                   next==STR1_PENDING_REJECTED_NO_FILL ||
+                   next==STR1_PENDING_CLOSED_CONFIRMED);
          case STR1_PENDING_CANCELLED_NO_FILL:
          case STR1_PENDING_REJECTED_NO_FILL:
          case STR1_PENDING_ABORTED:
