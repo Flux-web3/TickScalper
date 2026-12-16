@@ -14,7 +14,7 @@ The profile also reports the broker allows STOP_LIMIT order types, SL and TP. A 
 
 For each exact symbol input (default EURUSD and XAUUSD):
 
-- Reads execution/filling/order/expiry flags, fresh quote, spread, tick size and broker volume constraints.
+- Reads execution/filling/order/expiry flags, fresh quote, spread, tick size and broker volume constraints. Quote freshness compares second-resolution `TimeTradeServer()` with second-resolution `MqlTick.time`; it does not compare a second-resolution clock multiplied by 1,000 against millisecond-resolution `time_msc`. It allows at most one second of apparent negative age from second-boundary quantization and rejects quotes at or beyond the configured age threshold.
 - Uses `OrderCheck` on hypothetical Market IOC BUY and SELL requests. The output labels these as compatibility-only, with no price ceiling and not approved for E1 execution.
 - Uses `OrderCheck` on hypothetical BUY_STOP_LIMIT and SELL_STOP_LIMIT requests, with conservative trigger/limit geometry, attached SL/TP, and `ORDER_FILLING_RETURN`.
 - Requires a finite pending-order expiry mode: SPECIFIED (preferred) or DAY. It does not propose a GTC order for this diagnostic.
@@ -26,7 +26,7 @@ For each exact symbol input (default EURUSD and XAUUSD):
 - Does not create a pending order, position, risk reservation, policy binding, Common Files ledger, file or terminal Global Variable.
 - `OrderCheck` validates hypothetical request parameters; an accepted check is **not** proof that a later live request will be accepted or filled.
 - A successful Stop-Limit check does not mean E1 pending-order lifecycle is implemented.
-- Keep global Algo Trading OFF. The probe is not intended to need it.
+- Run this probe only in a clean, isolated demo terminal with no EAs attached. `OrderCheck` returns client-side disabled retcode 10027 when terminal Algo Trading is OFF, so temporarily enable Algo Trading in that isolated terminal only for this diagnostic. The probe itself never submits an order. Turn Algo Trading OFF immediately after the script completes. Never change the existing production/test terminal's Algo Trading setting for this probe.
 - Keep v1.1.5 detached/disabled and do not clear its independent XAUUSD HALT.
 
 ## Inputs
