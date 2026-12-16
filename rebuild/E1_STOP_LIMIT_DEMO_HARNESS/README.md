@@ -117,15 +117,17 @@ An accepted `OrderCheck`, passing source tests or a native EX5 compile does not 
 
 ## 8. Automated build and source-policy validation (2026-12-16)
 
-The final source revision at PR head `01734d4f558fa35507fa46d3771240bc6becf72b` passed:
+The final PR tree at head `8912207dc717d330e4f16b21e8f421e37eab45c9` passed:
 
 - Source-policy suite: **160 tests passed** (existing E1/E2 + Stop-Limit lifecycle + DEMO harness guards).
-- Native MetaEditor lifecycle compile probe: **0 errors / 0 warnings**, EX5 generated.
-- Native MetaEditor DEMO harness compile: **0 errors / 0 warnings**, EX5 generated.
-- Workflow run: [49926390431](https://github.com/Flux-web3/TickScalper/actions/runs/49926390431) (run 50), both jobs successful.
-- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49926390431/artifacts/17058477717), SHA-256 `4d271917861235e7ee0969548b80c4c60de100f54aa809aac9a9cc3513fca7a1`, 246,278 bytes.
+- Native MetaEditor lifecycle compile probe: **0 errors / 0 warnings**, EX5 generated (7,354 bytes).
+- Native MetaEditor DEMO harness compile: **0 errors / 0 warnings**, EX5 generated (53,306 bytes).
+- Workflow run: [49926649578](https://github.com/Flux-web3/TickScalper/actions/runs/49926649578) (run 51), both jobs successful.
+- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49926649578/artifacts/17058856467), SHA-256 `1d0c44cad2b59d00cf6b558becc6e3d4910880ec6bfc63c83ed4065325858501`, 241,027 bytes.
 - Harness source SHA-256: `798BD433BEDA0D102DD38350292AA6973380AEE1071F76AABA8B71D1459F8A9E`.
-- Harness EX5 SHA-256: `B35C0C6109676905A6754C42A217A65F9F54AB347D0450726ACF85C4964F05C5` (54,154 bytes).
+- Harness EX5 SHA-256: `02B5467BE5B2991DD158C11603E9B0EAD1F4944A5FE5EBAF8232760B8F50DFD2` (53,306 bytes).
+
+The source hash is identical to the code-validated run #50. The later native build recompiled that same source using the workflow's current MetaEditor installation, producing the binary checksum above.
 
 MetaEditor returned process exit code 1 in the CI runner, as it does for the existing compile probe. The acceptance verdict is taken from each compiler transcript (`Result: 0 errors, 0 warnings`) together with the generated EX5 file and its hash. The compiler transcripts, source, EX5 files, build environment and manifest are inside the artifact.
 
