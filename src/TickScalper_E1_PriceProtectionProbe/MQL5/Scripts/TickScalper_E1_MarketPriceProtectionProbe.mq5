@@ -4,7 +4,7 @@
 //| Never submits, modifies, cancels, or closes a trade.              |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.100"
+#property version   "1.101"
 #property script_show_inputs
 #property description "E1 Market/IOC and bounded Stop-Limit feasibility probe; OrderCheck only."
 
@@ -47,12 +47,21 @@ bool CheckFreshQuote(const string symbol,MqlTick &tick,double &point,
       return false;
      }
 
-   long server_now=(long)TimeTradeServer()*1000;
-   long age_msc=server_now-tick.time_msc;
-   if(server_now<=0 || age_msc<0 ||
-      age_msc>(long)InpMaxQuoteAgeSeconds*1000)
+   // TimeTradeServer() and MqlTick.time are datetime values with
+   // whole-second resolution. MqlTick.time_msc has millisecond resolution.
+   // Comparing TimeTradeServer()*1000 directly with time_msc can falsely
+   // report a fresh quote as being up to 999 ms in the future.
+   long server_now_seconds=(long)TimeTradeServer();
+   long quote_time_seconds=(long)tick.time;
+   long age_seconds_floor=server_now_seconds-quote_time_seconds;
+   // Permit at most one second of apparent negative age from second-boundary
+   // quantization; reject larger future skew and conservatively reject quotes
+   // at or beyond the configured age threshold.
+   if(server_now_seconds<=0 || quote_time_seconds<=0 ||
+      age_seconds_floor < -1 ||
+      age_seconds_floor >= (long)InpMaxQuoteAgeSeconds)
      {
-      reason="QUOTE_STALE_OR_SERVER_TIME_INVALID age_msc="+(string)age_msc;
+      reason="QUOTE_STALE_OR_SERVER_TIME_INVALID age_seconds_floor="+(string)age_seconds_floor;
       return false;
      }
 
@@ -325,7 +334,7 @@ void ProbeSymbol(const string symbol)
    long expiration=SymbolInfoInteger(symbol,SYMBOL_EXPIRATION_MODE);
    long gtc_mode=SymbolInfoInteger(symbol,SYMBOL_ORDER_GTC_MODE);
    double spread_points=(tick.ask-tick.bid)/point;
-   long age_msc=(long)TimeTradeServer()*1000-tick.time_msc;
+   long age_seconds_floor=(long)TimeTradeServer()-(long)tick.time;
 
    Print("E1 PRICE PROTECTION SYMBOL PROFILE symbol=",symbol,
          " execution_mode=",execution,
@@ -342,7 +351,7 @@ void ProbeSymbol(const string symbol)
          " bid=",DoubleToString(tick.bid,digits),
          " ask=",DoubleToString(tick.ask,digits),
          " spread_points=",DoubleToString(spread_points,2),
-         " quote_age_msc=",age_msc,
+         " quote_age_seconds_floor=",age_seconds_floor,
          " quote_time_msc=",tick.time_msc);
 
    if(execution==SYMBOL_TRADE_EXECUTION_MARKET &&
