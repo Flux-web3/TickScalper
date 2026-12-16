@@ -1,0 +1,728 @@
+//+------------------------------------------------------------------+
+//| TickScalper_E1_StopLimit_DemoHarness.mq5                         |
+//| Isolated, manually armed Tickmill DEMO lifecycle harness.        |
+//| This revision is source-gated OBSERVATION ONLY.                   |
+//+------------------------------------------------------------------+
+#property strict
+#property version   "1.000"
+#property description "Isolated Tickmill DEMO Stop-Limit harness. Broker actions are source-disabled in this build."
+
+#include <STR1/Execution/STR1_ExecutionContracts.mqh>
+#include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
+#include <STR1/Execution/STR1_PendingOrderJournal.mqh>
+#include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
+
+// Hard safety gate: this release can inspect account metadata and the
+// pending-order journal, but cannot submit, remove, or reconcile orders.
+// A later build may change this only after the owner explicitly approves
+// one controlled DEMO broker lifecycle test.
+#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED false
+
+#define STR1_DEMO_ARM_PHRASE "I_APPROVE_ONE_TICKMILL_DEMO_STOP_LIMIT_ORDER"
+#define STR1_DEMO_CANCEL_PHRASE "I_APPROVE_ONE_TICKMILL_DEMO_CANCEL"
+#define STR1_DEMO_MAX_PENDING_LIFETIME_SECONDS 300
+
+enum ENUM_STR1_DEMO_HARNESS_ACTION
+  {
+   STR1_DEMO_OBSERVE_ONLY=0,
+   STR1_DEMO_SUBMIT_ONE_PENDING=1,
+   STR1_DEMO_CANCEL_ONE_PENDING=2
+  };
+
+input group "01 — Harness safety"
+input ENUM_STR1_DEMO_HARNESS_ACTION InpAction=STR1_DEMO_OBSERVE_ONLY;
+input long   InpExpectedAccountLogin=0; // Mandatory exact login; zero always blocks.
+input string InpHarnessInstanceId="";  // Unique safe token, e.g. DEMO_E1_20261216_A1.
+input bool   InpArmManualAction=false;
+input string InpOperatorConfirmation="";
+input bool   InpEnablePeriodicReconciliation=false; // Source-gated in this build.
+input int    InpReconciliationIntervalSeconds=5;
+
+input group "02 — Pending order identity and geometry"
+input string InpSymbol="EURUSD"; // Must equal the chart's exact Market Watch symbol.
+input ENUM_STR1_SIDE InpSide=STR1_SIDE_BUY;
+input ulong  InpMagicNumber=0; // Dedicated harness magic; choose a value not used by another EA.
+input double InpRequestedVolume=0.01;
+input double InpTriggerPrice=0.0;
+input double InpProtectedLimitPrice=0.0;
+input double InpStopLossPrice=0.0;
+input double InpTakeProfitPrice=0.0; // Zero disables TP; SL is mandatory.
+input double InpMaxRiskAccountCurrency=0.0;
+input int    InpMaxSpreadPoints=0;
+input int    InpMaxQuoteAgeSeconds=5;
+input int    InpPendingLifetimeSeconds=300; // Must remain five minutes for this test.
+input string InpCancelIntentId=""; // Required only for the one-shot CANCEL action.
+
+input group "03 — Existing account-bound risk policy (enter exact previously approved values)"
+input string InpRiskPolicyId="";
+input bool   InpRiskMasterEnabled=false;
+input double InpPolicyMaxTradeRiskCurrency=0.0;
+input double InpPolicyMaxOrderVolumeLots=0.0;
+input double InpPolicyMaxTotalOpenRiskCurrency=0.0;
+input double InpPolicyMaxSymbolOpenRiskCurrency=0.0;
+input double InpPolicyMaxStrategyOpenRiskCurrency=0.0;
+input double InpPolicyMaxMarginUsePercentEquity=0.0;
+input double InpPolicyMaxDailyLossCurrency=0.0;
+input int    InpPolicyMaxOpenPositions=0;
+input double InpPolicyCommissionReservePerLot=0.0;
+input double InpPolicySwapReservePerLot=0.0;
+input double InpPolicySlippageReservePerLot=0.0;
+input double InpPolicyOtherFeeReservePerLot=0.0;
+input int    InpPolicyMaxEntryDeviationPoints=0;
+
+CSTR1AccountRiskGovernor  g_governor;
+CSTR1PendingOrderJournal  g_journal;
+CSTR1PendingStopLimitAdapter g_adapter;
+
+bool g_ready=false;
+bool g_action_dispatched=false;
+bool g_last_reconcile_ok=false;
+datetime g_last_reconcile_log=0;
+string g_startup_block_reason="";
+
+bool ExactTickmillDemoPin(string &reason)
+  {
+   reason="";
+   if(MQLInfoInteger(MQL_TESTER))
+      reason="STR1_DEMO_HARNESS_TESTER_NOT_ALLOWED";
+   else if(AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO)
+      reason="STR1_DEMO_HARNESS_DEMO_ACCOUNT_REQUIRED";
+   else if(AccountInfoString(ACCOUNT_COMPANY)!="Tickmill Ltd")
+      reason="STR1_DEMO_HARNESS_COMPANY_MISMATCH";
+   else if(AccountInfoString(ACCOUNT_SERVER)!="Tickmill-Demo")
+      reason="STR1_DEMO_HARNESS_SERVER_MISMATCH";
+   else if(AccountInfoString(ACCOUNT_CURRENCY)!="USD")
+      reason="STR1_DEMO_HARNESS_CURRENCY_MISMATCH";
+   else if(AccountInfoInteger(ACCOUNT_MARGIN_MODE)!=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING)
+      reason="STR1_DEMO_HARNESS_HEDGING_ACCOUNT_REQUIRED";
+   else if(InpExpectedAccountLogin<=0 ||
+           AccountInfoInteger(ACCOUNT_LOGIN)!=InpExpectedAccountLogin)
+      reason="STR1_DEMO_HARNESS_EXACT_ACCOUNT_LOGIN_REQUIRED_OR_MISMATCH";
+   else if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+      reason="STR1_DEMO_HARNESS_TERMINAL_DISCONNECTED";
+   else if(InpSymbol=="" || Symbol()!=InpSymbol)
+      reason="STR1_DEMO_HARNESS_CHART_SYMBOL_MUST_EQUAL_CONFIGURED_SYMBOL";
+   else if(StringFind(InpSymbol,"EURUSD")!=0 && StringFind(InpSymbol,"XAUUSD")!=0)
+      reason="STR1_DEMO_HARNESS_SYMBOL_OUTSIDE_E1_SCOPE";
+   else if(InpHarnessInstanceId=="" ||
+           !STR1_IsSafeToken(InpHarnessInstanceId,8,40))
+      reason="STR1_DEMO_HARNESS_INSTANCE_ID_REQUIRED";
+   return(reason=="");
+  }
+
+ulong HarnessHash(const string value)
+  {
+   ulong hash=1469598103934665603;
+   for(int i=0;i<StringLen(value);i++)
+     {
+      hash^=(ulong)StringGetCharacter(value,i);
+      hash*=1099511628211;
+     }
+   return hash;
+  }
+
+string HarnessAccountKey(void)
+  {
+   string identity=AccountInfoString(ACCOUNT_COMPANY)+"|"+
+                  AccountInfoString(ACCOUNT_SERVER)+"|"+
+                  (string)AccountInfoInteger(ACCOUNT_LOGIN)+"|"+
+                  AccountInfoString(ACCOUNT_CURRENCY);
+   return (string)HarnessHash(identity);
+  }
+
+ulong HarnessPolicyFingerprint(const STR1_RiskPolicy &policy)
+  {
+   string serialized=policy.policy_id+"|"+policy.expected_company+"|"+
+      policy.expected_server+"|"+policy.expected_account_currency+"|"+
+      (string)policy.expected_account_login+"|"+
+      (string)policy.expected_account_mode+"|"+
+      DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+      DoubleToString(policy.max_order_volume_lots,12)+"|"+
+      DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
+      DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
+      DoubleToString(policy.max_strategy_open_risk_currency,12)+"|"+
+      DoubleToString(policy.max_margin_use_percent_equity,12)+"|"+
+      DoubleToString(policy.max_daily_loss_currency,12)+"|"+
+      (string)policy.max_open_positions+"|"+
+      DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
+      DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
+      DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
+      DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
+      (string)policy.max_entry_deviation_points;
+   return HarnessHash(serialized);
+  }
+
+bool ExistingAccountPolicyBindingMatches(const STR1_RiskPolicy &policy,
+                                         string &reason)
+  {
+   reason="";
+   string path="TickScalper\\SharedRisk\\"+HarnessAccountKey()+".policy";
+   if(!FileIsExist(path,FILE_COMMON))
+     {
+      reason="ACCOUNT_POLICY_BINDING_FILE_MISSING_AUTOMATIC_FIRST_BIND_FORBIDDEN";
+      return false;
+     }
+   ResetLastError();
+   int handle=FileOpen(path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE)
+     {
+      reason="ACCOUNT_POLICY_BINDING_READ_FAILED error="+(string)GetLastError();
+      return false;
+     }
+   string line=FileReadString(handle);
+   bool extra_record=!FileIsEnding(handle);
+   FileClose(handle);
+   string fields[];
+   ushort separator=(ushort)StringGetCharacter("|",0);
+   int count=StringSplit(line,separator,fields);
+   if(extra_record || count!=3 || fields[0]!="STR1POLICY1")
+     {
+      reason="ACCOUNT_POLICY_BINDING_SCHEMA_OR_EXTRA_RECORD_INVALID";
+      return false;
+     }
+   if(fields[1]!=(string)HarnessPolicyFingerprint(policy) ||
+      fields[2]!=policy.policy_id)
+     {
+      reason="ACCOUNT_POLICY_BINDING_FINGERPRINT_MISMATCH_NO_AUTOMATIC_REBIND";
+      return false;
+     }
+   return true;
+  }
+
+bool BuildRiskPolicy(STR1_RiskPolicy &policy,string &reason)
+  {
+   reason="";
+   ZeroMemory(policy);
+   policy.policy_id=InpRiskPolicyId;
+   policy.expected_company="Tickmill Ltd";
+   policy.expected_server="Tickmill-Demo";
+   policy.expected_account_currency="USD";
+   policy.expected_account_login=InpExpectedAccountLogin;
+   policy.expected_account_mode=ACCOUNT_TRADE_MODE_DEMO;
+   policy.master_enabled=InpRiskMasterEnabled;
+   policy.max_trade_risk_currency=InpPolicyMaxTradeRiskCurrency;
+   policy.max_order_volume_lots=InpPolicyMaxOrderVolumeLots;
+   policy.max_total_open_risk_currency=InpPolicyMaxTotalOpenRiskCurrency;
+   policy.max_symbol_open_risk_currency=InpPolicyMaxSymbolOpenRiskCurrency;
+   policy.max_strategy_open_risk_currency=InpPolicyMaxStrategyOpenRiskCurrency;
+   policy.max_margin_use_percent_equity=InpPolicyMaxMarginUsePercentEquity;
+   policy.max_daily_loss_currency=InpPolicyMaxDailyLossCurrency;
+   policy.max_open_positions=InpPolicyMaxOpenPositions;
+   policy.commission_reserve_per_lot=InpPolicyCommissionReservePerLot;
+   policy.swap_reserve_per_lot=InpPolicySwapReservePerLot;
+   policy.slippage_reserve_per_lot=InpPolicySlippageReservePerLot;
+   policy.other_fee_reserve_per_lot=InpPolicyOtherFeeReservePerLot;
+   policy.max_entry_deviation_points=InpPolicyMaxEntryDeviationPoints;
+
+   if(!STR1_IsSafeToken(policy.policy_id,3,32) ||
+      policy.expected_account_login<=0 ||
+      !policy.master_enabled ||
+      !MathIsValidNumber(policy.max_trade_risk_currency) ||
+      policy.max_trade_risk_currency<=0.0 ||
+      !MathIsValidNumber(policy.max_order_volume_lots) ||
+      policy.max_order_volume_lots<=0.0 || policy.max_order_volume_lots>0.01 ||
+      !MathIsValidNumber(policy.max_total_open_risk_currency) ||
+      policy.max_total_open_risk_currency<=0.0 ||
+      !MathIsValidNumber(policy.max_symbol_open_risk_currency) ||
+      policy.max_symbol_open_risk_currency<=0.0 ||
+      !MathIsValidNumber(policy.max_strategy_open_risk_currency) ||
+      policy.max_strategy_open_risk_currency<=0.0 ||
+      !MathIsValidNumber(policy.max_margin_use_percent_equity) ||
+      policy.max_margin_use_percent_equity<=0.0 ||
+      policy.max_margin_use_percent_equity>4.0 ||
+      !MathIsValidNumber(policy.max_daily_loss_currency) ||
+      policy.max_daily_loss_currency<=0.0 ||
+      policy.max_open_positions<1 || policy.max_open_positions>2 ||
+      !MathIsValidNumber(policy.commission_reserve_per_lot) ||
+      !MathIsValidNumber(policy.swap_reserve_per_lot) ||
+      !MathIsValidNumber(policy.slippage_reserve_per_lot) ||
+      !MathIsValidNumber(policy.other_fee_reserve_per_lot) ||
+      policy.commission_reserve_per_lot<0.0 ||
+      policy.swap_reserve_per_lot<0.0 ||
+      policy.slippage_reserve_per_lot<0.0 ||
+      policy.other_fee_reserve_per_lot<0.0 ||
+      policy.max_entry_deviation_points<0)
+     {
+      reason="STR1_DEMO_HARNESS_POLICY_INPUTS_MISSING_INVALID_OR_NOT_MASTER_ENABLED";
+      return false;
+     }
+   return true;
+  }
+
+bool BuildPendingIntent(STR1_TradeIntent &intent,string &reason)
+  {
+   reason="";
+   ZeroMemory(intent);
+   if(!STR1_IsSafeToken(InpHarnessInstanceId,8,40) ||
+      InpMagicNumber==0 ||
+      !MathIsValidNumber(InpRequestedVolume) || InpRequestedVolume<=0.0 ||
+      !MathIsValidNumber(InpTriggerPrice) || InpTriggerPrice<=0.0 ||
+      !MathIsValidNumber(InpProtectedLimitPrice) || InpProtectedLimitPrice<=0.0 ||
+      !MathIsValidNumber(InpStopLossPrice) || InpStopLossPrice<=0.0 ||
+      !MathIsValidNumber(InpTakeProfitPrice) || InpTakeProfitPrice<0.0 ||
+      !MathIsValidNumber(InpMaxRiskAccountCurrency) || InpMaxRiskAccountCurrency<=0.0 ||
+      InpMaxSpreadPoints<=0 ||
+      InpMaxQuoteAgeSeconds<1 || InpMaxQuoteAgeSeconds>30 ||
+      InpPendingLifetimeSeconds!=STR1_DEMO_MAX_PENDING_LIFETIME_SECONDS)
+     {
+      reason="STR1_DEMO_HARNESS_ORDER_INPUTS_MISSING_INVALID_OR_EXPIRY_NOT_300_SECONDS";
+      return false;
+     }
+
+   MqlTick tick;
+   ZeroMemory(tick);
+   if(!SymbolInfoTick(InpSymbol,tick) ||
+      tick.time<=0 || tick.time_msc<=0 ||
+      !MathIsValidNumber(tick.bid) || !MathIsValidNumber(tick.ask) ||
+      tick.bid<=0.0 || tick.ask<=0.0 || tick.ask<tick.bid)
+     {
+      reason="STR1_DEMO_HARNESS_CURRENT_QUOTE_INVALID";
+      return false;
+     }
+   datetime now=TimeTradeServer();
+   if(now<=0)
+     {
+      reason="STR1_DEMO_HARNESS_BROKER_SERVER_TIME_UNAVAILABLE";
+      return false;
+     }
+
+   intent.intent_id=InpHarnessInstanceId;
+   intent.strategy_id="DEMO_HARNESS";
+   intent.strategy_version="0.1.0";
+   intent.symbol=InpSymbol;
+   intent.side=InpSide;
+   intent.entry_kind=STR1_ENTRY_STOP_LIMIT;
+   intent.pending_trigger_price=InpTriggerPrice;
+   intent.pending_limit_price=InpProtectedLimitPrice;
+   intent.pending_expiration=now+STR1_DEMO_MAX_PENDING_LIFETIME_SECONDS;
+   intent.magic_number=InpMagicNumber;
+   intent.requested_volume=InpRequestedVolume;
+   intent.reference_bid=tick.bid;
+   intent.reference_ask=tick.ask;
+   intent.source_quote_time_msc=tick.time_msc;
+   intent.stop_loss_price=InpStopLossPrice;
+   intent.take_profit_price=InpTakeProfitPrice;
+   intent.max_risk_account_currency=InpMaxRiskAccountCurrency;
+   intent.max_spread_points=InpMaxSpreadPoints;
+   intent.max_quote_age_seconds=InpMaxQuoteAgeSeconds;
+   intent.created_at=now;
+   intent.expires_at=now+1800;
+   return true;
+  }
+
+bool AccountHasAnyExposure(string &reason)
+  {
+   reason="";
+   for(int i=0;i<PositionsTotal();i++)
+     {
+      ulong ticket=PositionGetTicket(i);
+      if(ticket==0)
+        {
+         reason="STR1_DEMO_HARNESS_POSITION_ENUMERATION_FAILED";
+         return true;
+        }
+     }
+   for(int i=0;i<OrdersTotal();i++)
+     {
+      ulong ticket=OrderGetTicket(i);
+      if(ticket==0)
+        {
+         reason="STR1_DEMO_HARNESS_ORDER_ENUMERATION_FAILED";
+         return true;
+        }
+     }
+   if(PositionsTotal()>0 || OrdersTotal()>0)
+     {
+      reason="STR1_DEMO_HARNESS_SUBMIT_REQUIRES_EMPTY_DEMO_ACCOUNT";
+      return true;
+     }
+   return false;
+  }
+
+void PrintAccountFingerprint(void)
+  {
+   Print("STR1 DEMO HARNESS ACCOUNT",
+         " company=",AccountInfoString(ACCOUNT_COMPANY),
+         " server=",AccountInfoString(ACCOUNT_SERVER),
+         " login_verified=true",
+         " currency=",AccountInfoString(ACCOUNT_CURRENCY),
+         " trade_mode=",AccountInfoInteger(ACCOUNT_TRADE_MODE),
+         " margin_mode=RETAIL_HEDGING",
+         " balance=",DoubleToString(AccountInfoDouble(ACCOUNT_BALANCE),2),
+         " equity=",DoubleToString(AccountInfoDouble(ACCOUNT_EQUITY),2),
+         " margin=",DoubleToString(AccountInfoDouble(ACCOUNT_MARGIN),2),
+         " chart_symbol=",Symbol(),
+         " actions_source_enabled=",STR1_E1_DEMO_BROKER_ACTIONS_ENABLED);
+  }
+
+void SubmitOnePendingOrder(void)
+  {
+   if(g_action_dispatched) return;
+   g_action_dispatched=true;
+
+   if(!STR1_E1_DEMO_BROKER_ACTIONS_ENABLED)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: source-level broker-action gate is false; no OrderCheck or OrderSend path will be entered.");
+      return;
+     }
+   if(!InpArmManualAction ||
+      InpOperatorConfirmation!=STR1_DEMO_ARM_PHRASE)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: explicit manual arm and confirmation phrase are required.");
+      return;
+     }
+   int submit_confirmation=MessageBox(
+      "Confirm ONE Tickmill DEMO Stop-Limit submission only.\n"
+      "Symbol: "+InpSymbol+"\n"
+      "Side: "+(InpSide==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
+      "Volume: "+DoubleToString(InpRequestedVolume,2)+"\n"
+      "Trigger: "+DoubleToString(InpTriggerPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "Protected limit: "+DoubleToString(InpProtectedLimitPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "SL: "+DoubleToString(InpStopLossPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "Expiry: 300 seconds. No market-order fallback.",
+      "TickScalper DEMO — Confirm one pending order",
+      MB_YESNO|MB_ICONWARNING);
+   if(submit_confirmation!=IDYES)
+     {
+      Print("STR1 DEMO HARNESS SUBMIT CANCELLED BY OPERATOR BEFORE RISK RESERVATION.");
+      return;
+     }
+   if(!TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) ||
+      !MQLInfoInteger(MQL_TRADE_ALLOWED) ||
+      !AccountInfoInteger(ACCOUNT_TRADE_ALLOWED) ||
+      !AccountInfoInteger(ACCOUNT_TRADE_EXPERT))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: terminal, EA or account trading permission is disabled.");
+      return;
+     }
+
+   string exposure_reason="";
+   if(AccountHasAnyExposure(exposure_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",exposure_reason);
+      return;
+     }
+   STR1_PendingOrderRecord records[];
+   string journal_reason="";
+   if(!g_journal.GetAll(records,journal_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: pending journal read failed: ",journal_reason);
+      return;
+     }
+   bool unresolved=false;
+   for(int i=0;i<ArraySize(records);i++)
+      if(records[i].state!=STR1_PENDING_ABORTED &&
+         records[i].state!=STR1_PENDING_CANCELLED_NO_FILL &&
+         records[i].state!=STR1_PENDING_REJECTED_NO_FILL &&
+         records[i].state!=STR1_PENDING_CLOSED_CONFIRMED)
+         unresolved=true;
+   if(unresolved)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: unresolved pending lifecycle records exist; reconcile them before a new test.");
+      return;
+     }
+
+   STR1_RiskPolicy policy;
+   string policy_reason="";
+   if(!BuildRiskPolicy(policy,policy_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
+      return;
+     }
+   if(!ExistingAccountPolicyBindingMatches(policy,policy_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
+      return;
+     }
+
+   STR1_TradeIntent intent;
+   string intent_reason="";
+   if(!BuildPendingIntent(intent,intent_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",intent_reason);
+      return;
+     }
+
+   STR1_RiskDecision decision;
+   string risk_reason="";
+   if(!g_governor.EvaluateAndReserve(intent,policy,decision,risk_reason))
+     {
+      Print("STR1 DEMO HARNESS RISK DENIED reason=",
+            STR1_RiskReasonText(decision.reason_code),
+            " detail=",risk_reason);
+      return;
+     }
+
+   STR1_ExecutionReport report;
+   string submit_reason="";
+   bool submitted=g_adapter.SubmitPendingStopLimitOnce(intent,policy,decision,
+                                                       g_governor,g_journal,
+                                                       report,submit_reason);
+   Print("STR1 DEMO HARNESS SUBMIT RESULT submitted=",submitted,
+         " state=",report.state,
+         " order_ticket=",report.order_ticket,
+         " ordercheck_ok=",report.order_check_ok,
+         " ordercheck_retcode=",report.order_check_retcode,
+         " trade_retcode=",report.trade_retcode,
+         " note=",report.reconciliation_note,
+         " reason=",submit_reason);
+  }
+
+void CancelOnePendingOrder(void)
+  {
+   if(g_action_dispatched) return;
+   g_action_dispatched=true;
+
+   if(!STR1_E1_DEMO_BROKER_ACTIONS_ENABLED)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: source-level broker-action gate is false; no cancellation request will be entered.");
+      return;
+     }
+   if(!InpArmManualAction ||
+      InpOperatorConfirmation!=STR1_DEMO_CANCEL_PHRASE)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: explicit manual cancel arm and confirmation phrase are required.");
+      return;
+     }
+   if(!STR1_IsSafeToken(InpCancelIntentId,8,40))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: valid durable intent ID required for cancellation.");
+      return;
+     }
+   STR1_PendingOrderRecord target_record;
+   bool target_found=false;
+   string target_journal_reason="";
+   if(!g_journal.Get(InpCancelIntentId,target_record,target_found,target_journal_reason) ||
+      !target_found)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: durable intent not found: ",target_journal_reason);
+      return;
+     }
+   if(target_record.intent_id!=InpCancelIntentId ||
+      target_record.strategy_id!="DEMO_HARNESS" ||
+      target_record.symbol!=InpSymbol ||
+      target_record.magic_number!=InpMagicNumber)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: intent is not owned by this harness instance (strategy/symbol/magic mismatch).");
+      return;
+     }
+
+   int cancel_confirmation=MessageBox(
+      "Confirm ONE cancellation request?\n"
+      "Intent: "+target_record.intent_id+"\n"
+      "Order ticket: "+(string)target_record.order_ticket+"\n"
+      "Symbol: "+target_record.symbol+"\n"
+      "Side: "+(target_record.side==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
+      "Volume: "+DoubleToString(target_record.volume,2)+"\n"
+      "A partial fill may already exist. The harness will not close or modify any position.\n"
+      "A cancel acknowledgement is not proof that the order is absent.",
+      "TickScalper DEMO — Confirm pending-order cancel",
+      MB_YESNO|MB_ICONWARNING);
+   if(cancel_confirmation!=IDYES)
+     {
+      Print("STR1 DEMO HARNESS CANCEL DECLINED BY OPERATOR.");
+      return;
+     }
+
+   STR1_RiskPolicy policy;
+   string policy_reason="";
+   if(!BuildRiskPolicy(policy,policy_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
+      return;
+     }
+   if(!ExistingAccountPolicyBindingMatches(policy,policy_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
+      return;
+     }
+   STR1_ExecutionReport reconciliation_report;
+   string reconcile_reason="";
+   bool reconciled=g_adapter.ReconcilePendingOrder(InpCancelIntentId,policy,
+                                                    g_governor,g_journal,
+                                                    reconciliation_report,
+                                                    reconcile_reason);
+   STR1_PendingOrderRecord reconciled_record;
+   bool reconciled_record_found=false;
+   string refreshed_journal_reason="";
+   if(!g_journal.Get(InpCancelIntentId,reconciled_record,
+                     reconciled_record_found,refreshed_journal_reason) ||
+      !reconciled_record_found ||
+      reconciled_record.strategy_id!="DEMO_HARNESS" ||
+      reconciled_record.symbol!=InpSymbol ||
+      reconciled_record.magic_number!=InpMagicNumber)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: target identity could not be revalidated after reconciliation: ",
+            refreshed_journal_reason);
+      return;
+     }
+
+   bool cancel_already_requested=(
+      reconciled_record.state==STR1_PENDING_CANCEL_REQUESTED ||
+      reconciled_record.state==STR1_PENDING_CANCEL_ACKNOWLEDGED);
+   if(cancel_already_requested)
+     {
+      Print("STR1 DEMO HARNESS CANCEL STATUS: the one-shot cancellation request is already recorded for this intent. No duplicate request will be sent. state=",
+            reconciled_record.state,
+            " order_ticket=",reconciled_record.order_ticket,
+            " broker_retcode=",reconciliation_report.trade_retcode,
+            " note=",reconciliation_report.reconciliation_note);
+      return;
+     }
+
+   bool safe_working_order=(reconciled &&
+                            reconciliation_report.state==STR1_EXEC_SUBMITTED &&
+                            (reconciled_record.state==STR1_PENDING_WORKING ||
+                             reconciled_record.state==STR1_PENDING_ACTIVATED));
+   bool verified_partial_remainder=(!reconciled &&
+                                    reconciliation_report.state==STR1_EXEC_PARTIAL &&
+                                    reconciliation_report.order_ticket>0 &&
+                                    reconciliation_report.filled_volume>0.0 &&
+                                    reconciliation_report.filled_volume<
+                                      reconciliation_report.requested_volume &&
+                                    reconciled_record.state==STR1_PENDING_PARTIAL_FILL);
+   if(!safe_working_order && !verified_partial_remainder)
+     {
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: targeted reconciliation did not prove a cancellable working order or a verified partial-fill remainder. state=",
+            reconciliation_report.state,
+            " journal_state=",reconciled_record.state,
+            " order_ticket=",reconciliation_report.order_ticket,
+            " filled=",DoubleToString(reconciliation_report.filled_volume,8),
+            " reason=",reconcile_reason);
+      return;
+     }
+
+   STR1_ExecutionReport report;
+   string cancel_reason="";
+   bool cancelled=g_adapter.CancelPendingOrderOnce(InpCancelIntentId,
+                                                   g_governor,g_journal,
+                                                   report,cancel_reason);
+   Print("STR1 DEMO HARNESS CANCEL RESULT accepted=",cancelled,
+         " order_ticket=",report.order_ticket,
+         " retcode=",report.trade_retcode,
+         " note=",report.reconciliation_note,
+         " reason=",cancel_reason);
+  }
+
+void RunReconciliation(void)
+  {
+   if(!STR1_E1_DEMO_BROKER_ACTIONS_ENABLED ||
+      !InpEnablePeriodicReconciliation)
+      return;
+   STR1_RiskPolicy policy;
+   string policy_reason="";
+   if(!BuildRiskPolicy(policy,policy_reason))
+     {
+      datetime now=TimeLocal();
+      if(now-g_last_reconcile_log>=60)
+        {
+         Print("STR1 DEMO HARNESS RECONCILIATION PAUSED: exact account-bound risk policy inputs required: ",policy_reason);
+         g_last_reconcile_log=now;
+        }
+      return;
+     }
+
+   if(!ExistingAccountPolicyBindingMatches(policy,policy_reason))
+     {
+      datetime now=TimeLocal();
+      if(now-g_last_reconcile_log>=60)
+        {
+         Print("STR1 DEMO HARNESS RECONCILIATION PAUSED: account policy binding not verified: ",policy_reason);
+         g_last_reconcile_log=now;
+        }
+      return;
+     }
+   int reconciled=0,unresolved=0;
+   string reason="";
+   bool ok=g_adapter.ReconcileAll(policy,g_governor,g_journal,
+                                  reconciled,unresolved,reason);
+   g_last_reconcile_ok=ok;
+   datetime log_now=TimeLocal();
+   if(!ok || log_now-g_last_reconcile_log>=60)
+     {
+      Print("STR1 DEMO HARNESS RECONCILIATION ok=",ok,
+            " reconciled=",reconciled,
+            " unresolved=",unresolved,
+            " reason=",reason);
+      g_last_reconcile_log=log_now;
+     }
+  }
+
+int OnInit()
+  {
+   string pin_reason="";
+   if(!ExactTickmillDemoPin(pin_reason))
+     {
+      Print("STR1 DEMO HARNESS INIT REFUSED: ",pin_reason);
+      return INIT_FAILED;
+     }
+   if(!g_governor.Init(pin_reason))
+     {
+      Print("STR1 DEMO HARNESS GOVERNOR INIT FAILED: ",pin_reason);
+      return INIT_FAILED;
+     }
+   if(!g_journal.Init(pin_reason))
+     {
+      Print("STR1 DEMO HARNESS JOURNAL INIT FAILED: ",pin_reason);
+      return INIT_FAILED;
+     }
+   g_ready=true;
+   PrintAccountFingerprint();
+
+   STR1_PendingOrderRecord records[];
+   string journal_reason="";
+   if(g_journal.GetAll(records,journal_reason))
+      Print("STR1 DEMO HARNESS JOURNAL rows=",ArraySize(records),
+            " schema=",STR1_PENDING_JOURNAL_SCHEMA,
+            " read_ok=true");
+   else
+      Print("STR1 DEMO HARNESS JOURNAL READ FAILED: ",journal_reason);
+
+   Print("STR1 DEMO HARNESS MODE action=",InpAction,
+         " arm_input=",InpArmManualAction,
+         " periodic_reconciliation_input=",InpEnablePeriodicReconciliation,
+         " source_gate=",STR1_E1_DEMO_BROKER_ACTIONS_ENABLED,
+         " strategies_connected=false",
+         " market_ioc_enabled=false",
+         " production_ea_modified=false");
+
+   if(InpReconciliationIntervalSeconds<2 ||
+      InpReconciliationIntervalSeconds>30)
+     {
+      Print("STR1 DEMO HARNESS INIT REFUSED: reconciliation interval must be 2–30 seconds.");
+      g_ready=false;
+      return INIT_PARAMETERS_INCORRECT;
+     }
+   if(!EventSetTimer(InpReconciliationIntervalSeconds))
+     {
+      Print("STR1 DEMO HARNESS TIMER INIT FAILED error=",GetLastError());
+      g_ready=false;
+      return INIT_FAILED;
+     }
+
+   if(InpAction==STR1_DEMO_SUBMIT_ONE_PENDING)
+      SubmitOnePendingOrder();
+   else if(InpAction==STR1_DEMO_CANCEL_ONE_PENDING)
+      CancelOnePendingOrder();
+   Print("STR1 DEMO HARNESS READY: observation only; no broker order action is enabled in this source build.");
+   return INIT_SUCCEEDED;
+  }
+
+void OnTimer()
+  {
+   if(!g_ready) return;
+   RunReconciliation();
+  }
+
+void OnTick()
+  {
+   // Intentionally empty. The harness has no signal-generation logic.
+  }
+
+void OnDeinit(const int reason)
+  {
+   EventKillTimer();
+   Print("STR1 DEMO HARNESS STOPPED reason=",reason,
+         " broker_actions_enabled=",STR1_E1_DEMO_BROKER_ACTIONS_ENABLED);
+  }
+//+------------------------------------------------------------------+
