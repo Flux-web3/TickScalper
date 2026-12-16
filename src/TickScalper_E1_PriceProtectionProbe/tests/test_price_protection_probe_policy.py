@@ -54,10 +54,14 @@ class MarketPriceProtectionProbePolicyTests(unittest.TestCase):
         self.assertNotIn("ORDER_TIME_GTC", expiry)
         self.assertIn("NO_FINITE_EXPIRATION_MODE_SUPPORTED", expiry)
 
-    def test_quote_freshness_and_price_metadata_are_validated(self):
+    def test_quote_freshness_uses_matching_second_resolution_clocks(self):
         quote = SOURCE.split("bool CheckFreshQuote", 1)[1].split("bool ValidProbeVolume", 1)[0]
         self.assertIn("tick.time_msc<=0", quote)
-        self.assertIn("InpMaxQuoteAgeSeconds", quote)
+        self.assertIn("long server_now_seconds=(long)TimeTradeServer();", quote)
+        self.assertIn("long quote_time_seconds=(long)tick.time;", quote)
+        self.assertIn("age_seconds_floor < -1", quote)
+        self.assertIn("age_seconds_floor >= (long)InpMaxQuoteAgeSeconds", quote)
+        self.assertNotIn("TimeTradeServer()*1000", quote)
         self.assertIn("SYMBOL_TRADE_TICK_SIZE", quote)
         self.assertIn("tick.ask<tick.bid", quote)
 
