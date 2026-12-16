@@ -1265,7 +1265,25 @@ public:
          report.state=STR1_EXEC_UNKNOWN;
          return false;
         }
-      bool partial=(filled_volume<decision.approved_volume-0.00000001);
+      double confirmed_volume_step=SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP);
+      if(!MathIsValidNumber(confirmed_volume_step) || confirmed_volume_step<=0.0)
+        {
+         reason="PENDING_CONFIRMED_FILL_VOLUME_STEP_INVALID";
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "PENDING_CONFIRMED_FILL_VOLUME_STEP_INVALID",governor);
+         report.state=STR1_EXEC_UNKNOWN;
+         return false;
+        }
+      if(history_state==ORDER_STATE_FILLED &&
+         MathAbs(filled_volume-decision.approved_volume)>confirmed_volume_step*0.51)
+        {
+         reason="PENDING_FILLED_ORDER_VOLUME_DOES_NOT_MATCH_APPROVED_VOLUME";
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "PENDING_FILLED_ORDER_VOLUME_MISMATCH",governor);
+         report.state=STR1_EXEC_UNKNOWN;
+         return false;
+        }
+      bool partial=(filled_volume<decision.approved_volume-confirmed_volume_step*0.51);
       if(partial)
         {
          string halt_error="";
