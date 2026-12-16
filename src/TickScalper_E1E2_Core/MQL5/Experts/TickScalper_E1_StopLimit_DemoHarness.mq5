@@ -108,6 +108,85 @@ bool ExactTickmillDemoPin(string &reason)
    return(reason=="");
   }
 
+ulong HarnessHash(const string value)
+  {
+   ulong hash=1469598103934665603;
+   for(int i=0;i<StringLen(value);i++)
+     {
+      hash^=(ulong)StringGetCharacter(value,i);
+      hash*=1099511628211;
+     }
+   return hash;
+  }
+
+string HarnessAccountKey(void)
+  {
+   string identity=AccountInfoString(ACCOUNT_COMPANY)+"|"+
+                  AccountInfoString(ACCOUNT_SERVER)+"|"+
+                  (string)AccountInfoInteger(ACCOUNT_LOGIN)+"|"+
+                  AccountInfoString(ACCOUNT_CURRENCY);
+   return (string)HarnessHash(identity);
+  }
+
+ulong HarnessPolicyFingerprint(const STR1_RiskPolicy &policy)
+  {
+   string serialized=policy.policy_id+"|"+policy.expected_company+"|"+
+      policy.expected_server+"|"+policy.expected_account_currency+"|"+
+      (string)policy.expected_account_login+"|"+
+      (string)policy.expected_account_mode+"|"+
+      DoubleToString(policy.max_trade_risk_currency,12)+"|"+
+      DoubleToString(policy.max_order_volume_lots,12)+"|"+
+      DoubleToString(policy.max_total_open_risk_currency,12)+"|"+
+      DoubleToString(policy.max_symbol_open_risk_currency,12)+"|"+
+      DoubleToString(policy.max_strategy_open_risk_currency,12)+"|"+
+      DoubleToString(policy.max_margin_use_percent_equity,12)+"|"+
+      DoubleToString(policy.max_daily_loss_currency,12)+"|"+
+      (string)policy.max_open_positions+"|"+
+      DoubleToString(policy.commission_reserve_per_lot,12)+"|"+
+      DoubleToString(policy.swap_reserve_per_lot,12)+"|"+
+      DoubleToString(policy.slippage_reserve_per_lot,12)+"|"+
+      DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
+      (string)policy.max_entry_deviation_points;
+   return HarnessHash(serialized);
+  }
+
+bool ExistingAccountPolicyBindingMatches(const STR1_RiskPolicy &policy,
+                                         string &reason)
+  {
+   reason="";
+   string path="TickScalper\\SharedRisk\\"+HarnessAccountKey()+".policy";
+   if(!FileIsExist(path,FILE_COMMON))
+     {
+      reason="ACCOUNT_POLICY_BINDING_FILE_MISSING_AUTOMATIC_FIRST_BIND_FORBIDDEN";
+      return false;
+     }
+   ResetLastError();
+   int handle=FileOpen(path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(handle==INVALID_HANDLE)
+     {
+      reason="ACCOUNT_POLICY_BINDING_READ_FAILED error="+(string)GetLastError();
+      return false;
+     }
+   string line=FileReadString(handle);
+   bool extra_record=!FileIsEnding(handle);
+   FileClose(handle);
+   string fields[];
+   ushort separator=(ushort)StringGetCharacter("|",0);
+   int count=StringSplit(line,separator,fields);
+   if(extra_record || count!=3 || fields[0]!="STR1POLICY1")
+     {
+      reason="ACCOUNT_POLICY_BINDING_SCHEMA_OR_EXTRA_RECORD_INVALID";
+      return false;
+     }
+   if(fields[1]!=(string)HarnessPolicyFingerprint(policy) ||
+      fields[2]!=policy.policy_id)
+     {
+      reason="ACCOUNT_POLICY_BINDING_FINGERPRINT_MISMATCH_NO_AUTOMATIC_REBIND";
+      return false;
+     }
+   return true;
+  }
+
 bool BuildRiskPolicy(STR1_RiskPolicy &policy,string &reason)
   {
    reason="";
@@ -331,6 +410,11 @@ void SubmitOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
       return;
      }
+   if(!ExistingAccountPolicyBindingMatches(policy,policy_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
+      return;
+     }
 
    STR1_TradeIntent intent;
    string intent_reason="";
@@ -394,6 +478,11 @@ void CancelOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
       return;
      }
+   if(!ExistingAccountPolicyBindingMatches(policy,policy_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",policy_reason);
+      return;
+     }
    int reconciled=0,unresolved=0;
    string reconcile_reason="";
    if(!g_adapter.ReconcileAll(policy,g_governor,g_journal,
@@ -434,6 +523,16 @@ void RunReconciliation(void)
       return;
      }
 
+   if(!ExistingAccountPolicyBindingMatches(policy,policy_reason))
+     {
+      datetime now=TimeLocal();
+      if(now-g_last_reconcile_log>=60)
+        {
+         Print("STR1 DEMO HARNESS RECONCILIATION PAUSED: account policy binding not verified: ",policy_reason);
+         g_last_reconcile_log=now;
+        }
+      return;
+     }
    int reconciled=0,unresolved=0;
    string reason="";
    bool ok=g_adapter.ReconcileAll(policy,g_governor,g_journal,
@@ -488,11 +587,6 @@ int OnInit()
          " market_ioc_enabled=false",
          " production_ea_modified=false");
 
-   if(InpAction==STR1_DEMO_SUBMIT_ONE_PENDING)
-      SubmitOnePendingOrder();
-   else if(InpAction==STR1_DEMO_CANCEL_ONE_PENDING)
-      CancelOnePendingOrder();
-
    if(InpReconciliationIntervalSeconds<2 ||
       InpReconciliationIntervalSeconds>30)
      {
@@ -506,6 +600,11 @@ int OnInit()
       g_ready=false;
       return INIT_FAILED;
      }
+
+   if(InpAction==STR1_DEMO_SUBMIT_ONE_PENDING)
+      SubmitOnePendingOrder();
+   else if(InpAction==STR1_DEMO_CANCEL_ONE_PENDING)
+      CancelOnePendingOrder();
    Print("STR1 DEMO HARNESS READY: observation only; no broker order action is enabled in this source build.");
    return INIT_SUCCEEDED;
   }
