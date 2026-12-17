@@ -151,9 +151,22 @@ The first controlled test should be one small DEMO pending order only. Run BUY/S
 - One harness instance per account at a time. Each new submit needs a fresh intent ID.
 - Native compilation and source-policy tests do not establish broker-side execution acceptance.
 
-## 8. Build evidence
+## 8. Verified build evidence
 
-The branch's CI run must report all existing E1/E2, lifecycle and DEMO harness source-policy tests passing, and both native MetaEditor compile transcripts must report zero errors and zero warnings with the EX5 outputs present. The exact tested archive, source hash, binary hash and run URL are recorded in this section after the build completes.
+The final MQL5 source revision was compiled in workflow run [#56](https://github.com/Flux-web3/TickScalper/actions/runs/49953091582) on 2026-12-17. Final PR head: `79782ec1e7527c5b083e871049c59fcd62895c3b`.
+
+- Source-policy suite: **161 tests passed** (existing E1/E2, Stop-Limit lifecycle and DEMO harness policy tests).
+- Native MetaEditor lifecycle compile probe: **0 errors / 0 warnings**, EX5 generated (7,810 bytes).
+- Native MetaEditor DEMO order-test harness: **0 errors / 0 warnings**, EX5 generated (194,320 bytes).
+- Both source-policy and native MetaEditor jobs succeeded.
+- The compile verdict inspected from the archive reports `Runtime broker-action source gate: true`.
+- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49953091582/artifacts/17068589860), SHA-256 `97293b688f1aad18016211b4c6101a5ec5190db0ce9f5aeb3d92c44147f790a4`, 524,557 bytes.
+- Harness MQ5 source SHA-256: `574107A549F1E881A6EA78C10D5745555698D7E59C0D8425F204E7C9FEDFC506`.
+- Harness EX5 SHA-256: `FF9B1296956B6850B91110FE4E779CB0166DE89A07E8B55A7045C6530484897B`.
+
+MetaEditor returned process exit code 1 in the Windows CI runner, as it does for the established compile probe. The accepted compiler verdict is from each native compiler transcript (`Result: 0 errors, 0 warnings`) and confirmation that the generated EX5 exists. The actual source and binary hashes are recorded in the packaged manifest.
+
+This workflow did not connect to Tickmill and did not place, cancel or modify any broker order. Compilation and source tests are not broker-side lifecycle acceptance.
 
 ## 9. Approval boundary
 
