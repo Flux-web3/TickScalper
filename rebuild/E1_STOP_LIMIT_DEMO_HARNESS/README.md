@@ -1,140 +1,160 @@
-# TickScalper E1 Stop-Limit DEMO harness
+# TickScalper E1 Stop-Limit DEMO order-test harness
 
-**Build status:** automated source-policy and native MetaEditor validation passed on 2026-12-16. The current build remains OBSERVATION ONLY; broker actions are source-disabled.  
-**Current runtime mode:** OBSERVATION ONLY. A hard source-level constant disables submission, cancellation and reconciliation in this build.  
-**Broker scope:** exact Tickmill Ltd / Tickmill-Demo / USD / DEMO identity only.  
-**Strategy scope:** no STR-01/STR-02 integration, no signal generation and no production-EA changes.
+**Build mode:** manually armed DEMO order-test build. The compiled adapter can submit/cancel/reconcile pending Stop-Limit orders, but the default action is `OBSERVE_ONLY` and manual arming is off.  
+**Broker pin:** Tickmill Ltd / Tickmill-Demo / USD / DEMO / RETAIL_HEDGING only.  
+**Strategy scope:** no STR-01/STR-02 wiring, no signal generation and no production-EA changes.  
+**Live trading:** explicitly unsupported and prohibited.
 
-## 1. Purpose
+## 1. What this build does
 
-This is a separate MetaTrader 5 Expert Advisor intended to become the manually operated Tickmill DEMO harness for the E1 Stop-Limit lifecycle. It is not a production trading EA and it is not connected to strategy code.
+This is a separate MT5 Expert Advisor for one controlled Stop-Limit lifecycle test on the Tickmill DEMO account. It uses the E1/E2 risk governor, pending-order journal and Stop-Limit adapter.
 
-The current build is deliberately incapable of sending or removing an order. It validates the harness source and compiles it natively, but the constant `STR1_E1_DEMO_BROKER_ACTIONS_ENABLED` is `false`. Setting ordinary EA inputs cannot override this source-level gate.
+The source constant `STR1_E1_DEMO_BROKER_ACTIONS_ENABLED` is now `true` in this test branch. That means the adapter's broker-facing code is reachable, not that an order will be sent automatically.
 
-Do not install it as a trading EA or treat its compile as broker-execution approval.
+The following inputs remain fail-closed:
 
-## 2. Exact account and chart pinning
+- `InpAction=OBSERVE_ONLY` (default).
+- `InpExpectedAccountLogin=0` (zero refuses startup).
+- `InpHarnessInstanceId=""` (required safe ID).
+- `InpArmManualAction=false`.
+- `InpOperatorConfirmation=""`.
+- `InpEnablePeriodicReconciliation=false`.
+- `InpRiskMasterEnabled=false` and all monetary/risk-policy defaults are zero.
 
-At runtime, the harness refuses to initialise unless all checks pass:
+A submit can occur only when the operator deliberately selects `SUBMIT_ONE_PENDING`, supplies the exact account and already-bound risk policy values, turns on the explicit manual arm, enters the exact confirmation phrase, enables periodic reconciliation at 2–5 seconds, and accepts the native MT5 YES/NO confirmation dialog. Rejecting the dialog aborts before risk reservation or a broker request.
 
-- Account trade mode is DEMO.
-- Broker company is exactly `Tickmill Ltd`.
+A cancellation is similarly gated by a separate action, exact cancel phrase and confirmation dialog, and is restricted to the supplied harness-owned journal intent. No Market IOC or market-order fallback exists.
+
+## 2. Mandatory account and terminal requirements
+
+The EA refuses to initialise unless all of the following match:
+
+- Account mode is DEMO.
+- Company is exactly `Tickmill Ltd`.
 - Server is exactly `Tickmill-Demo`.
-- Account currency is exactly `USD`.
-- Account margin mode is `RETAIL_HEDGING`, matching the approved Tickmill DEMO account configuration.
-- Account login equals the mandatory `InpExpectedAccountLogin` input. Zero is invalid.
-- The terminal is connected and not in Strategy Tester.
-- The chart symbol exactly matches `InpSymbol`.
-- Symbol begins with EURUSD or XAUUSD, including a broker suffix if one exists.
-- A valid `InpHarnessInstanceId` is supplied.
+- Currency is exactly `USD`.
+- Margin mode is `RETAIL_HEDGING`.
+- `InpExpectedAccountLogin` equals the actual DEMO account login.
+- Terminal is connected and not in Strategy Tester.
+- The chart's exact symbol equals `InpSymbol`, and begins with `EURUSD` or `XAUUSD` (broker suffixes are allowed).
+- `InpHarnessInstanceId` is a valid safe token.
 
-The login value is intentionally not guessed or embedded. It must be read from the owner's Tickmill DEMO terminal.
+Read the login from the Tickmill DEMO terminal. Do not send the login or account credentials in chat. The raw login is not written to the Experts log. Use only the separate Tickmill DEMO terminal; never attach this EA to a LIVE account or a production chart.
 
-## 3. Current build behaviour
+The account must be completely flat and have no active orders before the first submit. If the account is not flat, the EA refuses submission. Do not close or cancel existing positions/orders just to make the harness pass its preflight.
 
-The default action is `OBSERVE_ONLY`. The EA:
+## 3. Before you set a submit action
 
-1. Validates the exact account and chart pin.
-2. Initialises the existing account-scoped risk governor and pending-order journal.
-3. Reads and logs the pending-journal row count and schema.
-4. Logs account identity and balance/equity/margin metadata. The raw account login is not written to the Experts log.
-5. Starts a bounded timer (2–30 seconds).
-6. Keeps `OnTick` empty; it has no signal engine.
-7. Does not call `OrderCheck`, `OrderSend`, `OrderSendAsync`, order removal, position modification or position close.
-8. Does not rebind or clear any risk policy or HALT state.
+### Existing account risk policy — do not invent these values
 
-The governor and journal initialisers open the account-scoped `.events` and `.lock` files with read/write handles under their exclusive locks so they can replay state. If those files do not yet exist, MT5 may create empty `.lock` or `.events` placeholders. In this observation-only build, the initialisers do not append ledger snapshots or write kill-switch, HALT or policy-binding markers. This is not a zero-filesystem-write sandbox; do not run it merely to inspect the UI.
+The EA will not create a policy or silently rebind the existing one. It calculates the same account key and policy fingerprint as the E2 governor and requires an exact match to the existing `STR1POLICY1` binding in the MT5 `FILE_COMMON` directory.
 
-In this build, the periodic reconciliation call is also blocked by the source-level broker-action gate. The timer itself is compiled so the future approved build can call `ReconcileAll` on a controlled schedule.
+You must enter the exact previously approved values for:
 
-## 4. Policy binding protection
+| EA input | Must match |
+|---|---|
+| `InpRiskPolicyId` | Existing account policy ID |
+| `InpRiskMasterEnabled` | Existing value; must be enabled for risk admission |
+| `InpPolicyMaxTradeRiskCurrency` | Existing maximum per-trade risk |
+| `InpPolicyMaxOrderVolumeLots` | Existing maximum order volume (this harness rejects values above 0.01 lots) |
+| `InpPolicyMaxTotalOpenRiskCurrency` | Existing account-wide open-risk ceiling |
+| `InpPolicyMaxSymbolOpenRiskCurrency` | Existing symbol risk ceiling |
+| `InpPolicyMaxStrategyOpenRiskCurrency` | Existing strategy risk ceiling |
+| `InpPolicyMaxMarginUsePercentEquity` | Existing margin ceiling (this harness rejects values above 4%) |
+| `InpPolicyMaxDailyLossCurrency` | Existing daily loss limit |
+| `InpPolicyMaxOpenPositions` | Existing position limit |
+| `InpPolicyCommissionReservePerLot` | Existing commission reserve |
+| `InpPolicySwapReservePerLot` | Existing swap reserve |
+| `InpPolicySlippageReservePerLot` | Existing slippage reserve |
+| `InpPolicyOtherFeeReservePerLot` | Existing other-fee reserve |
+| `InpPolicyMaxEntryDeviationPoints` | Existing entry deviation limit |
 
-The account risk governor stores an account policy fingerprint in the shared MT5 `FILE_COMMON` directory. The fingerprint includes all risk policy fields, account identity and policy ID.
+The binding stores a fingerprint, not a reconstructable copy of the policy fields. If the exact previously bound values are unavailable, stop here. Do not guess, loosen limits or create a new binding. A missing binding or a fingerprint mismatch blocks the test. An active account kill switch/HALT also blocks risk admission; this EA cannot clear it.
 
-The harness duplicates the governor's deterministic account-key and policy-fingerprint calculation and requires the existing `STR1POLICY1` binding file to match exactly before any future submission, cancel or reconciliation path can be entered.
+The separate v1.1.5 XAUUSD HALT must remain untouched.
 
-It refuses both:
-- a missing policy binding (automatic first-bind is forbidden); and
-- a different policy fingerprint (automatic rebind is forbidden).
+### Test-order inputs
 
-This is important because the account binding file stores the fingerprint, not a reconstructable copy of all policy settings. The owner must provide the exact previously approved values. Do not guess or loosen them to make the harness run.
+- `InpHarnessInstanceId`: fresh unique ID for this intent (8–40 safe characters). Example format: `DEMO_E1_20261217_A1`. Never reuse an ID for a different order.
+- `InpSymbol`: exact Market Watch symbol and matching chart.
+- `InpMagicNumber`: dedicated non-zero magic unused by another EA.
+- `InpSide`: BUY or SELL.
+- `InpRequestedVolume`: the intended DEMO test size; core policy and broker volume-step checks still apply, and the bound maximum cannot exceed 0.01 lots.
+- `InpTriggerPrice`, `InpProtectedLimitPrice`: fresh quote-derived prices with correct Stop-Limit geometry and tick-size alignment.
+- `InpStopLossPrice`: mandatory protective stop. `InpTakeProfitPrice` is optional (zero disables TP).
+- `InpMaxRiskAccountCurrency`: explicit monetary ceiling for this intent; it must fit inside the existing policy.
+- `InpMaxSpreadPoints`: maximum permitted current spread.
+- `InpMaxQuoteAgeSeconds`: maximum quote age (1–30 seconds).
+- `InpPendingLifetimeSeconds`: fixed at 300 seconds; other values are rejected.
 
-The risk-policy input defaults are all fail-closed. `InpRiskMasterEnabled` defaults to false. The account-level governor remains responsible for enforcing the persistent kill switch, reservations, risk, margin and daily-loss controls. The harness never calls a HALT clear or policy rebind method.
+Do not reuse the old December 16 quote/price examples. Enter values derived from the current DEMO quote and broker symbol digits when the test is actually configured. The zero defaults intentionally block submission.
 
-The existing separate v1.1.5 XAUUSD HALT must remain untouched. If the shared account kill switch is active, the governor will deny new risk admission. The harness will not attempt to clear it.
+## 4. First controlled DEMO submission
 
-## 5. Future operator inputs
+Only after the exact account and policy inputs are available:
 
-The future explicitly approved DEMO build will require:
+1. Use one isolated Tickmill DEMO terminal. Confirm it displays Tickmill Ltd / Tickmill-Demo / USD / DEMO / Retail Hedging. Keep the original production terminal and the v1.1.5 XAUUSD HALT untouched.
+2. Confirm the demo account has zero positions and zero active orders. If not, do not proceed.
+3. Attach the harness to one chart only. Do not attach parallel EURUSD and XAUUSD harnesses; the journal and reconciler are account-scoped.
+4. Enter the exact login, fresh instance ID, dedicated magic, current quote-derived order prices and all previously bound policy fields.
+5. Set `InpAction=OBSERVE_ONLY` first to inspect startup/account/journal output. This still initialises the account-scoped journal and governor; MT5 may create empty `.lock` or `.events` placeholders if they do not yet exist.
+6. To make the one DEMO request, change inputs deliberately to:
+   - `InpAction=STR1_DEMO_SUBMIT_ONE_PENDING`
+   - `InpArmManualAction=true`
+   - `InpOperatorConfirmation=I_APPROVE_ONE_TICKMILL_DEMO_STOP_LIMIT_ORDER`
+   - `InpEnablePeriodicReconciliation=true`
+   - `InpReconciliationIntervalSeconds=5` (allowed range 2–5)
+7. Recheck the order summary in the native confirmation dialog. Select **Yes** only when symbol, side, volume, trigger, protected limit, SL/TP, max risk, max spread, risk-policy ID and 300-second expiry are all correct. Select **No** to abort.
 
-- Exact account login and a fresh, unique `InpHarnessInstanceId` for each new pending-order intent. That identifier is immutable for the life of the intent; reuse it only when cancelling/reconciling that same intent, and never reuse it for a later test.
-- Exact Market Watch chart symbol.
-- A dedicated magic number unused by another EA.
-- One side, requested lot size, trigger, protected limit, SL and optional TP.
-- Maximum account-currency risk and maximum permitted spread.
-- Five-minute pending expiry (300 seconds).
-- The exact existing risk-policy ID and every original policy field.
-- Manual arm input plus a separate exact confirmation phrase, followed by a native MT5 YES/NO confirmation dialog that displays the exact instrument, side, size, trigger, protected limit and stop.
-- For cancellation, the durable intent ID must resolve to a pending record owned by this harness instance with the same configured strategy ID, chart symbol and dedicated magic number. The dialog displays the durable intent ID, order ticket, symbol, side and volume; a separate confirmation phrase and YES/NO confirmation are required.
-- The cancellation path reconciles only that named intent, not every account journal record. It sends at most one cancel request for a verified working/activated order or a verified partial-fill remainder. If the core reconciler has already recorded `CANCEL_REQUESTED` or `CANCEL_ACKNOWLEDGED`, the harness reports that state and never issues a second request. It does not close or modify any position.
+The EA dispatches the submit once on initialisation; there is no OnTick strategy loop. The existing E2 governor reserves risk, the adapter performs OrderCheck, and only then can the single pending Stop-Limit OrderSend occur. The existing market adapter is not used. Acknowledgement is not proof of activation or fill.
 
-The risk policy is not a new test policy. It must match the already bound account policy fingerprint. The account must be flat and have no active orders before a first controlled submission. Operate only one harness instance per account at a time: the periodic reconciler scans the account-scoped pending journal, so do not attach simultaneous EURUSD and XAUUSD harness instances. Run symbol/side cases sequentially after the prior intent is fully terminal and flat.
+Periodic reconciliation is mandatory for submit and runs every 2–5 seconds. The core reconciler can issue the single safety cancellation for an unfilled remainder after a partial fill. This is a deliberate risk-control behaviour. Do not run multiple harness instances against the same account journal.
 
-The future action dispatch is one-shot on EA initialisation only. Before submission or cancellation can reach the core adapter, the operator must pass the input arm and exact phrase checks and then explicitly select YES in the native MT5 confirmation dialog. Selecting NO aborts before risk reservation (submit) or before reconciliation/cancel (cancel). There is no OnTick submission loop. The future periodic reconciler will inspect the durable ticket, broker active/history books, deals and live position and can issue the one-shot remainder-cancel safety action after a partial fill. Ambiguous results retain reservations and latch the persistent HALT.
+## 5. Cancellation and recovery
 
-## 6. Activation is a separate approval gate
+To request cancellation manually, reattach/reinitialise the harness with the same account, same `InpHarnessInstanceId`, same symbol and magic as the pending intent, then set:
 
-The source constant is deliberately false in this build. A future code revision may set it true only after the owner explicitly approves one DEMO broker lifecycle test and confirms the exact account/risk-policy inputs.
+- `InpAction=STR1_DEMO_CANCEL_ONE_PENDING`
+- `InpArmManualAction=true`
+- `InpOperatorConfirmation=I_APPROVE_ONE_TICKMILL_DEMO_CANCEL`
+- `InpCancelIntentId` to the exact durable intent ID.
 
-Even in that later build, a broker action additionally requires:
-- `InpArmManualAction=true`;
-- the matching explicit operator confirmation phrase;
-- exact account/server/symbol checks;
-- current trading permissions;
-- successful preflight and the existing E2 risk admission;
-- an existing exact account policy binding; and
-- an empty account for the first manual submission.
+The harness verifies that the record belongs to `DEMO_HARNESS` and that symbol/magic match before displaying the confirmation. It reconciles only that intent. A working/activated order or a verified partial-fill remainder may receive one cancel request. If `CANCEL_REQUESTED` or `CANCEL_ACKNOWLEDGED` is already recorded, a second request is refused.
 
-Do not change the source constant yourself or compile a modified copy. Use only the reviewed build supplied after the separate approval.
+A cancel acknowledgement is not proof the order has disappeared. The reservation is released only after terminal broker history, no active order, no matching deal and no matching live position are reconciled. The harness does not close or modify positions. If a position is created, inspect its server-side SL/TP and manage any later DEMO close manually in MT5 under your own supervision; the harness must never close it.
 
-## 7. Required broker-side acceptance after authorisation
+Ambiguous states retain reservations and latch the persistent HALT. Do not delete journal, ledger, lock, kill-switch or HALT files, and do not attempt to bypass a blocker.
 
-The later test must record the Experts, Trade and History tabs and prove:
+## 6. Operator acceptance evidence
 
-1. Exactly one pending Stop-Limit order was placed, with one durable broker ticket.
-2. Buy and Sell trigger/limit geometry is respected.
-3. Stop-Limit activation changes to the corresponding Limit type on the same ticket.
-4. Full fill, exact deal aggregation and position identity reconcile.
-5. Partial fill preserves the full reservation, latches HALT and handles the unfilled remainder with at most one cancel request.
-6. Cancel acknowledgement is not treated as terminal cancellation.
-7. Five-minute expiry and no-fill risk release are confirmed by terminal broker history.
-8. The filled position has the expected server-side SL/TP and does not breach the protected limit.
-9. Restart/crash recovery restores the same order ticket and never sends a duplicate.
-10. Exit deals reconcile to the stable position identifier and the position is absent before reservation release.
-11. HALT persists across terminal restart and cannot be cleared while any reservation, position or order remains.
+Capture the MT5 **Experts**, **Trade** and **History** tabs with timestamps and the order/deal details visible. The test is not accepted until we can reconcile:
 
-An accepted `OrderCheck`, passing source tests or a native EX5 compile does not satisfy these broker-side checks.
+1. Exactly one pending Stop-Limit submission and one durable order ticket.
+2. Correct Buy/Sell trigger-to-protected-limit geometry.
+3. Stop-Limit activation into a Limit order on the same ticket.
+4. Full fill and, separately, a partial-fill case with risk reservation retained and at most one remainder-cancel request.
+5. Cancel acknowledgement versus broker-confirmed terminal cancellation.
+6. Five-minute expiry and no-fill release based on broker history.
+7. Server-side SL/TP present on a filled position and fill price not beyond the protected limit.
+8. Restart recovery using the original ticket without duplicate submission.
+9. Exit-deal reconciliation by stable position identifier, with no position remaining before reservation release.
+10. Persistent HALT across terminal restart and no bypass while exposure/reservations remain.
 
-## 8. Automated build and source-policy validation (2026-12-16)
+The first controlled test should be one small DEMO pending order only. Run BUY/SELL and EURUSD/XAUUSD cases sequentially, not concurrently. Do not deliberately seek partial fills or protective-stop hits by exposing the account to unnecessary market risk; these cases need a controlled test plan and separate approval if the first test does not produce them naturally.
 
-The final source revision was compiled in workflow run [#52](https://github.com/Flux-web3/TickScalper/actions/runs/49926954363) on 2026-12-16:
+## 7. Scope and limits
 
-- Source-policy suite: **160 tests passed** (existing E1/E2 + Stop-Limit lifecycle + DEMO harness guards).
-- Native MetaEditor lifecycle compile probe: **0 errors / 0 warnings**, EX5 generated (8,128 bytes).
-- Native MetaEditor DEMO harness compile: **0 errors / 0 warnings**, EX5 generated (53,358 bytes).
-- Both source-policy and native MetaEditor jobs succeeded.
-- Artifact: [TickScalper-E1-StopLimit-Lifecycle](https://github.com/Flux-web3/TickScalper/actions/runs/49926954363/artifacts/17056764906), SHA-256 `db6e9fd4622eba15af65f6630cac20192a0b380238648aa3b4639a6fdff3dc0b`, 242,965 bytes.
-- Harness source SHA-256: `798BD433BEDA0D102DD38350292AA6973380AEE1071F76AABA8B71D1459F8A9E`.
-- Harness EX5 SHA-256: `427866A06ED413C89D56C656C94F34BB342CA02E907653569653ABF6528890FD` (53,358 bytes).
+- This branch enables the broker adapter for **DEMO only**; the runtime account pin still refuses LIVE/real accounts.
+- Default action remains `OBSERVE_ONLY`; manual arming defaults false and confirmation defaults blank.
+- No STR-01/STR-02 strategy, signal, production EA or Market IOC fallback is connected.
+- No position close/modify, account policy rebind, HALT clear or safety-file deletion is implemented.
+- One harness instance per account at a time. Each new submit needs a fresh intent ID.
+- Native compilation and source-policy tests do not establish broker-side execution acceptance.
 
-The source hash is unchanged across the successive builds. The EX5 output hash and file size vary between MetaEditor builds even when the source is identical, so use the exact binary from the linked artifact that matches the intended workflow run. The compiler transcripts, source, EX5 files, build environment and SHA-256 manifest are included in the artifact.
+## 8. Build evidence
 
-MetaEditor returned process exit code 1 in the CI runner, as it does for the existing compile probe. The acceptance verdict is taken from each compiler transcript (`Result: 0 errors, 0 warnings`) together with the generated EX5 file and its hash. The compiler transcripts, source, EX5 files, build environment and manifest are inside the artifact.
+The branch's CI run must report all existing E1/E2, lifecycle and DEMO harness source-policy tests passing, and both native MetaEditor compile transcripts must report zero errors and zero warnings with the EX5 outputs present. The exact tested archive, source hash, binary hash and run URL are recorded in this section after the build completes.
 
-These are source-policy and compile results only. They do not prove runtime attachment, broker order placement, fill, cancellation, protection or recovery.
+## 9. Approval boundary
 
-## 9. Current deployment instruction
-
-**Do not install or run this source-gated build for trading.** The current artifact is a compile/test deliverable only. Keep the original terminal Algo Trading setting unchanged, keep the separate XAUUSD HALT in place, and do not attach the EA to any production chart.
-
-The next deliverable after CI is a reviewed observation-only compile package and a separate authorization request for the first DEMO order lifecycle test. No LIVE trading is authorised.
+This is an explicitly armed **Tickmill DEMO test build**, not a production release. No LIVE account or production EA use is authorised. Keep the PR Draft and unmerged pending code review and successful CI. Do not treat OrderCheck or compilation as proof of broker lifecycle correctness.
