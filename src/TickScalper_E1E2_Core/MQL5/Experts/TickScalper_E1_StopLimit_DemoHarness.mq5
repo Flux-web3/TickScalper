@@ -1,11 +1,11 @@
 //+------------------------------------------------------------------+
 //| TickScalper_E1_StopLimit_DemoHarness.mq5                         |
-//| Isolated, manually armed Tickmill DEMO lifecycle harness.        |
-//| This revision is source-gated OBSERVATION ONLY.                   |
+//| Isolated, manually armed Tickmill DEMO lifecycle test harness.   |
+//| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.000"
-#property description "Isolated Tickmill DEMO Stop-Limit harness. Broker actions are source-disabled in this build."
+#property version   "1.001"
+#property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
