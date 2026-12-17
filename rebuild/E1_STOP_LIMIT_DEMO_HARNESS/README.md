@@ -168,6 +168,8 @@ MetaEditor returned process exit code 1 in the Windows CI runner, as it does for
 
 This workflow did not connect to Tickmill and did not place, cancel or modify any broker order. Compilation and source tests are not broker-side lifecycle acceptance.
 
+For each delivered ZIP, the `demo-harness-compile-verdict.txt` and `manifest-sha256.txt` inside that exact archive are authoritative for the EX5 binary hash. MetaEditor can emit different EX5 hashes across independent builds even when the MQ5 source is unchanged. Never mix a binary from one run with another run's manifest.
+
 ## 9. Approval boundary
 
 This is an explicitly armed **Tickmill DEMO test build**, not a production release. No LIVE account or production EA use is authorised. Keep the PR Draft and unmerged pending code review and successful CI. Do not treat OrderCheck or compilation as proof of broker lifecycle correctness.
