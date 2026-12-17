@@ -1,22 +1,23 @@
 //+------------------------------------------------------------------+
 //| TickScalper_E1_StopLimit_DemoHarness.mq5                         |
-//| Isolated, manually armed Tickmill DEMO lifecycle harness.        |
-//| This revision is source-gated OBSERVATION ONLY.                   |
+//| Isolated, manually armed Tickmill DEMO lifecycle test harness.   |
+//| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.000"
-#property description "Isolated Tickmill DEMO Stop-Limit harness. Broker actions are source-disabled in this build."
+#property version   "1.001"
+#property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
 #include <STR1/Execution/STR1_PendingOrderJournal.mqh>
 #include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
 
-// Hard safety gate: this release can inspect account metadata and the
-// pending-order journal, but cannot submit, remove, or reconcile orders.
-// A later build may change this only after the owner explicitly approves
-// one controlled DEMO broker lifecycle test.
-#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED false
+// DEMO order-test build. This enables the broker adapter, but does not
+// arm it: OBSERVE_ONLY remains the default and the owner must explicitly
+// select a one-shot action, provide the exact account/policy inputs,
+// arm it, enter the confirmation phrase and accept the native MT5 dialog.
+// The account pin and E2 risk governor remain mandatory.
+#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED true
 
 #define STR1_DEMO_ARM_PHRASE "I_APPROVE_ONE_TICKMILL_DEMO_STOP_LIMIT_ORDER"
 #define STR1_DEMO_CANCEL_PHRASE "I_APPROVE_ONE_TICKMILL_DEMO_CANCEL"
@@ -35,7 +36,7 @@ input long   InpExpectedAccountLogin=0; // Mandatory exact login; zero always bl
 input string InpHarnessInstanceId="";  // Unique safe token, e.g. DEMO_E1_20261216_A1.
 input bool   InpArmManualAction=false;
 input string InpOperatorConfirmation="";
-input bool   InpEnablePeriodicReconciliation=false; // Source-gated in this build.
+input bool   InpEnablePeriodicReconciliation=false; // Required for SUBMIT; observes lifecycle every 2–5 seconds..
 input int    InpReconciliationIntervalSeconds=5;
 
 input group "02 — Pending order identity and geometry"
@@ -371,6 +372,13 @@ void SubmitOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: explicit manual arm and confirmation phrase are required.");
       return;
      }
+   if(!InpEnablePeriodicReconciliation ||
+      InpReconciliationIntervalSeconds<2 ||
+      InpReconciliationIntervalSeconds>5)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: SUBMIT requires periodic reconciliation enabled at a 2–5 second interval. No risk reservation or broker request was made.");
+      return;
+     }
    int submit_confirmation=MessageBox(
       "Confirm ONE Tickmill DEMO Stop-Limit submission only.\n"
       "Symbol: "+InpSymbol+"\n"
@@ -379,6 +387,11 @@ void SubmitOnePendingOrder(void)
       "Trigger: "+DoubleToString(InpTriggerPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
       "Protected limit: "+DoubleToString(InpProtectedLimitPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
       "SL: "+DoubleToString(InpStopLossPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
+      "TP: "+(InpTakeProfitPrice>0.0?DoubleToString(InpTakeProfitPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS)):"disabled")+"\n"
+      "Max risk: "+DoubleToString(InpMaxRiskAccountCurrency,2)+" "+AccountInfoString(ACCOUNT_CURRENCY)+"\n"
+      "Max spread: "+(string)InpMaxSpreadPoints+" points\n"
+      "Risk policy: "+InpRiskPolicyId+"\n"
+      "Reconcile interval: "+(string)InpReconciliationIntervalSeconds+" seconds\n"
       "Expiry: 300 seconds. No market-order fallback.",
       "TickScalper DEMO — Confirm one pending order",
       MB_YESNO|MB_ICONWARNING);
@@ -687,9 +700,9 @@ int OnInit()
          " production_ea_modified=false");
 
    if(InpReconciliationIntervalSeconds<2 ||
-      InpReconciliationIntervalSeconds>30)
+      InpReconciliationIntervalSeconds>5)
      {
-      Print("STR1 DEMO HARNESS INIT REFUSED: reconciliation interval must be 2–30 seconds.");
+      Print("STR1 DEMO HARNESS INIT REFUSED: reconciliation interval must be 2–5 seconds.");
       g_ready=false;
       return INIT_PARAMETERS_INCORRECT;
      }
@@ -704,7 +717,8 @@ int OnInit()
       SubmitOnePendingOrder();
    else if(InpAction==STR1_DEMO_CANCEL_ONE_PENDING)
       CancelOnePendingOrder();
-   Print("STR1 DEMO HARNESS READY: observation only; no broker order action is enabled in this source build.");
+   Print("STR1 DEMO HARNESS READY: DEMO-only broker adapter enabled. Current action=",InpAction,
+         "; default remains OBSERVE_ONLY. Any submission/cancel still requires the matching manual arm, exact phrase, account/policy checks and native MT5 confirmation.");
    return INIT_SUCCEEDED;
   }
 

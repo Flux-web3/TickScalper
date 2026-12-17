@@ -140,7 +140,7 @@ jobs:
           $ex5Hash = (Get-FileHash $env:PROBE_EX5_PATH -Algorithm SHA256).Hash
           @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:PROBE_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\compile-verdict.txt" -Encoding utf8
 
-      - name: Compile source-gated DEMO harness with native MetaEditor
+      - name: Compile operator-gated DEMO harness with native MetaEditor
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -155,9 +155,30 @@ jobs:
           }
           if (-not (Test-Path $env:HARNESS_EX5_PATH)) { throw "Native DEMO harness EX5 missing." }
           Copy-Item $env:HARNESS_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.ex5" -Force
-          $sourceHash = (Get-FileHash "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5" -Algorithm SHA256).Hash
+          $sourcePath = "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5"
+          $sourceText = Get-Content $sourcePath -Raw
+          $gatePrefix = "#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED "
+          $gateLines = @($sourceText -split "\r?\n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith($gatePrefix) })
+          if ($gateLines.Count -ne 1) { throw "Could not determine exactly one compiled harness broker-action source gate." }
+          $brokerGate = $gateLines[0].Substring($gatePrefix.Length).Trim()
+          if ($brokerGate -notin @("true","false")) { throw "Compiled harness broker-action source gate must be true or false." }
+          if ($brokerGate -eq "true") {
+            $requiredGuards = @(
+              "InpAction=STR1_DEMO_OBSERVE_ONLY",
+              "InpExpectedAccountLogin=0",
+              "InpArmManualAction=false",
+              'InpOperatorConfirmation=""',
+              "InpEnablePeriodicReconciliation=false",
+              "InpRiskMasterEnabled=false",
+              "SUBMIT requires periodic reconciliation enabled"
+            )
+            foreach ($requiredGuard in $requiredGuards) {
+              if (-not $sourceText.Contains($requiredGuard)) { throw "Order-enabled DEMO harness missing fail-closed guard: $requiredGuard" }
+            }
+          }
+          $sourceHash = (Get-FileHash $sourcePath -Algorithm SHA256).Hash
           $ex5Hash = (Get-FileHash $env:HARNESS_EX5_PATH -Algorithm SHA256).Hash
-          @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:HARNESS_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA","Runtime broker-action source gate: false") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt" -Encoding utf8
+          @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:HARNESS_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA","Runtime broker-action source gate: $brokerGate") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt" -Encoding utf8
 
       - name: Package source, owner guide and hashes
         shell: pwsh

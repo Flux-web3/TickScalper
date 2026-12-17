@@ -10,12 +10,18 @@ PENDING_ADAPTER = (ROOT / "MQL5/Include/STR1/Execution/STR1_PendingStopLimitAdap
 
 
 class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
-    def test_current_build_is_source_gated_observation_only(self):
-        self.assertIn("#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED false", HARNESS)
+    def test_demo_adapter_is_enabled_but_all_action_defaults_fail_closed(self):
+        self.assertIn("#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED true", HARNESS)
         self.assertIn("STR1_DEMO_OBSERVE_ONLY=0", HARNESS)
         self.assertIn("InpAction=STR1_DEMO_OBSERVE_ONLY", HARNESS)
-        self.assertIn("if(!STR1_E1_DEMO_BROKER_ACTIONS_ENABLED)", HARNESS)
-        self.assertIn('#property version   "1.000"', HARNESS)
+        self.assertIn("InpExpectedAccountLogin=0", HARNESS)
+        self.assertIn('InpHarnessInstanceId=""', HARNESS)
+        self.assertIn("InpArmManualAction=false", HARNESS)
+        self.assertIn('InpOperatorConfirmation=""', HARNESS)
+        self.assertIn("InpEnablePeriodicReconciliation=false", HARNESS)
+        self.assertIn("InpRiskMasterEnabled=false", HARNESS)
+        self.assertIn("InpPolicyMaxOrderVolumeLots=0.0", HARNESS)
+        self.assertIn('#property version   "1.001"', HARNESS)
 
     def test_broker_send_cancel_and_reconcile_paths_are_behind_hard_source_gate(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
@@ -87,6 +93,16 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertNotIn("ClearMasterKillSwitch(", HARNESS)
         self.assertNotIn("FileDelete(", HARNESS)
 
+    def test_submit_is_blocked_without_fast_periodic_reconciliation(self):
+        submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
+        guard = submit.index("SUBMIT requires periodic reconciliation enabled")
+        reservation = submit.index("EvaluateAndReserve")
+        broker_call = submit.index("SubmitPendingStopLimitOnce")
+        self.assertLess(guard, reservation)
+        self.assertLess(guard, broker_call)
+        self.assertIn("!InpEnablePeriodicReconciliation", submit)
+        self.assertIn("InpReconciliationIntervalSeconds>5", submit)
+
     def test_order_submission_requires_manual_arm_and_approval_phrase(self):
         self.assertIn("InpArmManualAction=false", HARNESS)
         self.assertIn("InpOperatorConfirmation", HARNESS)
@@ -97,6 +113,8 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         cancel = HARNESS.split("void CancelOnePendingOrder", 1)[1].split("void RunReconciliation", 1)[0]
         self.assertIn("MessageBox(", submit)
         self.assertIn("submit_confirmation!=IDYES", submit)
+        for shown in ("Max risk:", "Max spread:", "Risk policy:", "TP:"):
+            self.assertIn(shown, submit)
         self.assertIn("MessageBox(", cancel)
         self.assertIn("cancel_confirmation!=IDYES", cancel)
         self.assertIn('target_record.strategy_id!="DEMO_HARNESS"', cancel)
@@ -149,8 +167,11 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
 
     def test_periodic_timer_is_bounded_and_no_tick_strategy_logic_exists(self):
         self.assertIn("InpReconciliationIntervalSeconds<2", HARNESS)
-        self.assertIn("InpReconciliationIntervalSeconds>30", HARNESS)
+        self.assertIn("InpReconciliationIntervalSeconds>5", HARNESS)
         self.assertIn("EventSetTimer(InpReconciliationIntervalSeconds)", HARNESS)
+        self.assertIn("InpReconciliationIntervalSeconds>5", HARNESS)
+        submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
+        self.assertIn("InpEnablePeriodicReconciliation", submit)
         tick = HARNESS.split("void OnTick", 1)[1].split("void OnDeinit", 1)[0]
         self.assertIn("Intentionally empty", tick)
         self.assertNotIn("EvaluateAndReserve", tick)
