@@ -157,41 +157,23 @@ jobs:
           Copy-Item $env:HARNESS_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.ex5" -Force
           $sourcePath = "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5"
           $sourceText = Get-Content $sourcePath -Raw
-          $gateMatch = [regex]::Match($sourceText, '(?m)^\s*#define\s+STR1_E1_DEMO_BROKER_ACTIONS_ENABLED\s+(true|false)\s*
-
-      - name: Package source, owner guide and hashes
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\LIFECYCLE-IMPLEMENTATION-NOTES.md" -Force
-          Copy-Item "rebuild/E1_STOP_LIMIT_DEMO_HARNESS/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\DEMO-HARNESS-INSTRUCTIONS.md" -Force
-          $files = Get-ChildItem "$env:GITHUB_WORKSPACE\build-artifacts" -File | Where-Object { $_.Name -notin @("manifest-sha256.txt","TickScalper-E1-StopLimit-Lifecycle.zip") } | Sort-Object Name
-          $lines = foreach ($file in $files) { "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash)  $($file.Name)  $($file.Length) bytes" }
-          $lines | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\manifest-sha256.txt" -Encoding ascii
-          Compress-Archive -Path "$env:GITHUB_WORKSPACE\build-artifacts\*" -DestinationPath "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper-E1-StopLimit-Lifecycle.zip" -Force
-
-      - name: Upload native compile artifacts
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: TickScalper-E1-StopLimit-Lifecycle
-          path: build-artifacts/
-          if-no-files-found: warn
-          retention-days: 30
-)
-          if (-not $gateMatch.Success) { throw "Could not determine the compiled harness broker-action source gate." }
-          $brokerGate = $gateMatch.Groups[1].Value
+          $gatePrefix = "#define STR1_E1_DEMO_BROKER_ACTIONS_ENABLED "
+          $gateLines = @($sourceText -split "\r?\n" | ForEach-Object { $_.Trim() } | Where-Object { $_.StartsWith($gatePrefix) })
+          if ($gateLines.Count -ne 1) { throw "Could not determine exactly one compiled harness broker-action source gate." }
+          $brokerGate = $gateLines[0].Substring($gatePrefix.Length).Trim()
+          if ($brokerGate -notin @("true","false")) { throw "Compiled harness broker-action source gate must be true or false." }
           if ($brokerGate -eq "true") {
-            foreach ($required in @(
-              'InpAction=STR1_DEMO_OBSERVE_ONLY',
-              'InpExpectedAccountLogin=0',
-              'InpArmManualAction=false',
+            $requiredGuards = @(
+              "InpAction=STR1_DEMO_OBSERVE_ONLY",
+              "InpExpectedAccountLogin=0",
+              "InpArmManualAction=false",
               'InpOperatorConfirmation=""',
-              'InpEnablePeriodicReconciliation=false',
-              'InpRiskMasterEnabled=false',
-              'SUBMIT requires periodic reconciliation enabled'
-            )) {
-              if ($sourceText -notmatch [regex]::Escape($required)) { throw "Order-enabled DEMO harness missing fail-closed guard: $required" }
+              "InpEnablePeriodicReconciliation=false",
+              "InpRiskMasterEnabled=false",
+              "SUBMIT requires periodic reconciliation enabled"
+            )
+            foreach ($requiredGuard in $requiredGuards) {
+              if (-not $sourceText.Contains($requiredGuard)) { throw "Order-enabled DEMO harness missing fail-closed guard: $requiredGuard" }
             }
           }
           $sourceHash = (Get-FileHash $sourcePath -Algorithm SHA256).Hash
