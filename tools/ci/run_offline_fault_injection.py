@@ -36,7 +36,7 @@ INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
             "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh")
 # Case -> exact number of assertions. A missing, extra or short case fails.
 SUITES = {RELEASE: {
-    "T01_prepared_recovery_releases_once_and_records": 5,
+    "T01_prepared_recovery_never_releases": 5,
     "T02_restart_after_release_before_journal_completion": 11,
     "T03_journal_short_write_at_completion": 6,
     "T04_ledger_append_failure_keeps_reservation": 7,
@@ -84,6 +84,10 @@ SUITES = {RELEASE: {
     "L10_program_stops_during_submission": 4,
     "L11_market_entry_and_close": 7,
     "L12_simulation_complete": 1,
+    "L13_prepared_order_sent_evidence_lost": 14,
+    "L14_prepared_repeats_and_second_order": 6,
+    "L15_prepared_missing_or_malformed_records": 5,
+    "L16_prepared_halt_cannot_be_stored": 4,
 }}
 EXPECTED = SUITES[SCRIPT]
 

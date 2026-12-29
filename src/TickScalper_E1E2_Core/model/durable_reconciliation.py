@@ -147,7 +147,9 @@ class Ledger:
         self.state: dict[str, str] = {}
         self.risk: dict[str, float] = {}
         self.position_id: dict[str, int] = {}
+        self.presend_released: set[str] = set()  # RELEASE recorded from RESERVED
         self.halted = False
+        self.halt_stored = False  # what a restart can still read
         self.halt_reasons: list[str] = []
         self.faults = faults
 
@@ -183,7 +185,10 @@ class Ledger:
         return ok
 
     def release_presend(self, i: str) -> bool:
-        return not self.faults.fire("release_fail") and self._move(i, {"RESERVED"}, "RELEASED")
+        ok = not self.faults.fire("release_fail") and self._move(i, {"RESERVED"}, "RELEASED")
+        if ok:
+            self.presend_released.add(i)
+        return ok
 
     def release_rejection(self, i: str) -> bool:
         return not self.faults.fire("release_fail") and self._move(i, {"SUBMITTED"}, "RELEASED")
@@ -205,6 +210,7 @@ class Ledger:
 
     def halt(self, reason: str) -> None:
         self.halted = True  # latched locally even if persistence fails (as in MQL)
+        self.halt_stored = self.halt_stored or not self.faults.fire("halt_store_fail")
         self.halt_reasons.append(reason)
 
 
@@ -298,6 +304,10 @@ class Adapter:
 
     # ---------------- submission ----------------
     def submit_once(self, i: str, volume: float, risk: float) -> Report:
+        # PersistenceReadyForSubmission: an uncertain PREPARED record blocks every order.
+        if any(r.state == "PREPARED" and self.l.state.get(k) != "RELEASED" for k, r in self.j.rows.items()):
+            self.l.halt("PREPARED_OUTCOME_UNCERTAIN")
+            return Report(False, "MANUAL_INTERVENTION", "NO_ORDER_SENT_PERSISTENCE_BLOCKED")
         if not self.l.reserve(i, risk):
             return Report(False, "REJECTED", "RISK_DENIED_OR_HALTED")
         if not self.j.store_prepared(i, volume, self.policy_id):
@@ -386,9 +396,10 @@ class Adapter:
             self._latch(i, "PENDING_RECONCILIATION_POLICY_MISMATCH", row.position_id)
             return Report(False, "MANUAL_INTERVENTION", "POLICY_ID_CHANGED")
         if row.state == "PREPARED":
-            if not self.l.release_presend(i):
-                self._latch(i, "PENDING_PREPARED_RECOVERY_RELEASE_FAILED")
-                return Report(False, "MANUAL_INTERVENTION", "PREPARED_RECORD_RETAINED")
+            # Never releases. Only the journal row of an already committed release is completed.
+            if i not in self.l.presend_released or self.b.active or self.b.positions:
+                self._latch(i, "PREPARED_OUTCOME_UNCERTAIN")
+                return Report(False, "MANUAL_INTERVENTION", "PREPARED_OUTCOME_UNCERTAIN_NOTHING_RELEASED")
             if not self.j.update(i, "ABORTED"):
                 self._latch(i, "PENDING_PREPARED_RECOVERY_ABORT_JOURNAL_FAILED")
                 return Report(False, "MANUAL_INTERVENTION", "PREPARED_RECORD_RETAINED_AFTER_RELEASE")

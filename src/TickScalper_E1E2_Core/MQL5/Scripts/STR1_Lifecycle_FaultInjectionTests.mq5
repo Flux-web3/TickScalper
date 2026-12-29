@@ -358,6 +358,170 @@ void L11_MarketLife(void)
    Check("no usable answer: reservation kept, not sent again",!Submit() && Reservation()==STR1_RESERVATION_UNKNOWN && !Submit() && sim_entry_requests==1,States());
   }
 
+//--- only the PREPARED record and the reservation survive; the order may exist -----------
+// Keeps the lines of a file up to the first one that contains the mark.
+bool KeepUntil(const string path,const string mark)
+  {
+   string kept="";
+   bool cut=false;
+   int h=FileOpen(path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h==INVALID_HANDLE) return false;
+   while(!FileIsEnding(h) && !cut)
+     {
+      string line=FileReadString(h);
+      cut=Has(line,mark);
+      if(!cut) kept+=line+"\r\n";
+     }
+   FileClose(h);
+   h=FileOpen(path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h==INVALID_HANDLE) return false;
+   FileWriteString(h,kept);
+   FileClose(h);
+   return(cut && kept!="");
+  }
+void Append(const string path,const string text)
+  {
+   int h=FileOpen(path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h==INVALID_HANDLE) return;
+   FileSeek(h,0,SEEK_END); FileWriteString(h,text); FileClose(h);
+  }
+string LedgerFile(void)  { return "TickScalper\\FaultTest\\SharedRisk\\"+g_key+".events"; }
+string JournalFile(void) { return "TickScalper\\FaultTest\\PendingOrders\\"+g_key+".events"; }
+string JournalText(void)
+  {
+   string text="";
+   int h=FileOpen(JournalFile(),FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h==INVALID_HANDLE) return "MISSING";
+   while(!FileIsEnding(h)) text+=FileReadString(h)+"\n";
+   FileClose(h);
+   return text;
+  }
+// The order is sent and acknowledged once; then every later record is lost.
+bool LostEvidence(ulong &ticket)
+  {
+   if(!NewAccount() || !Reserve()) return false;
+   g_str1_fault_hook=KeepPrepared;
+   bool sent=Submit();
+   g_str1_fault_hook=NULL;
+   ticket=g_report.order_ticket;
+   int h=FileOpen(JournalFile(),FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h==INVALID_HANDLE) return false;
+   StringReplace(g_prepared,"\n","\r\n");
+   FileWriteString(h,g_prepared); FileClose(h);
+   bool ok=(sent && KeepUntil(LedgerFile(),"|SUBMITTED|") && Start() &&
+            Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) && !g_gov.IsHaltActive() && sim_entry_requests==1);
+   if(!ok) Check("prepare",false,States());
+   return ok;
+  }
+string g_prepared="";
+void KeepPrepared(const int stage) { if(stage==41) g_prepared=JournalText(); }
+// A second, different order: neither the reservation nor the request may pass.
+bool SecondOrderBlocked(void)
+  {
+   STR1_TradeIntent first=g_intent;
+   string r="";
+   bool ready=g_pending.PersistenceReadyForSubmission("",g_gov,g_jour,r);
+   g_intent.intent_id=first.intent_id+"B";
+   bool sent=(Reserve() && Submit());
+   g_intent=first;
+   return(!ready && !sent && sim_entry_requests==1);
+  }
+void Blocked(const string what)
+  {
+   bool refused=!Reconcile();
+   Check(what+": nothing released, HALT stored",refused && Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) &&
+         g_report.state==STR1_EXEC_MANUAL_INTERVENTION && g_gov.IsHaltDurable(),States());
+   Check(what+": same after restart, second order refused",Start() && g_gov.IsHaltActive() && !Reconcile() &&
+         Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) && SecondOrderBlocked(),States());
+  }
+void L13_EvidenceLost(void)
+  {
+   g_case="L13_prepared_order_sent_evidence_lost";
+   ulong t=0;
+   if(LostEvidence(t)) Blocked("order active");
+   if(LostEvidence(t))
+     {
+      sim_orders[SimOrderIndex(t)].active=false; sim_history_fails=true;
+      Blocked("accepted, not visible, history unavailable");
+     }
+   if(LostEvidence(t))
+     {
+      SimOrder hidden=sim_orders[SimOrderIndex(t)];
+      ArrayResize(sim_orders,0);
+      Blocked("accepted, absent from orders and history");
+      ArrayResize(sim_orders,1); sim_orders[0]=hidden;
+      Blocked("the same order visible later");
+     }
+   if(LostEvidence(t)) { SimActivate(t); SimFill(t,0.01,1.10040); SimClosePosition(t,DEAL_REASON_SL,0); Blocked("filled and closed"); }
+   if(LostEvidence(t)) { SimActivate(t); SimFill(t,0.01,1.10040); sim_position_hidden=true; Blocked("filled, position not visible"); }
+   if(LostEvidence(t)) { SimActivate(t); SimFill(t,0.004,1.10040); ArrayResize(sim_deals,0); Blocked("partly filled, deal not visible"); }
+  }
+void L14_SecondOrder(void)
+  {
+   g_case="L14_prepared_repeats_and_second_order";
+   ulong t=0;
+   if(!LostEvidence(t)) return;
+   Check("restart without reconciliation: second order refused, HALT stored",SecondOrderBlocked() && g_gov.IsHaltDurable(),g_reason);
+   Check("the same intent is not sent again",!Submit() && sim_entry_requests==1 && Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED),States());
+   bool same=true;
+   for(int i=0;i<5;i++)
+      same=(Start() && !Reconcile() && same && Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) && g_gov.IsHaltActive());
+   Check("five recovery attempts change nothing",same && sim_entry_requests==1,States());
+   int done=0,open=0;
+   Check("reconciling everything releases nothing",!g_pending.ReconcileAll(g_policy,g_gov,g_jour,done,open,g_reason) &&
+         done==0 && open==1 && Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED),States());
+   // A release committed before a stop, but with an order at the broker.
+   if(!LostEvidence(t)) return;
+   Check("while the order is visible the ledger refuses the release itself",!g_gov.ReleasePreSend(g_intent.intent_id,g_reason) &&
+         Reservation()==STR1_RESERVATION_RESERVED,g_reason);
+   int i=SimOrderIndex(t);
+   sim_orders[i].active=false;
+   bool released=g_gov.ReleasePreSend(g_intent.intent_id,g_reason);
+   sim_orders[i].active=true;
+   Check("release already in the ledger, order visible later: record kept, HALT",released && !Reconcile() && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_PREPARED) && g_gov.IsHaltDurable(),States());
+  }
+void L15_DamagedFiles(void)
+  {
+   g_case="L15_prepared_missing_or_malformed_records";
+   ulong t=0;
+   if(!LostEvidence(t)) return;
+   string journal=JournalText();
+   KeepUntil(LedgerFile(),"|RESERVE|"); // may leave an empty file, which is refused as well
+   bool recovered=(Start() && Reconcile());
+   Check("reservation record lost: no second order, journal unchanged",!recovered && SecondOrderBlocked() && JournalText()==journal,g_reason);
+   if(!LostEvidence(t)) return;
+   Append(LedgerFile(),"DAMAGED|RECORD");
+   Check("ledger damaged: start refused, no second order",!Start() && !Reconcile() && SecondOrderBlocked(),g_reason);
+   if(!LostEvidence(t)) return;
+   Append(JournalFile(),"DAMAGED|RECORD");
+   Check("journal damaged: start refused, reservation kept, no second order",!Start() && !Reconcile() && SecondOrderBlocked() && Reservation()==STR1_RESERVATION_RESERVED,g_reason);
+   if(!LostEvidence(t)) return;
+   FileMove(JournalFile(),FILE_COMMON,JournalFile()+".moved",FILE_COMMON);
+   Check("journal missing: start refused, reservation kept, no second order",!Start() && !Reconcile() && SecondOrderBlocked() && Reservation()==STR1_RESERVATION_RESERVED,g_reason);
+   if(!LostEvidence(t)) return;
+   int h=FileOpen(JournalFile(),FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON); if(h!=INVALID_HANDLE) FileClose(h);
+   Check("journal empty: reservation kept, no second order",(!Start() || !Reconcile()) && SecondOrderBlocked() && Reservation()==STR1_RESERVATION_RESERVED,g_reason);
+  }
+void FailHaltWrites(void)
+  {
+   g_str1_faults.halt_kill_marker_fail=99; g_str1_faults.halt_halt_marker_fail=99; g_str1_faults.halt_ledger_fail=99;
+  }
+void L16_HaltNotStored(void)
+  {
+   g_case="L16_prepared_halt_cannot_be_stored";
+   ulong t=0;
+   if(!LostEvidence(t)) return;
+   FailHaltWrites();
+   Check("reported, nothing released, HALT active in this program",!Reconcile() && Has(g_reason,"HALT_NOT_STORED") && g_gov.IsHaltActive() &&
+         !g_gov.IsHaltDurable() && Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED),States());
+   Check("this program refuses a second order",SecondOrderBlocked(),g_reason);
+   Check("restart while storage still fails: the HALT is gone, the second order is still refused",Start() && !g_gov.IsHaltActive() &&
+         SecondOrderBlocked() && Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED),States());
+   STR1_FaultReset();
+   Check("restart with working storage: HALT stored",Start() && !Reconcile() && g_gov.IsHaltDurable() &&
+         Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) && SecondOrderBlocked(),States());
+  }
+
 //--- two real terminals: one submits and waits at a stage, the other raises HALT ---------
 void WaitAt(const int stage)
   {
@@ -412,6 +576,10 @@ void OnStart()
       L09_Gate();
       L10_StoppedProgram();
       L11_MarketLife();
+      L13_EvidenceLost();
+      L14_SecondOrder();
+      L15_DamagedFiles();
+      L16_HaltNotStored();
       g_case="L12_simulation_complete";
       Check("no property was read that the simulated broker does not model",sim_unknown_property==0,(string)sim_unknown_property);
      }

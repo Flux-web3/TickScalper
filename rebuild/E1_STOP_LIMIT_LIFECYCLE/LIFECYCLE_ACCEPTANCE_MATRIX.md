@@ -94,6 +94,10 @@ The real submit, cancel, close and reconcile code runs in the MQL5 runtime. **Ev
 | L10 | Program stops during submission | 4 | — |
 | L11 | Market entry and close | 7 | ⏳ |
 | L12 | Simulation replaced every trade call | 1 | — |
+| L13 | Order sent, then all evidence after `PREPARED` lost | 14 | not inducible |
+| L14 | Repeated recovery, second order | 6 | not inducible |
+| L15 | Missing or malformed ledger or journal | 5 | not inducible |
+| L16 | HALT cannot be stored | 4 | not inducible |
 
 Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
 

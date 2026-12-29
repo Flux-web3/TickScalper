@@ -176,9 +176,9 @@ bool Recover(const string test,const string id,const int kind,const ENUM_STR1_PE
   }
 
 //--- scenarios -------------------------------------------------------------
-void T01_PreparedRecoveryCompletes()
+void T01_PreparedRecoveryNeverReleases()
   {
-   string T="T01_prepared_recovery_releases_once_and_records"; string id="FI_T01_"+g_run;
+   string T="T01_prepared_recovery_never_releases"; string id="FI_T01_"+g_run;
    datetime t=TimeTradeServer()-100;
    string L[]; ArrayResize(L,1); L[0]=LedgerLine("RESERVE",id,t,0);
    ENUM_STR1_PENDING_STATE P[]; ArrayResize(P,0);
@@ -187,11 +187,11 @@ void T01_PreparedRecoveryCompletes()
    Open(Key(T),g,j,r);
    STR1_ExecutionReport rep; ZeroMemory(rep);
    bool ok=a.RecoverPreparedWithoutSend(id,g,j,rep,r);
-   Check(T,"recovery returns true",ok,r+" "+rep.reconciliation_note);
-   Check(T,"ledger RELEASED",ReservationState(g,id)==(int)STR1_RESERVATION_RELEASED);
-   Check(T,"exactly one RELEASE event",CountLedger(g,"RELEASE")==1);
-   Check(T,"journal ABORTED",JournalState(j,id)==(int)STR1_PENDING_ABORTED);
-   Check(T,"no HALT",!g.FaultTestHalted());
+   Check(T,"recovery refuses",!ok,r+" "+rep.reconciliation_note);
+   Check(T,"reservation kept",ReservationState(g,id)==(int)STR1_RESERVATION_RESERVED);
+   Check(T,"no RELEASE event",CountLedger(g,"RELEASE")==0);
+   Check(T,"journal still PREPARED",JournalState(j,id)==(int)STR1_PENDING_PREPARED);
+   Check(T,"HALT stored",g.IsHaltDurable());
   }
 
 void T02_RestartAfterReleaseBeforeJournal()
@@ -262,7 +262,7 @@ void T04_LedgerAppendFailure()
    Check(T,"HALT latched",g.FaultTestHalted());
    ok=Recover(T,id,STR1_RELEASE_KIND_PRE_SEND,STR1_PENDING_ABORTED,0,0.0,0,0,o,r);
    CSTR1AccountRiskGovernor g2; CSTR1PendingOrderJournal j2; Open(Key(T),g2,j2,r);
-   Check(T,"restart releases once and records",ok && o=="RELEASED_AND_RECORDED" && CountLedger(g2,"RELEASE")==1 &&
+   Check(T,"in-process release step, repeated directly, releases once and records",ok && o=="RELEASED_AND_RECORDED" && CountLedger(g2,"RELEASE")==1 &&
          JournalState(j2,id)==(int)STR1_PENDING_ABORTED,o);
    Check(T,"HALT still latched",g2.FaultTestHalted());
   }
@@ -510,7 +510,7 @@ void OnStart()
    STR1_FaultReset();
    ArmReset();
    if(MQLInfoInteger(MQL_TESTER)) { Check("PRE","not in tester",false); }
-   T01_PreparedRecoveryCompletes();
+   T01_PreparedRecoveryNeverReleases();
    T02_RestartAfterReleaseBeforeJournal();
    T03_JournalShortWriteAtCompletion();
    T04_LedgerAppendFailure();

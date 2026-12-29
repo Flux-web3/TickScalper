@@ -69,10 +69,10 @@ The check reads the ledger, the journal, then the ledger again. If the ledger ch
 
 | Ledger | Journal | Result |
 |---|---|---|
-| `RESERVED` | `PREPARED` | RECOVERABLE |
+| `RESERVED` | `PREPARED` | RECOVERABLE, outcome uncertain: HALT, nothing released |
 | `RESERVED` | none | RECOVERABLE, orphan: owner decision (D18) |
 | `RESERVED` | anything later | INCONSISTENT |
-| `SUBMITTED`, `UNKNOWN` | `PREPARED` | RECOVERABLE |
+| `SUBMITTED`, `UNKNOWN` | `PREPARED` | RECOVERABLE, outcome uncertain: HALT, nothing released |
 | `SUBMITTED`, `UNKNOWN` | `SENDING` to `FILLED_UNPROTECTED`, `UNKNOWN_HALTED` | CONSISTENT |
 | `SUBMITTED` | `PROTECTED` | INCONSISTENT |
 | `UNKNOWN` | `PROTECTED`, same position id | CONSISTENT |
@@ -96,6 +96,8 @@ Symbol, magic, volume, risk, margin, policy id and both fingerprints must also m
 | RECOVERABLE | Reconciliation may run. Submissions blocked |
 | UNATTRIBUTED, UNREADABLE | Submissions blocked, reconciliation reports failure. No HALT, because the cause may be a healthy strategy or a busy lock |
 | INCONSISTENT | HALT. Everything kept as found |
+
+`PREPARED` does not prove that no order was sent, because later records may have been lost. The startup report, the submission check and reconciliation therefore raise HALT (`PREPARED_OUTCOME_UNCERTAIN`) and keep the reservation and the record. The record also blocks every Stop-Limit submission by itself, so a HALT that could not be stored does not open the way after a restart. There is no release tool for this state.
 
 An orphan has no release tool. Releasing one needs an owner decision and a separate change.
 
@@ -177,7 +179,7 @@ The record shows that explicit setup finished. It does not show that later ledge
 | Unit-tested | Source-policy checks and lifecycle model | `tests/` (Python) |
 | Native-terminal-tested, faults simulated | 17 cases, 234 assertions, on the real classes | `STR1_PersistenceIntegrity_FaultInjectionTests.mq5`, local and CI |
 | Native-terminal-tested, faults simulated | 72 assertions, release protocol | `STR1_ReleaseProtocol_FaultInjectionTests.mq5`, local and CI |
-| Native-terminal-tested, **broker simulated** | 12 cases, 100 assertions: the real submit, cancel, close and reconcile code | `STR1_Lifecycle_FaultInjectionTests.mq5`, local and CI |
+| Native-terminal-tested, **broker simulated** | 16 cases, 129 assertions: the real submit, cancel, close and reconcile code | `STR1_Lifecycle_FaultInjectionTests.mq5`, local and CI |
 | Two terminals at once | HALT raised by a second terminal during a submission (2 stages) and during a clear (4 stages) | Local only (Wine) |
 | Process-kill-tested | SIGKILL of the terminal at 11 setup stages and 7 clear stages, then a fresh terminal checks the files | Local only (Wine) |
 | Not tested | Power loss; any broker behaviour; the setup script's dialog on a real account | — |

@@ -256,6 +256,15 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         prepared = PENDING_ADAPTER.split("bool RecoverPreparedWithoutSend", 1)[1].split("bool SubmitPendingStopLimitOnce", 1)[0]
         self.assertIn("STR1_RELEASE_KIND_PRE_SEND", prepared)
         self.assertLess(prepared.index("STR1_RELEASE_KIND_PRE_SEND"), prepared.index("STR1_PENDING_ABORTED"))
+        # Recovery itself never releases: without a committed release it halts and returns first.
+        guard = prepared.split("if(!CommitReleaseThenJournal(", 1)[0]
+        self.assertIn("governor.ReleaseCommitState(intent_id,STR1_RELEASE_KIND_PRE_SEND,0,evidence)!=\n"
+                      "         STR1_RELEASE_COMMITTED ||", guard)
+        self.assertIn("MatchingOrderOrPositionExists(", guard)
+        self.assertIn('EnableMasterKillSwitch("PREPARED_OUTCOME_UNCERTAIN"', guard)
+        self.assertIn("return false;", guard)
+        self.assertNotIn("journal.Update(", guard)
+        self.assertNotIn("governor.Release", guard.replace("governor.ReleaseCommitState(", ""))
         protocol = PENDING_ADAPTER.split("bool CommitReleaseThenJournal", 1)[1].split("bool RecoverPreparedWithoutSend", 1)[0]
         # A release that is not committed in the ledger latches HALT and returns
         # before any terminal journal write: the PREPARED record is retained.
