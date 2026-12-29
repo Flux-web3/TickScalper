@@ -173,6 +173,11 @@ struct STR1_Reservation
    datetime                  created_at;
    datetime                  updated_at;
    ulong                     position_identifier;
+   // Derived on ledger replay only (never serialized): which ledger event
+   // released the row and from which state. Used to recognise an already
+   // committed release after a crash, so it is completed, never repeated.
+   string                    release_event;
+   int                       release_prior_state;
   };
 
 void STR1_ClearRiskDecision(STR1_RiskDecision &value)
@@ -250,6 +255,46 @@ string STR1_RiskReasonText(const ENUM_STR1_RISK_REASON reason)
 
 // Bounded exclusive-lock acquisition for FILE_COMMON journals/ledgers:
 // at most 5 attempts, 20 ms apart (worst case ~80 ms of local waiting).
+// Durable release protocol (see rebuild/E1_STOP_LIMIT_LIFECYCLE/RESERVATION_RELEASE_PROTOCOL.md).
+// The ledger RELEASE/RELEASE_PENDING append is the single commit point.
+#define STR1_RELEASE_KIND_PRE_SEND            1
+#define STR1_RELEASE_KIND_DEFINITIVE_REJECT   2
+#define STR1_RELEASE_KIND_PENDING_NO_FILL     3
+#define STR1_RELEASE_KIND_FLAT_POSITION       4
+#define STR1_RELEASE_NOT_COMMITTED            0
+#define STR1_RELEASE_COMMITTED                1
+#define STR1_RELEASE_CONFLICT                -1
+
+#ifdef STR1_FAULT_INJECTION
+// Test-only fault plan. Compiled ONLY into the offline fault-injection test
+// script; production programs never define STR1_FAULT_INJECTION.
+struct STR1_FaultPlan
+  {
+   int journal_append_fail;
+   int journal_short_write;
+   int journal_lock_fail;
+   int ledger_append_fail;
+   int ledger_short_write;
+   int ledger_lock_fail;
+  };
+STR1_FaultPlan g_str1_faults;
+bool STR1_FaultTake(int &counter)
+  {
+   if(counter<=0) return false;
+   counter--;
+   return true;
+  }
+void STR1_FaultReset()
+  {
+   g_str1_faults.journal_append_fail=0;
+   g_str1_faults.journal_short_write=0;
+   g_str1_faults.journal_lock_fail=0;
+   g_str1_faults.ledger_append_fail=0;
+   g_str1_faults.ledger_short_write=0;
+   g_str1_faults.ledger_lock_fail=0;
+  }
+#endif
+
 #define STR1_FILE_LOCK_ATTEMPTS 5
 #define STR1_FILE_LOCK_RETRY_MS 20
 

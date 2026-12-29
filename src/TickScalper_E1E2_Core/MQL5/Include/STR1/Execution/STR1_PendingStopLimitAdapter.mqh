@@ -282,6 +282,25 @@ private:
       governor.EnableMasterKillSwitch(reason_code,ignored);
      }
 
+   bool MatchingOrderOrPositionExists(const string symbol,const ulong magic)
+     {
+      for(int i=0;i<OrdersTotal();i++)
+        {
+         ulong ticket=OrderGetTicket(i);
+         if(ticket==0) return true; // enumeration failure: assume exposure
+         if(OrderGetString(ORDER_SYMBOL)==symbol &&
+            (ulong)OrderGetInteger(ORDER_MAGIC)==magic) return true;
+        }
+      for(int i=0;i<PositionsTotal();i++)
+        {
+         ulong ticket=PositionGetTicket(i);
+         if(ticket==0) return true;
+         if(PositionGetString(POSITION_SYMBOL)==symbol &&
+            (ulong)PositionGetInteger(POSITION_MAGIC)==magic) return true;
+        }
+      return false;
+     }
+
    bool SamePrice(const double actual,const double expected,
                   const double tick_size)
      {
@@ -470,6 +489,17 @@ private:
          if(expected_ticket>0 && candidate!=expected_ticket && comment_match)
            {
             reason="PENDING_HISTORY_ORDER_TICKET_COLLISION_FOR_DURABLE_INTENT";
+            return false;
+           }
+         // Ticket-less recovery relies on the broker preserving ORDER_COMMENT.
+         // A same symbol/magic order placed at or after this intent's creation
+         // whose comment differs (altered, truncated or absent) makes ownership
+         // ambiguous: fail closed instead of silently skipping it. HALT and the
+         // reservation are retained by the caller either way.
+         if(expected_ticket==0 && !comment_match &&
+            (datetime)HistoryOrderGetInteger(candidate,ORDER_TIME_SETUP)>=intent.created_at)
+           {
+            reason="PENDING_HISTORY_ORDER_COMMENT_MISMATCH_OWNERSHIP_AMBIGUOUS";
             return false;
            }
          bool correlated=(expected_ticket>0?candidate==expected_ticket:comment_match);
@@ -661,6 +691,129 @@ private:
 public:
    CSTR1PendingStopLimitAdapter(void) {}
 
+   // Durable, idempotent reservation-release protocol
+   // (rebuild/E1_STOP_LIMIT_LIFECYCLE/RESERVATION_RELEASE_PROTOCOL.md).
+   // PRECONDITION: the caller has already verified the terminal broker
+   // evidence for `kind`. This function sends no broker request.
+   //   step 1  terminal evidence verified (caller)
+   //   step 2  read the ledger commit state of this release
+   //   step 3  append the governor release (the single commit point), unless
+   //           step 2 shows it is already committed by exactly this kind
+   //   step 4  append the terminal journal record
+   // A crash or write failure between 3 and 4 leaves a COMMITTED release with
+   // a non-terminal journal row; the next pass performs step 4 only. A
+   // reservation is therefore never released twice and a journal row never
+   // claims a release the ledger does not hold. Any conflict, unreadable
+   // ledger, failed release or failed completion latches HALT (never cleared
+   // here) and leaves the journal row non-terminal for the next pass.
+   bool CommitReleaseThenJournal(const string intent_id,const int kind,
+                                 const STR1_TradeIntent &intent,
+                                 const STR1_RiskDecision &decision,
+                                 const ulong order_ticket,const double filled_volume,
+                                 const ulong position_identifier,
+                                 const ulong position_ticket,
+                                 const ENUM_STR1_PENDING_STATE terminal_state,
+                                 CSTR1AccountRiskGovernor &governor,
+                                 CSTR1PendingOrderJournal &journal,
+                                 string &outcome,string &reason)
+     {
+      reason="";
+      outcome="";
+      string state_reason="";
+      int commit=governor.ReleaseCommitState(intent_id,kind,position_identifier,state_reason);
+      if(commit==STR1_RELEASE_CONFLICT)
+        {
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "RELEASE_COMMIT_STATE_CONFLICT_OR_UNREADABLE",governor);
+         outcome="RELEASE_CONFLICT_HALTED_RECORD_RETAINED";
+         reason=state_reason;
+         return false;
+        }
+      bool prior_commit=(commit==STR1_RELEASE_COMMITTED);
+      // Duplicate request after full completion: no write of any kind.
+      STR1_PendingOrderRecord existing;
+      bool found=false;
+      string get_reason="";
+      if(!journal.Get(intent_id,existing,found,get_reason) || !found)
+        {
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "RELEASE_PROTOCOL_JOURNAL_UNREADABLE",governor);
+         outcome="JOURNAL_UNREADABLE_HALTED_NO_RELEASE_ATTEMPTED";
+         reason=(get_reason!=""?get_reason:"PENDING_JOURNAL_INTENT_NOT_FOUND");
+         return false;
+        }
+      if(prior_commit && existing.state==terminal_state)
+        {
+         outcome="ALREADY_COMPLETE_NO_ACTION";
+         return true;
+        }
+      if(!prior_commit)
+        {
+         bool released=false;
+         string release_reason="";
+         if(kind==STR1_RELEASE_KIND_PRE_SEND)
+            released=governor.ReleasePreSend(intent_id,release_reason);
+         else if(kind==STR1_RELEASE_KIND_PENDING_NO_FILL)
+            released=governor.ReleasePendingNoFill(intent,decision,order_ticket,release_reason);
+         else if(kind==STR1_RELEASE_KIND_FLAT_POSITION)
+            released=governor.ReleaseAfterFlatHistory(intent_id,position_identifier,release_reason);
+         else
+            release_reason="RELEASE_KIND_NOT_RELEASABLE_DURING_RECOVERY";
+         if(!released)
+           {
+            // A failed or short append may still have reached the file. Only an
+            // exact committed release is accepted; anything else fails closed.
+            string recheck_reason="";
+            if(governor.ReleaseCommitState(intent_id,kind,position_identifier,
+                                           recheck_reason)!=STR1_RELEASE_COMMITTED)
+              {
+               LatchUnknownAndHalt(intent_id,position_identifier,
+                                   "RESERVATION_RELEASE_NOT_COMMITTED",governor);
+               outcome="RELEASE_NOT_COMMITTED_HALTED_RESERVATION_RETAINED";
+               reason=release_reason;
+               return false;
+              }
+           }
+        }
+      string journal_reason="";
+      if(!journal.Update(intent_id,terminal_state,order_ticket,filled_volume,
+                         position_identifier,position_ticket,journal_reason))
+        {
+         LatchUnknownAndHalt(intent_id,position_identifier,
+                             "RELEASE_COMMITTED_JOURNAL_COMPLETION_PENDING",governor);
+         outcome="RELEASE_COMMITTED_JOURNAL_COMPLETION_PENDING_HALTED";
+         reason=journal_reason;
+         return false;
+        }
+      outcome=(prior_commit?"COMPLETED_PRIOR_COMMITTED_RELEASE":"RELEASED_AND_RECORDED");
+      return true;
+     }
+
+   // PREPARED recovery: PREPARED proves the only OrderSend was not reached.
+   bool RecoverPreparedWithoutSend(const string intent_id,
+                                   CSTR1AccountRiskGovernor &governor,
+                                   CSTR1PendingOrderJournal &journal,
+                                   STR1_ExecutionReport &report,string &reason)
+     {
+      STR1_TradeIntent no_intent;
+      ZeroMemory(no_intent);
+      STR1_RiskDecision no_decision;
+      STR1_ClearRiskDecision(no_decision);
+      string outcome="";
+      if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_PRE_SEND,
+                                   no_intent,no_decision,0,0.0,0,0,
+                                   STR1_PENDING_ABORTED,governor,journal,
+                                   outcome,reason))
+        {
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="PREPARED_RECOVERY_"+outcome;
+         return false;
+        }
+      report.state=STR1_EXEC_REJECTED;
+      report.reconciliation_note="CRASH_RECOVERY_ABORTED_PREPARED_REQUEST_BEFORE_SEND_"+outcome;
+      return true;
+     }
+
    bool SubmitPendingStopLimitOnce(const STR1_TradeIntent &intent,
                                    const STR1_RiskPolicy &policy,
                                    const STR1_RiskDecision &decision,
@@ -709,28 +862,16 @@ public:
       if(!BuildPendingRequest(intent,policy,decision,request,
                               request_quote_time_msc,reason))
         {
-         // Release the E2 reservation before making the journal terminal.
-         // If release fails, keep PREPARED visible to recovery and latch HALT;
-         // never hide an unresolved reservation behind an ABORTED journal row.
-         bool released=governor.ReleasePreSend(intent.intent_id,journal_reason);
-         if(!released)
+         // Durable release protocol: ledger commit first, then the terminal
+         // journal row. A failure between them is completed by recovery.
+         string outcome="";
+         if(!CommitReleaseThenJournal(intent.intent_id,STR1_RELEASE_KIND_PRE_SEND,
+                                      intent,decision,0,0.0,0,0,STR1_PENDING_ABORTED,
+                                      governor,journal,outcome,journal_reason))
            {
-            LatchUnknownAndHalt(intent.intent_id,0,
-                                "PENDING_PREFLIGHT_RELEASE_FAILED",governor);
             report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="PREFLIGHT_FAILED_RESERVATION_NOT_RELEASED_KEEP_PREPARED_RECORD";
-            reason="PENDING_PREFLIGHT_RESERVATION_RELEASE_FAILED "+journal_reason;
-            return false;
-           }
-         bool journal_aborted=journal.Update(intent.intent_id,STR1_PENDING_ABORTED,
-                                             0,0.0,0,0,journal_reason);
-         if(!journal_aborted)
-           {
-            LatchUnknownAndHalt(intent.intent_id,0,
-                                "PENDING_PREFLIGHT_ABORT_JOURNAL_WRITE_FAILED",governor);
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="RESERVATION_RELEASED_BUT_PREPARED_JOURNAL_REQUIRES_OPERATOR_RECONCILIATION";
-            reason="PENDING_PREFLIGHT_ABORT_JOURNAL_WRITE_FAILED "+journal_reason;
+            report.reconciliation_note="PREFLIGHT_FAILED_"+outcome;
+            reason="PENDING_PREFLIGHT_RELEASE_PROTOCOL_INCOMPLETE "+journal_reason;
             return false;
            }
          report.state=STR1_EXEC_REJECTED;
@@ -750,27 +891,16 @@ public:
         {
          reason="PENDING_ORDERCHECK_FAILED retcode="+(string)check.retcode+
                 " comment="+check.comment;
-         // OrderCheck is non-submitting. Release the reservation first; only
-         // then mark the journal terminal. A failed release remains visible.
-         bool released=governor.ReleasePreSend(intent.intent_id,journal_reason);
-         if(!released)
+         // OrderCheck is non-submitting. Durable release protocol: ledger commit
+         // first, then the terminal journal row; recovery completes any gap.
+         string outcome="";
+         if(!CommitReleaseThenJournal(intent.intent_id,STR1_RELEASE_KIND_PRE_SEND,
+                                      intent,decision,0,0.0,0,0,STR1_PENDING_ABORTED,
+                                      governor,journal,outcome,journal_reason))
            {
-            LatchUnknownAndHalt(intent.intent_id,0,
-                                "PENDING_ORDERCHECK_RELEASE_FAILED",governor);
             report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="ORDERCHECK_FAILED_RESERVATION_NOT_RELEASED_KEEP_PREPARED_RECORD";
-            reason+="; PENDING_RESERVATION_RELEASE_FAILED "+journal_reason;
-            return false;
-           }
-         bool aborted=journal.Update(intent.intent_id,STR1_PENDING_ABORTED,
-                                     0,0.0,0,0,journal_reason);
-         if(!aborted)
-           {
-            LatchUnknownAndHalt(intent.intent_id,0,
-                                "PENDING_ORDERCHECK_ABORT_JOURNAL_WRITE_FAILED",governor);
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="ORDERCHECK_RESERVATION_RELEASED_BUT_JOURNAL_REQUIRES_OPERATOR_RECONCILIATION";
-            reason+="; PENDING_ABORT_JOURNAL_WRITE_FAILED "+journal_reason;
+            report.reconciliation_note="ORDERCHECK_FAILED_"+outcome;
+            reason+="; PENDING_RELEASE_PROTOCOL_INCOMPLETE "+journal_reason;
             return false;
            }
          report.state=STR1_EXEC_REJECTED;
@@ -1058,30 +1188,11 @@ public:
 
       if(record.state==STR1_PENDING_PREPARED)
         {
-         // PREPARED is durable but MarkSubmitted has not happened. The only
-         // legal recovery is a no-send abort and pre-send reservation release.
-         // PREPARED is written before OrderCheck/MarkSubmitted/SENDING. It
-         // proves this process did not reach the only OrderSend call. Keep the
-         // row non-terminal if reservation release fails so recovery can see it.
-         bool released=governor.ReleasePreSend(intent_id,reason);
-         if(!released)
-           {
-            LatchUnknownAndHalt(intent_id,0,"PENDING_PREPARED_RECOVERY_RELEASE_FAILED",governor);
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="PREPARED_RECORD_RETAINED_RESERVATION_RELEASE_FAILED_OPERATOR_RECONCILIATION";
-            return false;
-           }
-         bool aborted=journal.Update(intent_id,STR1_PENDING_ABORTED,0,0.0,0,0,journal_reason);
-         if(!aborted)
-           {
-            LatchUnknownAndHalt(intent_id,0,"PENDING_PREPARED_RECOVERY_ABORT_JOURNAL_FAILED",governor);
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            report.reconciliation_note="PREPARED_RECORD_RETAINED_AFTER_RELEASE_JOURNAL_RECONCILIATION_REQUIRED";
-            return false;
-           }
-         report.state=STR1_EXEC_REJECTED;
-         report.reconciliation_note="CRASH_RECOVERY_ABORTED_PREPARED_REQUEST_BEFORE_SEND";
-         return true;
+         // PREPARED is written before OrderCheck/MarkSubmitted/SENDING and
+         // proves this process did not reach the only OrderSend call. The only
+         // legal recovery is a no-send abort through the durable release
+         // protocol, which also completes a release committed before a crash.
+         return RecoverPreparedWithoutSend(intent_id,governor,journal,report,reason);
         }
 
       if(record.state==STR1_PENDING_PROTECTED)
@@ -1127,20 +1238,15 @@ public:
                report.state=STR1_EXEC_UNKNOWN;
                return false;
               }
-            if(!governor.ReleaseAfterFlatHistory(intent_id,record.position_identifier,reason))
+            string outcome="";
+            if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_FLAT_POSITION,
+                                         intent,decision,record.order_ticket,
+                                         record.filled_volume,record.position_identifier,
+                                         record.position_ticket,STR1_PENDING_CLOSED_CONFIRMED,
+                                         governor,journal,outcome,reason))
               {
-               LatchUnknownAndHalt(intent_id,record.position_identifier,
-                                   "PROTECTED_POSITION_MISSING_WITHOUT_RECONCILED_CLOSE",governor);
                report.state=STR1_EXEC_UNKNOWN;
-               return false;
-              }
-            if(!journal.Update(intent_id,STR1_PENDING_CLOSED_CONFIRMED,
-                               record.order_ticket,record.filled_volume,
-                               record.position_identifier,record.position_ticket,
-                               journal_reason))
-              {
-               report.state=STR1_EXEC_MANUAL_INTERVENTION;
-               reason=journal_reason;
+               report.reconciliation_note="PROTECTED_FLAT_"+outcome;
                return false;
               }
             report.state=STR1_EXEC_FLAT_RECONCILED;
@@ -1154,6 +1260,30 @@ public:
 
       if(record.state==STR1_PENDING_SENDING)
         {
+         // A definitive rejection is released at send time only. If that ledger
+         // release committed but the REJECTED_NO_FILL journal write did not,
+         // complete the journal (never release again) provided no matching
+         // order or position exists. Otherwise fall through to UNKNOWN.
+         string reject_state_reason="";
+         if(governor.ReleaseCommitState(intent_id,STR1_RELEASE_KIND_DEFINITIVE_REJECT,0,
+                                        reject_state_reason)==STR1_RELEASE_COMMITTED &&
+            !MatchingOrderOrPositionExists(intent.symbol,intent.magic_number))
+           {
+            string outcome="";
+            if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_DEFINITIVE_REJECT,
+                                         intent,decision,0,0.0,0,0,
+                                         STR1_PENDING_REJECTED_NO_FILL,
+                                         governor,journal,outcome,reason))
+              {
+               report.state=STR1_EXEC_MANUAL_INTERVENTION;
+               report.reconciliation_note="DEFINITIVE_REJECTION_"+outcome;
+               return false;
+              }
+            report.state=STR1_EXEC_REJECTED;
+            report.reconciliation_note="DEFINITIVE_REJECTION_RELEASE_COMPLETED_AFTER_RESTART";
+            return true;
+           }
+
          // SENDING is durable immediately before the only OrderSend call. After
          // a restart the broker outcome is unknown by definition: latch HALT,
          // move the journal to UNKNOWN_HALTED (from which evidence-based
@@ -1337,21 +1467,16 @@ public:
             report.state=STR1_EXEC_UNKNOWN;
             return false;
            }
-         if(!governor.ReleasePendingNoFill(intent,decision,order_ticket,reason))
-           {
-            LatchUnknownAndHalt(intent_id,0,
-                                "PENDING_TERMINAL_NO_FILL_RISK_RELEASE_FAILED",governor);
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            return false;
-           }
          ENUM_STR1_PENDING_STATE terminal_no_fill=
             (history_state==ORDER_STATE_REJECTED?
              STR1_PENDING_REJECTED_NO_FILL:STR1_PENDING_CANCELLED_NO_FILL);
-         if(!journal.Update(intent_id,terminal_no_fill,order_ticket,
-                            0.0,0,0,journal_reason))
+         string outcome="";
+         if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_PENDING_NO_FILL,
+                                      intent,decision,order_ticket,0.0,0,0,
+                                      terminal_no_fill,governor,journal,outcome,reason))
            {
             report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            reason=journal_reason;
+            report.reconciliation_note="TERMINAL_NO_FILL_"+outcome;
             return false;
            }
          report.state=STR1_EXEC_REJECTED;
@@ -1442,8 +1567,7 @@ public:
         {
          string mark_reason="";
          governor.MarkUnknown(intent_id,mark_reason,position_identifier);
-         if(!HistorySelect(record.intent_created_at-60,TimeTradeServer()+60) ||
-            !governor.ReleaseAfterFlatHistory(intent_id,position_identifier,reason))
+         if(!HistorySelect(record.intent_created_at-60,TimeTradeServer()+60))
            {
             LatchUnknownAndHalt(intent_id,position_identifier,
                                 "PENDING_POSITION_NOT_VISIBLE_OR_FLAT_HISTORY_UNCONFIRMED",
@@ -1451,12 +1575,14 @@ public:
             report.state=STR1_EXEC_UNKNOWN;
             return false;
            }
-         if(!journal.Update(intent_id,STR1_PENDING_CLOSED_CONFIRMED,
-                            order_ticket,filled_volume,position_identifier,0,
-                            journal_reason))
+         string outcome="";
+         if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_FLAT_POSITION,
+                                      intent,decision,order_ticket,filled_volume,
+                                      position_identifier,0,STR1_PENDING_CLOSED_CONFIRMED,
+                                      governor,journal,outcome,reason))
            {
-            reason=journal_reason;
-            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            report.state=STR1_EXEC_UNKNOWN;
+            report.reconciliation_note="POSITION_FLAT_"+outcome;
             return false;
            }
          report.state=STR1_EXEC_FLAT_RECONCILED;

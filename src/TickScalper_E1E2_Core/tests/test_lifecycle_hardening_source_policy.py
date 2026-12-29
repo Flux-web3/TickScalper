@@ -81,8 +81,9 @@ class ProtectedCloseRelease(unittest.TestCase):
         self.assertIn("AccountBoundToPolicy(policy", block)
         self.assertLess(block.index("PositionSelectByTicket(record.position_ticket)"),
                         block.index("ValidateVisiblePosition("))
-        self.assertIn("governor.ReleaseAfterFlatHistory(", block)
-        self.assertLess(block.index("ReleaseAfterFlatHistory("), block.index("STR1_PENDING_CLOSED_CONFIRMED"))
+        # Release now goes through the durable protocol (ledger commit, then journal).
+        self.assertIn("CommitReleaseThenJournal(", block)
+        self.assertLess(block.index("STR1_RELEASE_KIND_FLAT_POSITION"), block.index("STR1_PENDING_CLOSED_CONFIRMED"))
 
 
 class CancellationIdentity(unittest.TestCase):

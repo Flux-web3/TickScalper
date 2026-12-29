@@ -89,4 +89,4 @@ Only after that dedicated harness passes should any strategy integration be cons
 
 ## 2026-12-29 lifecycle audit and hardening
 
-See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes.
+See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes. `RESERVATION_RELEASE_PROTOCOL.md` documents the crash-consistent reservation-release protocol, its fault-injection results and the order-ownership findings.

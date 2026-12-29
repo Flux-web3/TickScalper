@@ -17,6 +17,7 @@ mkdir -p "$ROOT/Include/STR1/Execution" "$ROOT/Scripts/TickScalper" "$ROOT/Exper
 cp "$SRC"/Include/STR1/Execution/*.mqh "$ROOT/Include/STR1/Execution/"
 cp "$SRC/Scripts/STR1_StopLimitLifecycle_CompileProbe.mq5" "$ROOT/Scripts/TickScalper/"
 cp "$SRC/Experts/TickScalper_E1_StopLimit_DemoHarness.mq5" "$ROOT/Experts/TickScalper/"
+cp "$SRC/Scripts/STR1_ReleaseProtocol_FaultInjectionTests.mq5" "$ROOT/Scripts/TickScalper/"
 compile() { # $1 = path relative to MQL5 root (backslashes)
   local rel="$1" base="${1%.mq5}"; base="${base//\\//}"
   local name; name="$(basename "$base")"; local unixlog="$ROOT/$base.log"
@@ -33,5 +34,6 @@ compile() { # $1 = path relative to MQL5 root (backslashes)
 }
 compile 'Scripts\TickScalper\STR1_StopLimitLifecycle_CompileProbe.mq5'
 compile 'Experts\TickScalper\TickScalper_E1_StopLimit_DemoHarness.mq5'
+compile 'Scripts\TickScalper\STR1_ReleaseProtocol_FaultInjectionTests.mq5'
 ( cd "$SRC/Include/STR1/Execution" && sha256sum *.mqh ) >> "$OUT/source_sha256.txt"
 echo "source_commit=$(git -C "$REPO" rev-parse HEAD) dirty_files=$(git -C "$REPO" status --porcelain | grep -v __pycache__ | wc -l)" | tee "$OUT/provenance.txt"

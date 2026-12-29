@@ -100,6 +100,13 @@ private:
       // No FILE_SHARE flags: this is an exclusive OS-backed lock in FILE_COMMON.
       // It serializes MQL programs and MT5 terminals on this host that use this ledger.
       // Acquisition is bounded and local (never a broker retry).
+#ifdef STR1_FAULT_INJECTION
+      if(STR1_FaultTake(g_str1_faults.ledger_lock_fail))
+        {
+         reason="ACCOUNT_RISK_LOCK_BUSY_OR_UNAVAILABLE fault_injected";
+         return false;
+        }
+#endif
       for(int attempt=0;attempt<STR1_FILE_LOCK_ATTEMPTS;attempt++)
         {
          ResetLastError();
@@ -147,6 +154,8 @@ private:
       destination.created_at=source.created_at;
       destination.updated_at=source.updated_at;
       destination.position_identifier=source.position_identifier;
+      destination.release_event=source.release_event;
+      destination.release_prior_state=source.release_prior_state;
      }
 
    int FindReservation(STR1_Reservation &rows[],const string intent_id)
@@ -216,6 +225,8 @@ private:
          row.created_at=(datetime)StringToInteger(fields[12]);
          row.updated_at=row.created_at;
          row.position_identifier=(ulong)StringToInteger(fields[13]);
+         row.release_event="";
+         row.release_prior_state=-1;
          if(row.magic_number==0 ||
             fields[5]!=(string)row.magic_number ||
             !MathIsValidNumber(row.risk_currency) || row.risk_currency<=0.0 ||
@@ -342,6 +353,8 @@ private:
             reason="LEDGER_INVALID_RELEASE_TRANSITION_OR_POSITION_ID";
             return false;
            }
+         rows[index].release_event="RELEASE";
+         rows[index].release_prior_state=(int)prior_state;
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
       else if(action=="RELEASE_PENDING")
@@ -356,6 +369,8 @@ private:
             reason="LEDGER_PENDING_RELEASE_REQUIRES_SUBMITTED_OR_UNKNOWN_WITHOUT_POSITION";
             return false;
            }
+         rows[index].release_event="RELEASE_PENDING";
+         rows[index].release_prior_state=(int)prior_state;
          rows[index].state=STR1_RESERVATION_RELEASED;
         }
       else
@@ -431,19 +446,43 @@ private:
                   DoubleToString(row.margin_currency,8)+"|"+
                   DoubleToString(row.approved_volume,8)+"|"+row.risk_policy_id+"|"+
                   row.risk_policy_fingerprint+"|"+row.intent_fingerprint+"|"+
-                  (string)TimeTradeServer()+"|"+(string)position_id;
+                  // Integer epoch seconds: replay requires exactly this form.
+                  // A bare (string)datetime cast renders "YYYY.MM.DD hh:mm:ss",
+                  // which replay rejects as corrupt (fault-injection T01/T02).
+                  StringFormat("%I64d",(long)TimeTradeServer())+"|"+(string)position_id;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
          reason="LEDGER_APPEND_SEEK_FAILED";
          return false;
         }
-      ResetLastError();
-      uint written=FileWriteString(ledger_handle,line+"\r\n");
-      if(written==0)
+#ifdef STR1_FAULT_INJECTION
+      if(STR1_FaultTake(g_str1_faults.ledger_append_fail))
         {
-         reason="LEDGER_APPEND_WRITE_FAILED error="+(string)GetLastError();
+         reason="LEDGER_APPEND_WRITE_FAILED_OR_SHORT fault_injected_fail";
          return false;
         }
+      if(STR1_FaultTake(g_str1_faults.ledger_short_write))
+        {
+         // Simulates a torn append: part of the line reaches the file.
+         FileWriteString(ledger_handle,StringSubstr(line,0,StringLen(line)/2));
+         FileFlush(ledger_handle);
+         reason="LEDGER_APPEND_WRITE_FAILED_OR_SHORT fault_injected_short";
+         return false;
+        }
+#endif
+      ResetLastError();
+      uint written=FileWriteString(ledger_handle,line+"\r\n");
+      uint expected=(uint)StringLen(line)+2;
+      // A short (torn) append is never treated as durable. The partial bytes
+      // make the next replay fail closed (corrupt ledger), never a silent
+      // release or reservation loss.
+      if(written==0 || written<expected)
+        {
+         reason="LEDGER_APPEND_WRITE_FAILED_OR_SHORT error="+(string)GetLastError();
+         return false;
+        }
+      // FileFlush returns no status in MQL5; durability beyond the OS buffer
+      // cannot be observed from MQL5 and is not assumed by the protocol.
       FileFlush(ledger_handle);
       return true;
      }
@@ -477,9 +516,9 @@ private:
         }
       ResetLastError();
       uint written=FileWriteString(ledger_handle,line+"\r\n");
-      if(written==0)
+      if(written==0 || written<(uint)StringLen(line)+2)
         {
-         error="HALT_EVENT_APPEND_WRITE_FAILED error="+(string)GetLastError();
+         error="HALT_EVENT_APPEND_WRITE_FAILED_OR_SHORT error="+(string)GetLastError();
          return false;
         }
       FileFlush(ledger_handle);
@@ -2727,6 +2766,121 @@ public:
       EndTransaction(lock_handle,ledger_handle);
       return ok;
      }
+
+   // Read-only. Reports whether the release of this intent's reservation is
+   // already durably committed in the ledger by the expected kind of event.
+   // COMMITTED: the ledger row is RELEASED by exactly that event (and, for a
+   // flat-position release, that position identifier). NOT_COMMITTED: the row
+   // still holds risk. CONFLICT: missing row, unreadable/corrupt ledger, or a
+   // release by a different event/position -> caller must fail closed.
+   int ReleaseCommitState(const string intent_id,const int kind,
+                          const ulong position_id,string &reason)
+     {
+      reason="";
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason))
+         return STR1_RELEASE_CONFLICT;
+      STR1_Reservation rows[];
+      bool loaded=LoadLedger(ledger_handle,rows,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      if(!loaded) return STR1_RELEASE_CONFLICT;
+      int index=FindReservation(rows,intent_id);
+      if(index<0)
+        {
+         reason="RELEASE_COMMIT_STATE_RESERVATION_NOT_FOUND";
+         return STR1_RELEASE_CONFLICT;
+        }
+      if(rows[index].state!=STR1_RESERVATION_RELEASED)
+         return STR1_RELEASE_NOT_COMMITTED;
+      string expected_event="";
+      bool prior_ok=false;
+      bool position_ok=false;
+      int prior=rows[index].release_prior_state;
+      if(kind==STR1_RELEASE_KIND_PRE_SEND)
+        {
+         expected_event="RELEASE";
+         prior_ok=(prior==(int)STR1_RESERVATION_RESERVED);
+         position_ok=(position_id==0 && rows[index].position_identifier==0);
+        }
+      else if(kind==STR1_RELEASE_KIND_DEFINITIVE_REJECT)
+        {
+         expected_event="RELEASE";
+         prior_ok=(prior==(int)STR1_RESERVATION_SUBMITTED);
+         position_ok=(position_id==0 && rows[index].position_identifier==0);
+        }
+      else if(kind==STR1_RELEASE_KIND_PENDING_NO_FILL)
+        {
+         expected_event="RELEASE_PENDING";
+         prior_ok=(prior==(int)STR1_RESERVATION_SUBMITTED ||
+                   prior==(int)STR1_RESERVATION_UNKNOWN);
+         position_ok=(position_id==0 && rows[index].position_identifier==0);
+        }
+      else if(kind==STR1_RELEASE_KIND_FLAT_POSITION)
+        {
+         expected_event="RELEASE";
+         prior_ok=(prior==(int)STR1_RESERVATION_VISIBLE ||
+                   prior==(int)STR1_RESERVATION_CLOSING ||
+                   prior==(int)STR1_RESERVATION_UNKNOWN);
+         position_ok=(position_id>0 && rows[index].position_identifier==position_id);
+        }
+      if(expected_event=="" || rows[index].release_event!=expected_event ||
+         !prior_ok || !position_ok)
+        {
+         reason="RELEASE_COMMIT_STATE_CONFLICTING_RELEASE_RECORD";
+         return STR1_RELEASE_CONFLICT;
+        }
+      return STR1_RELEASE_COMMITTED;
+     }
+
+#ifdef STR1_FAULT_INJECTION
+   // Test-only: bind to an explicit key without a broker account so the
+   // offline fault-injection script can drive the real ledger code.
+   bool InitForFaultTest(const string account_key,string &reason)
+     {
+      reason="";
+      m_account_key=account_key;
+      string folder="TickScalper\\FaultTest\\SharedRisk";
+      m_lock_path=folder+"\\"+m_account_key+".lock";
+      m_ledger_path=folder+"\\"+m_account_key+".events";
+      m_kill_path=folder+"\\"+m_account_key+".kill";
+      m_halt_path=folder+"\\"+m_account_key+".halt";
+      m_policy_path=folder+"\\"+m_account_key+".policy";
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      bool ok=LoadLedger(ledger_handle,rows,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      m_initialized=ok;
+      return ok;
+     }
+   string FaultTestLedgerPath(void) { return m_ledger_path; }
+   bool FaultTestHalted(void)
+     {
+      string ignored="";
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(BeginTransaction(lock_handle,ledger_handle,ignored))
+        {
+         STR1_Reservation rows[];
+         LoadLedger(ledger_handle,rows,ignored);
+         EndTransaction(lock_handle,ledger_handle);
+        }
+      return KillSwitchExists();
+     }
+   string FaultTestLockPath(void) { return m_lock_path; }
+   bool FaultTestRow(const string intent_id,STR1_Reservation &row,string &reason)
+     {
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      bool ok=LoadLedger(ledger_handle,rows,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      if(!ok) return false;
+      int index=FindReservation(rows,intent_id);
+      if(index<0) { reason="NOT_FOUND"; return false; }
+      CopyReservation(row,rows[index]);
+      return true;
+     }
+#endif
 
    bool ReleaseAfterFlatHistory(const string intent_id,const ulong position_id,string &reason)
      {

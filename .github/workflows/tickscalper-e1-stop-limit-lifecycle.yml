@@ -121,6 +121,12 @@ jobs:
           Copy-Item $harness "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5" -Force
           "HARNESS_SOURCE_PATH=$((Join-Path $expertTarget 'TickScalper_E1_StopLimit_DemoHarness.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "HARNESS_EX5_PATH=$((Join-Path $expertTarget 'TickScalper_E1_StopLimit_DemoHarness.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $fault = "src/TickScalper_E1E2_Core/MQL5/Scripts/STR1_ReleaseProtocol_FaultInjectionTests.mq5"
+          if (-not (Test-Path $fault)) { throw "Release-protocol fault-injection script missing: $fault" }
+          Copy-Item $fault (Join-Path $scriptTarget "STR1_ReleaseProtocol_FaultInjectionTests.mq5") -Force
+          Copy-Item $fault "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.mq5" -Force
+          "FAULT_SOURCE_PATH=$((Join-Path $scriptTarget 'STR1_ReleaseProtocol_FaultInjectionTests.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "FAULT_EX5_PATH=$((Join-Path $scriptTarget 'STR1_ReleaseProtocol_FaultInjectionTests.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Compile with native MetaEditor
         shell: pwsh
@@ -161,6 +167,17 @@ jobs:
           if ((Get-FileHash $sourcePath -Algorithm SHA256).Hash -ne (Get-FileHash $env:HARNESS_SOURCE_PATH -Algorithm SHA256).Hash) { throw "Packaged harness source differs from the compiled source." }
           "Runtime broker-action source gate: $brokerGate" | Add-Content "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt" -Encoding utf8
           "HARNESS_BROKER_GATE=$brokerGate" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile offline release-protocol fault-injection tests with native MetaEditor
+        shell: pwsh
+        run: |
+          # Compile-only in CI. The script is executed offline (no account, no
+          # broker request) by the owner/locally; its results are not inferred
+          # from this compile.
+          $ErrorActionPreference = "Stop"
+          $log = "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-metaeditor-compile.log"
+          & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $env:FAULT_SOURCE_PATH -Ex5 $env:FAULT_EX5_PATH -Log $log -VerdictFile "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-compile-verdict.txt"
+          Copy-Item $env:FAULT_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.ex5" -Force
 
       - name: Record deterministic test results in the build artifact
         shell: pwsh
