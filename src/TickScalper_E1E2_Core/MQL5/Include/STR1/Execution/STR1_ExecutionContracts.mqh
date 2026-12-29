@@ -248,6 +248,11 @@ string STR1_RiskReasonText(const ENUM_STR1_RISK_REASON reason)
    return "UNKNOWN_RISK_REASON";
   }
 
+// Bounded exclusive-lock acquisition for FILE_COMMON journals/ledgers:
+// at most 5 attempts, 20 ms apart (worst case ~80 ms of local waiting).
+#define STR1_FILE_LOCK_ATTEMPTS 5
+#define STR1_FILE_LOCK_RETRY_MS 20
+
 bool STR1_IsSafeToken(const string value,const int min_length=1,const int max_length=48)
   {
    int n=StringLen(value);

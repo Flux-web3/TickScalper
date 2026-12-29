@@ -95,7 +95,7 @@ Only after the exact account and policy inputs are available:
 
 1. Use one isolated Tickmill DEMO terminal. Confirm it displays Tickmill Ltd / Tickmill-Demo / USD / DEMO / Retail Hedging. Keep the original production terminal and the v1.1.5 XAUUSD HALT untouched.
 2. Confirm the demo account has zero positions and zero active orders. If not, do not proceed.
-3. Attach the harness to one chart only. Do not attach parallel EURUSD and XAUUSD harnesses; the journal and reconciler are account-scoped.
+3. Attach the harness to one chart only (a second instance on the same account refuses INIT). Do not attach parallel EURUSD and XAUUSD harnesses; the journal and reconciler are account-scoped.
 4. Enter the exact login, fresh instance ID, dedicated magic, current quote-derived order prices and all previously bound policy fields.
 5. Set `InpAction=OBSERVE_ONLY` first to inspect startup/account/journal output. This still initialises the account-scoped journal and governor; MT5 may create empty `.lock` or `.events` placeholders if they do not yet exist.
 6. To make the one DEMO request, change inputs deliberately to:
@@ -108,7 +108,7 @@ Only after the exact account and policy inputs are available:
 
 The EA dispatches the submit once on initialisation; there is no OnTick strategy loop. The existing E2 governor reserves risk, the adapter performs OrderCheck, and only then can the single pending Stop-Limit OrderSend occur. The existing market adapter is not used. Acknowledgement is not proof of activation or fill.
 
-Periodic reconciliation is mandatory for submit and runs every 2–5 seconds. The core reconciler can issue the single safety cancellation for an unfilled remainder after a partial fill. This is a deliberate risk-control behaviour. Do not run multiple harness instances against the same account journal.
+Periodic reconciliation is mandatory for submit and runs every 2–5 seconds. **From harness 1.002 reconciliation never sends a broker request.** After a partial fill it keeps the full reservation, latches HALT and prints that the remainder needs the armed one-shot `CANCEL_ONE_PENDING` action (or it expires at the broker after 300 s). A second harness on the same account now refuses to initialise (exclusive instance lock).
 
 ## 5. Cancellation and recovery
 
@@ -152,6 +152,13 @@ The first controlled test should be one small DEMO pending order only. Run BUY/S
 - Native compilation and source-policy tests do not establish broker-side execution acceptance.
 
 ## 8. Verified build evidence
+
+### Harness 1.002 (2026-12-29 hardening) — local evidence only
+- Local (not CI): deterministic suite of 217 tests passed, covering the original 161 plus 39 lifecycle model and 17 hardening source-policy tests.
+- Native MetaEditor 5.0.0.6410 (Wine, local): both the lifecycle probe and the harness report **0 errors / 0 warnings**. Exit code 1 for each; that is MetaEditor's success code (see `../E1_STOP_LIMIT_LIFECYCLE/LIFECYCLE_AUDIT_2026-12-29.md`). The hashes for the final commit are in the PR description.
+- The GitHub Actions evidence for 1.002 does not exist yet; it runs only after the branch is pushed with the owner's approval.
+
+### Harness 1.001 (PR #32) — CI evidence
 
 The final MQL5 source revision was compiled in workflow run [#56](https://github.com/Flux-web3/TickScalper/actions/runs/49953091582) on 2026-12-17. Final PR head: `79782ec1e7527c5b083e871049c59fcd62895c3b`.
 

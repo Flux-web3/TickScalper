@@ -49,9 +49,9 @@ The adapter exposes explicit methods but is not wired to a strategy or host EA i
 2. **Preflight:** validate permissions and broker metadata, rebuild price/risk/margin checks, then call OrderCheck.
 3. **Submit once:** persist the E2 reservation as submitted and journal state as sending before the only OrderSend call.
 4. **Acknowledgement:** a returned order ticket is saved as acknowledged. It is not counted as a fill.
-5. **Reconcile:** correlate active/history orders by durable ticket and exact intent identity; correlate deals by DEAL_ORDER; verify position ID, volume, entry price and server SL/TP.
+5. **Reconcile (no broker requests):** a restart in `SENDING` is treated as an unknown send outcome (HALT, `UNKNOWN_HALTED`, never resent); correlate active/history orders by durable ticket and exact intent identity; correlate deals by DEAL_ORDER; verify position ID, volume, entry price and server SL/TP.
 6. **Activation:** the Stop-Limit ticket may change from Stop-Limit to the corresponding Limit type when triggered. The adapter checks the same durable ticket and protected limit. It does not mistake activation for a deal.
-7. **Partial fill:** preserve the full risk reservation, latch the account HALT and issue at most one remainder-cancel request. A cancel acknowledgement is not proof that the remainder disappeared. Terminal broker history and live position evidence are required.
+7. **Partial fill:** preserve the full risk reservation and latch the account HALT. Reconciliation never sends a broker request (2026-12-29, D1); at most one remainder-cancel request is sent, and only through the operator-armed one-shot cancel path. A cancel acknowledgement is not proof that the remainder disappeared. Terminal broker history and live position evidence are required.
 8. **No-fill release:** release the E2 reservation only after exact terminal history (cancelled, expired or rejected), no matching active order, no deals attached to the order and no matching live position.
 9. **Position protection:** a filled position is not accepted until its identity, filled quantity, protected entry-price boundary, server SL/TP and account-risk limits are reconciled.
 10. **Close:** release the risk reservation only after exit history reconciles to the stable position identifier and the live position is absent.
@@ -86,3 +86,7 @@ After those gates are green, the next engineering step is a separate, explicitly
 - kill-switch persistence and operator-only clear.
 
 Only after that dedicated harness passes should any strategy integration be considered. A source test, model test, native compile, or successful OrderCheck cannot substitute for broker-side lifecycle evidence.
+
+## 2026-12-29 lifecycle audit and hardening
+
+See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes.

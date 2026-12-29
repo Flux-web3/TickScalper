@@ -254,6 +254,24 @@ private:
       return true;
      }
 
+   bool AccountBoundToPolicy(const STR1_RiskPolicy &policy,string &reason)
+     {
+      reason="";
+      if(MQLInfoInteger(MQL_TESTER) ||
+         policy.expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO ||
+         AccountInfoInteger(ACCOUNT_TRADE_MODE)!=ACCOUNT_TRADE_MODE_DEMO ||
+         policy.expected_account_login<=0 ||
+         AccountInfoInteger(ACCOUNT_LOGIN)!=policy.expected_account_login ||
+         AccountInfoString(ACCOUNT_COMPANY)!=policy.expected_company ||
+         AccountInfoString(ACCOUNT_SERVER)!=policy.expected_server ||
+         AccountInfoString(ACCOUNT_CURRENCY)!=policy.expected_account_currency)
+        {
+         reason="PENDING_ACCOUNT_IDENTITY_DOES_NOT_MATCH_POLICY";
+         return false;
+        }
+      return true;
+     }
+
    void LatchUnknownAndHalt(const string intent_id,
                             const ulong position_identifier,
                             const string reason_code,
@@ -852,6 +870,7 @@ public:
      }
 
    bool CancelPendingOrderOnce(const string intent_id,
+                               const STR1_RiskPolicy &policy,
                                CSTR1AccountRiskGovernor &governor,
                                CSTR1PendingOrderJournal &journal,
                                STR1_ExecutionReport &report,string &reason)
@@ -881,6 +900,30 @@ public:
         {
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          report.reconciliation_note="CANCEL_NOT_SENT_TRADE_PERMISSION_BLOCKED";
+         return false;
+        }
+      if(!AccountBoundToPolicy(policy,reason) ||
+         record.risk_policy_id!=policy.policy_id)
+        {
+         if(reason=="") reason="PENDING_CANCEL_RISK_POLICY_ID_MISMATCH";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="CANCEL_NOT_SENT_ACCOUNT_OR_POLICY_IDENTITY_MISMATCH";
+         return false;
+        }
+      STR1_TradeIntent cancel_intent;
+      STR1_RiskDecision cancel_decision;
+      RestoreIntentAndDecision(record,cancel_intent,cancel_decision);
+      ENUM_ORDER_TYPE cancel_order_type;
+      double cancel_order_volume=0.0;
+      string identity_reason="";
+      if(!ActiveOrderMatches(record.order_ticket,cancel_intent,cancel_decision,
+                             cancel_order_type,cancel_order_volume,identity_reason))
+        {
+         // Nothing is sent and the durable record is unchanged; targeted
+         // reconciliation decides whether the order is terminal.
+         reason="PENDING_CANCEL_TARGET_NOT_PROVEN_ACTIVE_AND_OWNED "+identity_reason;
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="CANCEL_NOT_SENT_TARGET_IDENTITY_UNPROVEN";
          return false;
         }
 
@@ -1043,20 +1086,40 @@ public:
 
       if(record.state==STR1_PENDING_PROTECTED)
         {
-         ulong live_ticket=0;
-         string validate_reason="";
-         if(!governor.ValidateVisiblePosition(intent_id,policy,intent.symbol,
-                                               intent.magic_number,
-                                               record.position_ticket,validate_reason))
+         // A protected position normally disappears through its server-side
+         // SL/TP. Ownership revalidation needs a live position, so absence is
+         // checked first and routed to verified flat-history release; it must
+         // not latch a permanent HALT that makes the release path unreachable.
+         string identity_reason="";
+         if(!AccountBoundToPolicy(policy,identity_reason))
            {
-            LatchUnknownAndHalt(intent_id,record.position_identifier,
-                                "PROTECTED_POSITION_OWNERSHIP_REVALIDATION_FAILED",governor);
+            reason=identity_reason;
             report.state=STR1_EXEC_MANUAL_INTERVENTION;
-            reason=validate_reason;
             return false;
            }
-         live_ticket=record.position_ticket;
-         if(!PositionSelectByTicket(live_ticket))
+         if(record.position_ticket==0 || record.position_identifier==0)
+           {
+            reason="PROTECTED_RECORD_WITHOUT_POSITION_IDENTITY";
+            LatchUnknownAndHalt(intent_id,record.position_identifier,
+                                "PROTECTED_RECORD_WITHOUT_POSITION_IDENTITY",governor);
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            return false;
+           }
+         if(PositionSelectByTicket(record.position_ticket))
+           {
+            string validate_reason="";
+            if(!governor.ValidateVisiblePosition(intent_id,policy,intent.symbol,
+                                                  intent.magic_number,
+                                                  record.position_ticket,validate_reason))
+              {
+               LatchUnknownAndHalt(intent_id,record.position_identifier,
+                                   "PROTECTED_POSITION_OWNERSHIP_REVALIDATION_FAILED",governor);
+               report.state=STR1_EXEC_MANUAL_INTERVENTION;
+               reason=validate_reason;
+               return false;
+              }
+           }
+         else
            {
             if(!HistorySelect(record.intent_created_at-60,TimeTradeServer()+60))
               {
@@ -1087,6 +1150,23 @@ public:
          report.state=STR1_EXEC_POSITION_VISIBLE;
          report.reconciliation_note="POSITION_REMAINS_VISIBLE_WITH_DURABLE_RISK_RESERVATION";
          return true;
+        }
+
+      if(record.state==STR1_PENDING_SENDING)
+        {
+         // SENDING is durable immediately before the only OrderSend call. After
+         // a restart the broker outcome is unknown by definition: latch HALT,
+         // move the journal to UNKNOWN_HALTED (from which evidence-based
+         // transitions are legal) and reconcile from broker evidence. Never
+         // resend.
+         LatchUnknownAndHalt(intent_id,0,"PENDING_RESTART_WHILE_SENDING_OUTCOME_UNKNOWN",governor);
+         if(!journal.Update(intent_id,STR1_PENDING_UNKNOWN_HALTED,0,0.0,0,0,journal_reason))
+           {
+            reason="PENDING_SENDING_RECOVERY_JOURNAL_WRITE_FAILED "+journal_reason;
+            report.state=STR1_EXEC_UNKNOWN;
+            return false;
+           }
+         record.state=STR1_PENDING_UNKNOWN_HALTED;
         }
 
       datetime now=TimeTradeServer();
@@ -1189,19 +1269,15 @@ public:
                   return false;
                  }
               }
-            if(record.state==STR1_PENDING_PARTIAL_FILL)
-              {
-               STR1_ExecutionReport cancel_report;
-               string cancel_reason="";
-               CancelPendingOrderOnce(intent_id,governor,journal,
-                                      cancel_report,cancel_reason);
-               report.state=STR1_EXEC_PARTIAL;
-               report.reconciliation_note="PARTIAL_FILL_REMAINDER_CANCEL_REQUESTED_KEEP_FULL_RISK_RESERVATION "+
-                                          cancel_reason;
-               return false;
-              }
+            // Reconciliation is observation plus local durable bookkeeping only.
+            // It never sends a broker request: the remainder cancellation is an
+            // operator-approved, one-shot action (CancelPendingOrderOnce).
             report.state=STR1_EXEC_PARTIAL;
-            report.reconciliation_note="PARTIAL_FILL_CANCELLATION_ALREADY_REQUESTED_AWAIT_TERMINAL_ORDER_STATE";
+            report.reconciliation_note=
+               ((record.state==STR1_PENDING_CANCEL_REQUESTED ||
+                 record.state==STR1_PENDING_CANCEL_ACKNOWLEDGED)?
+                "PARTIAL_FILL_CANCELLATION_ALREADY_REQUESTED_AWAIT_TERMINAL_ORDER_STATE":
+                "PARTIAL_FILL_REMAINDER_ACTIVE_OPERATOR_CANCEL_REQUIRED_KEEP_FULL_RISK_RESERVATION");
             return false;
            }
          if(filled_volume>=decision.approved_volume-0.00000001)

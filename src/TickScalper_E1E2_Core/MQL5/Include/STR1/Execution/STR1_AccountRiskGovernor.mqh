@@ -97,10 +97,16 @@ private:
       lock_handle=INVALID_HANDLE;
       ledger_handle=INVALID_HANDLE;
 
-      ResetLastError();
       // No FILE_SHARE flags: this is an exclusive OS-backed lock in FILE_COMMON.
       // It serializes MQL programs and MT5 terminals on this host that use this ledger.
-      lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      // Acquisition is bounded and local (never a broker retry).
+      for(int attempt=0;attempt<STR1_FILE_LOCK_ATTEMPTS;attempt++)
+        {
+         ResetLastError();
+         lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(lock_handle!=INVALID_HANDLE) break;
+         if(attempt+1<STR1_FILE_LOCK_ATTEMPTS) Sleep(STR1_FILE_LOCK_RETRY_MS);
+        }
       if(lock_handle==INVALID_HANDLE)
         {
          reason="ACCOUNT_RISK_LOCK_BUSY_OR_UNAVAILABLE error="+(string)GetLastError();

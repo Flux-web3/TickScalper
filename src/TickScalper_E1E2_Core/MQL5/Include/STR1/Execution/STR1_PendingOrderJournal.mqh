@@ -93,8 +93,16 @@ private:
       reason="";
       lock_handle=INVALID_HANDLE;
       journal_handle=INVALID_HANDLE;
-      ResetLastError();
-      lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      // Bounded local lock acquisition only (never a broker retry): a few
+      // short attempts absorb momentary contention from another chart or
+      // terminal before the caller fails closed.
+      for(int attempt=0;attempt<STR1_FILE_LOCK_ATTEMPTS;attempt++)
+        {
+         ResetLastError();
+         lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(lock_handle!=INVALID_HANDLE) break;
+         if(attempt+1<STR1_FILE_LOCK_ATTEMPTS) Sleep(STR1_FILE_LOCK_RETRY_MS);
+        }
       if(lock_handle==INVALID_HANDLE)
         {
          reason="PENDING_JOURNAL_LOCK_UNAVAILABLE error="+(string)GetLastError();
@@ -516,9 +524,15 @@ private:
         }
       ResetLastError();
       uint written=FileWriteString(journal_handle,line+"\r\n");
-      if(written==0)
+      uint expected=(uint)StringLen(line)+2;
+      // ">= expected" tolerates any text-mode newline translation; only a
+      // short write (torn record) is rejected.
+      if(written==0 || written<expected)
         {
-         reason="PENDING_JOURNAL_APPEND_WRITE_FAILED error="+(string)GetLastError();
+         // A short write leaves a torn final line. The next LoadRecords fails
+         // closed on it; the caller must treat this transition as not durable.
+         reason="PENDING_JOURNAL_APPEND_WRITE_FAILED_OR_SHORT written="+(string)written+
+                " expected="+(string)expected+" error="+(string)GetLastError();
          return false;
         }
       FileFlush(journal_handle);
