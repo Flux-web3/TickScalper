@@ -138,11 +138,16 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         for token in (
             "FindActiveOrder", "FindHistoryOrder", "ReconcileEntryDeals",
             "FindLivePosition", "ValidateFilledPositionRisk",
-            "ReleasePendingNoFill", "ReleaseAfterFlatHistory",
+            "STR1_RELEASE_KIND_PENDING_NO_FILL", "STR1_RELEASE_KIND_FLAT_POSITION",
+            "CommitReleaseThenJournal(",
             "STOP_LIMIT_PARTIAL_FILL_REQUIRES_RECONCILIATION",
             "PENDING_POST_FILL_SERVER_PROTECTION_FAILED",
         ):
             self.assertIn(token, reconcile)
+        protocol = PENDING_ADAPTER.split("bool CommitReleaseThenJournal", 1)[1].split("bool RecoverPreparedWithoutSend", 1)[0]
+        for call in ("governor.ReleasePendingNoFill(", "governor.ReleaseAfterFlatHistory(",
+                     "governor.ReleasePreSend(", "governor.ReleaseCommitState("):
+            self.assertIn(call, protocol)
 
     def test_no_fill_release_requires_exact_terminal_history_and_zero_active_order_deals_position(self):
         release = GOVERNOR.split("bool ReleasePendingNoFill", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
@@ -186,7 +191,7 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         self.assertIn("PENDING_POSITION_IDENTITY_OR_ENUMERATION_FAILURE", reconcile)
         post_fill = reconcile.split("bool position_found=FindLivePosition", 1)[1]
         self.assertLess(post_fill.index('if(!position_found && position_reason!="")'),
-                        post_fill.index("ReleaseAfterFlatHistory"))
+                        post_fill.index("STR1_RELEASE_KIND_FLAT_POSITION"))
 
     def test_native_compile_probe_includes_adapter_but_never_calls_it(self):
         self.assertIn("STR1_PendingStopLimitAdapter.mqh", PROBE)
@@ -243,12 +248,21 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
         preflight = submit.split("if(!BuildPendingRequest", 1)[1].split("report.request_quote_time_msc", 1)[0]
         ordercheck = submit.split("if(!check_ok || check.retcode!=0)", 1)[1].split("// The E2 reservation", 1)[0]
         recovery = PENDING_ADAPTER.split("if(record.state==STR1_PENDING_PREPARED)", 1)[1].split("if(record.state==STR1_PENDING_PROTECTED)", 1)[0]
-        for block in (preflight, ordercheck, recovery):
-            self.assertLess(block.index("ReleasePreSend"), block.index("STR1_PENDING_ABORTED"))
-            self.assertIn("if(!released)", block)
-            self.assertTrue("KEEP_PREPARED_RECORD" in block or "PREPARED_RECORD_RETAINED" in block)
-        self.assertIn("PREPARED_RECORD_RETAINED_RESERVATION_RELEASE_FAILED_OPERATOR_RECONCILIATION", recovery)
-
+        for block in (preflight, ordercheck):
+            self.assertIn("if(!CommitReleaseThenJournal(", block)
+            self.assertLess(block.index("STR1_RELEASE_KIND_PRE_SEND"), block.index("STR1_PENDING_ABORTED"))
+            self.assertIn("STR1_EXEC_MANUAL_INTERVENTION", block)
+        self.assertIn("RecoverPreparedWithoutSend(", recovery)
+        prepared = PENDING_ADAPTER.split("bool RecoverPreparedWithoutSend", 1)[1].split("bool SubmitPendingStopLimitOnce", 1)[0]
+        self.assertIn("STR1_RELEASE_KIND_PRE_SEND", prepared)
+        self.assertLess(prepared.index("STR1_RELEASE_KIND_PRE_SEND"), prepared.index("STR1_PENDING_ABORTED"))
+        protocol = PENDING_ADAPTER.split("bool CommitReleaseThenJournal", 1)[1].split("bool RecoverPreparedWithoutSend", 1)[0]
+        # A release that is not committed in the ledger latches HALT and returns
+        # before any terminal journal write: the PREPARED record is retained.
+        not_committed = protocol.index("RELEASE_NOT_COMMITTED_HALTED_RESERVATION_RETAINED")
+        self.assertLess(protocol.index("governor.ReleasePreSend("), not_committed)
+        self.assertLess(not_committed, protocol.index("journal.Update("))
+        self.assertIn('"RESERVATION_RELEASE_NOT_COMMITTED"', protocol)
 
 if __name__ == "__main__":
     unittest.main()

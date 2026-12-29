@@ -93,8 +93,23 @@ private:
       reason="";
       lock_handle=INVALID_HANDLE;
       journal_handle=INVALID_HANDLE;
-      ResetLastError();
-      lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      // Bounded local lock acquisition only (never a broker retry): a few
+      // short attempts absorb momentary contention from another chart or
+      // terminal before the caller fails closed.
+#ifdef STR1_FAULT_INJECTION
+      if(STR1_FaultTake(g_str1_faults.journal_lock_fail))
+        {
+         reason="PENDING_JOURNAL_LOCK_UNAVAILABLE fault_injected";
+         return false;
+        }
+#endif
+      for(int attempt=0;attempt<STR1_FILE_LOCK_ATTEMPTS;attempt++)
+        {
+         ResetLastError();
+         lock_handle=FileOpen(m_lock_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+         if(lock_handle!=INVALID_HANDLE) break;
+         if(attempt+1<STR1_FILE_LOCK_ATTEMPTS) Sleep(STR1_FILE_LOCK_RETRY_MS);
+        }
       if(lock_handle==INVALID_HANDLE)
         {
          reason="PENDING_JOURNAL_LOCK_UNAVAILABLE error="+(string)GetLastError();
@@ -514,11 +529,31 @@ private:
          reason="PENDING_JOURNAL_APPEND_SEEK_FAILED";
          return false;
         }
+#ifdef STR1_FAULT_INJECTION
+      if(STR1_FaultTake(g_str1_faults.journal_append_fail))
+        {
+         reason="PENDING_JOURNAL_APPEND_WRITE_FAILED_OR_SHORT fault_injected_fail";
+         return false;
+        }
+      if(STR1_FaultTake(g_str1_faults.journal_short_write))
+        {
+         FileWriteString(journal_handle,StringSubstr(line,0,StringLen(line)/2));
+         FileFlush(journal_handle);
+         reason="PENDING_JOURNAL_APPEND_WRITE_FAILED_OR_SHORT fault_injected_short";
+         return false;
+        }
+#endif
       ResetLastError();
       uint written=FileWriteString(journal_handle,line+"\r\n");
-      if(written==0)
+      uint expected=(uint)StringLen(line)+2;
+      // ">= expected" tolerates any text-mode newline translation; only a
+      // short write (torn record) is rejected.
+      if(written==0 || written<expected)
         {
-         reason="PENDING_JOURNAL_APPEND_WRITE_FAILED error="+(string)GetLastError();
+         // A short write leaves a torn final line. The next LoadRecords fails
+         // closed on it; the caller must treat this transition as not durable.
+         reason="PENDING_JOURNAL_APPEND_WRITE_FAILED_OR_SHORT written="+(string)written+
+                " expected="+(string)expected+" error="+(string)GetLastError();
          return false;
         }
       FileFlush(journal_handle);
@@ -597,6 +632,26 @@ public:
      }
 
    bool IsInitialized(void) { return m_initialized; }
+
+#ifdef STR1_FAULT_INJECTION
+   bool InitForFaultTest(const string account_key,string &reason)
+     {
+      reason="";
+      m_account_key=account_key;
+      string folder="TickScalper\\FaultTest\\PendingOrders";
+      m_lock_path=folder+"\\"+m_account_key+".lock";
+      m_journal_path=folder+"\\"+m_account_key+".events";
+      int lock_handle=INVALID_HANDLE,journal_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,journal_handle,reason)) return false;
+      STR1_PendingOrderRecord rows[];
+      bool ok=LoadRecords(journal_handle,rows,reason);
+      EndTransaction(lock_handle,journal_handle);
+      m_initialized=ok;
+      return ok;
+     }
+   string FaultTestJournalPath(void) { return m_journal_path; }
+   string FaultTestLockPath(void) { return m_lock_path; }
+#endif
 
    bool StorePrepared(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
                       const STR1_RiskDecision &decision,string &reason)

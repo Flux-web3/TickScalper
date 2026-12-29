@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "src/TickScalper_E1E2_Core/**"
+      - "tools/ci/Invoke-MetaEditorCompile.ps1"
+      - "tools/ci/run_offline_fault_injection.py"
       - "rebuild/E1_STOP_LIMIT_LIFECYCLE/**"
       - "rebuild/E1_STOP_LIMIT_DEMO_HARNESS/**"
       - ".github/workflows/tickscalper-e1-stop-limit-lifecycle.yml"
@@ -120,40 +122,27 @@ jobs:
           Copy-Item $harness "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5" -Force
           "HARNESS_SOURCE_PATH=$((Join-Path $expertTarget 'TickScalper_E1_StopLimit_DemoHarness.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "HARNESS_EX5_PATH=$((Join-Path $expertTarget 'TickScalper_E1_StopLimit_DemoHarness.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          $fault = "src/TickScalper_E1E2_Core/MQL5/Scripts/STR1_ReleaseProtocol_FaultInjectionTests.mq5"
+          if (-not (Test-Path $fault)) { throw "Release-protocol fault-injection script missing: $fault" }
+          Copy-Item $fault (Join-Path $scriptTarget "STR1_ReleaseProtocol_FaultInjectionTests.mq5") -Force
+          Copy-Item $fault "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.mq5" -Force
+          "FAULT_SOURCE_PATH=$((Join-Path $scriptTarget 'STR1_ReleaseProtocol_FaultInjectionTests.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "FAULT_EX5_PATH=$((Join-Path $scriptTarget 'STR1_ReleaseProtocol_FaultInjectionTests.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Compile with native MetaEditor
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $log = "$env:GITHUB_WORKSPACE\build-artifacts\metaeditor-compile.log"
-          $process = Start-Process -FilePath $env:METAEDITOR_PATH -ArgumentList @("/compile:$env:PROBE_SOURCE_PATH", "/log:$log") -Wait -PassThru
-          if (-not (Test-Path $log)) { throw "MetaEditor compiler log missing. Exit=$($process.ExitCode)" }
-          $compileText = Get-Content $log -Raw
-          if ($compileText -notmatch "Result:\s*0 errors,\s*0 warnings") {
-            Write-Output "MetaEditor compiler transcript:"
-            Write-Output $compileText
-            throw "Stop-Limit lifecycle compile did not report zero errors and zero warnings."
-          }
-          if (-not (Test-Path $env:PROBE_EX5_PATH)) { throw "Native Stop-Limit compile-probe EX5 missing." }
+          & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $env:PROBE_SOURCE_PATH -Ex5 $env:PROBE_EX5_PATH -Log $log -VerdictFile "$env:GITHUB_WORKSPACE\build-artifacts\compile-verdict.txt"
           Copy-Item $env:PROBE_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\STR1_StopLimitLifecycle_CompileProbe.ex5" -Force
-          $sourceHash = (Get-FileHash "$env:GITHUB_WORKSPACE\build-artifacts\STR1_StopLimitLifecycle_CompileProbe.mq5" -Algorithm SHA256).Hash
-          $ex5Hash = (Get-FileHash $env:PROBE_EX5_PATH -Algorithm SHA256).Hash
-          @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:PROBE_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\compile-verdict.txt" -Encoding utf8
 
       - name: Compile operator-gated DEMO harness with native MetaEditor
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $log = "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-metaeditor-compile.log"
-          $process = Start-Process -FilePath $env:METAEDITOR_PATH -ArgumentList @("/compile:$env:HARNESS_SOURCE_PATH", "/log:$log") -Wait -PassThru
-          if (-not (Test-Path $log)) { throw "DEMO harness compiler log missing. Exit=$($process.ExitCode)" }
-          $compileText = Get-Content $log -Raw
-          if ($compileText -notmatch "Result:\s*0 errors,\s*0 warnings") {
-            Write-Output "MetaEditor DEMO harness compiler transcript:"
-            Write-Output $compileText
-            throw "DEMO harness compile did not report zero errors and zero warnings."
-          }
-          if (-not (Test-Path $env:HARNESS_EX5_PATH)) { throw "Native DEMO harness EX5 missing." }
+          & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $env:HARNESS_SOURCE_PATH -Ex5 $env:HARNESS_EX5_PATH -Log $log -VerdictFile "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt"
           Copy-Item $env:HARNESS_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.ex5" -Force
           $sourcePath = "$env:GITHUB_WORKSPACE\build-artifacts\TickScalper_E1_StopLimit_DemoHarness.mq5"
           $sourceText = Get-Content $sourcePath -Raw
@@ -176,15 +165,67 @@ jobs:
               if (-not $sourceText.Contains($requiredGuard)) { throw "Order-enabled DEMO harness missing fail-closed guard: $requiredGuard" }
             }
           }
-          $sourceHash = (Get-FileHash $sourcePath -Algorithm SHA256).Hash
-          $ex5Hash = (Get-FileHash $env:HARNESS_EX5_PATH -Algorithm SHA256).Hash
-          @("MetaEditor process exit code: $($process.ExitCode) (not used as compiler verdict)","Compiler verdict: 0 errors / 0 warnings","Source SHA256: $sourceHash","EX5 SHA256: $ex5Hash","EX5 bytes: $((Get-Item $env:HARNESS_EX5_PATH).Length)","Source commit: $env:GITHUB_SHA","Runtime broker-action source gate: $brokerGate") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt" -Encoding utf8
+          if ((Get-FileHash $sourcePath -Algorithm SHA256).Hash -ne (Get-FileHash $env:HARNESS_SOURCE_PATH -Algorithm SHA256).Hash) { throw "Packaged harness source differs from the compiled source." }
+          "Runtime broker-action source gate: $brokerGate" | Add-Content "$env:GITHUB_WORKSPACE\build-artifacts\demo-harness-compile-verdict.txt" -Encoding utf8
+          "HARNESS_BROKER_GATE=$brokerGate" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Compile offline release-protocol fault-injection tests with native MetaEditor
+        shell: pwsh
+        run: |
+          # Compilation only. The next step executes this EX5; no test result is
+          # inferred from the compile.
+          $ErrorActionPreference = "Stop"
+          $log = "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-metaeditor-compile.log"
+          & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $env:FAULT_SOURCE_PATH -Ex5 $env:FAULT_EX5_PATH -Log $log -VerdictFile "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-compile-verdict.txt"
+          Copy-Item $env:FAULT_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.ex5" -Force
+
+      - name: Execute offline release-protocol fault-injection tests (native MQL5, no account, network blocked)
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Runs the EX5 compiled above in a new, empty, network-blocked portable
+          # terminal. Simulated persistence faults only; not broker evidence.
+          $ErrorActionPreference = "Stop"
+          $artifacts = "$env:GITHUB_WORKSPACE\build-artifacts"
+          $tree = Join-Path $env:RUNNER_TEMP "mql5-git-tree.txt"
+          git ls-tree -r HEAD src/TickScalper_E1E2_Core/MQL5 | Out-File $tree -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw "Could not list the commit's MQL5 blobs." }
+          $terminal = Join-Path (Split-Path $env:METAEDITOR_PATH) "terminal64.exe"
+          python tools/ci/run_offline_fault_injection.py --terminal $terminal --ex5 $env:FAULT_EX5_PATH --mql5-root $env:MT5_MQL5_ROOT --git-tree $tree --compile-verdict "$artifacts\fault-injection-compile-verdict.txt" --out $artifacts --work $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw "Native fault-injection execution failed or was incomplete (exit $LASTEXITCODE)." }
+
+      - name: Record deterministic test results in the build artifact
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $out = "$env:GITHUB_WORKSPACE\build-artifacts\test-results.txt"
+          $text = & python -m unittest discover -s src/TickScalper_E1E2_Core/tests 2>&1 | Out-String
+          $text | Set-Content $out -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { Write-Output $text; throw "Deterministic test suite failed." }
+          $summary = ([regex]::Match($text, "Ran \d+ tests? in [0-9.]+s")).Value
+          "TEST_SUMMARY=$summary" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Package source, owner guide and hashes
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\LIFECYCLE-IMPLEMENTATION-NOTES.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/LIFECYCLE_ACCEPTANCE_MATRIX.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\LIFECYCLE-ACCEPTANCE-MATRIX.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/OWNER_MT5_REQUIRED_TESTS.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\OWNER-MT5-REQUIRED-TESTS.md" -Force
+          $metaVersion = (Get-Item $env:METAEDITOR_PATH).VersionInfo.FileVersion
+          $manifest = [ordered]@{
+            source_commit = $env:GITHUB_SHA
+            metaeditor_version = $metaVersion
+            harness_broker_action_source_gate = $env:HARNESS_BROKER_GATE
+            harness_default_action = "OBSERVE_ONLY"
+            deterministic_tests = $env:TEST_SUMMARY
+            compile_verdicts = @("compile-verdict.txt","demo-harness-compile-verdict.txt","fault-injection-compile-verdict.txt")
+            offline_fault_injection_execution = "fault-injection-execution-verdict.json (simulated persistence faults; no account; not broker evidence)"
+            not_proven_by_this_build = @("MT5 terminal attach/observation","broker OrderCheck","broker order placement","activation and fill","cancellation and expiry","restart recovery against a real broker")
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-manifest.json" -Encoding utf8
           Copy-Item "rebuild/E1_STOP_LIMIT_DEMO_HARNESS/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\DEMO-HARNESS-INSTRUCTIONS.md" -Force
           $files = Get-ChildItem "$env:GITHUB_WORKSPACE\build-artifacts" -File | Where-Object { $_.Name -notin @("manifest-sha256.txt","TickScalper-E1-StopLimit-Lifecycle.zip") } | Sort-Object Name
           $lines = foreach ($file in $files) { "$((Get-FileHash $file.FullName -Algorithm SHA256).Hash)  $($file.Name)  $($file.Length) bytes" }

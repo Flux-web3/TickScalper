@@ -4,7 +4,7 @@
 //| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.001"
+#property version   "1.002"
 #property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
@@ -80,6 +80,7 @@ bool g_action_dispatched=false;
 bool g_last_reconcile_ok=false;
 datetime g_last_reconcile_log=0;
 string g_startup_block_reason="";
+int g_instance_lock_handle=INVALID_HANDLE;
 
 bool ExactTickmillDemoPin(string &reason)
   {
@@ -151,6 +152,31 @@ ulong HarnessPolicyFingerprint(const STR1_RiskPolicy &policy)
       DoubleToString(policy.other_fee_reserve_per_lot,12)+"|"+
       (string)policy.max_entry_deviation_points;
    return HarnessHash(serialized);
+  }
+
+// One harness per account on this host: an exclusive FILE_COMMON handle is
+// held for the EA lifetime. A second chart or terminal on the same account
+// cannot open it and refuses to initialise. The file holds no identifiers.
+bool AcquireSingleInstanceLock(string &reason)
+  {
+   reason="";
+   string path="TickScalper\\DemoHarness\\"+HarnessAccountKey()+".instance";
+   ResetLastError();
+   g_instance_lock_handle=FileOpen(path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(g_instance_lock_handle==INVALID_HANDLE)
+     {
+      reason="STR1_DEMO_HARNESS_ANOTHER_INSTANCE_ACTIVE_FOR_THIS_ACCOUNT_OR_LOCK_UNAVAILABLE error="+
+             (string)GetLastError();
+      return false;
+     }
+   return true;
+  }
+
+void ReleaseSingleInstanceLock(void)
+  {
+   if(g_instance_lock_handle!=INVALID_HANDLE)
+      FileClose(g_instance_lock_handle);
+   g_instance_lock_handle=INVALID_HANDLE;
   }
 
 bool ExistingAccountPolicyBindingMatches(const STR1_RiskPolicy &policy,
@@ -607,7 +633,7 @@ void CancelOnePendingOrder(void)
 
    STR1_ExecutionReport report;
    string cancel_reason="";
-   bool cancelled=g_adapter.CancelPendingOrderOnce(InpCancelIntentId,
+   bool cancelled=g_adapter.CancelPendingOrderOnce(InpCancelIntentId,policy,
                                                    g_governor,g_journal,
                                                    report,cancel_reason);
    Print("STR1 DEMO HARNESS CANCEL RESULT accepted=",cancelled,
@@ -656,7 +682,8 @@ void RunReconciliation(void)
       Print("STR1 DEMO HARNESS RECONCILIATION ok=",ok,
             " reconciled=",reconciled,
             " unresolved=",unresolved,
-            " reason=",reason);
+            " reason=",reason,
+            (ok?"":" | reconciliation sent no broker request; a partial-fill remainder needs the armed one-shot CANCEL action; HALT is never cleared automatically"));
       g_last_reconcile_log=log_now;
      }
   }
@@ -669,14 +696,21 @@ int OnInit()
       Print("STR1 DEMO HARNESS INIT REFUSED: ",pin_reason);
       return INIT_FAILED;
      }
+   if(!AcquireSingleInstanceLock(pin_reason))
+     {
+      Print("STR1 DEMO HARNESS INIT REFUSED: ",pin_reason);
+      return INIT_FAILED;
+     }
    if(!g_governor.Init(pin_reason))
      {
       Print("STR1 DEMO HARNESS GOVERNOR INIT FAILED: ",pin_reason);
+      ReleaseSingleInstanceLock();
       return INIT_FAILED;
      }
    if(!g_journal.Init(pin_reason))
      {
       Print("STR1 DEMO HARNESS JOURNAL INIT FAILED: ",pin_reason);
+      ReleaseSingleInstanceLock();
       return INIT_FAILED;
      }
    g_ready=true;
@@ -704,12 +738,14 @@ int OnInit()
      {
       Print("STR1 DEMO HARNESS INIT REFUSED: reconciliation interval must be 2–5 seconds.");
       g_ready=false;
+      ReleaseSingleInstanceLock();
       return INIT_PARAMETERS_INCORRECT;
      }
    if(!EventSetTimer(InpReconciliationIntervalSeconds))
      {
       Print("STR1 DEMO HARNESS TIMER INIT FAILED error=",GetLastError());
       g_ready=false;
+      ReleaseSingleInstanceLock();
       return INIT_FAILED;
      }
 
@@ -736,6 +772,7 @@ void OnTick()
 void OnDeinit(const int reason)
   {
    EventKillTimer();
+   ReleaseSingleInstanceLock();
    Print("STR1 DEMO HARNESS STOPPED reason=",reason,
          " broker_actions_enabled=",STR1_E1_DEMO_BROKER_ACTIONS_ENABLED);
   }

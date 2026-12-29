@@ -1,0 +1,27 @@
+# Release notes — E1 Stop-Limit lifecycle / DEMO harness
+
+## PR #34 corrective commit: durable release protocol (2026-12-29)
+Development build. Draft. No broker test has been performed.
+
+- **R1, idempotent release** (`RESERVATION_RELEASE_PROTOCOL.md`): pre-send, terminal no-fill and flat-position releases go through `CommitReleaseThenJournal`. It reads the ledger commit state, releases only if that release is not already committed, then writes the terminal journal state. If the journal write fails, HALT is latched and the next pass completes the journal without releasing again. HALT is never cleared automatically.
+  - **Exception: definitive broker rejection at send time.** This path still calls `ReleaseDefinitiveRejection` directly and then writes the journal. If that journal write fails, HALT is latched. On restart, `CommitReleaseThenJournal` completes the journal only if the ledger shows that exact release as committed and no order or position with the same symbol and magic exists. Otherwise the intent moves to the unknown-outcome path under HALT. This path therefore does not have the same guarantees as the three above.
+  - **Torn journal record:** if a failed write leaves a partial line, the journal does not load, recovery refuses to run and HALT stays latched. It is not completed automatically.
+- **R2, ledger timestamp defect (pre-existing since `07dd2b2`)**: governor events were written as `YYYY.MM.DD hh:mm:ss` and replay rejected them, so a ledger became unreadable after its first governor-written line (fail closed). Events are now written as an integer epoch. **Existing affected ledgers are left untouched and still refuse INIT**; see owner test T12.
+- **R3**: ledger event and HALT appends now reject short writes, matching the journal.
+- **R4**: ticket-less recovery now fails closed on a same symbol/magic history order whose comment differs, where it was previously skipped silently.
+- **R5**: native offline fault-injection script (72 assertions) plus 24 source-policy tests. The seam (`STR1_FAULT_INJECTION`) is defined only by that script.
+- **Unchanged**: D1 operator-only remainder cancel, OBSERVE_ONLY defaults, all risk, identity and policy checks, the v1.1.5 XAUUSD HALT, STR-01/02 not connected.
+
+## Harness 1.002, lifecycle hardening (2026-12-29), stacked on PR #32
+Development build. Draft. **Not** a production release. No broker test has been performed.
+
+- **D1:** reconciliation no longer sends broker requests. A partial-fill remainder is cancelled only through the operator-armed one-shot cancel. (This is a behaviour change from #32; owner decision requested.)
+- **D2:** a protected position closed by server SL/TP now reaches verified flat-history release instead of a permanent HALT.
+- **D3:** a restart in `SENDING` now recovers through `UNKNOWN_HALTED` from broker evidence. It is never resent.
+- **D4:** cancellation requires an exact account/policy binding and an exact active-order identity before `TRADE_ACTION_REMOVE`.
+- **D5:** a short journal write is detected and treated as not durable.
+- **D6:** bounded local lock-acquisition retry for the journal and ledger (at most 5 × 20 ms). There is no broker retry.
+- **D7:** one harness instance per account, enforced by an exclusive lock.
+- **D8:** evidence-grade compile verdict (`tools/ci/Invoke-MetaEditorCompile.ps1`), a characterised exit code, a fresh-EX5 check, a packaged-source identity check, test results and `build-manifest.json` in the artifact.
+- **Tests:** +39 deterministic lifecycle scenarios (`tests/test_lifecycle_hardening.py`, model bound to the journal source) and +17 source-policy checks (`tests/test_lifecycle_hardening_source_policy.py`).
+- **Unchanged:** defaults (`OBSERVE_ONLY`, arm off, login 0, empty phrase), confirmation phrases, source gate, risk limits, policy binding, the v1.1.5 XAUUSD HALT, STR-01/02 not connected, no market/IOC fallback, no position close or modify.

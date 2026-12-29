@@ -1,0 +1,59 @@
+# E1 Stop-Limit lifecycle — acceptance matrix
+
+Status per evidence level. **Only performed checks are marked done.** Nothing in this matrix is a Tickmill broker result unless the column says so and an owner log is referenced.
+
+Legend: ✅ done in this build · ⏳ requires the owner's MT5 terminal / Tickmill DEMO · — not applicable
+
+| # | Scenario | Source policy | Python model | Native compile | MT5 terminal observation | Broker OrderCheck | Broker placement | Activation / fill | Cancel / expiry | Restart recovery (real) |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | OrderCheck rejection, no send | ✅ | ✅ | ✅ | ⏳ | ⏳ | — | — | — | — |
+| 2 | OrderSend definitive rejection | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | — | — |
+| 3 | OrderSend timeout / unknown | ✅ | ✅ | ✅ | ⏳ (not safely inducible) | — | ⏳ | — | — | ⏳ |
+| 4 | Acknowledgement is not a fill | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | — | — |
+| 5 | Pending order remains active | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | — | — |
+| 6 | Activation keeps the same ticket | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | — |
+| 7 | Full fill → protected position | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | — |
+| 8 | Partial fill: HALT, full reservation, no auto-cancel | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ (not inducible at 0.01 lot) | — | — |
+| 9 | Partial fill → one operator remainder cancel | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | ⏳ | — |
+| 10 | Duplicate cancel refused | ✅ | ✅ | ✅ | ⏳ | — | — | — | ⏳ | — |
+| 11 | Cancel ACK without terminal proof | ✅ | ✅ | ✅ | ⏳ | — | — | — | ⏳ | — |
+| 12 | Expiry without fill | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | ⏳ | — |
+| 13 | Terminal no-fill proof | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | ⏳ | — |
+| 14 | Restart while PREPARED | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
+| 15 | Restart while SENDING (D3) | ✅ | ✅ | ✅ | ⏳ (not safely inducible) | — | — | — | — | ⏳ |
+| 16 | Restart while SUBMITTED / WORKING | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | — | ⏳ |
+| 17 | Restart after activation | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
+| 18 | Restart after partial fill | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
+| 19 | Restart during cancellation | ✅ | ✅ | ✅ | ⏳ | — | — | — | ⏳ | ⏳ |
+| 20 | Corrupt / torn journal record | ✅ | ✅ | ✅ | ⏳ (copy of journal only) | — | — | — | — | — |
+| 21 | Duplicate / out-of-order history | ✅ | ✅ | ✅ | ⏳ | — | — | ⏳ | — | — |
+| 22 | Conflicting position identity | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
+| 23 | Unexpected manual account activity | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
+| 24 | Lock contention (bounded retry, D6) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
+| 25 | Failed reservation release | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
+| 26 | Failed journal append | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
+| 27 | Persistent HALT blocks, never auto-clears | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
+| 28 | Repeated reconciliation is idempotent | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
+| D2 | PROTECTED → server SL/TP close → release | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
+| D7 | Second harness instance refused | ✅ | — | ✅ | ⏳ | — | — | — | — | — |
+
+### Durable release protocol (PR #34 corrective commit): native offline fault injection
+
+Column meaning: "Native offline" = the real MQL5 code executed in an MT5 terminal with no account and injected persistence faults. This is simulated evidence, not broker evidence.
+
+| # | Scenario | Source policy | Native offline (fault injection) | Broker (DEMO) |
+|---|---|---|---|---|
+| R1 | Restart after governor release, before journal completion | ✅ | ✅ T02 | — (not inducible) |
+| R2 | Journal short write / write failure | ✅ | ✅ T02 T03 T12 | — |
+| R3 | Ledger short write / write failure | ✅ | ✅ T04 T05 | — |
+| R4 | Duplicate release requests | ✅ | ✅ T06 | ⏳ T13 |
+| R5 | Corrupt / conflicting release records | ✅ | ✅ T07 T08 | — |
+| R6 | Lock acquisition failure / real contention | ✅ | ✅ T09 T10 | ⏳ T11 |
+| R7 | Recovery with unresolved vs completed release | ✅ | ✅ T01 T11 T12 | ⏳ T13 |
+| R8 | Ledger timestamp written as integer epoch (defect §1a) | ✅ | ✅ T01–T12 (all read back) | ⏳ T12 T13 |
+| R9 | Ticket-less recovery with altered comment fails closed | ✅ | — (needs history) | ⏳ T14 |
+| R10 | Instance lock / account isolation | ✅ | ✅ T13 | ⏳ T2 |
+
+Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
+
+**Compatibility evidence only.** The four owner-run v1.103 Stop-Limit `OrderCheck` successes (EURUSD/XAUUSD × Buy/Sell, Tickmill DEMO, 2026-12-16) show that the broker accepts the request shape. They do **not** prove placement, activation, fill, cancellation, expiry or restart recovery.

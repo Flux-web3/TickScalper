@@ -1,0 +1,44 @@
+# E1/E2 Stop-Limit lifecycle audit and hardening — 2026-12-29
+
+**Baseline:** PR #32 head `f5fd9cec3621eeff768f7d200aa7d2e6c3c302bd` (chain #30 → #31 → #32 verified: each base is an ancestor of its head).
+**Scope:** `STR1_PendingStopLimitAdapter.mqh`, `STR1_PendingOrderJournal.mqh`, `STR1_AccountRiskGovernor.mqh` (lock acquisition only), `STR1_ExecutionContracts.mqh` (two constants), DEMO harness, stop-limit workflow.
+**Not changed:** STR-01/STR-02 (not connected), risk sizing and limits, account/broker/symbol/volume/margin/spread/SL checks, the v1.1.5 XAUUSD HALT, E2 policy binding, HALT clearing (none added), source-level broker-action gate (`true`, unchanged), harness defaults (`OBSERVE_ONLY`, arm off, empty phrase, login 0).
+
+Evidence levels used below: **S** = source inspection / source-policy test; **M** = Python reference-model test; **C** = native MetaEditor compile. No item here is MT5-terminal or broker evidence.
+
+## Defects found and corrected
+
+| ID | Severity | Location | Evidence | Correction | Verified by |
+|---|---|---|---|---|---|
+| D1 | **High** (approval bypass) | `ReconcilePendingOrder` partial-fill branch; called by the harness `OnTimer → ReconcileAll` | With periodic reconciliation on, a `PARTIAL_FILL` record with a visible remainder made reconciliation call `CancelPendingOrderOnce` → `OrderSend(TRADE_ACTION_REMOVE)`. That runs in every harness action mode, including `OBSERVE_ONLY`, with no manual arm, no phrase and no YES/NO dialog. | Reconciliation no longer sends any broker request. It keeps the full reservation, latches HALT, records `PARTIAL_FILL` and reports `PARTIAL_FILL_REMAINDER_ACTIVE_OPERATOR_CANCEL_REQUIRED_…`. The remainder is cancelled only through the armed one-shot `CANCEL_ONE_PENDING` path. **Trade-off (owner decision, see below).** | S, M (`test_08`, `test_09`; a mutation that reintroduces the automatic cancel fails 3 tests), C |
+| D2 | **High** (lifecycle dead end) | `ReconcilePendingOrder`, `PROTECTED` branch | `ValidateVisiblePosition` runs first and requires `PositionSelectByTicket` to succeed. After a normal server-side SL/TP close it failed, which latched HALT without updating the journal. Every later pass repeated this, so the flat-history release code was unreachable and the reservation was never released. | Check the account binding first. If the position is absent, route to `ReleaseAfterFlatHistory`, which still requires verified exit history. Ownership revalidation runs only while the position is live. Missing history still latches HALT and keeps the reservation. | S, M (`ProtectedCloseRegression`, 3 tests; mutation fails 2), C |
+| D3 | **High** (restart recovery) | `ReconcilePendingOrder` with journal state `SENDING` | The journal allows only `SENDING → {ACKNOWLEDGED, REJECTED_NO_FILL, UNKNOWN_HALTED}`. After a crash in the send window with a real broker order, reconciliation tried `SENDING → WORKING/PARTIAL/FILLED/CANCELLED`. Each write was refused and latched HALT, so recovery never progressed. The same applied after a failed ACK journal write. | Restart in `SENDING` latches HALT (the outcome is unknown by definition), writes `UNKNOWN_HALTED`, then reconciles from broker evidence. It never resends. | S, M (`test_15`, `test_15b`, `test_24b`; mutation fails 2), C |
+| D4 | Medium | `CancelPendingOrderOnce` | Matching was by journal ticket only. There was no check of the account login/server/company against the policy, no policy-ID check and no active-order identity check before `TRADE_ACTION_REMOVE`. | New `policy` parameter. Before any request it requires `AccountBoundToPolicy`, `record.risk_policy_id == policy.policy_id` and `ActiveOrderMatches` (symbol, magic, volume, trigger/limit, SL/TP, expiry). On failure nothing is sent and the record is unchanged. | S, M (`CancelIdentityScenarios`), C |
+| D5 | Medium | `CSTR1PendingOrderJournal::AppendSnapshot` | `FileWriteString` was treated as successful whenever it returned non-zero, so a short (torn) write counted as durable. | Rejects `written < len(line)+2`, so the caller treats the transition as not durable (fail-closed). `>=` tolerates any text-mode newline translation. | S, C (**short-write behaviour needs MT5 runtime**) |
+| D6 | Low–Medium | Journal and governor `BeginTransaction` | Lock acquisition made a single attempt. Momentary contention from another chart or terminal right after `OrderSend` failed the ACK write and forced UNKNOWN plus HALT. | Bounded local retry: 5 attempts, 20 ms apart, at most about 80 ms. It applies only to the exclusive file lock and never to any broker call. Exhaustion still fails closed. | S, C (**contention timing needs MT5 runtime**) |
+| D7 | Low–Medium | DEMO harness | "One harness instance per account" was documentation only, and two charts could run reconciliation and actions concurrently. | An exclusive `FILE_COMMON` instance lock (`TickScalper\DemoHarness\<account-hash>.instance`) is held for the EA's lifetime and acquired before governor/journal init. A second instance refuses `INIT`. It holds no identifiers. | S, C (**second-instance refusal needs MT5 terminal**) |
+| D8 | Low (provenance) | `tickscalper-e1-stop-limit-lifecycle.yml` | The verdict was a regex on "Result: 0 errors, 0 warnings" plus EX5 existence, with the exit code stated as "not used". Nothing proved the EX5 came from this compile. The packaged harness source was not proven identical to the compiled one. No test results or JSON manifest were in the artifact. | `tools/ci/Invoke-MetaEditorCompile.ps1` deletes any prior EX5, requires exactly one `Result:` line with integer 0/0 and no error/warning lines, requires an EX5 written after the compile started, and preserves the exit code. It fails on an exit code that contradicts the transcript. The workflow adds a packaged-vs-compiled source hash check, `test-results.txt`, `build-manifest.json`, the acceptance matrix and the owner MT5 test list. | S (**the workflow itself runs only on GitHub after an approved push**) |
+
+### MetaEditor exit-code discrepancy: investigated, not concealed
+Characterised locally (MetaEditor 5.0.0.6410 under Wine):
+
+| Compile | Exit code |
+|---|---|
+| Lifecycle probe, `0 errors, 0 warnings` | 1 |
+| DEMO harness, `0 errors, 0 warnings` | 1 |
+| Deliberate syntax error, `1 errors` | 0 |
+
+This matches the Windows CI observation recorded in the harness README (exit 1 with 0/0). MetaEditor's exit code is therefore inverted relative to the usual convention; 1 means success. The wrapper cannot "correct" it without misrepresenting it. Instead it preserves the raw value, interprets it, and fails when it contradicts the transcript.
+
+## Audited and found sound (no change)
+- **Intent integrity.** The journal pins all immutable fields (`SameImmutableFields`). Intent IDs can never be reused (journal and ledger). Tick alignment, geometry, expiry and quote age are re-validated in `BuildPendingRequest`.
+- **Risk.** Worst-case risk is recomputed at the protected limit with cost reserves and must stay at or below the reservation and the policy cap. Margin is at or below the reserved margin. Volume is on the broker step. The reservation is created and persisted before any request.
+- **Submission.** `OrderCheck` requires both the boolean and `retcode==0`. There is exactly one `OrderSend`, preceded by durable `PREPARED → SUBMITTED reservation → SENDING`. The request is `TRADE_ACTION_PENDING`, `BUY/SELL_STOP_LIMIT`, `ORDER_FILLING_RETURN`, `ORDER_TIME_SPECIFIED`, with a mandatory server SL. There is no IOC/FOK or market fallback. Definitive rejection releases the reservation; anything else is UNKNOWN plus HALT with the reservation kept.
+- **No-fill release.** `ReleasePendingNoFill` requires a terminal history state, no active order for the same symbol/magic, no deal for the order and no position for the same symbol/magic.
+- **HALT.** Latched in memory before persistence and persisted by marker even under lock or ledger failure. No clear or rebind path exists in the harness.
+- **Observed conservative behaviour (kept).** A restart in `PREPARED` after `MarkSubmitted` but before the `SENDING` write keeps the reservation and HALT, even though no send occurred. This is safe but needs operator review.
+
+## Owner decision requested
+**D1 trade-off.** Before the fix, the core auto-cancelled a partial-fill remainder within one reconciliation interval. The #32 README called this deliberate risk control. After the fix, the remainder can keep working, and filling, until the operator runs the armed `CANCEL_ONE_PENDING` or the broker expiry (300 s). Additional fills stay within the already-reserved full volume, under HALT, with the server SL attached.
+
+I chose operator-only cancellation because an `OBSERVE_ONLY` instance must not send broker requests and the brief forbids silent changes to approval requirements. If you prefer automatic remainder cancellation, it should be gated on the armed action mode, not run from an unarmed timer.
