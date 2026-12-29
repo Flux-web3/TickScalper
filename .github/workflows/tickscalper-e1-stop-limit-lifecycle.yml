@@ -5,6 +5,7 @@ on:
     paths:
       - "src/TickScalper_E1E2_Core/**"
       - "tools/ci/Invoke-MetaEditorCompile.ps1"
+      - "tools/ci/run_offline_fault_injection.py"
       - "rebuild/E1_STOP_LIMIT_LIFECYCLE/**"
       - "rebuild/E1_STOP_LIMIT_DEMO_HARNESS/**"
       - ".github/workflows/tickscalper-e1-stop-limit-lifecycle.yml"
@@ -171,13 +172,29 @@ jobs:
       - name: Compile offline release-protocol fault-injection tests with native MetaEditor
         shell: pwsh
         run: |
-          # Compile-only in CI. The script is executed offline (no account, no
-          # broker request) by the owner/locally; its results are not inferred
-          # from this compile.
+          # Compilation only. The next step executes this EX5; no test result is
+          # inferred from the compile.
           $ErrorActionPreference = "Stop"
           $log = "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-metaeditor-compile.log"
           & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $env:FAULT_SOURCE_PATH -Ex5 $env:FAULT_EX5_PATH -Log $log -VerdictFile "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-compile-verdict.txt"
           Copy-Item $env:FAULT_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.ex5" -Force
+
+      - name: Execute offline release-protocol fault-injection tests (native MQL5, no account, network blocked)
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Runs the EX5 compiled above in a new, empty, network-blocked portable
+          # terminal. Simulated persistence faults only; not broker evidence.
+          $ErrorActionPreference = "Stop"
+          $artifacts = "$env:GITHUB_WORKSPACE\build-artifacts"
+          $tree = Join-Path $env:RUNNER_TEMP "mql5-git-tree.txt"
+          git ls-tree -r HEAD src/TickScalper_E1E2_Core/MQL5 | Out-File $tree -Encoding utf8
+          if ($LASTEXITCODE -ne 0) { throw "Could not list the commit's MQL5 blobs." }
+          $terminal = Join-Path (Split-Path $env:METAEDITOR_PATH) "terminal64.exe"
+          python tools/ci/run_offline_fault_injection.py --terminal $terminal --ex5 $env:FAULT_EX5_PATH --mql5-root $env:MT5_MQL5_ROOT --git-tree $tree --compile-verdict "$artifacts\fault-injection-compile-verdict.txt" --out $artifacts --work $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw "Native fault-injection execution failed or was incomplete (exit $LASTEXITCODE)." }
 
       - name: Record deterministic test results in the build artifact
         shell: pwsh
@@ -204,7 +221,8 @@ jobs:
             harness_broker_action_source_gate = $env:HARNESS_BROKER_GATE
             harness_default_action = "OBSERVE_ONLY"
             deterministic_tests = $env:TEST_SUMMARY
-            compile_verdicts = @("compile-verdict.txt","demo-harness-compile-verdict.txt")
+            compile_verdicts = @("compile-verdict.txt","demo-harness-compile-verdict.txt","fault-injection-compile-verdict.txt")
+            offline_fault_injection_execution = "fault-injection-execution-verdict.json (simulated persistence faults; no account; not broker evidence)"
             not_proven_by_this_build = @("MT5 terminal attach/observation","broker OrderCheck","broker order placement","activation and fill","cancellation and expiry","restart recovery against a real broker")
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-manifest.json" -Encoding utf8
