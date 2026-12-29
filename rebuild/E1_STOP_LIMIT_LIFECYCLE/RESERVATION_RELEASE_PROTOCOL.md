@@ -52,6 +52,8 @@ There is no separate "prepare" record. The durable journal record that precedes 
 | `PENDING_NO_FILL` | `RELEASE_PENDING` | `SUBMITTED` or `UNKNOWN` | 0 |
 | `FLAT_POSITION` | `RELEASE` | `VISIBLE`, `CLOSING` or `UNKNOWN` | equal to the journal's id |
 
+`DEFINITIVE_REJECT` also covers a request that the submission gate refused, so nothing was sent. Only the program instance that was refused can make that release.
+
 A definitive rejection is **never released during recovery**. Only a release already committed at send time is completed. That completion also requires that no order or position with this symbol and magic exists, checked before the generic `SENDING → UNKNOWN_HALTED` path.
 
 ### Guarantees

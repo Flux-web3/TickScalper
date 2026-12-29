@@ -2,6 +2,8 @@
 
 None of these has been run. Only the owner logs in. Credentials never go into the repository, the chat or a log. Use the harness alone, at **0.01 lot**. Never use LIVE.
 
+**Before the setup step:** decide on `SESSION_LIFECYCLE_DESIGN.md`. Deciding first avoids a migration. If the log ever shows `COULD NOT BE WRITTEN TO EITHER MARKER FILE`, or the terminal stopped unexpectedly, do not submit until the account has been reviewed.
+
 Test ids here are `OWNER-T1` to `OWNER-T14`. The fault-injection script has its own cases, written `FI-T01` to `FI-T13`.
 
 After every step, save timestamped screenshots or exports of the **Experts**, **Journal**, **Trade** and **History** tabs, and a copy of `Common\Files\TickScalper\`. Do not edit or delete the original files.
@@ -20,7 +22,7 @@ A finished setup or an existing policy file does not enable T4 onwards.
 | ID | Test | How | Pass evidence |
 |---|---|---|---|
 | T12 | Old account files | First list, hash and copy the files. Then attach in `OBSERVE_ONLY` on each DEMO account used by the PR #22 line before `7fa8b99`, or by the #30→#34 chain up to `c1ad4f4` | Either INIT refused with `LEGACY_TIMESTAMP:` or another class from `PERSISTENCE_INTEGRITY.md` section 4, or a clean INIT **with a non-empty ledger**. INIT refused with `MISSING:` or `EMPTY_UNPROVEN:` means history may be lost, not that the account is clean. File hashes are unchanged afterwards |
-| T1 | Attach and observe | After setup, attach in `OBSERVE_ONLY` with periodic reconciliation on | `PERSISTENCE halt_active=false consistency=CONSISTENT orphaned_reservations=0 setup_evidence=VALID`. No login printed. No order or deal in History |
+| T1 | Attach and observe | After setup, attach in `OBSERVE_ONLY` with periodic reconciliation on | `PERSISTENCE halt_active=false halt_sources=NONE consistency=CONSISTENT orphaned_reservations=0 setup_evidence=VALID`. No login printed. No order or deal in History |
 | T2 | Second instance refused | Attach a second harness on another chart, same account | `ANOTHER_INSTANCE_ACTIVE_FOR_THIS_ACCOUNT`. The second instance fails INIT |
 | T3 | Preflight of a valid and an invalid leg | `InpAction=STR1_DEMO_PREFLIGHT_ONLY`, arm **off**, approval inputs **empty**. Run once with valid prices, once with the stop loss on the wrong side of the protected limit | Valid leg: `static_geometry=VALID`. Invalid leg: `static_geometry=REJECTED reason=STATIC_GEOMETRY_STOP_LOSS_ON_WRONG_SIDE_OF_LIMIT`. Both: `reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false`, ledger and journal hashes unchanged, nothing in Trade or History |
 
@@ -52,4 +54,4 @@ A cancel (`T6`) has no approval input, because it only reduces exposure. It need
 
 ## Covered offline instead
 
-A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The two native fault scripts cover the persistence part (72 and 180 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat either script on a terminal with no trading need: they write only under `Common\Files\TickScalper\FaultTest\` and make no trade calls.
+A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The two native fault scripts cover the persistence part (72 and 234 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat either script on a terminal with no trading need: they write only under `Common\Files\TickScalper\FaultTest\` and make no trade calls.

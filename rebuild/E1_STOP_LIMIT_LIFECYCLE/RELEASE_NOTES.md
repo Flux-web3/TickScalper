@@ -3,10 +3,14 @@
 ## Harness 1.003, persistence integrity (2026-12-29), stacked on PR #34
 Development build. Draft. No broker test has been performed.
 
-- **D9–D19 fixed.** Details, error classes and limits: `PERSISTENCE_INTEGRITY.md`. File formats are unchanged.
+- **D9–D19 fixed, except one part of D16.** If every HALT write fails and the terminal stops before storage works again, the next start cannot know. Design for owner decision: `SESSION_LIFECYCLE_DESIGN.md`. Details, error classes and limits: `PERSISTENCE_INTEGRITY.md`. File formats are unchanged.
 - **New owner tool:** `STR1_PolicyBinding_Setup.mq5` makes the first policy binding from owner-typed values and leaves an audit record. The governor no longer creates one.
 - **New harness action:** `STR1_DEMO_PREFLIGHT_ONLY` checks prices, policy and files without a reservation, journal record or broker call.
 - **New gate for submits:** `InpArmedTestCase` and `InpArmedTestApproval`.
+- **HALT raised during an operator clear is kept.** The clear renames and compares the markers, and gives up if anything newer exists. Raises append and retry.
+- **HALT checked again directly before every entry `OrderSend`**, with the account lock held until the call returns. A refusal sends nothing and releases the reservation. A HALT that arrives after that last look does not stop the request.
+- **`halt_sources` in the harness log** shows where a HALT is stored.
+- **New offline test** of the real submit, cancel, close and reconcile code against a simulated broker. Simulated answers are not broker evidence.
 - **Behaviour change:** an account that has history but no audit record can still be read, reconciled and cancelled, but cannot take new exposure.
 - **Open in the release below:** D9–D19 are all present in harness 1.002.
 - **Unchanged:** risk limits and their meaning, D1, `OBSERVE_ONLY` default, the v1.1.5 XAUUSD HALT, STR-01/02 not connected.

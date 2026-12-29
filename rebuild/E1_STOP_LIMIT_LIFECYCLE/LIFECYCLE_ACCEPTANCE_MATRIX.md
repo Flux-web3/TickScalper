@@ -68,15 +68,32 @@ Same meaning of "native offline" as above. "Process kill" = the terminal process
 | P4 | D12 missing or empty history | ✅ | ✅ 16 | — | ⏳ OWNER-T12 |
 | P5 | D13 ledger and journal disagree | ✅ | ✅ 21 | — | ⏳ OWNER-T1 |
 | P6 | D14 time moves backwards | ✅ | ✅ 12 | — | — |
-| P7 | D16 failed HALT writes | ✅ | ✅ 20 | — | — |
-| P8 | D17 operator clear sequence | ✅ | ✅ 15 | ✅ 4 stages | — |
+| P7 | D16 failed HALT writes. Open: stop before storage works again (`SESSION_LIFECYCLE_DESIGN.md`) | ✅ | ✅ 24 | — | — |
+| P8 | D17 operator clear, including a HALT raised during it | ✅ | ✅ 65 | ✅ 7 stages; two terminals ✅ 4 stages | — |
 | P9 | D18 orphaned reservation | ✅ | ✅ 5 | — | — |
 | P10 | D19 no implicit policy binding | ✅ | ✅ 5 | — | — |
 | P11 | Setup script refusals, commit, interruption | ✅ | ✅ 31 | ✅ 11 stages | ⏳ setup step |
 | P12 | Audit record validation | — | ✅ 12 | — | ⏳ OWNER-T1 |
 | P13 | Invalid leg refused before any reservation | ✅ | ✅ 3 | — | ⏳ OWNER-T3 |
 
-The submit, cancel and reconcile functions themselves are not executed offline. Their use of these checks is covered by source policy only.
+### Lifecycle code on a simulated broker: native offline
+
+The real submit, cancel, close and reconcile code runs in the MQL5 runtime. **Every broker answer is simulated**, so nothing here is broker evidence.
+
+| # | Scenario | Assertions | Broker (DEMO) |
+|---|---|---|---|
+| L01 | Accept, activate, fill, server close | 8 | ⏳ |
+| L02 | Rejection, failed check | 3 | ⏳ |
+| L03 | Ambiguous answer | 5 | not inducible |
+| L04 | Partial fill | 4 | ⏳ OWNER-T10 |
+| L05 | Cancel, expiry | 6 | ⏳ OWNER-T5 |
+| L06 | Filled and closed while the program was away | 2 | ⏳ |
+| L07 | HALT at each point of a Stop-Limit submission | 27 (two terminals ✅ 2 stages) | — |
+| L08 | HALT at each point of a market submission | 21 | — |
+| L09 | Submission gate rules | 12 | — |
+| L10 | Program stops during submission | 4 | — |
+| L11 | Market entry and close | 7 | ⏳ |
+| L12 | Simulation replaced every trade call | 1 | — |
 
 Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
 
