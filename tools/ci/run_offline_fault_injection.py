@@ -28,10 +28,12 @@ import time
 
 RELEASE = "STR1_ReleaseProtocol_FaultInjectionTests"
 INTEGRITY = "STR1_PersistenceIntegrity_FaultInjectionTests"
+LIFECYCLE = "STR1_Lifecycle_FaultInjectionTests"  # simulated broker
 SCRIPT = RELEASE  # replaced by --suite
 INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
             "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh",
-            "STR1_SetupAudit.mqh", "STR1_PolicySetup.mqh", "STR1_FaultTestAccount.mqh")
+            "STR1_SetupAudit.mqh", "STR1_PolicySetup.mqh", "STR1_FaultTestAccount.mqh",
+            "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh")
 # Case -> exact number of assertions. A missing, extra or short case fails.
 SUITES = {RELEASE: {
     "T01_prepared_recovery_releases_once_and_records": 5,
@@ -58,8 +60,10 @@ SUITES = {RELEASE: {
     "D12_missing_or_empty_history": 16,
     "D13_ledger_journal_pairs": 21,
     "D14_time_moves_backwards": 12,
-    "D16_failed_halt_writes": 20,
-    "D17_operator_clear_sequence": 15,
+    "D16_failed_halt_writes": 24,
+    "D17_operator_clear_sequence": 19,
+    "D17_halt_raised_during_clear": 41,
+    "D17_second_running_program": 5,
     "D18_orphaned_reservation": 5,
     "D19_no_implicit_policy_binding": 5,
     "S1_setup_refusals_write_nothing": 12,
@@ -67,6 +71,19 @@ SUITES = {RELEASE: {
     "S3_setup_stopped_at_each_stage": 11,
     "S4_audit_record_validation": 12,
     "T3_invalid_leg_refused_before_reservation": 3,
+}, LIFECYCLE: {
+    "L01_accept_activate_fill_close": 8,
+    "L02_rejected_or_failed_check": 3,
+    "L03_ambiguous_answer": 5,
+    "L04_partial_fill": 4,
+    "L05_cancel_and_expiry": 6,
+    "L06_filled_and_closed_while_away": 2,
+    "L07_halt_race_stop_limit": 27,
+    "L08_halt_race_market": 21,
+    "L09_submission_gate": 12,
+    "L10_program_stops_during_submission": 4,
+    "L11_market_entry_and_close": 7,
+    "L12_simulation_complete": 1,
 }}
 EXPECTED = SUITES[SCRIPT]
 
@@ -270,7 +287,8 @@ def main():
         "verdict": verdict, "cases": len(counts), "pass": total_pass, "fail": total_fail,
         "expected_assertions": sum(EXPECTED.values()), "problems": problems,
         "commit": os.environ.get("GITHUB_SHA", "local"), "ex5_sha256": sha256(args.ex5),
-        "evidence": "simulated persistence faults, real MQL5 code, offline terminal, no account"},
+        "evidence": "simulated persistence faults, real MQL5 code, offline terminal, no account"
+                    + ("; every broker answer is SIMULATED" if SCRIPT == LIFECYCLE else "")},
         indent=2), encoding="utf-8")
     return 1 if problems else 0
 

@@ -526,7 +526,6 @@ void HaltFailure(const string what,const int kill_fail,const int halt_fail,const
    g_str1_faults.halt_halt_marker_fail=halt_fail;
    g_str1_faults.halt_ledger_fail=ledger_fail;
    bool ok=g.EnableMasterKillSwitch("TEST_HALT",r);
-   STR1_FaultReset();
    Check(what+": result reported truthfully",ok==expect_durable && (expect_durable || Has(r,"HALT_ACTIVE_IN_MEMORY_ONLY")),r);
    STR1_Reservation rows[]; datetime newest=0; bool halted=false; string ignored="";
    g.GetReservations(rows,newest,halted,ignored); // the ledger read that used to lose it
@@ -534,15 +533,19 @@ void HaltFailure(const string what,const int kill_fail,const int halt_fail,const
    bool sent=g.MarkSubmitted(id,r);
    Check(what+": HALT survives a ledger read, MarkSubmitted refused",halted && g.IsHaltActive() && !sent && Has(r,"KILL_SWITCH") && Print1(g_p.ledger)==before,r);
    CSTR1AccountRiskGovernor after; Gov(after,ignored);
-   Check(what+": after restart",after.IsHaltActive()==expect_durable);
+   Check(what+": after restart while storage still fails",after.IsHaltActive()==expect_durable);
+   STR1_FaultReset();
+   g.GetReservations(rows,newest,halted,ignored); // storage works again: any ledger access
+   CSTR1AccountRiskGovernor later; Gov(later,ignored);
+   Check(what+": stored as soon as storage works, restart is halted",later.IsHaltActive() && g.IsHaltActive(),later.HaltSources());
   }
 void D16_HaltWriteFailure()
   {
    g_case="D16_failed_halt_writes";
-   HaltFailure("all three writes fail",1,1,1,false);
-   HaltFailure("only .halt marker succeeds",1,0,1,true);
-   HaltFailure("only .kill marker succeeds",0,1,1,true);
-   HaltFailure("only the ledger event succeeds",1,1,0,true);
+   HaltFailure("all three writes fail",99,99,99,false);
+   HaltFailure("only .halt marker succeeds",99,0,99,true);
+   HaltFailure("only .kill marker succeeds",0,99,99,true);
+   HaltFailure("only the ledger event succeeds",99,99,0,true);
    if(!Establish(g_case+"_repeat")) return;
    string id="PI_D16R_"+g_run,r="";
    PutLedger(id,"RESERVE");
@@ -603,7 +606,7 @@ void D17_ClearOrder()
    Check("confirmed clear completes",g.ClearMasterKillSwitch(CLEAR_PHRASE,r) && !g.IsHaltActive() && !Exists(g_p.kill) && !Exists(g_p.halt) && CountText(g_p.ledger,"|CLEAR|")==1,r);
    CSTR1AccountRiskGovernor g1; Gov(g1,r);
    Check("clear holds after restart",!g1.IsHaltActive(),r);
-   for(int stage=31;stage<=34;stage++)
+   for(int stage=31;stage<=36;stage++)
      {
       if(!HaltedAccount(g_case+"_"+(string)stage)) return;
       CSTR1AccountRiskGovernor a; Gov(a,r);
@@ -612,9 +615,9 @@ void D17_ClearOrder()
       STR1_FaultReset();
       Check("stopped at stage "+(string)stage+": running instance stays halted",!ok && a.IsHaltActive(),r);
       CSTR1AccountRiskGovernor b; Gov(b,r);
-      bool expected=(stage<34); // at 34 the order is recorded, verified and applied
+      bool expected=(stage<35); // at 35 the order is recorded
       Check("stopped at stage "+(string)stage+": restart is "+(expected?"halted":"cleared"),b.IsHaltActive()==expected &&
-            CountText(g_p.ledger,"|CLEAR|")==(stage==31?0:1),r);
+            CountText(g_p.ledger,"|CLEAR|")==(expected?0:1),r);
      }
    if(!HaltedAccount(g_case+"_append")) return;
    CSTR1AccountRiskGovernor c; Gov(c,r);
@@ -622,17 +625,118 @@ void D17_ClearOrder()
    g_str1_faults.halt_ledger_fail=1;
    bool ok=c.ClearMasterKillSwitch(CLEAR_PHRASE,r);
    STR1_FaultReset();
-   Check("CLEAR record cannot be written: markers untouched, HALT stays",!ok && c.IsHaltActive() && DurableState()==before,r);
-   g_str1_faults.marker_delete_fail=1;
+   Check("CLEAR record cannot be written: files unchanged, HALT stays",!ok && c.IsHaltActive() && DurableState()==before,r);
+   g_str1_faults.marker_claim_fail=1;
    ok=c.ClearMasterKillSwitch(CLEAR_PHRASE,r);
    STR1_FaultReset();
    CSTR1AccountRiskGovernor d; string r2=""; Gov(d,r2);
-   Check("markers cannot be deleted: HALT stays, also after restart",!ok && c.IsHaltActive() && d.IsHaltActive(),r);
+   Check("markers cannot be taken away: HALT stays, also after restart",!ok && c.IsHaltActive() && d.IsHaltActive(),r);
    Check("the operator can repeat the clear",d.ClearMasterKillSwitch(CLEAR_PHRASE,r) && !d.IsHaltActive(),r);
    if(!HaltedAccount(g_case+"_active")) return;
    PutLedger("PI_D17_"+g_run,"RESERVE");
    CSTR1AccountRiskGovernor e; Gov(e,r);
    Check("clear refused with an outstanding reservation",!e.ClearMasterKillSwitch(CLEAR_PHRASE,r) && Has(r,"ACTIVE_RESERVATIONS") && e.IsHaltActive(),r);
+  }
+
+// Another program raises HALT while the operator's clear is running. It uses
+// the same reason in the same second, so that only a new line tells them apart.
+CSTR1AccountRiskGovernor *g_rival=NULL;
+int    g_rival_stage=0;
+string g_rival_reason="";
+void RivalRaises(const int stage)
+  {
+   if(stage==g_rival_stage) g_rival.EnableMasterKillSwitch("TEST_HALT",g_rival_reason);
+  }
+void RivalMarkerOnly(const int stage) // as if the ledger was out of reach for it
+  {
+   if(stage!=g_rival_stage) return;
+   g_str1_faults.ledger_lock_fail=5;
+   RivalRaises(stage);
+   g_str1_faults.ledger_lock_fail=0;
+  }
+void RivalLedgerOnly(const int stage) // as if both its marker writes failed
+  {
+   if(stage!=g_rival_stage) return;
+   g_str1_faults.halt_kill_marker_fail=1; g_str1_faults.halt_halt_marker_fail=1;
+   RivalRaises(stage);
+  }
+void OtherProgramClears(const int stage)
+  {
+   if(stage==g_rival_stage) g_rival.ClearMasterKillSwitch(CLEAR_PHRASE,g_rival_reason);
+  }
+void ClearAgainst(const string name,const int stage,STR1_FaultHook hook,const bool cleared)
+  {
+   string r="",ignored="";
+   if(!HaltedAccount(g_case+"_"+name+(string)stage)) return;
+   CSTR1AccountRiskGovernor operator_side,other; Gov(operator_side,r); Gov(other,r);
+   g_rival=GetPointer(other); g_rival_stage=stage; g_rival_reason="NOT_RAISED";
+   g_str1_fault_hook=hook;
+   bool ok=operator_side.ClearMasterKillSwitch(CLEAR_PHRASE,r);
+   g_str1_fault_hook=NULL;
+   string where=name+" at stage "+(string)stage;
+   Check(where+": the new HALT was stored",g_rival_reason!="NOT_RAISED" && (Exists(g_p.kill) || Exists(g_p.halt)),g_rival_reason);
+   Check(where+": clear "+(cleared?"was already complete":"abandoned")+", HALT active here",ok==cleared && operator_side.IsHaltActive(),r);
+   CSTR1AccountRiskGovernor after; bool loaded=Gov(after,ignored);
+   Check(where+": HALT active in the other program and after restart",loaded && other.IsHaltActive() && after.IsHaltActive(),after.HaltSources());
+   Check(where+": a later clear works",after.ClearMasterKillSwitch(CLEAR_PHRASE,r) && !after.IsHaltActive() && GovReason()=="LOADED",r);
+  }
+void D17_ConcurrentHalt()
+  {
+   g_case="D17_halt_raised_during_clear";
+   ClearAgainst("rival",30,RivalRaises,false);
+   ClearAgainst("rival_marker_only",30,RivalMarkerOnly,false);
+   ClearAgainst("rival_ledger_only",30,RivalLedgerOnly,false);
+   for(int stage=31;stage<=35;stage++) ClearAgainst("rival",stage,RivalRaises,false);
+   ClearAgainst("rival",36,RivalRaises,true); // too late for the check, but its files stay
+   string r="",ignored="";
+   // A HALT that only the markers know, and a clear that stops after taking them.
+   if(!Establish(g_case+"_stopped")) return;
+   PutLedger("PI_D17S_"+g_run,"RESERVE,RELEASE");
+   CSTR1AccountRiskGovernor m,m2; Gov(m,ignored);
+   g_str1_faults.ledger_lock_fail=5;
+   m.EnableMasterKillSwitch("TEST_HALT",ignored);
+   STR1_FaultReset();
+   int before=CountText(g_p.ledger,"|HALT|");
+   g_str1_faults.stop_stage=34;
+   m.ClearMasterKillSwitch(CLEAR_PHRASE,ignored);
+   STR1_FaultReset();
+   bool gone=(!Exists(g_p.kill) && !Exists(g_p.halt)),loaded=Gov(m2,ignored);
+   Check("marker-only HALT, clear stopped after taking both markers: ledger keeps it",before==0 && gone && loaded && m2.IsHaltActive(),m2.HaltSources());
+   // A program that still has a marker open: the clear must not go through.
+   if(!HaltedAccount(g_case+"_open")) return;
+   CSTR1AccountRiskGovernor g; Gov(g,r);
+   int h=FileOpen(g_p.halt,FILE_READ|FILE_WRITE|FILE_BIN|FILE_COMMON|FILE_SHARE_READ|FILE_SHARE_WRITE);
+   bool ok=g.ClearMasterKillSwitch(CLEAR_PHRASE,r);
+   Check("marker held open by a writer: clear refused",h!=INVALID_HANDLE && !ok && g.IsHaltActive(),r);
+   FileClose(h);
+   CSTR1AccountRiskGovernor g2; Gov(g2,ignored);
+   Check("marker held open by a writer: HALT after restart",g2.IsHaltActive(),g2.HaltSources());
+   h=FileOpen(g_p.kill,FILE_READ|FILE_WRITE|FILE_BIN|FILE_COMMON);
+   ok=g2.ClearMasterKillSwitch(CLEAR_PHRASE,r);
+   Check("marker cannot be read: clear refused",h!=INVALID_HANDLE && !ok && Has(r,"UNREADABLE") && g2.IsHaltActive(),r);
+   bool raised=g.EnableMasterKillSwitch("TEST_HALT",ignored);
+   Check("raise while one marker is locked: stored in the others",raised && CountText(g_p.halt,"TEST_HALT")>=2,ignored);
+   FileClose(h);
+  }
+void D17_SecondInstance()
+  {
+   g_case="D17_second_running_program";
+   string r="";
+   if(!HaltedAccount(g_case)) return;
+   CSTR1AccountRiskGovernor a,b; Gov(a,r); Gov(b,r);
+   b.EnableMasterKillSwitch("TEST_HALT",r);
+   Check("cleared by the first program",a.ClearMasterKillSwitch(CLEAR_PHRASE,r) && a.HaltSources()=="NONE",r);
+   Check("the second stays halted and says why",b.IsHaltActive() && Has(b.HaltSources(),"RESTART_THIS_PROGRAM"),b.HaltSources());
+   Check("the second did not bring the HALT back to disk",!Exists(g_p.kill) && !Exists(g_p.halt) && !a.IsHaltActive());
+   CSTR1AccountRiskGovernor b2; Gov(b2,r);
+   Check("the second is free after its restart",!b2.IsHaltActive(),b2.HaltSources());
+   // Two operators clear at the same time: one clear, no damage.
+   if(!HaltedAccount(g_case+"_two")) return;
+   CSTR1AccountRiskGovernor c,d; Gov(c,r); Gov(d,r);
+   g_rival=GetPointer(d); g_rival_stage=30; g_str1_fault_hook=OtherProgramClears;
+   bool ok=c.ClearMasterKillSwitch(CLEAR_PHRASE,r);
+   g_str1_fault_hook=NULL;
+   Check("two clears at once: one completes, the other is refused",!ok && c.IsHaltActive() && !d.IsHaltActive() && CountText(g_p.ledger,"|CLEAR|")==1,r);
   }
 
 //--- D19 ---------------------------------------------------------------------------
@@ -850,6 +954,11 @@ void T3_StaticGeometry()
 
 //--- one step for an outer kill ---------------------------------------------------------
 // str1_kill.cfg: mode|stage|seed. HANG modes never return; VERIFY judges the files.
+void WaitAt(const int stage)
+  {
+   g_str1_faults.hang_stage=stage;
+   STR1_FaultStage(stage);
+  }
 bool KillMode()
   {
    if(!FileIsExist("str1_kill.cfg")) return false;
@@ -875,6 +984,27 @@ bool KillMode()
       g_str1_faults.hang_stage=stage;
       g.ClearMasterKillSwitch(CLEAR_PHRASE,r);
      }
+   // Two terminals at once: one clears and waits at a stage, the other raises.
+   if(mode=="PAIR_CLEAR")
+     {
+      if(!HaltedAccount("kill")) { Check("prepare",false); return true; }
+      CSTR1AccountRiskGovernor g; Gov(g,r);
+      WaitAt(stage*100+40);
+      g_str1_faults.hang_stage=stage;
+      bool ok=g.ClearMasterKillSwitch(CLEAR_PHRASE,r);
+      CSTR1AccountRiskGovernor after; Gov(after,r);
+      Check("clear "+(stage==36?"was already complete":"abandoned")+", HALT active here and after restart",
+            ok==(stage==36) && g.IsHaltActive() && after.IsHaltActive(),after.HaltSources());
+     }
+   if(mode=="PAIR_RAISE")
+     {
+      Use("kill");
+      CSTR1AccountRiskGovernor g;
+      bool loaded=Gov(g,r);
+      WaitAt(stage*100+90);
+      bool ok=g.EnableMasterKillSwitch("TEST_HALT",r);
+      Check("HALT stored by the second terminal",loaded && ok && (Exists(g_p.kill) || Exists(g_p.halt)),r);
+     }
    if(mode=="SETUP_VERIFY")
      {
       Use("kill");
@@ -886,7 +1016,7 @@ bool KillMode()
       Use("kill");
       CSTR1AccountRiskGovernor g;
       bool loaded=Gov(g,r);
-      Check("clear killed here: files load, HALT "+(stage<34?"active":"cleared"),loaded && g.IsHaltActive()==(stage<34),r);
+      Check("clear killed here: files load, HALT "+(stage<35?"active":"cleared"),loaded && g.IsHaltActive()==(stage<35),r);
      }
    return true;
   }
@@ -905,6 +1035,8 @@ void OnStart()
       D14_Time();
       D16_HaltWriteFailure();
       D17_ClearOrder();
+      D17_ConcurrentHalt();
+      D17_SecondInstance();
       D18_Orphan();
       D19_NoImplicitBinding();
       S1_SetupRefusals();

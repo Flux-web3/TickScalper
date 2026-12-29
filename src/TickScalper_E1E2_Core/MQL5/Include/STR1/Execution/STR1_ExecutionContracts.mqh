@@ -279,7 +279,7 @@ struct STR1_FaultPlan
    int halt_kill_marker_fail;   // .kill marker write
    int halt_halt_marker_fail;   // .halt marker write
    int halt_ledger_fail;        // HALT/CLEAR ledger event write
-   int marker_delete_fail;      // marker delete during an operator clear
+   int marker_claim_fail;       // marker claim during an operator clear
    int clock_offset_seconds;    // added to the server time
    int stop_stage;              // return at this crash point (simulated stop)
    int hang_stage;              // wait at this crash point for a real SIGKILL
@@ -307,7 +307,7 @@ void STR1_FaultReset()
    g_str1_faults.halt_kill_marker_fail=0;
    g_str1_faults.halt_halt_marker_fail=0;
    g_str1_faults.halt_ledger_fail=0;
-   g_str1_faults.marker_delete_fail=0;
+   g_str1_faults.marker_claim_fail=0;
    g_str1_faults.clock_offset_seconds=0;
    g_str1_faults.stop_stage=0;
    g_str1_faults.hang_stage=0;
@@ -317,6 +317,9 @@ void STR1_FaultReset()
    g_str1_faults.sim_exposure=0;
    // sim_identity stays: it selects the disposable account, it is not a fault.
   }
+// Called at every crash point, so that a test can act as another program there.
+typedef void (*STR1_FaultHook)(const int stage);
+STR1_FaultHook g_str1_fault_hook=NULL;
 // A crash point either stops the operation (simulated) or announces itself and
 // waits, so that an outer process can kill the terminal exactly there.
 bool STR1_FaultStage(const int stage)
@@ -326,7 +329,15 @@ bool STR1_FaultStage(const int stage)
       int signal=FileOpen("TickScalper\\FaultTest\\hang."+(string)stage,
                           FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(signal!=INVALID_HANDLE) FileClose(signal);
-      while(!IsStopped()) Sleep(20);
+      while(!IsStopped() &&
+            !FileIsExist("TickScalper\\FaultTest\\resume."+(string)stage,FILE_COMMON)) Sleep(20);
+     }
+   if(g_str1_fault_hook!=NULL)
+     {
+      STR1_FaultHook hook=g_str1_fault_hook;
+      g_str1_fault_hook=NULL; // the other program's own crash points do not count
+      hook(stage);
+      g_str1_fault_hook=hook;
      }
    return(g_str1_faults.stop_stage==stage);
   }

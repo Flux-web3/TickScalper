@@ -878,6 +878,8 @@ public:
             released=governor.ReleasePendingNoFill(intent,decision,order_ticket,release_reason);
          else if(kind==STR1_RELEASE_KIND_FLAT_POSITION)
             released=governor.ReleaseAfterFlatHistory(intent_id,position_identifier,release_reason);
+         else if(kind==STR1_RELEASE_KIND_DEFINITIVE_REJECT)
+            released=governor.ReleaseRefusedAtGate(intent_id,release_reason);
          else
             release_reason="RELEASE_KIND_NOT_RELEASABLE_DURING_RECOVERY";
          if(!released)
@@ -1169,6 +1171,7 @@ public:
          report.reconciliation_note="NO_ORDER_SENT_MARK_SUBMITTED_FAILED_RISK_RESERVATION_REQUIRES_RECONCILIATION";
          return false;
         }
+      STR1_CRASH_POINT(41)
       if(!journal.Update(intent.intent_id,STR1_PENDING_SENDING,0,0.0,0,0,journal_reason))
         {
          string ignored="";
@@ -1179,10 +1182,31 @@ public:
          return false;
         }
 
+      STR1_CRASH_POINT(42)
+      // Last HALT check, made while holding the account lock that every
+      // reservation, clear and lock-taking HALT needs. Nothing may be added
+      // between the gate and OrderSend.
+      string gate_reason="";
+      if(!governor.BeginBrokerSubmission(intent.intent_id,gate_reason))
+        {
+         reason="SUBMISSION_GATE_REFUSED_NO_ORDER_SENT "+gate_reason;
+         // Recorded like a definitive rejection: no order, no fill.
+         string outcome="";
+         bool closed=CommitReleaseThenJournal(intent.intent_id,
+                                              STR1_RELEASE_KIND_DEFINITIVE_REJECT,
+                                              intent,decision,0,0.0,0,0,
+                                              STR1_PENDING_REJECTED_NO_FILL,
+                                              governor,journal,outcome,journal_reason);
+         report.state=(closed?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note="NO_ORDER_SENT_BLOCKED_AT_SUBMISSION_GATE_"+outcome;
+         if(!closed) reason+="; "+journal_reason;
+         return false;
+        }
       MqlTradeResult result;
       ZeroMemory(result);
       ulong send_start=GetMicrosecondCount();
       bool api_ok=OrderSend(request,result);
+      governor.EndBrokerSubmission();
       report.order_send_call_us=GetMicrosecondCount()-send_start;
       report.trade_retcode=result.retcode;
       report.trade_comment=result.comment;

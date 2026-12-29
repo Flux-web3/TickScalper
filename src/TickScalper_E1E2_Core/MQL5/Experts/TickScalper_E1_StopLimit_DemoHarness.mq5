@@ -423,6 +423,7 @@ void ReportPersistenceState(void)
    bool setup_ok=g_governor.SetupEvidenceAllowsNewExposure(setup_reason);
    string names[]={"CONSISTENT","RECOVERABLE","UNATTRIBUTED","UNREADABLE","INCONSISTENT"};
    Print("STR1 DEMO HARNESS PERSISTENCE halt_active=",g_governor.IsHaltActive(),
+         " halt_sources=",g_governor.HaltSources(),
          " consistency=",names[found.result],
          " orphaned_reservations=",found.orphan_count,
          (found.orphan_count>0?" orphan_intents="+found.orphan_intents:""),

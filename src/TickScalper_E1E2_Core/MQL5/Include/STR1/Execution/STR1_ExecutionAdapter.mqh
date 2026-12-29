@@ -375,10 +375,24 @@ public:
          return false;
         }
 
+      STR1_CRASH_POINT(41)
+      // See BeginBrokerSubmission: the last HALT check, under the account lock.
+      string gate_reason="";
+      if(!governor.BeginBrokerSubmission(intent.intent_id,gate_reason))
+        {
+         string release_reason="";
+         bool released=governor.ReleaseRefusedAtGate(intent.intent_id,release_reason);
+         reason="SUBMISSION_GATE_REFUSED_NO_ORDER_SENT "+gate_reason;
+         report.state=(released?STR1_EXEC_REJECTED:STR1_EXEC_MANUAL_INTERVENTION);
+         report.reconciliation_note=(released?"NO_ORDER_SENT_BLOCKED_AT_SUBMISSION_GATE_RESERVATION_RELEASED":
+                                     "NO_ORDER_SENT_BLOCKED_AT_SUBMISSION_GATE_RESERVATION_RETAINED "+release_reason);
+         return false;
+        }
       MqlTradeResult result;
       ZeroMemory(result);
       ulong send_start=GetMicrosecondCount();
       bool api_ok=OrderSend(request,result);
+      governor.EndBrokerSubmission();
       ulong send_end=GetMicrosecondCount();
       report.order_send_call_us=send_end-send_start;
       report.trade_retcode=result.retcode;

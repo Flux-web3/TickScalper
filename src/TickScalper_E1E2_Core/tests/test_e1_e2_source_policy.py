@@ -573,7 +573,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         clear = GOVERNOR.split("bool ClearMasterKillSwitch", 1)[1].split("bool EvaluateAndReserve", 1)[0]
         self.assertIn('operator_confirmation!="CLEAR_STR1_ACCOUNT_KILL_SWITCH"', clear)
         self.assertIn("PositionsTotal()>0 || OrdersTotal()>0", clear)
-        self.assertIn("AppendHaltEvent(ledger_handle,\"CLEAR\",\"OPERATOR_CONFIRMED_CLEAR\",clear_reason)", clear)
+        self.assertIn("AppendHaltEvent(ledger_handle,\"CLEAR\",\"OPERATOR_CONFIRMED_CLEAR\",detail)", clear)
         self.assertIn("m_persistent_halt=false", clear)
 
     def test_emergency_halt_attempts_marker_files_when_lock_or_ledger_unavailable(self):
