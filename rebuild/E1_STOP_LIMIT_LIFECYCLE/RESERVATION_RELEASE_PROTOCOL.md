@@ -76,7 +76,7 @@ Case numbers below are the script's own. Other documents write them as `FI-T01` 
 | T01 | Prepared recovery | No `RELEASE`, reservation `RESERVED`, journal `PREPARED`, HALT stored | PASS |
 | T02 | Restart after governor release, before journal completion | Pass 1: committed, completion pending, journal `PREPARED`, HALT. Restart: journal completed, still one `RELEASE`, HALT kept. Duplicate request: no-op. | PASS |
 | T03 | Journal short write at completion | Short write reported. Torn journal refuses to load. One `RELEASE`. HALT. Recovery refuses. | PASS |
-| T04 | Ledger append failure | Reservation `RESERVED`, no `RELEASE`, journal `PREPARED`, HALT. Restart releases once. | PASS |
+| T04 | Ledger append failure | Reservation `RESERVED`, no `RELEASE`, journal `PREPARED`, HALT. Repeating the in-process release step directly releases once. Restart recovery does not do this: it keeps the reservation and HALT (T01). | PASS |
 | T05 | Ledger short write | Not treated as committed. Torn ledger refuses to load. Kill file present. Journal not completed. | PASS |
 | T06 | Duplicate release requests (×4 plus a direct governor call) | Exactly one `RELEASE`. The governor refuses the re-release. No HALT from duplicates. | PASS |
 | T07 | Corrupt release record appearing mid-session | Conflict, no release, journal `PREPARED`, kill file present, restart refuses `Init` | PASS |

@@ -262,7 +262,7 @@ void T04_LedgerAppendFailure()
    Check(T,"HALT latched",g.FaultTestHalted());
    ok=Recover(T,id,STR1_RELEASE_KIND_PRE_SEND,STR1_PENDING_ABORTED,0,0.0,0,0,o,r);
    CSTR1AccountRiskGovernor g2; CSTR1PendingOrderJournal j2; Open(Key(T),g2,j2,r);
-   Check(T,"restart releases once and records",ok && o=="RELEASED_AND_RECORDED" && CountLedger(g2,"RELEASE")==1 &&
+   Check(T,"in-process release step, repeated directly, releases once and records",ok && o=="RELEASED_AND_RECORDED" && CountLedger(g2,"RELEASE")==1 &&
          JournalState(j2,id)==(int)STR1_PENDING_ABORTED,o);
    Check(T,"HALT still latched",g2.FaultTestHalted());
   }
