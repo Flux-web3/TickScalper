@@ -1,0 +1,132 @@
+name: Windows persistence experiment (offline, no account)
+
+# Runs only when pushed to its own throwaway branch. No secrets, no account,
+# no order code. Research evidence only.
+on:
+  push:
+    branches: ["experiment/windows-persistence-2026-12-29"]
+
+permissions:
+  contents: read
+
+jobs:
+  windows-persistence:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official MetaTrader 5 and initialise MQL5 headers
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $installer = Join-Path $env:RUNNER_TEMP "mt5setup.exe"
+          $installRoot = "C:\MT5"
+          Invoke-WebRequest "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe" -OutFile $installer
+          $signature = Get-AuthenticodeSignature $installer
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "MetaQuotes") { throw "Installer signature invalid or not MetaQuotes." }
+          $dataParent = Join-Path $env:APPDATA "MetaQuotes\Terminal"
+          New-Item -ItemType Directory -Force $dataParent | Out-Null
+          $preInstallDataDirs = @(Get-ChildItem $dataParent -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          $setup = Start-Process $installer -ArgumentList @("/auto", "/path:$installRoot") -PassThru
+          $deadline = (Get-Date).AddMinutes(5)
+          $meta = $null
+          $terminal = $null
+          do {
+            if (Test-Path $installRoot) {
+              $meta = Get-ChildItem $installRoot -Filter "metaeditor64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+              $terminal = Get-ChildItem $installRoot -Filter "terminal64.exe" -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
+            }
+            if ($meta -and $terminal) { break }
+            Start-Sleep -Seconds 5
+          } while ((Get-Date) -lt $deadline)
+          if (-not $meta -or -not $terminal) { throw "MT5 install did not produce MetaEditor and terminal binaries." }
+
+          $terminalProcess = Start-Process -FilePath $terminal.FullName -PassThru
+          $dataMql5Root = $null
+          $headerDeadline = (Get-Date).AddMinutes(3)
+          do {
+            $dataCandidates = @(Get-ChildItem $dataParent -Directory -ErrorAction SilentlyContinue | Where-Object {
+              Test-Path (Join-Path $_.FullName "MQL5\Include\Trade\Trade.mqh")
+            })
+            $newCandidates = @($dataCandidates | Where-Object { $_.FullName -notin $preInstallDataDirs })
+            if ($newCandidates.Count -eq 1) {
+              $dataMql5Root = Join-Path $newCandidates[0].FullName "MQL5"
+              break
+            }
+            if ($newCandidates.Count -gt 1) { throw "Multiple new MT5 terminal data folders found: $($newCandidates.FullName -join ', ')" }
+            if ($dataCandidates.Count -eq 1) {
+              $dataMql5Root = Join-Path $dataCandidates[0].FullName "MQL5"
+              break
+            }
+            if ($dataCandidates.Count -gt 1) { throw "Ambiguous MT5 terminal data folders: $($dataCandidates.FullName -join ', ')" }
+            Start-Sleep -Seconds 3
+          } while ((Get-Date) -lt $headerDeadline)
+          if (-not $dataMql5Root) {
+            if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force }
+            throw "Could not identify the active MT5 terminal data directory containing MQL5 standard headers."
+          }
+          if (-not $terminalProcess.HasExited) { Stop-Process -Id $terminalProcess.Id -Force; Wait-Process -Id $terminalProcess.Id -Timeout 20 -ErrorAction SilentlyContinue }
+          New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\build-artifacts" | Out-Null
+          "METAEDITOR_PATH=$($meta.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "MT5_MQL5_ROOT=$dataMql5Root" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          @("Installer SHA256: $((Get-FileHash $installer -Algorithm SHA256).Hash)","Installer signer: $($signature.SignerCertificate.Subject)","MetaEditor version: $($meta.VersionInfo.FileVersion)","Terminal version: $($terminal.VersionInfo.FileVersion)","Active terminal MQL5 data root: $dataMql5Root","Source commit: $env:GITHUB_SHA") | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-environment.txt" -Encoding utf8
+
+      - name: Download Process Monitor and check the Microsoft signature
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "ProcessMonitor.zip"
+          $dir = Join-Path $env:RUNNER_TEMP "procmon"
+          Invoke-WebRequest "https://download.sysinternals.com/files/ProcessMonitor.zip" -OutFile $zip
+          Expand-Archive $zip $dir -Force
+          $exe = Join-Path $dir "Procmon64.exe"
+          $sig = Get-AuthenticodeSignature $exe
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "Process Monitor signature is not valid." }
+          "Process Monitor $((Get-Item $exe).VersionInfo.FileVersion) SHA256 $((Get-FileHash $exe -Algorithm SHA256).Hash)"
+          "PROCMON_PATH=$exe" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Record the operating system and storage
+        shell: pwsh
+        run: |
+          # Descriptive only: a missing storage property must not stop the experiment.
+          $ErrorActionPreference = "Continue"
+          $out = New-Item -ItemType Directory -Force "$env:GITHUB_WORKSPACE\winexp-out"
+          & {
+            Get-CimInstance Win32_OperatingSystem | Format-List Caption, Version, BuildNumber
+            Get-CimInstance Win32_ComputerSystem | Format-List Manufacturer, Model
+            Get-Volume | Format-Table DriveLetter, FileSystem, DriveType, Size -AutoSize
+            Get-PhysicalDisk | Format-List FriendlyName, MediaType, BusType, FirmwareVersion
+            Get-PhysicalDisk | Get-StorageAdvancedProperty -ErrorAction SilentlyContinue | Format-List FriendlyName, IsPowerProtected, IsDeviceCacheEnabled
+          } | Out-String -Width 200 | Tee-Object -FilePath (Join-Path $out "machine.txt")
+          Copy-Item "$env:GITHUB_WORKSPACE\build-artifacts\build-environment.txt" $out
+          exit 0
+
+      - name: Compile the probe
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $target = New-Item -ItemType Directory -Force (Join-Path $env:MT5_MQL5_ROOT "Scripts\WinExp")
+          Copy-Item tools\WinPersistenceProbe.mq5 $target
+          ./tools/ci/Invoke-MetaEditorCompile.ps1 -MetaEditor $env:METAEDITOR_PATH -Source "$target\WinPersistenceProbe.mq5" -Ex5 "$target\WinPersistenceProbe.ex5" -Log "$env:GITHUB_WORKSPACE\winexp-out\compile.log" -VerdictFile "$env:GITHUB_WORKSPACE\winexp-out\compile-verdict.txt"
+          "PROBE_EX5=$target\WinPersistenceProbe.ex5" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run the experiment (network blocked)
+        shell: pwsh
+        timeout-minutes: 15
+        run: |
+          $terminal = Join-Path (Split-Path $env:METAEDITOR_PATH) "terminal64.exe"
+          python -B tools/ci/run_win_persistence.py --terminal $terminal --ex5 $env:PROBE_EX5 --data (Split-Path $env:MT5_MQL5_ROOT) --procmon $env:PROCMON_PATH --out "$env:GITHUB_WORKSPACE\winexp-out" --work $env:RUNNER_TEMP
+          exit $LASTEXITCODE
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-persistence-results
+          path: |
+            winexp-out/*.txt
+            winexp-out/*.json
+            winexp-out/*.log
+          retention-days: 30
