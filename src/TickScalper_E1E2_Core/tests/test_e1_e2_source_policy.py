@@ -113,10 +113,18 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_account_identity_is_exact_and_includes_mode(self):
         match = GOVERNOR.split("bool AccountMatchesPolicy", 1)[1].split("bool IsValidIntent", 1)[0]
-        for field in ("ACCOUNT_COMPANY", "ACCOUNT_SERVER", "ACCOUNT_CURRENCY",
-                      "ACCOUNT_LOGIN", "ACCOUNT_TRADE_MODE"):
-            self.assertIn(field, match)
-        self.assertIn("expected_account_mode", match)
+        # The live values are read in one shared function; every one of them must
+        # be read there and compared here.
+        audit = (ROOT / "MQL5/Include/STR1/Execution/STR1_SetupAudit.mqh").read_text(encoding="utf-8")
+        reader = audit.split("void STR1_ReadAccountIdentity", 1)[1].split("string STR1_AccountKeyFor", 1)[0]
+        self.assertIn("STR1_ReadAccountIdentity(account);", match)
+        for field, live, expected in (("company", "ACCOUNT_COMPANY", "expected_company"),
+                                      ("server", "ACCOUNT_SERVER", "expected_server"),
+                                      ("currency", "ACCOUNT_CURRENCY", "expected_account_currency"),
+                                      ("login", "ACCOUNT_LOGIN", "expected_account_login"),
+                                      ("trade_mode", "ACCOUNT_TRADE_MODE", "expected_account_mode")):
+            self.assertRegex(reader, r"identity\." + field + r"=AccountInfo\w+\(" + live + r"\);")
+            self.assertIn(f"account.{field}==policy.{expected}", match)
         self.assertIn("expected_account_mode!=ACCOUNT_TRADE_MODE_DEMO", GOVERNOR)
         self.assertIn("STRATEGY_TESTER_NOT_ALLOWED_FOR_E1_E2_DEMO_EXECUTION", GOVERNOR)
 
@@ -396,12 +404,12 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn('m_policy_path=folder+"\\\\"+m_account_key+".policy"', GOVERNOR)
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
         self.assertIn("ACCOUNT_RISK_POLICY_BINDING_MISSING", GOVERNOR)
-        self.assertIn("allow_first_bind", binding)
         self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", binding)
-        self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
-        self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
+        # D19: a missing binding is always refused; there is no first-bind branch.
+        self.assertRegex(binding, r'reason="ACCOUNT_RISK_POLICY_BINDING_MISSING";\s+return false;')
+        self.assertNotIn("allow_first_bind", GOVERNOR)
         evaluate = GOVERNOR.split("bool EvaluateAndReserve", 1)[1].split("bool MarkSubmitted", 1)[0]
-        self.assertIn("ValidateAccountPolicyBinding(policy,rows,true,reason)", evaluate)
+        self.assertIn("ValidateAccountPolicyBinding(policy,reason)", evaluate)
         self.assertIn("RebindAccountRiskPolicy", GOVERNOR)
         self.assertIn("REBIND_STR1_ACCOUNT_RISK_POLICY", GOVERNOR)
 
@@ -427,7 +435,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_reserved_intent_rechecks_the_account_policy_file(self):
         validate = GOVERNOR.split("bool ValidateReservedIntent", 1)[1].split("bool ValidateVisiblePosition", 1)[0]
-        self.assertIn("ValidateAccountPolicyBinding(policy,rows,false,reason)", validate)
+        self.assertIn("ValidateAccountPolicyBinding(policy,reason)", validate)
         self.assertIn("ACCOUNT_RISK_POLICY_MISMATCH_REQUIRES_EXPLICIT_REBIND", GOVERNOR)
         self.assertIn(".policy", GOVERNOR)
 
@@ -441,12 +449,18 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
         self.assertIn("FileFlush(handle)", writer)
         self.assertIn("ReadAccountPolicyBinding(saved_fingerprint,saved_policy_id,read_reason)", writer)
 
-    def test_account_policy_binding_first_write_requires_clean_account(self):
+    def test_governor_never_creates_the_first_policy_binding(self):
+        # D19 replaces "first write requires a clean account": the governor now
+        # never makes the first write. The clean-account checks moved to the
+        # owner's setup tool (test_persistence_integrity_source_policy.py).
         binding = GOVERNOR.split("bool ValidateAccountPolicyBinding", 1)[1].split("bool HasMatchingPositionOrOrder", 1)[0]
-        self.assertIn("allow_first_bind", binding)
-        self.assertIn("ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0", binding)
-        self.assertIn("CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS", binding)
-        self.assertIn("WriteAccountPolicyBinding(policy,reason)", binding)
+        self.assertNotIn("WriteAccountPolicyBinding", binding)
+        # One definition and one call, inside the operator-confirmed rebind,
+        # after the check that a binding already exists.
+        self.assertEqual(GOVERNOR.count("WriteAccountPolicyBinding("), 2)
+        rebind = GOVERNOR.split("bool RebindAccountRiskPolicy", 1)[1].split("bool EnableMasterKillSwitch", 1)[0]
+        self.assertLess(rebind.index("POLICY_REBIND_REQUIRES_EXISTING_BINDING"),
+                        rebind.index("WriteAccountPolicyBinding(policy,reason)"))
 
     def test_policy_rebind_is_operator_confirmed_and_prohibits_live_exposure(self):
         rebind = GOVERNOR.split("bool RebindAccountRiskPolicy", 1)[1].split("bool EnableMasterKillSwitch", 1)[0]

@@ -2,6 +2,7 @@
 #define STR1_ACCOUNT_RISK_GOVERNOR_MQH
 
 #include "STR1_ExecutionContracts.mqh"
+#include "STR1_SetupAudit.mqh"
 
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
@@ -16,7 +17,13 @@ private:
    string m_halt_path;
    string m_policy_path;
    bool   m_initialized;
-   bool   m_persistent_halt;
+   bool   m_persistent_halt;      // replayed from the ledger
+   bool   m_session_halt;         // raised by this instance; no file read resets it
+   STR1_SetupPaths m_paths;
+   datetime m_first_event;        // from the last complete replay
+   datetime m_newest_event;
+   datetime m_last_halt_event;
+   ulong  m_ledger_size_seen;
 
    // 64-bit non-cryptographic FNV-style hash. Used for file partitioning
    // and configuration identity only; it is not an authentication primitive.
@@ -97,6 +104,16 @@ private:
       lock_handle=INVALID_HANDLE;
       ledger_handle=INVALID_HANDLE;
 
+      // A missing ledger is lost or never-created history, never zero exposure.
+      // It is refused before the lock file is created, so that an ordinary
+      // start leaves no trace on an account that was never set up.
+      if(!FileIsExist(m_ledger_path,FILE_COMMON))
+        {
+         reason=STR1_CLASS_MISSING+"ACCOUNT_RISK_LEDGER";
+         LatchHistoryLoss("LEDGER_MISSING_DURING_SESSION");
+         return false;
+        }
+
       // No FILE_SHARE flags: this is an exclusive OS-backed lock in FILE_COMMON.
       // It serializes MQL programs and MT5 terminals on this host that use this ledger.
       // Acquisition is bounded and local (never a broker retry).
@@ -120,8 +137,16 @@ private:
          return false;
         }
 
+      if(!FileIsExist(m_ledger_path,FILE_COMMON))
+        {
+         reason=STR1_CLASS_MISSING+"ACCOUNT_RISK_LEDGER";
+         FileClose(lock_handle);
+         lock_handle=INVALID_HANDLE;
+         LatchHistoryLoss("LEDGER_MISSING_DURING_SESSION");
+         return false;
+        }
       ResetLastError();
-      ledger_handle=FileOpen(m_ledger_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      ledger_handle=FileOpen(m_ledger_path,FILE_READ|FILE_WRITE|FILE_BIN|FILE_ANSI|FILE_COMMON);
       if(ledger_handle==INVALID_HANDLE)
         {
          reason="ACCOUNT_RISK_LEDGER_OPEN_FAILED error="+(string)GetLastError();
@@ -136,6 +161,83 @@ private:
      {
       if(ledger_handle!=INVALID_HANDLE) FileClose(ledger_handle);
       if(lock_handle!=INVALID_HANDLE) FileClose(lock_handle);
+     }
+
+   // History that was present earlier in this session is gone: stop entries.
+   void LatchHistoryLoss(const string halt_reason)
+     {
+      if(!m_initialized) return;
+      m_session_halt=true;
+      WriteKillSwitch(halt_reason);
+     }
+
+   // An empty ledger means zero exposure only for an account whose explicit
+   // setup committed and which has shown no activity of any kind since.
+   bool EmptyLedgerProven(string &reason)
+     {
+      STR1_AccountIdentity identity;
+      STR1_ReadAccountIdentity(identity);
+      STR1_SetupRecord audit;
+      datetime intent_time=0;
+      if(STR1_SetupEvidence(m_paths,identity,audit,intent_time,reason)!=
+         STR1_SETUP_EVIDENCE_COMMITTED)
+         return false;
+      // Marker files only: a HALT being raised right now is already latched in
+      // memory and must still be able to reach the empty ledger.
+      if(MarkerPresentOrUnknown(m_kill_path) || MarkerPresentOrUnknown(m_halt_path))
+        {
+         reason="HALT_ACTIVE_WITHOUT_LEDGER_HISTORY";
+         return false;
+        }
+      if(!FileIsExist(m_paths.journal,FILE_COMMON))
+        {
+         reason="PENDING_JOURNAL_MISSING";
+         return false;
+        }
+      int journal=INVALID_HANDLE;
+      for(int attempt=0;attempt<STR1_FILE_LOCK_ATTEMPTS && journal==INVALID_HANDLE;attempt++)
+         journal=FileOpen(m_paths.journal,FILE_READ|FILE_BIN|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ);
+      if(journal==INVALID_HANDLE)
+        {
+         reason="PENDING_JOURNAL_UNREADABLE";
+         return false;
+        }
+      ulong journal_size=FileSize(journal);
+      FileClose(journal);
+      if(journal_size!=0)
+        {
+         reason="PENDING_JOURNAL_HAS_HISTORY";
+         return false;
+        }
+      return STR1_BrokerShowsNoActivitySince(intent_time,reason);
+     }
+
+   // New exposure needs valid setup evidence that also fits the ledger.
+   // Reading, reconciling, cancelling and releasing do not depend on it.
+   bool SetupAllowsNewExposure(string &reason)
+     {
+      STR1_AccountIdentity identity;
+      STR1_ReadAccountIdentity(identity);
+      STR1_SetupRecord audit;
+      datetime intent_time=0;
+      if(STR1_SetupEvidence(m_paths,identity,audit,intent_time,reason)!=
+         STR1_SETUP_EVIDENCE_COMMITTED)
+        {
+         reason="NEW_EXPOSURE_BLOCKED "+reason;
+         return false;
+        }
+      if(m_first_event>0 && m_first_event<intent_time)
+        {
+         reason="NEW_EXPOSURE_BLOCKED SETUP_AUDIT_IS_NEWER_THAN_LEDGER_HISTORY";
+         return false;
+        }
+      datetime now=STR1_ServerTime();
+      if(now<=0 || now<m_newest_event || now<audit.server_time)
+        {
+         reason="NEW_EXPOSURE_BLOCKED EVENT_TIME_BEFORE_PERSISTED_HISTORY";
+         return false;
+        }
+      return true;
      }
 
    void CopyReservation(STR1_Reservation &destination,const STR1_Reservation &source)
@@ -251,6 +353,7 @@ private:
             return false;
            }
          CopyReservation(rows[n],row);
+         NoteEventTime(row.created_at);
          return true;
         }
 
@@ -380,27 +483,55 @@ private:
         }
       rows[index].updated_at=event_time;
       rows[index].position_identifier=event_position_id;
+      NoteEventTime(event_time);
       return true;
      }
 
+   // Refuses rather than repairs. A failed load never lowers a known HALT.
    bool LoadLedger(const int ledger_handle,STR1_Reservation &rows[],string &reason)
      {
       reason="";
-      m_persistent_halt=false;
+      bool halt_before=m_persistent_halt;
       ArrayResize(rows,0);
-      if(!FileSeek(ledger_handle,0,SEEK_SET))
+      if(ReplayLedger(ledger_handle,rows,reason)) return true;
+      m_persistent_halt=(m_persistent_halt || halt_before);
+      ArrayResize(rows,0);
+      return false;
+     }
+
+   bool ReplayLedger(const int ledger_handle,STR1_Reservation &rows[],string &reason)
+     {
+      m_persistent_halt=false;
+      m_first_event=0;
+      m_newest_event=0;
+      m_last_halt_event=0;
+      ulong size=FileSize(ledger_handle);
+      if(size<m_ledger_size_seen)
         {
-         reason="LEDGER_SEEK_FAILED";
+         reason=STR1_CLASS_MISSING+"LEDGER_SHRANK_DURING_SESSION";
+         LatchHistoryLoss("LEDGER_SHRANK_DURING_SESSION");
          return false;
         }
-      int line_number=0;
-      datetime last_halt_event=0;
-      while(!FileIsEnding(ledger_handle))
+      string records[];
+      if(!STR1_ReadStrictRecords(ledger_handle,records,reason))
         {
-         string line=FileReadString(ledger_handle);
-         line_number++;
-         if(line=="") continue;
-
+         reason+=" LEDGER";
+         return false;
+        }
+      if(ArraySize(records)==0)
+        {
+         string detail="";
+         if(!EmptyLedgerProven(detail))
+           {
+            reason=STR1_CLASS_EMPTY_UNPROVEN+"LEDGER "+detail;
+            return false;
+           }
+        }
+      datetime last_halt_event=0;
+      for(int i=0;i<ArraySize(records);i++)
+        {
+         string line=records[i];
+         int line_number=i+1;
          if(StringFind(line,"STR1HALT1|")==0)
            {
             string halt_fields[];
@@ -408,7 +539,7 @@ private:
             int count=StringSplit(line,separator,halt_fields);
             if(count!=4 || halt_fields[0]!="STR1HALT1")
               {
-               reason="LEDGER_CORRUPT_HALT_EVENT_LINE_"+(string)line_number;
+               reason=STR1_CLASS_CORRUPT+"LEDGER_CORRUPT_HALT_EVENT_LINE_"+(string)line_number;
                return false;
               }
             datetime event_time=(datetime)StringToInteger(halt_fields[2]);
@@ -418,21 +549,43 @@ private:
                event_time<last_halt_event ||
                !STR1_IsSafeToken(halt_fields[3],1,64))
               {
-               reason="LEDGER_CORRUPT_HALT_EVENT_LINE_"+(string)line_number;
+               reason=STR1_CLASS_CORRUPT+"LEDGER_CORRUPT_HALT_EVENT_LINE_"+(string)line_number;
                return false;
               }
             last_halt_event=event_time;
+            NoteEventTime(event_time);
             m_persistent_halt=(halt_fields[1]=="HALT");
             continue;
            }
 
-         if(!ApplyLedgerLine(line,rows,reason))
+         string detail="";
+         if(!ApplyLedgerLine(line,rows,detail))
            {
-            reason="LEDGER_CORRUPT_LINE_"+(string)line_number+"_"+reason;
+            reason=LedgerLineClass(line)+"LEDGER_CORRUPT_LINE_"+(string)line_number+"_"+detail;
             return false;
            }
         }
+      m_last_halt_event=last_halt_event;
+      m_ledger_size_seen=size;
       return true;
+     }
+
+   void NoteEventTime(const datetime event_time)
+     {
+      if(m_first_event==0 || event_time<m_first_event) m_first_event=event_time;
+      if(event_time>m_newest_event) m_newest_event=event_time;
+     }
+
+   // Diagnosis only: every class refuses the ledger.
+   string LedgerLineClass(const string line)
+     {
+      string fields[];
+      int count=StringSplit(line,(ushort)StringGetCharacter("|",0),fields);
+      if(count>0 && fields[0]!=STR1_RISK_LEDGER_SCHEMA)
+         return STR1_CLASS_UNSUPPORTED_SCHEMA;
+      if(count==14 && STR1_IsLegacyTimestamp(fields[12]))
+         return STR1_CLASS_LEGACY_TIMESTAMP;
+      return STR1_CLASS_CORRUPT;
      }
 
    bool AppendEvent(const int ledger_handle,const string action,
@@ -440,6 +593,19 @@ private:
                     string &reason)
      {
       reason="";
+      // Never write a time that replay would refuse, and never invent one.
+      datetime event_time=STR1_ServerTime();
+      if(event_time<=0)
+        {
+         reason="LEDGER_EVENT_SERVER_TIME_UNAVAILABLE";
+         return false;
+        }
+      bool opens_exposure=(action=="RESERVE" || action=="SUBMITTED");
+      if(event_time<(opens_exposure?m_newest_event:row.updated_at))
+        {
+         reason="EVENT_TIME_BEFORE_PERSISTED_HISTORY LEDGER_"+action;
+         return false;
+        }
       string line=STR1_RISK_LEDGER_SCHEMA+"|"+action+"|"+row.intent_id+"|"+
                   row.strategy_id+"|"+row.symbol+"|"+(string)row.magic_number+"|"+
                   DoubleToString(row.risk_currency,8)+"|"+
@@ -449,7 +615,7 @@ private:
                   // Integer epoch seconds: replay requires exactly this form.
                   // A bare (string)datetime cast renders "YYYY.MM.DD hh:mm:ss",
                   // which replay rejects as corrupt (fault-injection T01/T02).
-                  StringFormat("%I64d",(long)TimeTradeServer())+"|"+(string)position_id;
+                  StringFormat("%I64d",(long)event_time)+"|"+(string)position_id;
       if(!FileSeek(ledger_handle,0,SEEK_END))
         {
          reason="LEDGER_APPEND_SEEK_FAILED";
@@ -501,12 +667,24 @@ private:
          error="HALT_EVENT_REASON_MUST_BE_SAFE_TOKEN";
          return false;
         }
-      datetime event_time=TimeTradeServer();
+      datetime event_time=STR1_ServerTime();
       if(event_time<=0)
         {
          error="HALT_EVENT_SERVER_TIME_UNAVAILABLE";
          return false;
         }
+      if(event_time<m_last_halt_event)
+        {
+         error="EVENT_TIME_BEFORE_PERSISTED_HISTORY HALT_LEDGER_EVENT_NOT_WRITTEN";
+         return false;
+        }
+#ifdef STR1_FAULT_INJECTION
+      if(STR1_FaultTake(g_str1_faults.halt_ledger_fail))
+        {
+         error="HALT_EVENT_APPEND_WRITE_FAILED_OR_SHORT fault_injected";
+         return false;
+        }
+#endif
       string line="STR1HALT1|"+action+"|"+
                   StringFormat("%I64d",(long)event_time)+"|"+reason;
       if(!FileSeek(ledger_handle,0,SEEK_END))
@@ -522,6 +700,7 @@ private:
          return false;
         }
       FileFlush(ledger_handle);
+      m_last_halt_event=event_time;
       m_persistent_halt=(action=="HALT");
       return true;
      }
@@ -530,7 +709,10 @@ private:
      {
       error="";
       // Set the in-memory latch before performing I/O. If persistence fails,
-      // this EA instance still denies subsequent risk admissions.
+      // this EA instance still denies subsequent risk admissions. The session
+      // latch survives every later ledger read; only a completed operator
+      // clear in this instance resets it.
+      m_session_halt=true;
       m_persistent_halt=true;
       bool marker_written=WriteKillSwitch(reason);
       string ledger_error="";
@@ -538,45 +720,66 @@ private:
       if(!marker_written && !ledger_written)
         {
          m_persistent_halt=true;
-         error="HALT_MARKER_AND_LEDGER_APPEND_BOTH_FAILED "+ledger_error;
+         error="HALT_ACTIVE_IN_MEMORY_ONLY HALT_MARKER_AND_LEDGER_APPEND_BOTH_FAILED "+ledger_error;
          return false;
         }
+      if(!ledger_written) error="HALT_MARKER_WRITTEN_LEDGER_EVENT_MISSING "+ledger_error;
+      else if(!marker_written) error="HALT_LEDGER_EVENT_WRITTEN_BOTH_MARKERS_FAILED";
       m_persistent_halt=true;
       return true;
      }
 
    bool KillSwitchExists()
      {
-      return(m_persistent_halt ||
-             FileIsExist(m_kill_path,FILE_COMMON) ||
-             FileIsExist(m_halt_path,FILE_COMMON));
+      return(m_session_halt || m_persistent_halt ||
+             MarkerPresentOrUnknown(m_kill_path) ||
+             MarkerPresentOrUnknown(m_halt_path));
+     }
+
+   // Only "file not found" proves absence. Anything else, such as a folder in
+   // the marker's place, counts as HALT.
+   bool MarkerPresentOrUnknown(const string path)
+     {
+      ResetLastError();
+      return(FileIsExist(path,FILE_COMMON) || GetLastError()!=ERR_FILE_NOT_EXIST);
      }
 
    bool WriteKillSwitch(const string reason)
      {
       string record="STR1_ACCOUNT_KILL_SWITCH|"+(string)TimeTradeServer()+"|"+reason+"\r\n";
       bool primary=false,secondary=false;
-      ResetLastError();
-      int handle=FileOpen(m_kill_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
-      if(handle!=INVALID_HANDLE)
-        {
-         ResetLastError();
-         uint written=FileWriteString(handle,record);
-         FileFlush(handle);
-         FileClose(handle);
-         primary=(written>0 && FileIsExist(m_kill_path,FILE_COMMON));
-        }
-      ResetLastError();
-      handle=FileOpen(m_halt_path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
-      if(handle!=INVALID_HANDLE)
-        {
-         ResetLastError();
-         uint written=FileWriteString(handle,record);
-         FileFlush(handle);
-         FileClose(handle);
-         secondary=(written>0 && FileIsExist(m_halt_path,FILE_COMMON));
-        }
+#ifdef STR1_FAULT_INJECTION
+      bool skip_primary=STR1_FaultTake(g_str1_faults.halt_kill_marker_fail);
+      bool skip_secondary=STR1_FaultTake(g_str1_faults.halt_halt_marker_fail);
+      if(!skip_primary) primary=WriteMarker(m_kill_path,record);
+      if(!skip_secondary) secondary=WriteMarker(m_halt_path,record);
+#else
+      primary=WriteMarker(m_kill_path,record);
+      secondary=WriteMarker(m_halt_path,record);
+#endif
       return(primary || secondary);
+     }
+
+   // The marker's existence is the HALT; its text is only for the operator.
+   bool WriteMarker(const string path,const string record)
+     {
+      ResetLastError();
+      int handle=FileOpen(path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(handle==INVALID_HANDLE) return false;
+      uint written=FileWriteString(handle,record);
+      FileFlush(handle);
+      FileClose(handle);
+      return(written>0 && FileIsExist(path,FILE_COMMON));
+     }
+
+   string MarkerContent(const string path)
+     {
+      if(!FileIsExist(path,FILE_COMMON)) return "";
+      int handle=FileOpen(path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON|FILE_SHARE_READ);
+      if(handle==INVALID_HANDLE) return "UNREADABLE";
+      string content="PRESENT "+FileReadString(handle);
+      FileClose(handle);
+      return content;
      }
 
    bool ValidatePolicy(const STR1_RiskPolicy &policy,string &reason)
@@ -620,11 +823,14 @@ private:
 
    bool AccountMatchesPolicy(const STR1_RiskPolicy &policy)
      {
-      return AccountInfoString(ACCOUNT_COMPANY)==policy.expected_company &&
-             AccountInfoString(ACCOUNT_SERVER)==policy.expected_server &&
-             AccountInfoString(ACCOUNT_CURRENCY)==policy.expected_account_currency &&
-             AccountInfoInteger(ACCOUNT_LOGIN)==policy.expected_account_login &&
-             AccountInfoInteger(ACCOUNT_TRADE_MODE)==policy.expected_account_mode;
+      // The five live ACCOUNT_* values, read in one place (STR1_SetupAudit.mqh).
+      STR1_AccountIdentity account;
+      STR1_ReadAccountIdentity(account);
+      return account.company==policy.expected_company &&
+             account.server==policy.expected_server &&
+             account.currency==policy.expected_account_currency &&
+             account.login==policy.expected_account_login &&
+             account.trade_mode==policy.expected_account_mode;
      }
 
    bool IsValidIntent(const STR1_TradeIntent &intent,string &reason)
@@ -665,6 +871,12 @@ private:
          reason="INTENT_FIELDS_MISSING_INVALID_OR_EXPIRED";
          return false;
         }
+      // Rejected here, before any reservation, quote or broker call.
+      if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+         !STR1_StopLimitGeometryValid(intent.side,intent.pending_trigger_price,
+                                      intent.pending_limit_price,intent.stop_loss_price,
+                                      intent.take_profit_price,reason))
+         return false;
       return true;
      }
 
@@ -1127,6 +1339,12 @@ private:
       fingerprint="";
       policy_id="";
       reason="";
+      string strict_line="",strict_reason="";
+      if(!STR1_ReadSingleRecordFile(m_policy_path,strict_line,strict_reason))
+        {
+         reason="ACCOUNT_POLICY_BINDING_READ_FAILED "+strict_reason;
+         return false;
+        }
       ResetLastError();
       int handle=FileOpen(m_policy_path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
       if(handle==INVALID_HANDLE)
@@ -1192,9 +1410,9 @@ private:
       return true;
      }
 
-   bool ValidateAccountPolicyBinding(const STR1_RiskPolicy &policy,
-                                     STR1_Reservation &rows[],
-                                     const bool allow_first_bind,string &reason)
+   // Compares only. A missing binding is always refused here: the first binding
+   // is created solely by the owner's setup tool (STR1_PolicySetup.mqh).
+   bool ValidateAccountPolicyBinding(const STR1_RiskPolicy &policy,string &reason)
      {
       reason="";
       if(FileIsExist(m_policy_path,FILE_COMMON))
@@ -1211,20 +1429,8 @@ private:
          return true;
         }
 
-      if(!allow_first_bind)
-        {
-         reason="ACCOUNT_RISK_POLICY_BINDING_MISSING";
-         return false;
-        }
-      // First binding is permitted only on a genuinely fresh account ledger.
-      // If the policy file is lost after prior use, require explicit operator
-      // rebind even if today's account happens to be flat.
-      if(ArraySize(rows)>0 || PositionsTotal()>0 || OrdersTotal()>0)
-        {
-         reason="CANNOT_INITIAL_BIND_POLICY_WITH_LEDGER_HISTORY_POSITIONS_OR_ORDERS";
-         return false;
-        }
-      return WriteAccountPolicyBinding(policy,reason);
+      reason="ACCOUNT_RISK_POLICY_BINDING_MISSING";
+      return false;
      }
 
    bool HasMatchingPositionOrOrder(const string symbol,const ulong magic)
@@ -1364,6 +1570,11 @@ public:
       m_policy_path="";
       m_initialized=false;
       m_persistent_halt=false;
+      m_session_halt=false;
+      m_first_event=0;
+      m_newest_event=0;
+      m_last_halt_event=0;
+      m_ledger_size_seen=0;
      }
 
    bool Init(string &reason)
@@ -1379,7 +1590,7 @@ public:
         }
       m_account_key=BuildAccountKey();
       string folder="TickScalper\\SharedRisk";
-      // FileOpen with FILE_WRITE creates the required subfolders in FILE_COMMON.
+      STR1_BuildSetupPaths("TickScalper",m_account_key,m_paths);
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_ledger_path=folder+"\\"+m_account_key+".events";
       m_kill_path=folder+"\\"+m_account_key+".kill";
@@ -1395,6 +1606,50 @@ public:
      }
 
    bool IsInitialized(void) { return m_initialized; }
+
+   // Read-only copy of every reservation, released ones included, plus the
+   // newest persisted time and the HALT state, all from one locked replay.
+   bool GetReservations(STR1_Reservation &rows[],datetime &newest_event,
+                        bool &halted,string &reason)
+     {
+      reason="";
+      newest_event=0;
+      halted=true;
+      ArrayResize(rows,0);
+      if(!m_initialized)
+        {
+         reason="GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      bool ok=LoadLedger(ledger_handle,rows,reason);
+      halted=KillSwitchExists();
+      EndTransaction(lock_handle,ledger_handle);
+      newest_event=m_newest_event;
+      return ok;
+     }
+
+   // HALT state without a new ledger replay. Unknown marker state is HALT.
+   bool IsHaltActive(void) { return(!m_initialized || KillSwitchExists()); }
+
+   // True when a restart would still find the HALT through a marker file.
+   bool IsHaltDurable(void)
+     {
+      return(m_initialized && (FileIsExist(m_kill_path,FILE_COMMON) ||
+                               FileIsExist(m_halt_path,FILE_COMMON)));
+     }
+
+   // Read-only startup report. Never grants anything by itself.
+   bool SetupEvidenceAllowsNewExposure(string &reason)
+     {
+      if(!m_initialized)
+        {
+         reason="GOVERNOR_NOT_INITIALIZED";
+         return false;
+        }
+      return SetupAllowsNewExposure(reason);
+     }
 
    bool RebindAccountRiskPolicy(const STR1_RiskPolicy &policy,
                                 const string operator_confirmation,string &reason)
@@ -1425,6 +1680,13 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+      // Replaces an existing binding only. A first binding needs the setup tool.
+      if(!FileIsExist(m_policy_path,FILE_COMMON))
+        {
+         reason="POLICY_REBIND_REQUIRES_EXISTING_BINDING";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       bool ok=WriteAccountPolicyBinding(policy,reason);
       EndTransaction(lock_handle,ledger_handle);
       return ok;
@@ -1433,6 +1695,7 @@ public:
    bool EnableMasterKillSwitch(const string reason,string &error)
      {
       error="";
+      m_session_halt=true;
       if(!m_initialized)
         {
          error="GOVERNOR_NOT_INITIALIZED";
@@ -1459,6 +1722,7 @@ public:
             m_persistent_halt=true;
             return true;
            }
+         error="HALT_ACTIVE_IN_MEMORY_ONLY "+error;
          return false;
         }
       STR1_Reservation rows[];
@@ -1475,6 +1739,7 @@ public:
             m_persistent_halt=true;
             return true;
            }
+         error="HALT_ACTIVE_IN_MEMORY_ONLY "+error;
          return false;
         }
       bool ok=PersistAccountHalt(ledger_handle,reason,error);
@@ -1524,28 +1789,64 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      bool kill_deleted=FileDelete(m_kill_path,FILE_COMMON) ||
-                        !FileIsExist(m_kill_path,FILE_COMMON);
-      bool halt_deleted=FileDelete(m_halt_path,FILE_COMMON) ||
-                        !FileIsExist(m_halt_path,FILE_COMMON);
-      if(!kill_deleted || !halt_deleted)
-        {
-         error="KILL_SWITCH_MARKER_DELETE_FAILED";
-         EndTransaction(lock_handle,ledger_handle);
-         return false;
-        }
+      bool ok=CommitOperatorClear(ledger_handle,error);
+      if(!ok) m_persistent_halt=true;
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+private:
+   // Record, verify, then apply. The markers stay in place until the CLEAR
+   // event has been written and read back, so a failure or a stop at any
+   // earlier point leaves HALT active on disk.
+   bool CommitOperatorClear(const int ledger_handle,string &error)
+     {
+      string kill_before=MarkerContent(m_kill_path);
+      string halt_before=MarkerContent(m_halt_path);
+      STR1_CRASH_POINT(31)
       string clear_reason="";
       if(!AppendHaltEvent(ledger_handle,"CLEAR","OPERATOR_CONFIRMED_CLEAR",clear_reason))
         {
          error="KILL_SWITCH_CLEAR_EVENT_APPEND_FAILED "+clear_reason;
-         EndTransaction(lock_handle,ledger_handle);
          return false;
         }
+      STR1_CRASH_POINT(32)
+      STR1_Reservation verified[];
+      if(!LoadLedger(ledger_handle,verified,clear_reason) || m_persistent_halt)
+        {
+         error="KILL_SWITCH_CLEAR_EVENT_READBACK_FAILED "+clear_reason;
+         return false;
+        }
+      // Another program can raise an emergency HALT marker without the lock.
+      if(MarkerContent(m_kill_path)!=kill_before || MarkerContent(m_halt_path)!=halt_before)
+        {
+         error="KILL_SWITCH_CLEAR_ABORTED_NEW_HALT_RAISED";
+         return false;
+        }
+#ifdef STR1_FAULT_INJECTION
+      if(STR1_FaultTake(g_str1_faults.marker_delete_fail))
+        {
+         error="KILL_SWITCH_MARKER_DELETE_FAILED fault_injected";
+         return false;
+        }
+#endif
+      bool kill_deleted=FileDelete(m_kill_path,FILE_COMMON) ||
+                        !MarkerPresentOrUnknown(m_kill_path);
+      STR1_CRASH_POINT(33)
+      bool halt_deleted=FileDelete(m_halt_path,FILE_COMMON) ||
+                        !MarkerPresentOrUnknown(m_halt_path);
+      if(!kill_deleted || !halt_deleted)
+        {
+         error="KILL_SWITCH_MARKER_DELETE_FAILED";
+         return false;
+        }
+      STR1_CRASH_POINT(34)
+      m_session_halt=false;
       m_persistent_halt=false;
-      EndTransaction(lock_handle,ledger_handle);
       return true;
      }
 
+public:
    bool EvaluateAndReserve(const STR1_TradeIntent &intent,const STR1_RiskPolicy &policy,
                            STR1_RiskDecision &decision,string &reason)
      {
@@ -1639,7 +1940,8 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!ValidateAccountPolicyBinding(policy,rows,true,reason))
+      if(!ValidateAccountPolicyBinding(policy,reason) ||
+         !SetupAllowsNewExposure(reason))
         {
          decision.reason_code=STR1_RISK_INVALID_POLICY;
          decision.reason=reason;
@@ -2356,7 +2658,8 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!ValidateAccountPolicyBinding(policy,rows,false,reason))
+      if(!ValidateAccountPolicyBinding(policy,reason) ||
+         !SetupAllowsNewExposure(reason))
         {
          EndTransaction(lock_handle,ledger_handle);
          return false;
@@ -2840,6 +3143,7 @@ public:
       reason="";
       m_account_key=account_key;
       string folder="TickScalper\\FaultTest\\SharedRisk";
+      STR1_BuildSetupPaths("TickScalper\\FaultTest",m_account_key,m_paths);
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_ledger_path=folder+"\\"+m_account_key+".events";
       m_kill_path=folder+"\\"+m_account_key+".kill";

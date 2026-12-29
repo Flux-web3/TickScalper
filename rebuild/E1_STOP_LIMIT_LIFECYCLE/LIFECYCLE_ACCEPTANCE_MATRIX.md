@@ -19,20 +19,20 @@ Legend: ✅ done in this build · ⏳ requires the owner's MT5 terminal / Tickmi
 | 11 | Cancel ACK without terminal proof | ✅ | ✅ | ✅ | ⏳ | — | — | — | ⏳ | — |
 | 12 | Expiry without fill | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | ⏳ | — |
 | 13 | Terminal no-fill proof | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | ⏳ | — |
-| 14 | Restart while PREPARED | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
+| 14 | Restart while PREPARED (local terminal kill, pre-send path only, on `0389b5e`; no broker) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
 | 15 | Restart while SENDING (D3) | ✅ | ✅ | ✅ | ⏳ (not safely inducible) | — | — | — | — | ⏳ |
 | 16 | Restart while SUBMITTED / WORKING | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | — | — | ⏳ |
 | 17 | Restart after activation | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
 | 18 | Restart after partial fill | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
 | 19 | Restart during cancellation | ✅ | ✅ | ✅ | ⏳ | — | — | — | ⏳ | ⏳ |
-| 20 | Corrupt / torn journal record | ✅ | ✅ | ✅ | ⏳ (copy of journal only) | — | — | — | — | — |
+| 20 | Corrupt / torn journal record (unterminated and NUL-filled files were accepted before D9–D11 were fixed; see P1–P3) | ✅ | ✅ | ✅ | ⏳ (copy of journal only) | — | — | — | — | — |
 | 21 | Duplicate / out-of-order history | ✅ | ✅ | ✅ | ⏳ | — | — | ⏳ | — | — |
 | 22 | Conflicting position identity | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
 | 23 | Unexpected manual account activity | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
 | 24 | Lock contention (bounded retry, D6) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
 | 25 | Failed reservation release | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
 | 26 | Failed journal append | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
-| 27 | Persistent HALT blocks, never auto-clears | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
+| 27 | Persistent HALT blocks, never auto-clears (D16 was a gap here; see P7) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
 | 28 | Repeated reconciliation is idempotent | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
 | D2 | PROTECTED → server SL/TP close → release | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
 | D7 | Second harness instance refused | ✅ | — | ✅ | ⏳ | — | — | — | — | — |
@@ -53,6 +53,30 @@ Column meaning: "Native offline" = the real MQL5 code executed in an MT5 termina
 | R8 | Ledger timestamp written as integer epoch (defect §1a) | ✅ | ✅ T01–T12 (all read back) | ⏳ T12 T13 |
 | R9 | Ticket-less recovery with altered comment fails closed | ✅ | — (needs history) | ⏳ T14 |
 | R10 | Instance lock / account isolation | ✅ | ✅ T13 | ⏳ T2 |
+
+These cases run in CI since `0389b5e`: 17 cases, 72 of 72 assertions, build 6416, run 52551423968.
+
+### Persistence integrity (D9–D14, D16–D19): native offline
+
+Same meaning of "native offline" as above. "Process kill" = the terminal process was killed with SIGKILL and a new terminal checked the files; local Wine only.
+
+| # | Scenario | Source policy | Native offline | Process kill | Broker (DEMO) |
+|---|---|---|---|---|---|
+| P1 | D9 cut-off final record | ✅ | ✅ 18 | — | — |
+| P2 | D10 shortened identifiers | — | ✅ 5 | — | — |
+| P3 | D11 NUL and non-text bytes | ✅ | ✅ 17 | — | — |
+| P4 | D12 missing or empty history | ✅ | ✅ 16 | — | ⏳ OWNER-T12 |
+| P5 | D13 ledger and journal disagree | ✅ | ✅ 21 | — | ⏳ OWNER-T1 |
+| P6 | D14 time moves backwards | ✅ | ✅ 12 | — | — |
+| P7 | D16 failed HALT writes | ✅ | ✅ 20 | — | — |
+| P8 | D17 operator clear sequence | ✅ | ✅ 15 | ✅ 4 stages | — |
+| P9 | D18 orphaned reservation | ✅ | ✅ 5 | — | — |
+| P10 | D19 no implicit policy binding | ✅ | ✅ 5 | — | — |
+| P11 | Setup script refusals, commit, interruption | ✅ | ✅ 31 | ✅ 11 stages | ⏳ setup step |
+| P12 | Audit record validation | — | ✅ 12 | — | ⏳ OWNER-T1 |
+| P13 | Invalid leg refused before any reservation | ✅ | ✅ 3 | — | ⏳ OWNER-T3 |
+
+The submit, cancel and reconcile functions themselves are not executed offline. Their use of these checks is covered by source policy only.
 
 Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
 

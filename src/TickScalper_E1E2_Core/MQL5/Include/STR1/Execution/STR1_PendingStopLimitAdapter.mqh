@@ -6,6 +6,26 @@
 #include "STR1_ExecutionAdapter.mqh"
 #include "STR1_PendingOrderJournal.mqh"
 
+// The only strategy that uses this adapter and its journal in this build.
+#define STR1_PENDING_OWN_STRATEGY "DEMO_HARNESS"
+
+// Ledger/journal comparison, ordered by severity.
+#define STR1_PAIR_CONSISTENT   0
+#define STR1_PAIR_RECOVERABLE  1 // known crash state; blocks new submissions
+#define STR1_PAIR_UNATTRIBUTED 2 // active row of a strategy without a journal
+#define STR1_PAIR_UNREADABLE   3 // could not compare, e.g. lock busy
+#define STR1_PAIR_INCONSISTENT 4 // lost or contradictory history; HALT
+
+struct STR1_ConsistencyReport
+  {
+   int      result;
+   string   detail;            // first finding of the worst class
+   int      orphan_count;      // reservations with no journal record (D18)
+   string   orphan_intents;
+   datetime newest_event;      // newest time in either file
+   bool     halted;
+  };
+
 class CSTR1PendingStopLimitAdapter
   {
 private:
@@ -270,6 +290,107 @@ private:
          return false;
         }
       return true;
+     }
+
+   void NotePair(STR1_ConsistencyReport &out,const int result,const string detail)
+     {
+      if(result>out.result)
+        {
+         out.result=result;
+         out.detail=detail;
+        }
+     }
+
+   // Persistence damage, as opposed to a busy lock.
+   bool IsPersistenceDamage(const string reason)
+     {
+      return(StringFind(reason,STR1_CLASS_MISSING)==0 ||
+             StringFind(reason,STR1_CLASS_EMPTY_UNPROVEN)==0 ||
+             StringFind(reason,STR1_CLASS_INCOMPLETE_TAIL)==0 ||
+             StringFind(reason,STR1_CLASS_NON_TEXT_CONTENT)==0 ||
+             StringFind(reason,STR1_CLASS_UNSUPPORTED_SCHEMA)==0 ||
+             StringFind(reason,STR1_CLASS_LEGACY_TIMESTAMP)==0 ||
+             StringFind(reason,STR1_CLASS_CORRUPT)==0);
+     }
+
+   bool SameReservations(STR1_Reservation &a[],STR1_Reservation &b[])
+     {
+      if(ArraySize(a)!=ArraySize(b)) return false;
+      for(int i=0;i<ArraySize(a);i++)
+         if(a[i].intent_id!=b[i].intent_id || a[i].state!=b[i].state ||
+            a[i].updated_at!=b[i].updated_at ||
+            a[i].position_identifier!=b[i].position_identifier) return false;
+      return true;
+     }
+
+   // Classifies one reservation against its journal record. The table follows
+   // the write order in SubmitPendingStopLimitOnce, ReconcilePendingOrder and
+   // CommitReleaseThenJournal (PERSISTENCE_INTEGRITY.md, section 5).
+   int ClassifyPair(const STR1_Reservation &row,const STR1_PendingOrderRecord &record)
+     {
+      if(row.strategy_id!=record.strategy_id || row.symbol!=record.symbol ||
+         row.magic_number!=record.magic_number ||
+         row.risk_policy_id!=record.risk_policy_id ||
+         row.risk_policy_fingerprint!=record.risk_policy_fingerprint ||
+         row.intent_fingerprint!=record.intent_fingerprint ||
+         DoubleToString(row.approved_volume,8)!=DoubleToString(record.volume,8) ||
+         DoubleToString(row.risk_currency,8)!=DoubleToString(record.reserved_risk,8) ||
+         DoubleToString(row.margin_currency,8)!=DoubleToString(record.reserved_margin,8) ||
+         (row.position_identifier>0 && record.position_identifier>0 &&
+          row.position_identifier!=record.position_identifier))
+         return STR1_PAIR_INCONSISTENT;
+
+      int state=(int)record.state;
+      bool terminal=(state==STR1_PENDING_ABORTED ||
+                     state==STR1_PENDING_CANCELLED_NO_FILL ||
+                     state==STR1_PENDING_REJECTED_NO_FILL ||
+                     state==STR1_PENDING_CLOSED_CONFIRMED);
+      bool filled=(state==STR1_PENDING_PARTIAL_FILL ||
+                   state==STR1_PENDING_FILLED_UNPROTECTED ||
+                   state==STR1_PENDING_PROTECTED);
+      bool ids_equal=(row.position_identifier>0 &&
+                      row.position_identifier==record.position_identifier);
+
+      if(row.state==STR1_RESERVATION_RELEASED)
+        {
+         int prior=row.release_prior_state;
+         bool pending_release=(row.release_event=="RELEASE_PENDING");
+         bool pre_send=(!pending_release && prior==(int)STR1_RESERVATION_RESERVED);
+         bool rejected=(!pending_release && prior==(int)STR1_RESERVATION_SUBMITTED);
+         bool flat=(!pending_release && !pre_send && !rejected);
+         if(terminal)
+           {
+            bool match=((state==STR1_PENDING_ABORTED && pre_send) ||
+                        (state==STR1_PENDING_CANCELLED_NO_FILL && pending_release) ||
+                        (state==STR1_PENDING_REJECTED_NO_FILL && (rejected || pending_release)) ||
+                        (state==STR1_PENDING_CLOSED_CONFIRMED && flat && ids_equal));
+            return(match?STR1_PAIR_CONSISTENT:STR1_PAIR_INCONSISTENT);
+           }
+         bool completable=((pre_send && state==STR1_PENDING_PREPARED) ||
+                           (rejected && state==STR1_PENDING_SENDING) ||
+                           (pending_release && state!=STR1_PENDING_PREPARED && !filled) ||
+                           (flat && ids_equal &&
+                            (filled || state==STR1_PENDING_UNKNOWN_HALTED)));
+         return(completable?STR1_PAIR_RECOVERABLE:STR1_PAIR_INCONSISTENT);
+        }
+      if(terminal) return STR1_PAIR_INCONSISTENT;
+
+      switch(row.state)
+        {
+         case STR1_RESERVATION_RESERVED:
+            return(state==STR1_PENDING_PREPARED?STR1_PAIR_RECOVERABLE:STR1_PAIR_INCONSISTENT);
+         case STR1_RESERVATION_SUBMITTED:
+         case STR1_RESERVATION_UNKNOWN:
+            if(state==STR1_PENDING_PREPARED) return STR1_PAIR_RECOVERABLE;
+            if(state==STR1_PENDING_PROTECTED)
+               return(row.state==STR1_RESERVATION_UNKNOWN && ids_equal?
+                      STR1_PAIR_CONSISTENT:STR1_PAIR_INCONSISTENT);
+            return STR1_PAIR_CONSISTENT;
+         case STR1_RESERVATION_VISIBLE:
+            return(ids_equal && (filled || state==STR1_PENDING_UNKNOWN_HALTED)?
+                   STR1_PAIR_CONSISTENT:STR1_PAIR_INCONSISTENT);
+        }
+      return STR1_PAIR_INCONSISTENT; // CLOSING is never written on this path
      }
 
    void LatchUnknownAndHalt(const string intent_id,
@@ -814,6 +935,129 @@ public:
       return true;
      }
 
+   // Compares the ledger with the journal. Reads only; releases nothing.
+   // Ledger, journal, ledger again: if another program changed the ledger in
+   // between, the comparison is repeated once and then reported as unreadable.
+   // in_flight_intent is the caller's own reservation that has legitimately not
+   // reached the journal yet; pass "" everywhere else.
+   int CheckPersistenceConsistency(const string in_flight_intent,
+                                   CSTR1AccountRiskGovernor &governor,
+                                   CSTR1PendingOrderJournal &journal,
+                                   STR1_ConsistencyReport &out)
+     {
+      STR1_Reservation rows[],again[];
+      STR1_PendingOrderRecord records[];
+      datetime newest=0,newest_again=0;
+      string reason="";
+      bool stable=false;
+      for(int attempt=0;attempt<2 && !stable;attempt++)
+        {
+         out.result=STR1_PAIR_CONSISTENT;
+         out.detail="";
+         out.orphan_count=0;
+         out.orphan_intents="";
+         out.newest_event=0;
+         out.halted=true;
+         bool first_halted=true;
+         if(!governor.GetReservations(rows,newest,first_halted,reason) ||
+            !journal.GetAll(records,reason) ||
+            !governor.GetReservations(again,newest_again,out.halted,reason))
+           {
+            NotePair(out,(IsPersistenceDamage(reason)?STR1_PAIR_INCONSISTENT:
+                                                      STR1_PAIR_UNREADABLE),reason);
+            return out.result;
+           }
+         stable=SameReservations(rows,again);
+        }
+      if(!stable)
+        {
+         NotePair(out,STR1_PAIR_UNREADABLE,"LEDGER_CHANGED_DURING_CONSISTENCY_CHECK");
+         return out.result;
+        }
+
+      out.newest_event=newest_again;
+      int matched=0;
+      for(int j=0;j<ArraySize(records);j++)
+         if(records[j].updated_at>out.newest_event) out.newest_event=records[j].updated_at;
+      for(int i=0;i<ArraySize(rows);i++)
+        {
+         int index=-1;
+         for(int j=0;j<ArraySize(records) && index<0;j++)
+            if(records[j].intent_id==rows[i].intent_id) index=j;
+         if(index>=0)
+           {
+            matched++;
+            int pair=ClassifyPair(rows[i],records[index]);
+            NotePair(out,pair,(pair==STR1_PAIR_INCONSISTENT?"LEDGER_JOURNAL_CONTRADICTION":
+                               "INTERRUPTED_OPERATION")+" intent="+rows[i].intent_id+
+                     " ledger_state="+(string)(int)rows[i].state+
+                     " journal_state="+(string)(int)records[index].state);
+            continue;
+           }
+         if(rows[i].intent_id==in_flight_intent &&
+            rows[i].state==STR1_RESERVATION_RESERVED) continue;
+         // Released before anything was sent, or another strategy's finished row.
+         if(rows[i].state==STR1_RESERVATION_RELEASED &&
+            (rows[i].strategy_id!=STR1_PENDING_OWN_STRATEGY ||
+             (rows[i].release_event=="RELEASE" &&
+              rows[i].release_prior_state==(int)STR1_RESERVATION_RESERVED))) continue;
+         string who="intent="+rows[i].intent_id+" strategy="+rows[i].strategy_id+
+                    " ledger_state="+(string)(int)rows[i].state;
+         if(rows[i].strategy_id!=STR1_PENDING_OWN_STRATEGY)
+            NotePair(out,STR1_PAIR_UNATTRIBUTED,"RESERVATION_OF_STRATEGY_WITHOUT_JOURNAL "+who);
+         else if(rows[i].state==STR1_RESERVATION_RESERVED)
+           {
+            out.orphan_count++;
+            out.orphan_intents+=(out.orphan_intents==""?"":",")+rows[i].intent_id;
+            NotePair(out,STR1_PAIR_RECOVERABLE,
+                     "ORPHANED_RESERVATION_NO_JOURNAL_RECORD_OWNER_DECISION_REQUIRED "+who);
+           }
+         else
+            NotePair(out,STR1_PAIR_INCONSISTENT,"JOURNAL_HISTORY_MISSING "+who);
+        }
+      if(matched!=ArraySize(records))
+         NotePair(out,STR1_PAIR_INCONSISTENT,"JOURNAL_RECORD_WITHOUT_RESERVATION count="+
+                  (string)(ArraySize(records)-matched));
+      return out.result;
+     }
+
+   // Latches HALT for damaged or contradictory history. Keeps every
+   // reservation and record exactly as found.
+   void HaltIfInconsistent(const STR1_ConsistencyReport &found,
+                           CSTR1AccountRiskGovernor &governor)
+     {
+      if(found.result!=STR1_PAIR_INCONSISTENT || governor.IsHaltDurable()) return;
+      string ignored="";
+      governor.EnableMasterKillSwitch("LEDGER_JOURNAL_INCONSISTENT",ignored);
+     }
+
+   // Every condition the persistent state must meet before a new submission.
+   bool PersistenceReadyForSubmission(const string in_flight_intent,
+                                      CSTR1AccountRiskGovernor &governor,
+                                      CSTR1PendingOrderJournal &journal,string &reason)
+     {
+      reason="";
+      STR1_ConsistencyReport found;
+      if(CheckPersistenceConsistency(in_flight_intent,governor,journal,found)!=
+         STR1_PAIR_CONSISTENT)
+        {
+         HaltIfInconsistent(found,governor);
+         reason="PERSISTENCE_NOT_CONSISTENT_SUBMISSION_BLOCKED "+found.detail;
+         return false;
+        }
+      if(found.halted || governor.IsHaltActive())
+        {
+         reason="PERSISTENT_ACCOUNT_KILL_SWITCH_ACTIVE";
+         return false;
+        }
+      if(STR1_ServerTime()<found.newest_event)
+        {
+         reason="EVENT_TIME_BEFORE_PERSISTED_HISTORY SUBMISSION_BLOCKED";
+         return false;
+        }
+      return governor.SetupEvidenceAllowsNewExposure(reason);
+     }
+
    bool SubmitPendingStopLimitOnce(const STR1_TradeIntent &intent,
                                    const STR1_RiskPolicy &policy,
                                    const STR1_RiskDecision &decision,
@@ -843,6 +1087,12 @@ public:
         {
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
          report.reconciliation_note="PENDING_DURABLE_RISK_RESERVATION_INVALID_NO_ORDER_SENT "+reason;
+         return false;
+        }
+      if(!PersistenceReadyForSubmission(intent.intent_id,governor,journal,reason))
+        {
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="NO_ORDER_SENT_PERSISTENCE_BLOCKED_RESERVATION_RETAINED "+reason;
          return false;
         }
 
@@ -1008,6 +1258,17 @@ public:
       reason="";
       STR1_ClearExecutionReport(report);
       report.intent_id=intent_id;
+      // Contradictory records cannot identify the order safely. The operator
+      // can still cancel it by hand in MetaTrader.
+      STR1_ConsistencyReport persistence;
+      if(CheckPersistenceConsistency("",governor,journal,persistence)>=STR1_PAIR_UNREADABLE)
+        {
+         HaltIfInconsistent(persistence,governor);
+         reason="PENDING_CANCEL_PERSISTENCE_NOT_TRUSTWORTHY "+persistence.detail;
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="CANCEL_NOT_SENT_PERSISTENCE_INCONSISTENT_OR_UNREADABLE";
+         return false;
+        }
       STR1_PendingOrderRecord record;
       bool found=false;
       string journal_reason="";
@@ -1656,6 +1917,15 @@ public:
       reason="";
       reconciled=0;
       unresolved=0;
+      // Compare both files first: an empty or lost journal must never look like
+      // "nothing to reconcile". Contradictions stop here with no release.
+      STR1_ConsistencyReport before;
+      if(CheckPersistenceConsistency("",governor,journal,before)>=STR1_PAIR_UNREADABLE)
+        {
+         HaltIfInconsistent(before,governor);
+         reason="PERSISTENCE_NOT_TRUSTWORTHY_NOTHING_RECONCILED "+before.detail;
+         return false;
+        }
       STR1_PendingOrderRecord records[];
       if(!journal.GetAll(records,reason))
          return false;
@@ -1676,6 +1946,13 @@ public:
             unresolved++;
             if(reason=="") reason="INTENT_"+records[i].intent_id+" "+reconcile_reason;
            }
+        }
+      STR1_ConsistencyReport after;
+      if(CheckPersistenceConsistency("",governor,journal,after)!=STR1_PAIR_CONSISTENT)
+        {
+         HaltIfInconsistent(after,governor);
+         if(reason=="") reason="PERSISTENCE_NOT_CONSISTENT_AFTER_RECONCILIATION "+after.detail;
+         return false;
         }
       return(unresolved==0);
      }

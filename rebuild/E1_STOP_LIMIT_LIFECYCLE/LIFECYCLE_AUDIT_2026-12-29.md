@@ -35,7 +35,7 @@ This matches the Windows CI observation recorded in the harness README (exit 1 w
 - **Risk.** Worst-case risk is recomputed at the protected limit with cost reserves and must stay at or below the reservation and the policy cap. Margin is at or below the reserved margin. Volume is on the broker step. The reservation is created and persisted before any request.
 - **Submission.** `OrderCheck` requires both the boolean and `retcode==0`. There is exactly one `OrderSend`, preceded by durable `PREPARED → SUBMITTED reservation → SENDING`. The request is `TRADE_ACTION_PENDING`, `BUY/SELL_STOP_LIMIT`, `ORDER_FILLING_RETURN`, `ORDER_TIME_SPECIFIED`, with a mandatory server SL. There is no IOC/FOK or market fallback. Definitive rejection releases the reservation; anything else is UNKNOWN plus HALT with the reservation kept.
 - **No-fill release.** `ReleasePendingNoFill` requires a terminal history state, no active order for the same symbol/magic, no deal for the order and no position for the same symbol/magic.
-- **HALT.** Latched in memory before persistence and persisted by marker even under lock or ledger failure. No clear or rebind path exists in the harness.
+- **HALT.** Latched in memory before persistence and persisted by marker even under lock or ledger failure. No clear or rebind path exists in the harness. **Correction:** this was not fully sound. If every disk write of a HALT failed, a later ledger read reset the latch (D16). Fixed; see `PERSISTENCE_INTEGRITY.md`.
 - **Observed conservative behaviour (kept).** A restart in `PREPARED` after `MarkSubmitted` but before the `SENDING` write keeps the reservation and HALT, even though no send occurred. This is safe but needs operator review.
 
 ## Owner decision requested

@@ -15,6 +15,7 @@
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
 #include <STR1/Execution/STR1_PendingOrderJournal.mqh>
 #include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
+#include <STR1/Execution/STR1_FaultTestAccount.mqh>
 
 string g_out="";
 int    g_pass=0;
@@ -23,8 +24,7 @@ string g_run="";
 // Faults are armed here and applied only after the simulated restart's Init,
 // so Init itself never consumes them.
 STR1_FaultPlan g_arm;
-void ArmReset() { g_arm.journal_append_fail=0; g_arm.journal_short_write=0; g_arm.journal_lock_fail=0;
-                  g_arm.ledger_append_fail=0; g_arm.ledger_short_write=0; g_arm.ledger_lock_fail=0; }
+void ArmReset() { ZeroMemory(g_arm); g_arm.sim_identity=1; }
 
 void Check(const string test,const string what,const bool ok,const string detail="")
   {
@@ -32,7 +32,8 @@ void Check(const string test,const string what,const bool ok,const string detail
    g_out+=(ok?"PASS":"FAIL")+" | "+test+" | "+what+(detail!=""?" | "+detail:"")+"\r\n";
   }
 
-string Key(const string test) { return "FI"+g_run+test; }
+// Selects the disposable account that belongs to this test.
+string Key(const string test) { return STR1_FaultUseAccount("FI"+g_run+test); }
 
 //--- fixtures --------------------------------------------------------------
 void Fixture(const string intent_id,STR1_TradeIntent &intent,STR1_RiskPolicy &policy,
@@ -136,6 +137,8 @@ bool Setup(const string test,const string id,const string &ledger[],
    CSTR1AccountRiskGovernor g;
    CSTR1PendingOrderJournal j;
    string r="";
+   // The governor and the journal no longer create files on their own.
+   if(!STR1_FaultEstablish("FI"+g_run+test,r)) { Check(test,"setup account",false,r); return false; }
    if(!Open(Key(test),g,j,r)) { Check(test,"setup open",false,r); return false; }
    STR1_TradeIntent intent; STR1_RiskPolicy policy; STR1_RiskDecision decision;
    Fixture(id,intent,policy,decision);

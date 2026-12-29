@@ -21,7 +21,7 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpEnablePeriodicReconciliation=false", HARNESS)
         self.assertIn("InpRiskMasterEnabled=false", HARNESS)
         self.assertIn("InpPolicyMaxOrderVolumeLots=0.0", HARNESS)
-        self.assertIn('#property version   "1.002"', HARNESS)
+        self.assertIn('#property version   "1.003"', HARNESS)
 
     def test_broker_send_cancel_and_reconcile_paths_are_behind_hard_source_gate(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]
@@ -56,8 +56,12 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
     def test_existing_account_policy_fingerprint_must_match_without_rebind(self):
         self.assertIn('TickScalper\\\\SharedRisk\\\\', HARNESS)
         self.assertIn('".policy"', HARNESS)
-        self.assertIn("STR1POLICY1", HARNESS)
-        self.assertIn("HarnessPolicyFingerprint(policy)", HARNESS)
+        # The schema check lives in the one strict reader the harness now calls.
+        self.assertIn("STR1_ReadPolicyBindingFile(path,bound_fingerprint,bound_policy_id,reason)", HARNESS)
+        audit = (ROOT / "MQL5/Include/STR1/Execution/STR1_SetupAudit.mqh").read_text(encoding="utf-8")
+        reader = audit.split("bool STR1_ReadPolicyBindingFile", 1)[1].split("bool STR1_BrokerShows", 1)[0]
+        self.assertIn('fields[0]!="STR1POLICY1"', reader)
+        self.assertIn("bound_fingerprint!=(string)HarnessPolicyFingerprint(policy)", HARNESS)
         self.assertIn("ACCOUNT_POLICY_BINDING_FILE_MISSING_AUTOMATIC_FIRST_BIND_FORBIDDEN", HARNESS)
         self.assertIn("ACCOUNT_POLICY_BINDING_FINGERPRINT_MISMATCH_NO_AUTOMATIC_REBIND", HARNESS)
         self.assertNotIn("RebindAccountRiskPolicy(", HARNESS)

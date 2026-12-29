@@ -32,7 +32,8 @@ class LedgerTimestampFormat(unittest.TestCase):
         # Regression: (string)TimeTradeServer() renders "YYYY.MM.DD hh:mm:ss",
         # which replay rejects; every ledger became unreadable after one event.
         self.assertNotIn("(string)TimeTradeServer()+\"|\"+(string)position_id", GOVERNOR)
-        self.assertIn('StringFormat("%I64d",(long)TimeTradeServer())+"|"+(string)position_id', GOVERNOR)
+        self.assertNotIn("(string)event_time", GOVERNOR)
+        self.assertIn('StringFormat("%I64d",(long)event_time)+"|"+(string)position_id', GOVERNOR)
 
     def test_replay_requires_integer_epoch(self):
         self.assertIn('fields[12]!=StringFormat("%I64d",(long)event_time)', GOVERNOR)
@@ -134,8 +135,11 @@ class OwnershipFailClosed(unittest.TestCase):
 
 
 class FaultSeamIsolation(unittest.TestCase):
+    TEST_SCRIPTS = ("STR1_ReleaseProtocol_FaultInjectionTests.mq5",
+                    "STR1_PersistenceIntegrity_FaultInjectionTests.mq5")
     PRODUCTION = [p for p in (ROOT / "MQL5").rglob("*.mq*")
-                  if p.name != "STR1_ReleaseProtocol_FaultInjectionTests.mq5"]
+                  if p.name not in ("STR1_ReleaseProtocol_FaultInjectionTests.mq5",
+                                    "STR1_PersistenceIntegrity_FaultInjectionTests.mq5")]
 
     def test_only_the_fault_script_defines_the_seam(self):
         for path in self.PRODUCTION:
@@ -143,10 +147,19 @@ class FaultSeamIsolation(unittest.TestCase):
         self.assertIn("#define STR1_FAULT_INJECTION", FAULT_SCRIPT)
 
     def test_seam_symbols_exist_only_inside_ifdef_blocks(self):
-        for text in (GOVERNOR, JOURNAL, CONTRACTS):
+        for text in (GOVERNOR, JOURNAL, CONTRACTS, ADAPTER,
+                     (EXEC / "STR1_SetupAudit.mqh").read_text(),
+                     (EXEC / "STR1_PolicySetup.mqh").read_text()):
             outside = strip_fault_blocks(text)
             for symbol in ("InitForFaultTest", "g_str1_faults", "STR1_FaultTake", "FaultTest"):
                 self.assertNotIn(symbol, outside)
+
+    def test_test_account_include_is_empty_without_the_seam(self):
+        text = (EXEC / "STR1_FaultTestAccount.mqh").read_text()
+        outside = re.sub(r"#ifdef STR1_FAULT_INJECTION.*#endif // STR1_FAULT_INJECTION", "", text, flags=re.S)
+        left = [line for line in outside.splitlines() if line.strip() and not line.startswith("//")]
+        self.assertEqual(left, ["#ifndef STR1_FAULT_TEST_ACCOUNT_MQH", "#define STR1_FAULT_TEST_ACCOUNT_MQH",
+                                "#endif // STR1_FAULT_TEST_ACCOUNT_MQH"])
 
     def test_fault_script_never_reaches_broker_paths(self):
         for forbidden in ("OrderSend", "OrderSendAsync", "CTrade", "SubmitPendingStopLimitOnce",

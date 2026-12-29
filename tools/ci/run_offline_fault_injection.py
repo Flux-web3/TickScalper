@@ -1,4 +1,4 @@
-"""Execute the compiled release-protocol fault-injection EX5 offline and judge it.
+"""Execute one compiled fault-injection EX5 offline and judge it (see SUITES).
 
 Runs on Windows (CI) or a Windows Python under Wine. It starts a NEW, empty,
 portable terminal directory holding only terminal64.exe, the installer's static
@@ -26,12 +26,14 @@ import sys
 import tempfile
 import time
 
-SCRIPT = "STR1_ReleaseProtocol_FaultInjectionTests"
-RESULT_NAME = SCRIPT + ".result.txt"
+RELEASE = "STR1_ReleaseProtocol_FaultInjectionTests"
+INTEGRITY = "STR1_PersistenceIntegrity_FaultInjectionTests"
+SCRIPT = RELEASE  # replaced by --suite
 INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
-            "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh")
+            "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh",
+            "STR1_SetupAudit.mqh", "STR1_PolicySetup.mqh", "STR1_FaultTestAccount.mqh")
 # Case -> exact number of assertions. A missing, extra or short case fails.
-EXPECTED = {
+SUITES = {RELEASE: {
     "T01_prepared_recovery_releases_once_and_records": 5,
     "T02_restart_after_release_before_journal_completion": 11,
     "T03_journal_short_write_at_completion": 6,
@@ -49,7 +51,24 @@ EXPECTED = {
     "T11d_uncommitted_rejection_not_released_in_recovery": 1,
     "T12_repeated_passes_after_failed_persistence": 4,
     "T13_single_instance_lock_semantics": 4,
-}
+}, INTEGRITY: {
+    "D09_incomplete_final_record": 18,
+    "D10_truncated_identifiers": 5,
+    "D11_nul_and_non_text_bytes": 17,
+    "D12_missing_or_empty_history": 16,
+    "D13_ledger_journal_pairs": 21,
+    "D14_time_moves_backwards": 12,
+    "D16_failed_halt_writes": 20,
+    "D17_operator_clear_sequence": 15,
+    "D18_orphaned_reservation": 5,
+    "D19_no_implicit_policy_binding": 5,
+    "S1_setup_refusals_write_nothing": 12,
+    "S2_setup_commit_and_duplicate": 8,
+    "S3_setup_stopped_at_each_stage": 11,
+    "S4_audit_record_validation": 12,
+    "T3_invalid_leg_refused_before_reservation": 3,
+}}
+EXPECTED = SUITES[SCRIPT]
 
 
 class Failure(Exception):
@@ -186,7 +205,7 @@ def execute(args, directory):
     else:
         block_network(directory, terminal)
 
-    result = pathlib.Path(os.environ["APPDATA"]) / "MetaQuotes" / "Terminal" / "Common" / "Files" / RESULT_NAME
+    result = pathlib.Path(os.environ["APPDATA"]) / "MetaQuotes" / "Terminal" / "Common" / "Files" / (SCRIPT + ".result.txt")
     if result.exists():  # never judge an earlier run's output
         os.replace(result, str(result) + ".previous")
     process = subprocess.Popen([str(terminal), "/portable", "/config:" + str(config)], cwd=directory)
@@ -203,13 +222,13 @@ def execute(args, directory):
             process.wait(20)
         log = "\n".join(path.read_text(encoding="utf-16", errors="replace")
                         for path in sorted((directory / "logs").glob("*.log")))
-        (args.out / "fault-injection-terminal.log").write_text(log, encoding="utf-8")
+        (args.out / (args.prefix + "-terminal.log")).write_text(log, encoding="utf-8")
         print("--- terminal log ---\n" + log + "\n--- end terminal log ---")
     print(f"TERMINAL | exit={process.returncode} (recorded, not judged: OnStart is void)")
     if not result.exists():
         raise Failure("the script wrote no result file (incomplete execution)")
     text = result.read_text(encoding="ascii", errors="replace")
-    (args.out / "fault-injection-results.txt").write_text(text, encoding="utf-8")
+    (args.out / (args.prefix + "-results.txt")).write_text(text, encoding="utf-8")
     if not re.search(r"script " + SCRIPT + r" .*loaded successfully", log):
         raise Failure("terminal log does not show the script loading")
     if re.search(r"authorized on|\tNetwork\t|\tTrades\t", log):
@@ -218,12 +237,16 @@ def execute(args, directory):
 
 
 def main():
+    global SCRIPT, EXPECTED
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("terminal", "ex5", "mql5-root", "git-tree", "compile-verdict", "out", "work"):
         parser.add_argument("--" + name, type=pathlib.Path, required=True)
+    parser.add_argument("--suite", choices=sorted(SUITES), default=RELEASE)
+    parser.add_argument("--prefix", default="fault-injection", help="name prefix of the output files")
     parser.add_argument("--timeout", type=int, default=180)
     parser.add_argument("--network-blocked-externally", action="store_true")
     args = parser.parse_args()
+    SCRIPT, EXPECTED = args.suite, SUITES[args.suite]
     sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
     print("COMMIT | " + os.environ.get("GITHUB_SHA", "local") + " | PR head " + os.environ.get("PR_HEAD_SHA", "n/a"))
     counts, problems = {}, []
@@ -243,7 +266,7 @@ def main():
     verdict = "FAILED" if problems else "PASSED"
     print(f"NATIVE FAULT INJECTION {verdict} | executed cases={len(counts)}/{len(EXPECTED)} "
           f"assertions pass={total_pass} fail={total_fail} expected={sum(EXPECTED.values())}")
-    (args.out / "fault-injection-execution-verdict.json").write_text(json.dumps({
+    (args.out / (args.prefix + "-execution-verdict.json")).write_text(json.dumps({
         "verdict": verdict, "cases": len(counts), "pass": total_pass, "fail": total_fail,
         "expected_assertions": sum(EXPECTED.values()), "problems": problems,
         "commit": os.environ.get("GITHUB_SHA", "local"), "ex5_sha256": sha256(args.ex5),
