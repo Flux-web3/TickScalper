@@ -22,6 +22,7 @@ struct STR1_ConsistencyReport
    string   detail;            // first finding of the worst class
    int      orphan_count;      // reservations with no journal record (D18)
    string   orphan_intents;
+   int      uncertain_prepared; // PREPARED records whose reservation is still held
    datetime newest_event;      // newest time in either file
    bool     halted;
   };
@@ -912,7 +913,10 @@ public:
       return true;
      }
 
-   // PREPARED recovery: PREPARED proves the only OrderSend was not reached.
+   // PREPARED does not prove that nothing was sent: later records may have been
+   // lost. Recovery therefore never releases. It only completes the journal row
+   // of a release already committed in the ledger while no matching exposure is
+   // visible. Anything else keeps the reservation and the record and raises HALT.
    bool RecoverPreparedWithoutSend(const string intent_id,
                                    CSTR1AccountRiskGovernor &governor,
                                    CSTR1PendingOrderJournal &journal,
@@ -922,7 +926,23 @@ public:
       ZeroMemory(no_intent);
       STR1_RiskDecision no_decision;
       STR1_ClearRiskDecision(no_decision);
-      string outcome="";
+      string outcome="",evidence="";
+      STR1_PendingOrderRecord record;
+      bool found=false;
+      if(governor.ReleaseCommitState(intent_id,STR1_RELEASE_KIND_PRE_SEND,0,evidence)!=
+         STR1_RELEASE_COMMITTED || !journal.Get(intent_id,record,found,evidence) || !found ||
+         MatchingOrderOrPositionExists(record.symbol,record.magic_number))
+        {
+         string ignored="",halt_error="";
+         governor.MarkUnknown(intent_id,ignored);
+         bool halted=(governor.IsHaltDurable() ||
+                      governor.EnableMasterKillSwitch("PREPARED_OUTCOME_UNCERTAIN",halt_error));
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="PREPARED_OUTCOME_UNCERTAIN_NOTHING_RELEASED";
+         reason="PREPARED_OUTCOME_UNCERTAIN_OWNER_REVIEW_REQUIRED "+evidence+
+                (halted?"":" HALT_NOT_STORED "+halt_error);
+         return false;
+        }
       if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_PRE_SEND,
                                    no_intent,no_decision,0,0.0,0,0,
                                    STR1_PENDING_ABORTED,governor,journal,
@@ -958,6 +978,7 @@ public:
          out.detail="";
          out.orphan_count=0;
          out.orphan_intents="";
+         out.uncertain_prepared=0;
          out.newest_event=0;
          out.halted=true;
          bool first_halted=true;
@@ -990,6 +1011,8 @@ public:
            {
             matched++;
             int pair=ClassifyPair(rows[i],records[index]);
+            if(records[index].state==STR1_PENDING_PREPARED &&
+               rows[i].state!=STR1_RESERVATION_RELEASED) out.uncertain_prepared++;
             NotePair(out,pair,(pair==STR1_PAIR_INCONSISTENT?"LEDGER_JOURNAL_CONTRADICTION":
                                "INTERRUPTED_OPERATION")+" intent="+rows[i].intent_id+
                      " ledger_state="+(string)(int)rows[i].state+
@@ -1023,14 +1046,17 @@ public:
       return out.result;
      }
 
-   // Latches HALT for damaged or contradictory history. Keeps every
-   // reservation and record exactly as found.
+   // Latches HALT for damaged or contradictory history and for a PREPARED
+   // record whose outcome is uncertain. Keeps every reservation and record
+   // exactly as found.
    void HaltIfInconsistent(const STR1_ConsistencyReport &found,
                            CSTR1AccountRiskGovernor &governor)
      {
-      if(found.result!=STR1_PAIR_INCONSISTENT || governor.IsHaltDurable()) return;
+      bool inconsistent=(found.result==STR1_PAIR_INCONSISTENT);
+      if((!inconsistent && found.uncertain_prepared==0) || governor.IsHaltDurable()) return;
       string ignored="";
-      governor.EnableMasterKillSwitch("LEDGER_JOURNAL_INCONSISTENT",ignored);
+      governor.EnableMasterKillSwitch((inconsistent?"LEDGER_JOURNAL_INCONSISTENT":
+                                       "PREPARED_OUTCOME_UNCERTAIN"),ignored);
      }
 
    // Every condition the persistent state must meet before a new submission.
@@ -1473,10 +1499,8 @@ public:
 
       if(record.state==STR1_PENDING_PREPARED)
         {
-         // PREPARED is written before OrderCheck/MarkSubmitted/SENDING and
-         // proves this process did not reach the only OrderSend call. The only
-         // legal recovery is a no-send abort through the durable release
-         // protocol, which also completes a release committed before a crash.
+         // Never releases: completes a release committed before a stop,
+         // otherwise keeps everything and raises HALT.
          return RecoverPreparedWithoutSend(intent_id,governor,journal,report,reason);
         }
 

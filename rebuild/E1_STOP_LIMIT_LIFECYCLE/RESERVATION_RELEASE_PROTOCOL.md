@@ -29,7 +29,7 @@ The defect dates from `07dd2b2` (2026-12-16). Python source-policy tests could n
 
 ## 2. Corrected protocol
 
-The implementation is `CSTR1PendingStopLimitAdapter::CommitReleaseThenJournal`. Prepared recovery uses `RecoverPreparedWithoutSend`. The commit-state query is the governor method `ReleaseCommitState`.
+The implementation is `CSTR1PendingStopLimitAdapter::CommitReleaseThenJournal`. Prepared recovery uses `RecoverPreparedWithoutSend`, which never releases: it only completes the journal row of a release already committed in the ledger while no matching order or position is visible. Otherwise it keeps the reservation and raises HALT. The commit-state query is the governor method `ReleaseCommitState`.
 
 | Step | Action | Durable effect | If interrupted or failed here |
 |---|---|---|---|
@@ -73,7 +73,7 @@ Case numbers below are the script's own. Other documents write them as `FI-T01` 
 
 | # | Scenario | Durable result asserted | Result |
 |---|---|---|---|
-| T01 | Prepared recovery | One `RELEASE`, journal `ABORTED`, no HALT | PASS |
+| T01 | Prepared recovery | No `RELEASE`, reservation `RESERVED`, journal `PREPARED`, HALT stored | PASS |
 | T02 | Restart after governor release, before journal completion | Pass 1: committed, completion pending, journal `PREPARED`, HALT. Restart: journal completed, still one `RELEASE`, HALT kept. Duplicate request: no-op. | PASS |
 | T03 | Journal short write at completion | Short write reported. Torn journal refuses to load. One `RELEASE`. HALT. Recovery refuses. | PASS |
 | T04 | Ledger append failure | Reservation `RESERVED`, no `RELEASE`, journal `PREPARED`, HALT. Restart releases once. | PASS |

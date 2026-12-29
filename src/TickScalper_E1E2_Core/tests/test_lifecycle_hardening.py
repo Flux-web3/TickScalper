@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "model"))
 
 from durable_reconciliation import (  # noqa: E402
-    Adapter, Broker, FaultPlan, Journal, Ledger, TERMINAL, TRANSITIONS,
+    Adapter, Broker, FaultPlan, Journal, JournalRow, Ledger, TERMINAL, TRANSITIONS,
 )
 
 I = "DEMO_E1_TEST_0001"
@@ -36,6 +36,7 @@ class World:
 
     def restart(self, **kw) -> Adapter:
         """New process: no in-memory state survives except journal/ledger/HALT."""
+        self.ledger.halted = self.ledger.halt_stored
         self.adapter = Adapter(self.journal, self.ledger, self.broker, **kw)
         return self.adapter
 
@@ -246,15 +247,26 @@ class PartialFillAndCancelScenarios(LifecycleScenarioBase):
 
 
 class RestartScenarios(LifecycleScenarioBase):
-    def test_14_restart_while_prepared_aborts_without_sending(self):
+    def test_14_restart_while_prepared_keeps_reservation_and_halts(self):
         w = World(journal_fail_SENDING=0)
         w.ledger.reserve(I, RISK)
         w.journal.store_prepared(I, VOL, "POLICY_A")  # crash before OrderCheck
         r = w.restart().reconcile(I)
-        self.assertEqual(r.state, "REJECTED")
-        self.assertEqual(w.row.state, "ABORTED")
+        self.assertEqual(r.state, "MANUAL_INTERVENTION")
+        self.assertEqual(w.row.state, "PREPARED")
         self.assertEqual(w.calls(), (0, 0))
-        self.assertReleased(w)
+        self.assertReserved(w, "RESERVED")
+        self.assertTrue(w.ledger.halted)
+        self.assertRestartStable(w, "PREPARED")
+
+    def test_14b_committed_release_is_completed_without_a_new_release(self):
+        w = World()
+        w.ledger.reserve(I, RISK)
+        w.journal.store_prepared(I, VOL, "POLICY_A")
+        w.ledger.release_presend(I)  # stop between the release and the journal row
+        self.assertEqual(w.restart().reconcile(I).state, "REJECTED")
+        self.assertEqual(w.row.state, "ABORTED")
+        self.assertFalse(w.ledger.halted)
 
     def test_15_restart_while_sending_with_order_placed(self):
         w = World(Broker(send_outcome="TIMEOUT_SILENT_PLACED"), crash_after_sending=1)
@@ -322,6 +334,94 @@ class RestartScenarios(LifecycleScenarioBase):
         self.assertEqual(w.row.state, "CANCELLED_NO_FILL")
         self.assertReleased(w)
         self.assertTrue(w.ledger.halted, "HALT stays latched after evidence-based release")
+
+
+class PreparedOutcomeUncertain(LifecycleScenarioBase):
+    """The order may be at the broker although only PREPARED and RESERVED are left."""
+
+    def lost_evidence(self, **faults) -> tuple[World, int]:
+        w = self.submitted(**faults)
+        ticket = w.row.order_ticket
+        w.journal.rows[I] = JournalRow(I, VOL, "POLICY_A")
+        w.ledger.state[I] = "RESERVED"
+        return w, ticket
+
+    def assertBlocked(self, w: World, passes: int = 3) -> None:
+        for _ in range(passes):
+            r = w.restart().reconcile(I)
+            self.assertFalse(r.ok)
+            self.assertEqual(r.state, "MANUAL_INTERVENTION")
+            self.assertEqual(w.row.state, "PREPARED")
+            self.assertReserved(w, "RESERVED")
+            self.assertTrue(w.ledger.halted)
+        for intent in (I, "DEMO_E1_TEST_0002"):
+            self.assertFalse(w.restart().submit_once(intent, VOL, RISK).ok)
+        self.assertEqual(w.calls(), (1, 0))
+        self.assertReserved(w, "RESERVED")
+
+    def test_order_active_after_evidence_loss(self):
+        self.assertBlocked(self.lost_evidence()[0])
+
+    def test_accepted_order_not_visible_anywhere(self):
+        w, ticket = self.lost_evidence()
+        order = w.broker.active.pop(ticket)
+        self.assertBlocked(w)
+        w.broker.active[ticket] = order  # becomes visible later
+        self.assertBlocked(w)
+
+    def test_order_filled_and_closed(self):
+        w, ticket = self.lost_evidence()
+        w.broker.fill(ticket, VOL)
+        w.broker.close_position(9001)
+        self.assertBlocked(w)
+
+    def test_position_not_visible(self):
+        w, ticket = self.lost_evidence()
+        w.broker.fill(ticket, VOL)
+        w.broker.positions.clear()
+        self.assertBlocked(w)
+
+    def test_partial_and_delayed_evidence(self):
+        w, ticket = self.lost_evidence()
+        w.broker.fill(ticket, 0.01)
+        w.broker.history_available = False
+        self.assertBlocked(w)
+        w.broker.history_available = True
+        self.assertBlocked(w)
+
+    def test_missing_ledger_row(self):
+        w, _ = self.lost_evidence()
+        del w.ledger.state[I]
+        self.assertFalse(w.restart().reconcile(I).ok)
+        self.assertEqual(w.row.state, "PREPARED")
+        self.assertTrue(w.ledger.halted)
+        self.assertFalse(w.restart().submit_once("DEMO_E1_TEST_0002", VOL, RISK).ok)
+        self.assertEqual(w.calls(), (1, 0))
+
+    def test_second_submission_without_any_reconciliation(self):
+        w, _ = self.lost_evidence()
+        self.assertFalse(w.ledger.halted)
+        self.assertFalse(w.restart().submit_once("DEMO_E1_TEST_0002", VOL, RISK).ok)
+        self.assertTrue(w.ledger.halted)
+        self.assertEqual(w.calls(), (1, 0))
+        self.assertReserved(w, "RESERVED")
+
+    def test_halt_that_cannot_be_stored_still_blocks_after_restart(self):
+        w, _ = self.lost_evidence(halt_store_fail=-1)
+        self.assertFalse(w.restart().reconcile(I).ok)
+        self.assertTrue(w.ledger.halted)
+        a = w.restart()
+        self.assertFalse(w.ledger.halted, "the HALT was lost with the stopped program")
+        self.assertFalse(a.submit_once("DEMO_E1_TEST_0002", VOL, RISK).ok)
+        self.assertEqual(w.calls(), (1, 0))
+        self.assertReserved(w, "RESERVED")
+
+    def test_committed_release_is_not_completed_while_exposure_is_visible(self):
+        w, _ = self.lost_evidence()
+        w.ledger.release_presend(I)
+        self.assertFalse(w.restart().reconcile(I).ok)
+        self.assertEqual(w.row.state, "PREPARED")
+        self.assertTrue(w.ledger.halted)
 
 
 class PersistenceAndEvidenceFaults(LifecycleScenarioBase):
