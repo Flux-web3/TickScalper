@@ -47,7 +47,7 @@ The account must be completely flat and have no active orders before the first s
 
 ### Existing account risk policy — do not invent these values
 
-The EA will not create a policy or silently rebind the existing one. It calculates the same account key and policy fingerprint as the E2 governor and requires an exact match to the existing `STR1POLICY1` binding in the MT5 `FILE_COMMON` directory.
+The EA will not create a policy or silently rebind the existing one. A first binding is made only with `STR1_PolicyBinding_Setup.mq5`, on a DEMO account that STR1 has never used (`../E1_STOP_LIMIT_LIFECYCLE/PERSISTENCE_INTEGRITY.md` section 7). It calculates the same account key and policy fingerprint as the E2 governor and requires an exact match to the existing `STR1POLICY1` binding in the MT5 `FILE_COMMON` directory.
 
 You must enter the exact previously approved values for:
 
@@ -69,7 +69,7 @@ You must enter the exact previously approved values for:
 | `InpPolicyOtherFeeReservePerLot` | Existing other-fee reserve |
 | `InpPolicyMaxEntryDeviationPoints` | Existing entry deviation limit |
 
-The binding stores a fingerprint, not a reconstructable copy of the policy fields. If the exact previously bound values are unavailable, stop here. Do not guess, loosen limits or create a new binding. A missing binding or a fingerprint mismatch blocks the test. An active account kill switch/HALT also blocks risk admission; this EA cannot clear it.
+The binding stores a fingerprint, not a reconstructable copy of the policy fields. If the exact previously bound values are unavailable, stop here. Do not guess, loosen limits or replace the binding. A missing binding or a fingerprint mismatch blocks the test. An active account kill switch/HALT also blocks risk admission; this EA cannot clear it.
 
 The separate v1.1.5 XAUUSD HALT must remain untouched.
 
@@ -97,9 +97,11 @@ Only after the exact account and policy inputs are available:
 2. Confirm the demo account has zero positions and zero active orders. If not, do not proceed.
 3. Attach the harness to one chart only (a second instance on the same account refuses INIT). Do not attach parallel EURUSD and XAUUSD harnesses; the journal and reconciler are account-scoped.
 4. Enter the exact login, fresh instance ID, dedicated magic, current quote-derived order prices and all previously bound policy fields.
-5. Set `InpAction=OBSERVE_ONLY` first to inspect startup/account/journal output. This still initialises the account-scoped journal and governor; MT5 may create empty `.lock` or `.events` placeholders if they do not yet exist.
+5. Set `InpAction=OBSERVE_ONLY` first to inspect startup/account/journal output. From 1.003 this creates no ledger or journal; if either is missing, startup is refused. Earlier versions could create empty files, which 1.003 treats as possible lost history. Read the `PERSISTENCE` line: it must say `consistency=CONSISTENT` and `setup_evidence=VALID`. Then run `STR1_DEMO_PREFLIGHT_ONLY` to check the order inputs without any broker call.
 6. To make the one DEMO request, change inputs deliberately to:
    - `InpAction=STR1_DEMO_SUBMIT_ONE_PENDING`
+   - `InpArmedTestCase` = the approved test, `T4` to `T9`
+   - `InpArmedTestApproval=OWNER_APPROVES_<case>_<instance id>`
    - `InpArmManualAction=true`
    - `InpOperatorConfirmation=I_APPROVE_ONE_TICKMILL_DEMO_STOP_LIMIT_ORDER`
    - `InpEnablePeriodicReconciliation=true`
@@ -153,10 +155,13 @@ The first controlled test should be one small DEMO pending order only. Run BUY/S
 
 ## 8. Verified build evidence
 
-### Harness 1.002 (2026-12-29 hardening) — local evidence only
+### Harness 1.003 (persistence integrity)
+- See the pull request description for the commit, test counts and CI run. Behaviour: `../E1_STOP_LIMIT_LIFECYCLE/PERSISTENCE_INTEGRITY.md`.
+
+### Harness 1.002 (2026-12-29 hardening)
 - Local (not CI): deterministic suite of 217 tests passed, covering the original 161 plus 39 lifecycle model and 17 hardening source-policy tests.
 - Native MetaEditor 5.0.0.6410 (Wine, local): both the lifecycle probe and the harness report **0 errors / 0 warnings**. Exit code 1 for each; that is MetaEditor's success code (see `../E1_STOP_LIMIT_LIFECYCLE/LIFECYCLE_AUDIT_2026-12-29.md`). The hashes for the final commit are in the PR description.
-- The GitHub Actions evidence for 1.002 does not exist yet; it runs only after the branch is pushed with the owner's approval.
+- CI at `0389b5e`: run 52551423968, 241 Python tests passed, harness compiled with 0 errors and 0 warnings, fault script 72 of 72.
 
 ### Harness 1.001 (PR #32) — CI evidence
 

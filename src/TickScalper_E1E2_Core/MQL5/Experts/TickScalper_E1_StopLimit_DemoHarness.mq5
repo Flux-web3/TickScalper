@@ -4,7 +4,7 @@
 //| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.002"
+#property version   "1.003"
 #property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
@@ -27,7 +27,8 @@ enum ENUM_STR1_DEMO_HARNESS_ACTION
   {
    STR1_DEMO_OBSERVE_ONLY=0,
    STR1_DEMO_SUBMIT_ONE_PENDING=1,
-   STR1_DEMO_CANCEL_ONE_PENDING=2
+   STR1_DEMO_CANCEL_ONE_PENDING=2,
+   STR1_DEMO_PREFLIGHT_ONLY=3 // Validates inputs and state. Never reserves, checks or sends.
   };
 
 input group "01 — Harness safety"
@@ -36,6 +37,8 @@ input long   InpExpectedAccountLogin=0; // Mandatory exact login; zero always bl
 input string InpHarnessInstanceId="";  // Unique safe token, e.g. DEMO_E1_20261216_A1.
 input bool   InpArmManualAction=false;
 input string InpOperatorConfirmation="";
+input string InpArmedTestCase="";      // SUBMIT only: T4 to T9, one approved acceptance test.
+input string InpArmedTestApproval="";  // SUBMIT only: OWNER_APPROVES_<case>_<instance id>.
 input bool   InpEnablePeriodicReconciliation=false; // Required for SUBMIT; observes lifecycle every 2–5 seconds..
 input int    InpReconciliationIntervalSeconds=5;
 
@@ -189,26 +192,14 @@ bool ExistingAccountPolicyBindingMatches(const STR1_RiskPolicy &policy,
       reason="ACCOUNT_POLICY_BINDING_FILE_MISSING_AUTOMATIC_FIRST_BIND_FORBIDDEN";
       return false;
      }
-   ResetLastError();
-   int handle=FileOpen(path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
-   if(handle==INVALID_HANDLE)
+   string bound_fingerprint="",bound_policy_id="";
+   if(!STR1_ReadPolicyBindingFile(path,bound_fingerprint,bound_policy_id,reason))
      {
-      reason="ACCOUNT_POLICY_BINDING_READ_FAILED error="+(string)GetLastError();
+      reason="ACCOUNT_POLICY_BINDING_UNREADABLE "+reason;
       return false;
      }
-   string line=FileReadString(handle);
-   bool extra_record=!FileIsEnding(handle);
-   FileClose(handle);
-   string fields[];
-   ushort separator=(ushort)StringGetCharacter("|",0);
-   int count=StringSplit(line,separator,fields);
-   if(extra_record || count!=3 || fields[0]!="STR1POLICY1")
-     {
-      reason="ACCOUNT_POLICY_BINDING_SCHEMA_OR_EXTRA_RECORD_INVALID";
-      return false;
-     }
-   if(fields[1]!=(string)HarnessPolicyFingerprint(policy) ||
-      fields[2]!=policy.policy_id)
+   if(bound_fingerprint!=(string)HarnessPolicyFingerprint(policy) ||
+      bound_policy_id!=policy.policy_id)
      {
       reason="ACCOUNT_POLICY_BINDING_FINGERPRINT_MISMATCH_NO_AUTOMATIC_REBIND";
       return false;
@@ -382,6 +373,64 @@ void PrintAccountFingerprint(void)
          " actions_source_enabled=",STR1_E1_DEMO_BROKER_ACTIONS_ENABLED);
   }
 
+// A policy binding alone never permits an armed test. Each one needs its own
+// approval, tied to one test case and one intent ID, which cannot be reused.
+bool ArmedTestApproved(string &reason)
+  {
+   reason="";
+   if(InpArmedTestCase!="T4" && InpArmedTestCase!="T5" && InpArmedTestCase!="T6" &&
+      InpArmedTestCase!="T7" && InpArmedTestCase!="T8" && InpArmedTestCase!="T9")
+      reason="STR1_DEMO_HARNESS_ARMED_TEST_CASE_REQUIRED_T4_TO_T9";
+   else if(InpArmedTestApproval!="OWNER_APPROVES_"+InpArmedTestCase+"_"+InpHarnessInstanceId)
+      reason="STR1_DEMO_HARNESS_SEPARATE_OWNER_APPROVAL_REQUIRED_FOR_THIS_TEST";
+   return(reason=="");
+  }
+
+// Local checks only: no reservation, no journal record, no OrderCheck, no
+// OrderSend. An invalid leg is refused by its own prices, whatever stops level
+// the broker reports.
+void PreflightOnly(void)
+  {
+   string reason="";
+   bool geometry=STR1_StopLimitGeometryValid(InpSide,InpTriggerPrice,InpProtectedLimitPrice,
+                                             InpStopLossPrice,InpTakeProfitPrice,reason);
+   Print("STR1 DEMO HARNESS PREFLIGHT static_geometry=",(geometry?"VALID":"REJECTED"),
+         " reason=",reason);
+   STR1_RiskPolicy policy;
+   bool policy_ok=BuildRiskPolicy(policy,reason) &&
+                  ExistingAccountPolicyBindingMatches(policy,reason);
+   Print("STR1 DEMO HARNESS PREFLIGHT policy_inputs_and_binding=",(policy_ok?"VALID":"REJECTED"),
+         " reason=",reason);
+   STR1_TradeIntent intent;
+   bool intent_ok=BuildPendingIntent(intent,reason);
+   Print("STR1 DEMO HARNESS PREFLIGHT order_inputs=",(intent_ok?"VALID":"REJECTED"),
+         " reason=",reason);
+   bool state_ok=g_adapter.PersistenceReadyForSubmission("",g_governor,g_journal,reason);
+   Print("STR1 DEMO HARNESS PREFLIGHT persistence=",(state_ok?"READY":"BLOCKED"),
+         " reason=",reason);
+   Print("STR1 DEMO HARNESS PREFLIGHT_COMPLETE result=",
+         (geometry && policy_ok && intent_ok && state_ok?"VALID":"REJECTED"),
+         " reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false");
+  }
+
+// Printed on every start, before any action. Damage latches HALT.
+void ReportPersistenceState(void)
+  {
+   STR1_ConsistencyReport found;
+   g_adapter.CheckPersistenceConsistency("",g_governor,g_journal,found);
+   g_adapter.HaltIfInconsistent(found,g_governor);
+   string setup_reason="";
+   bool setup_ok=g_governor.SetupEvidenceAllowsNewExposure(setup_reason);
+   string names[]={"CONSISTENT","RECOVERABLE","UNATTRIBUTED","UNREADABLE","INCONSISTENT"};
+   Print("STR1 DEMO HARNESS PERSISTENCE halt_active=",g_governor.IsHaltActive(),
+         " halt_sources=",g_governor.HaltSources(),
+         " consistency=",names[found.result],
+         " orphaned_reservations=",found.orphan_count,
+         (found.orphan_count>0?" orphan_intents="+found.orphan_intents:""),
+         " setup_evidence=",(setup_ok?"VALID":setup_reason),
+         " detail=",found.detail);
+  }
+
 void SubmitOnePendingOrder(void)
   {
    if(g_action_dispatched) return;
@@ -396,6 +445,19 @@ void SubmitOnePendingOrder(void)
       InpOperatorConfirmation!=STR1_DEMO_ARM_PHRASE)
      {
       Print("STR1 DEMO HARNESS BLOCKED: explicit manual arm and confirmation phrase are required.");
+      return;
+     }
+   string approval_reason="";
+   if(!ArmedTestApproved(approval_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",approval_reason,". No risk reservation or broker request was made.");
+      return;
+     }
+   string geometry_reason="";
+   if(!STR1_StopLimitGeometryValid(InpSide,InpTriggerPrice,InpProtectedLimitPrice,
+                                   InpStopLossPrice,InpTakeProfitPrice,geometry_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",geometry_reason,". No risk reservation or broker request was made.");
       return;
      }
    if(!InpEnablePeriodicReconciliation ||
@@ -479,6 +541,13 @@ void SubmitOnePendingOrder(void)
    if(!BuildPendingIntent(intent,intent_reason))
      {
       Print("STR1 DEMO HARNESS BLOCKED: ",intent_reason);
+      return;
+     }
+
+   string persistence_reason="";
+   if(!g_adapter.PersistenceReadyForSubmission("",g_governor,g_journal,persistence_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",persistence_reason,". No risk reservation or broker request was made.");
       return;
      }
 
@@ -710,6 +779,13 @@ int OnInit()
    if(!g_journal.Init(pin_reason))
      {
       Print("STR1 DEMO HARNESS JOURNAL INIT FAILED: ",pin_reason);
+      // A busy lock is temporary; a lost or damaged journal is not.
+      if(StringFind(pin_reason,"LOCK_UNAVAILABLE")<0 && !g_governor.IsHaltDurable())
+        {
+         string halt_reason="";
+         g_governor.EnableMasterKillSwitch("PENDING_JOURNAL_UNUSABLE_AT_START",halt_reason);
+         Print("STR1 DEMO HARNESS HALT LATCHED: pending journal unusable at start. ",halt_reason);
+        }
       ReleaseSingleInstanceLock();
       return INIT_FAILED;
      }
@@ -725,6 +801,7 @@ int OnInit()
    else
       Print("STR1 DEMO HARNESS JOURNAL READ FAILED: ",journal_reason);
 
+   ReportPersistenceState();
    Print("STR1 DEMO HARNESS MODE action=",InpAction,
          " arm_input=",InpArmManualAction,
          " periodic_reconciliation_input=",InpEnablePeriodicReconciliation,
@@ -753,6 +830,8 @@ int OnInit()
       SubmitOnePendingOrder();
    else if(InpAction==STR1_DEMO_CANCEL_ONE_PENDING)
       CancelOnePendingOrder();
+   else if(InpAction==STR1_DEMO_PREFLIGHT_ONLY)
+      PreflightOnly();
    Print("STR1 DEMO HARNESS READY: DEMO-only broker adapter enabled. Current action=",InpAction,
          "; default remains OBSERVE_ONLY. Any submission/cancel still requires the matching manual arm, exact phrase, account/policy checks and native MT5 confirmation.");
    return INIT_SUCCEEDED;

@@ -276,6 +276,18 @@ struct STR1_FaultPlan
    int ledger_append_fail;
    int ledger_short_write;
    int ledger_lock_fail;
+   int halt_kill_marker_fail;   // .kill marker write
+   int halt_halt_marker_fail;   // .halt marker write
+   int halt_ledger_fail;        // HALT/CLEAR ledger event write
+   int marker_claim_fail;       // marker claim during an operator clear
+   int clock_offset_seconds;    // added to the server time
+   int stop_stage;              // return at this crash point (simulated stop)
+   int hang_stage;              // wait at this crash point for a real SIGKILL
+   int sim_history_orders;      // extra broker history orders reported
+   int sim_history_deals;       // extra broker history deals reported
+   int sim_history_fail;        // broker history unavailable
+   int sim_exposure;            // extra open positions reported
+   int sim_identity;            // use the bound test identity as the account
   };
 STR1_FaultPlan g_str1_faults;
 bool STR1_FaultTake(int &counter)
@@ -292,8 +304,57 @@ void STR1_FaultReset()
    g_str1_faults.ledger_append_fail=0;
    g_str1_faults.ledger_short_write=0;
    g_str1_faults.ledger_lock_fail=0;
+   g_str1_faults.halt_kill_marker_fail=0;
+   g_str1_faults.halt_halt_marker_fail=0;
+   g_str1_faults.halt_ledger_fail=0;
+   g_str1_faults.marker_claim_fail=0;
+   g_str1_faults.clock_offset_seconds=0;
+   g_str1_faults.stop_stage=0;
+   g_str1_faults.hang_stage=0;
+   g_str1_faults.sim_history_orders=0;
+   g_str1_faults.sim_history_deals=0;
+   g_str1_faults.sim_history_fail=0;
+   g_str1_faults.sim_exposure=0;
+   // sim_identity stays: it selects the disposable account, it is not a fault.
   }
+// Called at every crash point, so that a test can act as another program there.
+typedef void (*STR1_FaultHook)(const int stage);
+STR1_FaultHook g_str1_fault_hook=NULL;
+// A crash point either stops the operation (simulated) or announces itself and
+// waits, so that an outer process can kill the terminal exactly there.
+bool STR1_FaultStage(const int stage)
+  {
+   if(g_str1_faults.hang_stage==stage)
+     {
+      int signal=FileOpen("TickScalper\\FaultTest\\hang."+(string)stage,
+                          FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      if(signal!=INVALID_HANDLE) FileClose(signal);
+      while(!IsStopped() &&
+            !FileIsExist("TickScalper\\FaultTest\\resume."+(string)stage,FILE_COMMON)) Sleep(20);
+     }
+   if(g_str1_fault_hook!=NULL)
+     {
+      STR1_FaultHook hook=g_str1_fault_hook;
+      g_str1_fault_hook=NULL; // the other program's own crash points do not count
+      hook(stage);
+      g_str1_fault_hook=hook;
+     }
+   return(g_str1_faults.stop_stage==stage);
+  }
+#define STR1_CRASH_POINT(stage) if(STR1_FaultStage(stage)) return false;
+#else
+#define STR1_CRASH_POINT(stage)
 #endif
+
+// The only clock used for persisted event times.
+datetime STR1_ServerTime(void)
+  {
+#ifdef STR1_FAULT_INJECTION
+   return TimeTradeServer()+g_str1_faults.clock_offset_seconds;
+#else
+   return TimeTradeServer();
+#endif
+  }
 
 #define STR1_FILE_LOCK_ATTEMPTS 5
 #define STR1_FILE_LOCK_RETRY_MS 20
@@ -313,6 +374,144 @@ bool STR1_IsSafeToken(const string value,const int min_length=1,const int max_le
       if(!ok) return false;
      }
    return true;
+  }
+
+// ---------------------------------------------------------------------------
+// Strict persistence reading (rebuild/E1_STOP_LIMIT_LIFECYCLE/PERSISTENCE_INTEGRITY.md)
+// Every refusal reason starts with one of these classes. The class is for
+// diagnosis only: every class refuses to load, and nothing is ever repaired.
+// ---------------------------------------------------------------------------
+#define STR1_CLASS_MISSING            "MISSING:"
+#define STR1_CLASS_EMPTY_UNPROVEN     "EMPTY_UNPROVEN:"
+#define STR1_CLASS_INCOMPLETE_TAIL    "INCOMPLETE_TAIL:"
+#define STR1_CLASS_NON_TEXT_CONTENT   "NON_TEXT_CONTENT:"
+#define STR1_CLASS_UNSUPPORTED_SCHEMA "UNSUPPORTED_SCHEMA:"
+#define STR1_CLASS_LEGACY_TIMESTAMP   "LEGACY_TIMESTAMP:"
+#define STR1_CLASS_CORRUPT            "CORRUPT:"
+
+// Accounts for every byte of an open FILE_BIN file: printable ASCII records,
+// each ended by exactly CR LF, no blank record. An empty file yields zero
+// records and true; the caller must decide whether empty is proven.
+bool STR1_ReadStrictRecords(const int handle,string &records[],string &reason)
+  {
+   reason="";
+   ArrayResize(records,0);
+   ulong size=FileSize(handle);
+   if(size==0) return true;
+   if(size>=INT_MAX || !FileSeek(handle,0,SEEK_SET))
+     {
+      reason=STR1_CLASS_CORRUPT+"FILE_TOO_LARGE_OR_SEEK_FAILED";
+      return false;
+     }
+   uchar bytes[];
+   ResetLastError();
+   uint got=FileReadArray(handle,bytes,0,(int)size);
+   if((ulong)got!=size)
+     {
+      reason=STR1_CLASS_CORRUPT+"FILE_READ_INCOMPLETE error="+(string)GetLastError();
+      return false;
+     }
+   int n=(int)size,start=0,count=0;
+   for(int i=0;i<n;i++)
+     {
+      uchar c=bytes[i];
+      if(c==13)
+        {
+         if(i+1>=n)
+           {
+            reason=STR1_CLASS_INCOMPLETE_TAIL+"FINAL_LINE_FEED_MISSING";
+            return false;
+           }
+         if(bytes[i+1]!=10)
+           {
+            reason=STR1_CLASS_CORRUPT+"LONE_CARRIAGE_RETURN_OFFSET_"+(string)i;
+            return false;
+           }
+         if(i==start)
+           {
+            reason=STR1_CLASS_CORRUPT+"BLANK_RECORD_OFFSET_"+(string)i;
+            return false;
+           }
+         count++;
+         i++;
+         start=i+1;
+        }
+      else if(c==10)
+        {
+         reason=STR1_CLASS_CORRUPT+"LONE_LINE_FEED_OFFSET_"+(string)i;
+         return false;
+        }
+      else if(c<32 || c>126)
+        {
+         reason=STR1_CLASS_NON_TEXT_CONTENT+"BYTE_"+(string)(int)c+"_OFFSET_"+(string)i;
+         return false;
+        }
+     }
+   if(start!=n)
+     {
+      reason=STR1_CLASS_INCOMPLETE_TAIL+"FINAL_RECORD_NOT_TERMINATED";
+      return false;
+     }
+   if(ArrayResize(records,count)!=count)
+     {
+      reason=STR1_CLASS_CORRUPT+"RECORD_MEMORY_ALLOCATION_FAILED";
+      return false;
+     }
+   start=0;
+   int index=0;
+   for(int i=0;i<n;i++)
+      if(bytes[i]==13)
+        {
+         records[index++]=CharArrayToString(bytes,start,i-start,CP_ACP);
+         i++;
+         start=i+1;
+        }
+   return true;
+  }
+
+// "YYYY.MM.DD hh:mm:ss", the date form written by builds before c1ad4f4's fix.
+bool STR1_IsLegacyTimestamp(const string value)
+  {
+   return(StringLen(value)==19 && StringGetCharacter(value,4)=='.' &&
+          StringGetCharacter(value,13)==':');
+  }
+
+// 64-bit FNV-style hash used for file keys and fingerprints. Identity only,
+// not a security control. Must stay equal to the governor/journal copies.
+ulong STR1_Hash64(const string value)
+  {
+   ulong hash=1469598103934665603;
+   for(int i=0;i<StringLen(value);i++)
+     {
+      hash^=(ulong)StringGetCharacter(value,i);
+      hash*=1099511628211;
+     }
+   return hash;
+  }
+
+// Static Stop-Limit geometry. Uses only the request's own prices: no quote,
+// no broker stops level, no trade function. Runs before any reservation.
+bool STR1_StopLimitGeometryValid(const ENUM_STR1_SIDE side,const double trigger,
+                                 const double limit_price,const double stop_loss,
+                                 const double take_profit,string &reason)
+  {
+   reason="";
+   if(!MathIsValidNumber(trigger) || !MathIsValidNumber(limit_price) ||
+      !MathIsValidNumber(stop_loss) || !MathIsValidNumber(take_profit) ||
+      trigger<=0.0 || limit_price<=0.0 || stop_loss<=0.0 || take_profit<0.0 ||
+      (side!=STR1_SIDE_BUY && side!=STR1_SIDE_SELL))
+     {
+      reason="STATIC_GEOMETRY_PRICE_MISSING_OR_INVALID";
+      return false;
+     }
+   double direction=(side==STR1_SIDE_BUY?1.0:-1.0);
+   if((trigger-limit_price)*direction<=0.0)
+      reason="STATIC_GEOMETRY_TRIGGER_ON_WRONG_SIDE_OF_LIMIT";
+   else if((limit_price-stop_loss)*direction<=0.0)
+      reason="STATIC_GEOMETRY_STOP_LOSS_ON_WRONG_SIDE_OF_LIMIT";
+   else if(take_profit>0.0 && (take_profit-limit_price)*direction<=0.0)
+      reason="STATIC_GEOMETRY_TAKE_PROFIT_ON_WRONG_SIDE_OF_LIMIT";
+   return(reason=="");
   }
 
 #endif // STR1_EXECUTION_CONTRACTS_MQH

@@ -123,7 +123,10 @@ class JournalDurability(unittest.TestCase):
             self.assertNotIn("FILE_SHARE", code(begin))
             self.assertNotIn("OrderSend", code(begin))
         self.assertEqual(JOURNAL.count("Sleep("), 1)
-        self.assertEqual(GOVERNOR.count("Sleep("), 1)
+        self.assertEqual(GOVERNOR.count("Sleep("), 2)
+        marker = section(GOVERNOR, "bool WriteMarker", 'string MarkerContent')
+        self.assertIn("attempt<STR1_FILE_LOCK_ATTEMPTS", marker)
+        self.assertIn("Sleep(STR1_FILE_LOCK_RETRY_MS)", marker)
 
     def test_journal_transition_table_keeps_terminal_states_final(self):
         body = section(JOURNAL, "bool ValidTransition", "bool SameImmutableFields")
@@ -168,8 +171,12 @@ class HarnessSafetyBoundaries(unittest.TestCase):
 
 class BuildProvenance(unittest.TestCase):
     def test_workflow_uses_evidence_grade_compile_verdict(self):
-        # 3 calls (probe, harness, release-protocol fault-injection script) + path filter
-        self.assertEqual(WORKFLOW.count("Invoke-MetaEditorCompile.ps1"), 4)
+        # 4 calls (probe, harness, release-protocol fault-injection script, and one
+        # loop over the persistence, lifecycle and policy setup scripts) + path filter
+        self.assertEqual(WORKFLOW.count("Invoke-MetaEditorCompile.ps1"), 5)
+        for name in ("STR1_PersistenceIntegrity_FaultInjectionTests", "STR1_Lifecycle_FaultInjectionTests",
+                     "STR1_PolicyBinding_Setup"):
+            self.assertIn(f'@("{name}",', WORKFLOW)
         self.assertIn("-Source $env:FAULT_SOURCE_PATH -Ex5 $env:FAULT_EX5_PATH", WORKFLOW)
         for check in ("Remove-Item $Ex5", "LastWriteTimeUtc", "Result lines found",
                       "MetaEditor process exit code", "Exit code consistent with transcript",

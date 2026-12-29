@@ -1,25 +1,57 @@
-# Tests that still require the owner's MT5 terminal (Tickmill DEMO only)
+# Tests that need the owner's MT5 terminal (Tickmill DEMO only)
 
-None of these were run by this build. Nobody but the owner logs in. Credentials never go into the repository, the chat or a log. Use a **fresh, empty Tickmill DEMO account**, the harness only and **0.01 lot**. Never use LIVE.
+None of these has been run. Only the owner logs in. Credentials never go into the repository, the chat or a log. Use the harness alone, at **0.01 lot**. Never use LIVE.
 
-For every step, capture timestamped screenshots or exports of the **Experts**, **Journal**, **Trade** and **History** tabs, plus a copy of `Common\Files\TickScalper\PendingOrders\*.events` and `Common\Files\TickScalper\SharedRisk\*` taken *after* the step. Do not edit or delete these files.
+**Before the setup step:** decide on `SESSION_LIFECYCLE_DESIGN.md`. Deciding first avoids a migration. If the log ever shows `COULD NOT BE WRITTEN TO EITHER MARKER FILE`, or the terminal stopped unexpectedly, do not submit until the account has been reviewed.
+
+Test ids here are `OWNER-T1` to `OWNER-T14`. The fault-injection script has its own cases, written `FI-T01` to `FI-T13`.
+
+After every step, save timestamped screenshots or exports of the **Experts**, **Journal**, **Trade** and **History** tabs, and a copy of `Common\Files\TickScalper\`. Do not edit or delete the original files.
+
+## Order
+
+1. **OWNER-T12** on any account an earlier build ever used. Reading only.
+2. **Setup** on a fresh, never-used DEMO account, with `STR1_PolicyBinding_Setup.mq5` (`PERSISTENCE_INTEGRITY.md` section 7). The owner supplies every value. Run `PREVIEW` first.
+3. **OWNER-T1, T2, T3.** No order can be sent.
+4. **OWNER-T4 onwards**, one at a time, each only after its own approval.
+
+A finished setup or an existing policy file does not enable T4 onwards.
+
+## Tests that send no broker request
 
 | ID | Test | How | Pass evidence |
 |---|---|---|---|
-| T1 | Attach and observe | Attach the harness in `OBSERVE_ONLY` with periodic reconciliation on | Account fingerprint line prints with no login. No order/deal appears in History. |
-| T2 | Second instance refused (D7) | Attach a second harness on another chart, same account | `ANOTHER_INSTANCE_ACTIVE_FOR_THIS_ACCOUNT` printed. The second instance fails INIT. |
-| T3 | OrderCheck pass/fail | Armed SUBMIT with a valid request, then a deliberately invalid one (SL inside the stops level) | Invalid: `ORDERCHECK_FAILED_NO_ORDER_SENT_RESERVATION_RELEASED`, nothing in Trade/History. |
-| T4 | Placement + working | Armed SUBMIT, trigger far from price | Journal `ACKNOWLEDGED → WORKING`. Trade tab shows a Stop-Limit with SL and a 300 s expiry. Same ticket. |
-| T5 | Expiry | Leave T4 to expire | History state Expired. Journal `CANCELLED_NO_FILL`. Ledger `RELEASE_PENDING`. No HALT. |
-| T6 | Operator cancel | New intent, then armed `CANCEL_ONE_PENDING` | One remove request. `CANCEL_REQUESTED → CANCEL_ACKNOWLEDGED → CANCELLED_NO_FILL`. A second cancel is refused. |
-| T7 | Activation + full fill | Trigger near price (owner-supervised) | Same ticket becomes Limit. Deal `DEAL_ORDER` = ticket. Journal `PROTECTED`. Position has the server SL. |
-| T8 | Server SL/TP close (D2) | Let T7 hit SL/TP (no harness close) | Journal `CLOSED_CONFIRMED`. Ledger `RELEASE`. No permanent HALT. |
-| T9 | Restart recovery | Remove/re-attach or restart the terminal while WORKING, ACTIVATED and PROTECTED | Same journal state after restart. No new order or remove request in History. |
-| T10 | Partial fill (D1) | Only if the broker produces one; not inducible at 0.01 | HALT latched. Full reservation kept. **No automatic remove request.** One operator cancel only. |
-| T11 | Lock contention (D6) | Open the account journal in another program during reconciliation (read-only copy recommended) | Either a success within ~80 ms or a fail-closed reason. No duplicate request. |
+| T12 | Old account files | First list, hash and copy the files. Then attach in `OBSERVE_ONLY` on each DEMO account used by the PR #22 line before `7fa8b99`, or by the #30→#34 chain up to `c1ad4f4` | Either INIT refused with `LEGACY_TIMESTAMP:` or another class from `PERSISTENCE_INTEGRITY.md` section 4, or a clean INIT **with a non-empty ledger**. INIT refused with `MISSING:` or `EMPTY_UNPROVEN:` means history may be lost, not that the account is clean. File hashes are unchanged afterwards |
+| T1 | Attach and observe | After setup, attach in `OBSERVE_ONLY` with periodic reconciliation on | `PERSISTENCE halt_active=false halt_sources=NONE consistency=CONSISTENT orphaned_reservations=0 setup_evidence=VALID`. No login printed. No order or deal in History |
+| T2 | Second instance refused | Attach a second harness on another chart, same account | `ANOTHER_INSTANCE_ACTIVE_FOR_THIS_ACCOUNT`. The second instance fails INIT |
+| T3 | Preflight of a valid and an invalid leg | `InpAction=STR1_DEMO_PREFLIGHT_ONLY`, arm **off**, approval inputs **empty**. Run once with valid prices, once with the stop loss on the wrong side of the protected limit | Valid leg: `static_geometry=VALID`. Invalid leg: `static_geometry=REJECTED reason=STATIC_GEOMETRY_STOP_LOSS_ON_WRONG_SIDE_OF_LIMIT`. Both: `reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false`, ledger and journal hashes unchanged, nothing in Trade or History |
 
-| T12 | Ledger readability preflight (release protocol §1a) | **Before** any armed action, attach in `OBSERVE_ONLY` on each DEMO account that earlier builds (PR #22 → #34 @ `c1ad4f4`) ever reserved on | Expect either a clean INIT, or INIT refused with `LEDGER_CORRUPT_LINE_n_..._TIMESTAMP_...` / `..._RESERVATION_FIELDS_INVALID`. A refusal means that ledger holds date-format timestamps from the old writer. **Do not edit or delete it.** Record the line and decide on recovery separately. |
-| T13 | Release protocol on a broker (new build) | T5 (expiry) and T8 (SL/TP close) on the new build, then remove/re-attach the harness | One `RELEASE_PENDING` / `RELEASE` line each, with an integer timestamp. The journal is terminal. A re-attach writes nothing new for those intents. |
-| T14 | Ownership: comment and ticket (`RESERVATION_RELEASE_PROTOCOL.md` §4) | In T4/T7, record `ORDER_COMMENT` before and after activation, and `ORDER_TICKET`, `DEAL_ORDER`, `DEAL_POSITION_ID`, `POSITION_IDENTIFIER` | Same ticket before and after activation. `DEAL_ORDER` = ticket. Comment `S1_` + 24 characters, preserved (or note exactly how Tickmill alters it). |
+T3 does not depend on the broker's stops level: the prices themselves are invalid. It proves local validation only. Rejection by the broker's own `OrderCheck` cannot be induced safely and stays untested.
 
-Restart in `SENDING`, OrderSend timeout, conflicting position identity, failed releases and failed appends cannot be induced safely on a broker. They are covered by the **native offline fault-injection run** (`MQL5/Scripts/STR1_ReleaseProtocol_FaultInjectionTests.mq5`, 72/72, real MT5 runtime with no account), which is simulated evidence and not broker evidence, and by source policy. The owner can repeat that run: attach the script to any chart in a terminal with no trading need; it writes only under `Common\Files\TickScalper\FaultTest\` and makes no trade calls.
+## Tests that send a real DEMO request
+
+Each one needs the owner's separate, explicit approval **before** it is run. For a submit, the harness also requires all of these together:
+
+- `InpArmedTestCase` naming the test (`T4` to `T9`);
+- `InpArmedTestApproval` set to `OWNER_APPROVES_<case>_<instance id>`, so an approval cannot be reused for another test or another instance id;
+- the manual arm, the submit phrase and Yes in the dialog;
+- the matching policy, valid setup evidence, consistent files and no HALT.
+
+A cancel (`T6`) has no approval input, because it only reduces exposure. It needs its own arm, phrase, exact intent id and dialog, and still needs the owner's approval before it is run.
+
+| ID | Test | How | Pass evidence |
+|---|---|---|---|
+| T4 | Placement and working | Armed SUBMIT, trigger far from price | Journal `ACKNOWLEDGED → WORKING`. Trade tab shows a Stop-Limit with SL and a 300 s expiry. Same ticket |
+| T5 | Expiry | Submit as in T4 and leave it to expire | History state Expired. Journal `CANCELLED_NO_FILL`. Ledger `RELEASE_PENDING`. No HALT |
+| T6 | Operator cancel | New intent, then armed `CANCEL_ONE_PENDING` | One remove request. `CANCEL_REQUESTED → CANCEL_ACKNOWLEDGED → CANCELLED_NO_FILL`. A second cancel is refused |
+| T7 | Activation and full fill | Trigger near price, owner-supervised | Same ticket becomes Limit. `DEAL_ORDER` = ticket. Journal `PROTECTED`. Position has the server SL |
+| T8 | Server SL/TP close (D2) | Let the position hit SL or TP. No harness close | Journal `CLOSED_CONFIRMED`. Ledger `RELEASE`. No permanent HALT |
+| T9 | Restart recovery | Remove and re-attach, or restart the terminal, while WORKING, ACTIVATED and PROTECTED | Same journal state after restart. No new order or remove request in History |
+| T10 | Partial fill (D1) | Only if the broker produces one. Not inducible at 0.01 | HALT latched. Full reservation kept. **No automatic remove request.** One operator cancel only |
+| T11 | Lock contention (D6) | Hold the account journal open in another program during reconciliation | Success within about 80 ms, or a fail-closed reason. No duplicate request |
+| T13 | Release protocol on a broker | After T5 and T8, remove and re-attach the harness | One `RELEASE_PENDING` or `RELEASE` line each, with an integer timestamp. The journal is final. A re-attach writes nothing new for those intents |
+| T14 | Ownership by ticket and comment (`RESERVATION_RELEASE_PROTOCOL.md` section 4) | In T4 and T7, record `ORDER_COMMENT` before and after activation, and `ORDER_TICKET`, `DEAL_ORDER`, `DEAL_POSITION_ID`, `POSITION_IDENTIFIER` | Same ticket before and after activation. `DEAL_ORDER` = ticket. Comment `S1_` + 24 characters kept, or note exactly how Tickmill alters it |
+
+## Covered offline instead
+
+A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The two native fault scripts cover the persistence part (72 and 234 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat either script on a terminal with no trading need: they write only under `Common\Files\TickScalper\FaultTest\` and make no trade calls.

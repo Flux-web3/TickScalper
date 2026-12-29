@@ -2,6 +2,7 @@
 #define STR1_PENDING_ORDER_JOURNAL_MQH
 
 #include "STR1_ExecutionContracts.mqh"
+#include "STR1_SetupAudit.mqh"
 
 #define STR1_PENDING_JOURNAL_SCHEMA "STR1PEND2"
 #define STR1_PENDING_JOURNAL_MAX_ROWS 50000
@@ -67,6 +68,8 @@ private:
    string m_lock_path;
    string m_journal_path;
    bool   m_initialized;
+   STR1_SetupPaths m_paths;
+   ulong  m_journal_size_seen;
 
    ulong AccountHash(const string value)
      {
@@ -93,6 +96,13 @@ private:
       reason="";
       lock_handle=INVALID_HANDLE;
       journal_handle=INVALID_HANDLE;
+      // A missing journal is lost or never-created history. It is never created
+      // here, and refused before the lock file is created.
+      if(!FileIsExist(m_journal_path,FILE_COMMON))
+        {
+         reason=STR1_CLASS_MISSING+"PENDING_JOURNAL";
+         return false;
+        }
       // Bounded local lock acquisition only (never a broker retry): a few
       // short attempts absorb momentary contention from another chart or
       // terminal before the caller fails closed.
@@ -115,8 +125,15 @@ private:
          reason="PENDING_JOURNAL_LOCK_UNAVAILABLE error="+(string)GetLastError();
          return false;
         }
+      if(!FileIsExist(m_journal_path,FILE_COMMON))
+        {
+         reason=STR1_CLASS_MISSING+"PENDING_JOURNAL";
+         FileClose(lock_handle);
+         lock_handle=INVALID_HANDLE;
+         return false;
+        }
       ResetLastError();
-      journal_handle=FileOpen(m_journal_path,FILE_READ|FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON);
+      journal_handle=FileOpen(m_journal_path,FILE_READ|FILE_WRITE|FILE_BIN|FILE_ANSI|FILE_COMMON);
       if(journal_handle==INVALID_HANDLE)
         {
          reason="PENDING_JOURNAL_OPEN_FAILED error="+(string)GetLastError();
@@ -433,22 +450,44 @@ private:
      {
       reason="";
       ArrayResize(rows,0);
-      if(!FileSeek(journal_handle,0,SEEK_SET))
+      ulong size=FileSize(journal_handle);
+      if(size<m_journal_size_seen)
         {
-         reason="PENDING_JOURNAL_SEEK_START_FAILED";
+         reason=STR1_CLASS_MISSING+"PENDING_JOURNAL_SHRANK_DURING_SESSION";
          return false;
         }
-      int line_number=0;
-      while(!FileIsEnding(journal_handle))
+      string lines[];
+      if(!STR1_ReadStrictRecords(journal_handle,lines,reason))
         {
-         string line=FileReadString(journal_handle);
-         if(line=="") continue;
-         line_number++;
+         reason+=" PENDING_JOURNAL";
+         return false;
+        }
+      if(ArraySize(lines)==0)
+        {
+         // Empty is acceptable only after a committed explicit setup. Whether
+         // the ledger then expects records is checked by the adapter
+         // (CheckPersistenceConsistency), which sees both files.
+         STR1_AccountIdentity identity;
+         STR1_ReadAccountIdentity(identity);
+         STR1_SetupRecord audit;
+         datetime intent_time=0;
+         string detail="";
+         if(STR1_SetupEvidence(m_paths,identity,audit,intent_time,detail)!=
+            STR1_SETUP_EVIDENCE_COMMITTED)
+           {
+            reason=STR1_CLASS_EMPTY_UNPROVEN+"PENDING_JOURNAL "+detail;
+            return false;
+           }
+        }
+      for(int i=0;i<ArraySize(lines);i++)
+        {
+         string line=lines[i];
+         int line_number=i+1;
          STR1_PendingOrderRecord parsed;
          string parse_reason="";
          if(!ParseRecord(line,parsed,parse_reason))
            {
-            reason=parse_reason+"_LINE_"+(string)line_number;
+            reason=JournalLineClass(line)+parse_reason+"_LINE_"+(string)line_number;
             return false;
            }
          int index=FindRecord(rows,parsed.intent_id);
@@ -461,7 +500,7 @@ private:
                parsed.filled_volume!=0.0 ||
                ArraySize(rows)>=STR1_PENDING_JOURNAL_MAX_ROWS)
               {
-               reason="PENDING_JOURNAL_FIRST_EVENT_INVALID_OR_CAPACITY_EXCEEDED";
+               reason=STR1_CLASS_CORRUPT+"PENDING_JOURNAL_FIRST_EVENT_INVALID_OR_CAPACITY_EXCEEDED";
                return false;
               }
             int n=ArraySize(rows);
@@ -486,12 +525,25 @@ private:
             parsed.filled_volume>parsed.volume+0.00000001 ||
             !ValidTransition(prior.state,parsed.state))
            {
-            reason="PENDING_JOURNAL_MUTABLE_FIELDS_OR_TRANSITION_INVALID_LINE_"+(string)line_number;
+            reason=STR1_CLASS_CORRUPT+"PENDING_JOURNAL_MUTABLE_FIELDS_OR_TRANSITION_INVALID_LINE_"+(string)line_number;
             return false;
            }
          CopyRecord(rows[index],parsed);
         }
+      m_journal_size_seen=size;
       return true;
+     }
+
+   // Diagnosis only: every class refuses the journal.
+   string JournalLineClass(const string line)
+     {
+      string fields[];
+      int count=StringSplit(line,(ushort)StringGetCharacter("|",0),fields);
+      if(count>0 && fields[0]!=STR1_PENDING_JOURNAL_SCHEMA)
+         return STR1_CLASS_UNSUPPORTED_SCHEMA;
+      if(count==32 && STR1_IsLegacyTimestamp(fields[26]))
+         return STR1_CLASS_LEGACY_TIMESTAMP;
+      return STR1_CLASS_CORRUPT;
      }
 
    bool AppendSnapshot(const int journal_handle,const STR1_PendingOrderRecord &row,
@@ -590,7 +642,7 @@ private:
       row.intent_fingerprint=decision.intent_fingerprint;
       row.reserved_risk=decision.reserved_risk;
       row.reserved_margin=decision.required_margin;
-      row.updated_at=TimeTradeServer();
+      row.updated_at=STR1_ServerTime();
       row.order_ticket=0;
       row.filled_volume=0.0;
       row.position_identifier=0;
@@ -605,6 +657,7 @@ public:
       m_lock_path="";
       m_journal_path="";
       m_initialized=false;
+      m_journal_size_seen=0;
      }
 
    bool Init(string &reason)
@@ -620,6 +673,7 @@ public:
         }
       m_account_key=BuildAccountKey();
       string folder="TickScalper\\PendingOrders";
+      STR1_BuildSetupPaths("TickScalper",m_account_key,m_paths);
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_journal_path=folder+"\\"+m_account_key+".events";
       int lock_handle=INVALID_HANDLE,journal_handle=INVALID_HANDLE;
@@ -639,6 +693,7 @@ public:
       reason="";
       m_account_key=account_key;
       string folder="TickScalper\\FaultTest\\PendingOrders";
+      STR1_BuildSetupPaths("TickScalper\\FaultTest",m_account_key,m_paths);
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_journal_path=folder+"\\"+m_account_key+".events";
       int lock_handle=INVALID_HANDLE,journal_handle=INVALID_HANDLE;
@@ -696,6 +751,13 @@ public:
          EndTransaction(lock_handle,journal_handle);
          return false;
         }
+      for(int i=0;i<ArraySize(rows);i++)
+         if(row.updated_at<rows[i].updated_at)
+           {
+            reason="EVENT_TIME_BEFORE_PERSISTED_HISTORY PENDING_JOURNAL_PREPARED";
+            EndTransaction(lock_handle,journal_handle);
+            return false;
+           }
       bool ok=AppendSnapshot(journal_handle,row,reason);
       EndTransaction(lock_handle,journal_handle);
       return ok;
@@ -747,7 +809,7 @@ public:
       if(position_ticket>0) row.position_ticket=position_ticket;
       row.state=next_state;
       row.filled_volume=filled_volume;
-      row.updated_at=TimeTradeServer();
+      row.updated_at=STR1_ServerTime();
       if(row.updated_at<=0 || row.updated_at<rows[index].updated_at)
         {
          reason="PENDING_JOURNAL_UPDATE_TIMESTAMP_INVALID";

@@ -71,7 +71,7 @@ Ambiguous send/cancel outcomes, ticket mismatches, inconsistent history, overfil
 
 ## 5. Validation still required
 
-The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then performs a native MetaEditor compile of a no-trade script that includes the complete Stop-Limit adapter and journal.
+The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then compiles five targets with native MetaEditor: the lifecycle probe, the DEMO harness, the two fault scripts and the policy setup script. It also runs both fault scripts offline, with no account and the network blocked. CI never runs the setup script or the harness.
 
 After those gates are green, the next engineering step is a separate, explicitly controlled demo-only host/harness. That harness must call ReconcileAll on a controlled schedule and expose one manually armed pending-order submission and one cancel path, with a fresh empty demo account, exact Tickmill server/symbol identity, no strategy connection and a hard kill switch. The owner-side test must compare the journal, Experts log, Trade tab, History tab and final broker position/order state. It must prove:
 
@@ -89,4 +89,4 @@ Only after that dedicated harness passes should any strategy integration be cons
 
 ## 2026-12-29 lifecycle audit and hardening
 
-See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes. `RESERVATION_RELEASE_PROTOCOL.md` documents the crash-consistent reservation-release protocol, its fault-injection results and the order-ownership findings.
+See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes. `RESERVATION_RELEASE_PROTOCOL.md` documents the crash-consistent reservation-release protocol, its fault-injection results and the order-ownership findings. `PERSISTENCE_INTEGRITY.md` documents how history files, HALT, setup and the ledger/journal comparison behave, and defects D9–D19. `SESSION_LIFECYCLE_DESIGN.md` is a proposal, not implemented: it needs an owner decision.

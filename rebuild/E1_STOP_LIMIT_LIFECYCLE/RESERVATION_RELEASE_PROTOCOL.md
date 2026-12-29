@@ -25,7 +25,7 @@ The defect dates from `07dd2b2` (2026-12-16). Python source-policy tests could n
 
 - Effect: fail-closed. The next `Init` or transaction returns `LEDGER_CORRUPT_LINE_n_LEDGER_EVENT_TIMESTAMP_INVALID_OR_NONMONOTONIC` (or `..._RESERVATION_FIELDS_INVALID` for a `RESERVE`). No exposure is undercounted, but the governor cannot be used after its first write.
 - Fix: write `StringFormat("%I64d",(long)TimeTradeServer())`. The halt-event writer already used the correct form.
-- **Existing ledgers written by earlier builds are not repaired, edited or deleted.** Any account ledger that already contains a governor-written line remains unreadable, and the harness will refuse `INIT` for that account (fail closed). Recovering such an account is an operator decision; see `OWNER_MT5_REQUIRED_TESTS.md` T12.
+- **Existing ledgers written by earlier builds are not repaired, edited or deleted.** Any account ledger that contains a governor-written line from the PR #22 line before `7fa8b99`, or from the #30→#34 chain up to `c1ad4f4`, remains unreadable (now reported as `LEGACY_TIMESTAMP:`), and the harness will refuse `INIT` for that account (fail closed). Recovering such an account is an operator decision; see `OWNER_MT5_REQUIRED_TESTS.md` OWNER-T12.
 
 ## 2. Corrected protocol
 
@@ -52,6 +52,8 @@ There is no separate "prepare" record. The durable journal record that precedes 
 | `PENDING_NO_FILL` | `RELEASE_PENDING` | `SUBMITTED` or `UNKNOWN` | 0 |
 | `FLAT_POSITION` | `RELEASE` | `VISIBLE`, `CLOSING` or `UNKNOWN` | equal to the journal's id |
 
+`DEFINITIVE_REJECT` also covers a request that the submission gate refused, so nothing was sent. Only the program instance that was refused can make that release.
+
 A definitive rejection is **never released during recovery**. Only a release already committed at send time is completed. That completion also requires that no order or position with this symbol and magic exists, checked before the generic `SENDING → UNKNOWN_HALTED` path.
 
 ### Guarantees
@@ -60,12 +62,14 @@ A definitive rejection is **never released during recovery**. Only a release alr
 - **A failed journal write is not a committed transition**: the journal record stays non-terminal and the state is latched in HALT.
 - **No assumption that a write in memory is durable**: every short write is detected (`written < expected` for both journal and ledger appends, and now for halt events too), and a failed release is re-read from disk rather than assumed.
 - **No exposure undercount**: risk is freed only by a committed ledger event.
-- **No automatic HALT clear, no policy rebind, no broker request**: these are pinned by `tests/test_release_protocol_source_policy.py`. HALT stays latched after recovery completes, and the operator clears it as before.
+- **No automatic HALT clear, no policy rebind, no broker request**: these are pinned by `tests/test_release_protocol_source_policy.py`. HALT stays latched after recovery completes, and the operator clears it, in the order given in `PERSISTENCE_INTEGRITY.md` section 6.
 - `FileFlush` returns no status in MQL5, so durability beyond the OS buffer cannot be observed and is not assumed.
 
 ## 3. Fault-injection results (native, real code, offline)
 
 `MQL5/Scripts/STR1_ReleaseProtocol_FaultInjectionTests.mq5` defines `STR1_FAULT_INJECTION` and drives the real governor, journal and adapter protocol against files under `Common\Files\TickScalper\FaultTest\`. No production program defines the seam, and a source-policy test enforces this. The script calls no submit, cancel, reconcile or trade function. It ran in a portable MT5 terminal (build 6410, Wine) with no account logged in: `account_login_present=false orders_total=0 positions_total=0`.
+
+Case numbers below are the script's own. Other documents write them as `FI-T01` to `FI-T13`, to separate them from the owner tests `OWNER-T1` to `OWNER-T14`.
 
 | # | Scenario | Durable result asserted | Result |
 |---|---|---|---|
@@ -89,15 +93,15 @@ Total: **72 assertions, 72 passed**. Mutation check: when the committed-release 
 **Limits, stated plainly:**
 
 - These are simulated faults in a real MT5 runtime. They are **not** Tickmill broker evidence.
-- A process kill at an arbitrary instruction is modelled by injected failures at each write boundary, not by killing the terminal.
+- In this script a process kill is modelled by injected failures at each write boundary, not by killing the terminal. Separately, a local run on commit `0389b5e` killed the terminal 12 times on the pre-send release path and recovered 1,000 of 1,000 reservations. That run is not in CI, does not cover other paths, and says nothing about power loss.
 - `ReleasePendingNoFill` and `ReleaseAfterFlatHistory` verify broker history, which does not exist offline. Their redo paths were tested from a committed state. A first-time release through them needs a DEMO account; see `OWNER_MT5_REQUIRED_TESTS.md`.
 
 ## 4. Broker order ownership (comment reliance)
 
-| Question | Finding (from source; broker behaviour to be confirmed in T7/T13) |
+| Question | Finding (from source; broker behaviour to be confirmed in OWNER-T7 and OWNER-T14) |
 |---|---|
 | Which identifiers correlate the objects? | Order ticket (`ORDER_TICKET` = `DEAL_ORDER` = history order ticket) → `DEAL_POSITION_ID` → `POSITION_IDENTIFIER`. Symbol and magic are checked at every hop, along with type, volume and prices (`ActiveOrderMatches` / `HistoryOrderMatches`). |
-| Is the ticket stable through activation? | MT5 keeps the same order ticket when a Stop-Limit becomes a Limit. The adapter requires this (`PENDING_ACTIVE_ORDER_TICKET_CHANGED_OR_COLLIDED_WITH_DURABLE_INTENT`). It has not yet been observed on Tickmill (T7). |
+| Is the ticket stable through activation? | MT5 keeps the same order ticket when a Stop-Limit becomes a Limit. The adapter requires this (`PENDING_ACTIVE_ORDER_TICKET_CHANGED_OR_COLLIDED_WITH_DURABLE_INTENT`). It has not yet been observed on Tickmill (OWNER-T7). |
 | When is the comment used? | **Only** for ticket-less recovery, after `SENDING` with no acknowledgement recorded. Once a ticket is durable, the comment is ignored. |
 | Comment altered, truncated or absent | Active book: a same symbol/magic order with a different comment → `PENDING_ACTIVE_ORDER_COLLISION_DURING_TICKET_RECOVERY`. History: **previously skipped silently**, which still ended in HALT through `PENDING_ORDER_TICKET_NOT_RECOVERABLE`. **Now** a same symbol/magic history order set up at or after the intent's creation with a different comment → `PENDING_HISTORY_ORDER_COMMENT_MISMATCH_OWNERSHIP_AMBIGUOUS`. In every case: HALT, reservation kept, no release. |
 | Truncation | The comment is `S1_` plus the first 24 characters of the intent id (27 characters, within MT5's 31). Two intent ids that share a 24-character prefix produce the same comment and fail closed as `MULTIPLE_*_MATCH`. |
@@ -109,3 +113,7 @@ Total: **72 assertions, 72 passed**. Mutation check: when the committed-release 
 - Acquisition is bounded to 5 × 20 ms. 83 ms was measured under contention. On failure the call fails closed, and it is never a broker retry.
 - Account isolation: lock, ledger, journal and instance files are keyed by a hash of company, server, login and currency.
 - Two simultaneous initialisations of the harness (T2 in the owner matrix), process interruption while holding a lock, and cross-terminal contention need a real terminal pair and remain owner tests.
+
+## 6. Related rules
+
+Ledger and journal are now also compared as a pair before and after every reconciliation, and damaged, missing or unproven empty files refuse to load. See `PERSISTENCE_INTEGRITY.md`.
