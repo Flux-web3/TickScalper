@@ -97,7 +97,7 @@ The program refuses or HALTs in each case until the answer is known. No assumpti
 | B10 | When history is complete after a start | Missing deals are not seen; MetaQuotes gives no sign for it | Not fully settleable. Rule: an empty history proves nothing |
 | B11 | Whether very small starting balances are offered | T16 not possible | Owner, at account opening |
 
-The only broker evidence so far: four accepted `OrderCheck` calls of v1.103 (2026-12-16). No order has ever been placed by this code.
+Evidence of actual broker execution or order lifecycle: **none**; this code has never placed an order. The only contact with Tickmill's side so far is a terminal pre-trade check: four `OrderCheck` requests of probe v1.103 were accepted (2026-12-16). That shows neither execution nor lifecycle behaviour. All lifecycle tests in this repository use a simulated broker.
 
 ## 6. Physical power loss
 
