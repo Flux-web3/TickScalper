@@ -1,17 +1,17 @@
 # Operating safety: who can send orders, what is enforced, what is missing
 
-State of harness 1.005, based on PR #37 (`d7cdd1d`). Nothing here has been tested on a broker. Tests named L17–L28 use a **simulated** broker.
+State of harness 1.006, based on PR #37 (`d7cdd1d`). Nothing here has been tested on a broker. Tests named L17–L30 use a **simulated** broker.
 
 ## 1. Programs that can send an order
 
 | Program | Sends | Can it send as delivered? | Uses ledger, journal and HALT? |
 |---|---|---|---|
-| `TickScalper_E1_StopLimit_DemoHarness.mq5` 1.005 | One Stop-Limit order; one cancel; full closes of its own positions at the loss cap | No. Default `OBSERVE_ONLY`; each of the three needs its own arm, phrase and a Yes in the dialog, in every start | Yes |
+| `TickScalper_E1_StopLimit_DemoHarness.mq5` 1.006 | One Stop-Limit order; one cancel; full closes of its own positions at the loss cap | No. Default `OBSERVE_ONLY`; each of the three needs its own arm, phrase and a Yes in the dialog, in every start | Yes |
 | `TickScalper_E0_ExecutionProbe.mq5` 1.001 | Nothing. **Retired**: the order call is compiled out | No | No |
 | `STR1_ExecutionAdapter.mqh` (market entry and close) | Nothing in a normal build: entry and close are both refused | No program calls it | Yes |
 | Compile probes, setup script, fault scripts | Nothing | — | — |
 
-In the harness, `OBSERVE_ONLY`, preflight and reconciliation send nothing.
+In the harness, `OBSERVE_ONLY`, preflight, reconciliation and `RECONCILE_CLOSED_POSITION` send nothing.
 
 **One way out.** `STR1_BrokerGate.mqh` contains the only `OrderSend` of the E1/E2 code. On a DEMO account it lets three kinds of request through: a Stop-Limit order with stop loss and expiry, the removal of an order, and the full close of one named position on a hedging account. Everything else is refused there, whatever the caller wants. A harness built with a test switch does not compile (checked). Test L28.
 
@@ -38,6 +38,7 @@ In the harness, `OBSERVE_ONLY`, preflight and reconciliation send nothing.
 | Pending order lives at most 300 s | Governor before a reservation; adapter when the request is built (section 5) | The broker ends the order, not this program |
 | HALT, checked again just before sending | Governor | A HALT raised after that check does not stop the request |
 | No second order after an uncertain result | Ledger and journal | — |
+| Position closed by hand or filled late | Released only by the owner with complete broker evidence (section 7) | Trusts what the broker reports |
 | One account, one run | Run register, checked before a reservation and just before sending (section 6) | Per account, not per person: nothing stops the owner from setting up another account |
 | Records emptied, replaced or put back | Witness files in the terminal's own folder (section 6) | Not seen if both folders are put back together |
 | Percentage per trade and 20% cap per chart | Governor and `STR1_ChartProtection.mqh` (section 7) | The program must be running, connected and armed |
@@ -97,7 +98,7 @@ Otherwise the reservation stays, the journal says `UNKNOWN_HALTED` and HALT is s
 | Run or chart register deleted, emptied, changed or put back | No new order; for the chart register also HALT | L23, L27 |
 | Witness missing or damaged, or another terminal is used | No new order, no HALT. Reading, reconciling and cancelling still work | L21 |
 | Files and registers cannot be written at all | No new order in any later start | L22 |
-| Reservation without any record of an order | Kept for ever, account blocked. There is no release tool | L10, D18 |
+| Reservation without any record of an order | Kept for ever, account blocked. There is no release tool; the reconciliation of section 7 does not apply | L10, D18 |
 
 **What still cannot be seen:**
 
@@ -127,34 +128,91 @@ The owner's currency limits, the daily limit and 0.01 lot still apply. The stric
 
 - Only in a start where the operator confirmed it: the submit dialog includes it. After any restart use `PROTECT_CHART`. A start without it raises HALT and an alert, and closes nothing.
 - Checked every 2 to 5 seconds. **The loss can end above 20%** through a price jump, slippage or a closed market.
-- **One closing request per position, never repeated**: not after a refusal, a partial close or a missing answer, and not after a restart. What stays open is shown in the log and as an alert every minute until it is gone. Only a request that never left the program is made again.
+- **One closing request per position, never repeated**: not after a refusal, a partial close or a missing answer, and not after a restart. What stays open is shown in the log and as an alert every minute until it is gone. The server's answer is stored, so a refusal and a missing answer stay apart after a restart. Only a request that never left the program is made again.
 - The position's server-side stop loss works in every case.
-- Pending orders are not cancelled (operator only, 300 s expiry). If one fills on after its position was closed, the new part is **not** closed; the alert tells you.
+- Pending orders are not cancelled (operator only, 300 s expiry). If one fills on after its position was closed, the new part is **not** closed: see "Late fills" below.
 - If the ledger or journal is damaged when the program starts, it does not start, and nothing closes at the cap. It shows an alert.
 
 **Several charts.** Each chart has its own 20%, so the caps add up: three charts can lose about 60% of the account's starting equity. The log and the dialog show the sum. HALT stops new orders on the whole account; closing concerns only the capped chart. In this build one harness runs per account and one start owns the run, so in practice there is **one chart per account**, and the sum to watch is the one over all accounts. No program adds that up.
 
 Tests L24 to L27.
 
-### When a closing request is not settled
+### After the close: four different things
 
-Sign: `CLOSE_OUTCOME_UNCERTAIN_NOT_REPEATED_CLOSE_BY_HAND` or `CLOSE_NOT_COMPLETE_NOT_REPEATED_CLOSE_BY_HAND` with the position number. HALT and the reservation stay, HALT cannot be cleared, and no new order is possible.
+**1. Automatic recovery.** Runs by itself while the harness reconciles, also after a restart. It releases a reservation only if
 
-1. Leave the harness running. Do not change inputs, files or HALT.
-2. Look at the **Trade** tab, not at the log. Is the position still there, and with which volume? Is a pending order still there?
-3. Pending order: cancel it with the harness's cancel action or let it expire (300 seconds).
-4. Position still open: close exactly this position in MT5, with its full remaining volume. Do not open an opposite order and do not use "Close By".
-5. In the **History** tab, find the deals of this position. The closed volume must equal the opened volume. If it does not, or the history looks incomplete, stop and keep everything as it is.
-6. Save the Experts log, both tabs, and copies of both `TickScalper` folders. Write down time, position, volume, price, and who closed it.
-7. Read the next reconciliation line:
+- no position and no order of this chart is open;
+- all exits are the stop loss, the take profit or the harness's own request;
+- volume in equals volume out and equals the fill in the journal; and
+- no late fill is on record for the position.
 
-| How the position ended | Reservation | What to do |
+It never clears HALT. It never accepts a close by hand.
+
+**2. Operator reconciliation.** For a position that **you closed by hand**, or that was **filled late**. Action `RECONCILE_CLOSED_POSITION`, one trade at a time:
+
+1. Wait until the position is gone and at least 60 seconds have passed since its last deal.
+2. In the **History** tab, check all deals of the position yourself. Save the Experts log, the tabs, and copies of both `TickScalper` folders.
+3. Start the harness with the same account, chart and policy inputs, and:
+   - `InpAction` = `STR1_DEMO_RECONCILE_CLOSED_POSITION`, `InpArmManualAction` = true;
+   - `InpOperatorConfirmation` = `I_CONFIRM_THIS_POSITION_IS_CLOSED_AND_I_CHECKED_ITS_DEALS`;
+   - `InpReconcileIntentId` from the log, `InpReconcilePositionId` from the History tab, `InpReconcileReason` in your own words.
+4. The harness prints the broker's evidence. If it is complete, a dialog shows it. The preselected answer is **No**.
+5. After Yes the evidence is read again. If anything changed, it is refused.
+6. The decision is written to the chart register first: intent, position, order, volumes, every deal, a hash of them, your reason, server time. Only then one `RELEASE` line is added to the ledger. No earlier line is changed.
+
+A No and a refusal are recorded too. The action sends nothing to the broker and **does not clear HALT**. The chart stays capped, and the account has had its run. There is no way to skip the evidence, no list and no "release all".
+
+If the program stops in between: decision stored but no release means the reservation is still held, so repeat the action. Release stored but the journal not finished means the next reconciliation finishes it.
+
+**3. Evidence the broker must show** for an operator reconciliation. All of it, otherwise nothing is released:
+
+| Evidence | Why |
+|---|---|
+| The position number and order number are the ones in ledger and journal | No other trade is meant |
+| No open position on this symbol, no order of this chart | A position that is only missing proves nothing |
+| The opening order is shown as filled, cancelled or expired | It cannot fill any further |
+| Filled volume plus unfilled volume equals the approved volume | No fill is missing |
+| Every entry deal belongs to this order; the order opened no other position | |
+| Every exit is by hand (desktop, mobile, web), stop loss, take profit or the harness's own request, in the right direction | |
+| Volume in equals volume out, and neither is less than what was seen before | History can be incomplete for a while |
+| No trade of another program or person on the account | |
+| Last deal at least 60 seconds old. This is our own margin, not a Tickmill figure | Late deals |
+| HALT stored; ledger, journal and chart register sound, with witness | |
+
+**4. What keeps HALT and the reservation until a review.** The harness has no way to settle these:
+
+- closed by a margin stop-out, by "Close By", or by another program;
+- a deal missing, or volumes that do not add up, for good;
+- more volume than was ordered;
+- a late fill under a new position number;
+- a position whose number was never recorded;
+- a trade that belongs to no chart;
+- a damaged, missing or replaced ledger, journal or chart register, or a missing witness.
+
+Keep the files and ask for a review. Do not edit them. **HALT itself always stays until the owner decides**, even after a clean automatic recovery or reconciliation; no program here clears it.
+
+### What the log says and what to do
+
+| Text in the log | Meaning | Do |
 |---|---|---|
-| Stop loss, take profit, or the harness's own request | Released when the history proves it | Review, then stop using the account |
-| **Closed by hand** | **Stays for good.** The program does not accept a manual close as proof | Expected. Do not edit files to release it. Stop using the account |
-| History missing or volumes do not match | Stays | Keep the files, ask for review |
+| `CLOSE_REFUSED_NOT_REPEATED_CLOSE_BY_HAND … retcode=` | The server said no. The position is open | Close exactly this position in the Trade tab |
+| `CLOSE_OUTCOME_UNCERTAIN_NOT_REPEATED_CLOSE_BY_HAND` | Sent, no usable answer. The server may still do it | Look at Trade and History first. Close by hand only what is still open |
+| `CLOSE_NOT_COMPLETE_NOT_REPEATED_CLOSE_BY_HAND` | Carried out, but volume is left | Close the rest by hand |
+| `LATE_FILL_OPEN_NOT_REPEATED_CLOSE_BY_HAND` | Volume appeared after the close | Cancel what is left of the order, then close by hand |
+| `LATE_FILL_RECORDED_OWNER_RECONCILIATION_REQUIRED` | The late volume is closed again | Reconcile |
+| `OPENING_DEAL_UNKNOWN_NOT_CLOSED_CLOSE_BY_HAND` | A position whose origin cannot be read yet | If it does not settle, close by hand |
 
-In all cases the chart stays capped and the account has had its run. The next test needs a fresh DEMO account.
+Close with the full remaining volume. Do not open an opposite order and do not use "Close By". A restart shows the same state again, read from the stored records.
+
+### Late fills
+
+When a closing request is made, the volume it is meant to close is recorded. At every check, the deals and the open position are compared with the last record. More volume in, or a position that shows again, is written to the chart register (`LATE_FILL`, `REOPENED`, or `UNEXPLAINED` when the position is there but its deal is not), HALT is stored with the reason `LATE_FILL_AFTER_CAP_CLOSE`, and an alert appears. **Nothing is closed.** This also works when the late part was closed again before anyone looked, and when it carries a new position number, which is recognised by the order in its opening deal. A history that is empty for a while does not count as a change.
+
+A finished trade is watched as well (`LATE_FILL_AFTER_POSITION_CLOSED`), as long as periodic reconciliation is on. If its reservation was already released, the ledger is not changed; reconciliation then only records your decision, and an operator clear of HALT is refused until that is done.
+
+**Limits.** All this sees only what the terminal shows, and only while the harness runs. How Tickmill numbers a late fill is unverified. A snapshot that is wrong for a moment can cause a false `REOPENED` or `UNEXPLAINED`; that costs a reconciliation, nothing else.
+
+In all cases the next test needs a fresh DEMO account. Tests L26, L29 and L30.
 
 ## 8. What each step means
 

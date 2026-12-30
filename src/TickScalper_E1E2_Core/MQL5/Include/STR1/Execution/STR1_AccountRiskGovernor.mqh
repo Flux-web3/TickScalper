@@ -1606,7 +1606,7 @@ private:
      }
 
    bool VerifyFlatHistory(const ulong position_id,const string symbol,const ulong magic,
-                         string &reason)
+                         string &reason,const double recorded_fill=0.0)
      {
       reason="";
       if(position_id==0)
@@ -1705,6 +1705,11 @@ private:
       if(step<=0.0 || MathAbs(entry_volume-exit_volume)>step*0.5)
         {
          reason="POSITION_HISTORY_ENTRY_EXIT_VOLUME_MISMATCH";
+         return false;
+        }
+      if(recorded_fill>0.0 && MathAbs(entry_volume-recorded_fill)>step*0.5)
+        {
+         reason="POSITION_HISTORY_VOLUME_DIFFERS_FROM_RECORDED_FILL";
          return false;
         }
       return true;
@@ -1985,6 +1990,19 @@ public:
             return false;
            }
         }
+      string charts="";
+      if(!m_charts.Load(charts,false) && RegisterDamaged(charts))
+        {
+         error="CANNOT_CLEAR_KILL_SWITCH_CHART_REGISTER_UNUSABLE "+charts;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(UnreviewedLateFills()>0)
+        {
+         error="CANNOT_CLEAR_KILL_SWITCH_WITH_A_LATE_FILL_NOT_RECONCILED";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
       if(PositionsTotal()>0 || OrdersTotal()>0)
         {
          error="CANNOT_CLEAR_KILL_SWITCH_WHILE_ACCOUNT_HAS_POSITIONS_OR_ORDERS";
@@ -2166,9 +2184,7 @@ public:
       if(!loaded)
         {
          detail="CHART_REGISTER "+reason;
-         if(StringFind(reason,STR1_CLASS_CORRUPT)>=0 || StringFind(reason,STR1_CLASS_MISSING)>=0 ||
-            StringFind(reason,STR1_CLASS_INCOMPLETE_TAIL)>=0 || StringFind(reason,STR1_CLASS_EMPTY_UNPROVEN)>=0)
-            halt="CHART_REGISTER_UNUSABLE";
+         if(RegisterDamaged(reason)) halt="CHART_REGISTER_UNUSABLE";
         }
       for(int i=0;i<m_charts.Count();i++)
         {
@@ -2192,12 +2208,19 @@ public:
            }
          else if(result==STR1_CAP_NONE) result=STR1_CAP_BELOW;
         }
+      bool new_late=TrackClosedPositions(detail);
+      bool late=(UnreviewedLateFills()>0);
       detail+=OpenAfterClose();
       FileClose(lock);
       if(halt!="" && (!KillSwitchExists() || halt=="CHART_LOSS_CAP_REACHED"))
         {
          string error="";
          if(!EnableMasterKillSwitch(halt,error)) detail+=" HALT_NOT_STORED "+error;
+        }
+      if(new_late || (late && !IsHaltDurable()))
+        {
+         string error="";
+         if(!EnableMasterKillSwitch("LATE_FILL_AFTER_CAP_CLOSE",error)) detail+=" HALT_NOT_STORED "+error;
         }
       return result;
      }
@@ -2229,7 +2252,18 @@ public:
             long wait=MathMin(300,(long)(10*MathPow(2,MathMin(last.attempts-1,5))));
             if((long)now-(long)last.last<wait) { detail+=" WAITING_BEFORE_NEXT_CLOSE position="+(string)position; continue; }
            }
+         // A late fill can come under a position number of its own. It is not a
+         // new position to close, but more of one that had its request already.
+         bool known=true;
+         if(m_charts.FindExposure(position)>=0 && !m_charts.HasClose(position) && IsLate(position)) continue;
+         if(OriginOf(position,m_charts.Find(c.id),known)!=0) continue;
+         if(!known) { detail+=" OPENING_DEAL_UNKNOWN_NOT_CLOSED_CLOSE_BY_HAND position="+(string)position; continue; }
          string write="";
+         // What the one request is meant to close. Anything above it is late.
+         STR1_Exposure held;
+         if(!ReadExposure(position,held)) detail+=" POSITION_NOT_READABLE";
+         held.entered=MathMax(held.entered,held.exited+held.open);
+         if(!m_charts.WriteExposure(c.id,held,"BASELINE",write)) detail+=" VOLUME_NOT_ON_RECORD "+write;
          if(!m_charts.WriteClose(c.id,position,true,0,write)) detail+=" CLOSE_NOT_ON_RECORD "+write;
          ticket=candidate; magic=c.magic;
          m_cap_chart=c.id; m_cap_position=position;
@@ -2259,10 +2293,283 @@ private:
          STR1_CapClose last;
          ulong position=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
          if(!m_charts.GetClose(position,last) || last.not_sent) continue;
-         text+=(last.answered?" CLOSE_NOT_COMPLETE":" CLOSE_OUTCOME_UNCERTAIN")+
-               "_NOT_REPEATED_CLOSE_BY_HAND position="+(string)position;
+         bool executed=(last.retcode==TRADE_RETCODE_DONE || last.retcode==TRADE_RETCODE_DONE_PARTIAL);
+         text+=(!last.answered?" CLOSE_OUTCOME_UNCERTAIN":(executed?" CLOSE_NOT_COMPLETE":" CLOSE_REFUSED"))+
+               "_NOT_REPEATED_CLOSE_BY_HAND position="+(string)position+
+               (last.answered?" retcode="+(string)last.retcode:"");
+        }
+      for(int i=0;i<m_charts.CountExposures();i++)
+        {
+         STR1_Exposure e; m_charts.GetExposure(i,e);
+         if(!e.late || e.reviewed) continue;
+         text+=(e.open>0.0?" LATE_FILL_OPEN_NOT_REPEATED_CLOSE_BY_HAND":" LATE_FILL_RECORDED_OWNER_RECONCILIATION_REQUIRED")+
+               " position="+(string)e.position+(e.origin!=e.position?" of_closed_position="+(string)e.origin:"")+
+               " entered="+DoubleToString(e.entered,3)+" exited="+DoubleToString(e.exited,3)+" open="+DoubleToString(e.open,3);
         }
       return text;
+     }
+
+   bool RegisterDamaged(const string reason)
+     {
+      return(StringFind(reason,STR1_CLASS_CORRUPT)>=0 || StringFind(reason,STR1_CLASS_MISSING)>=0 ||
+             StringFind(reason,STR1_CLASS_INCOMPLETE_TAIL)>=0 || StringFind(reason,STR1_CLASS_EMPTY_UNPROVEN)>=0);
+     }
+   bool IsLate(const ulong position)
+     { STR1_Exposure e; return(m_charts.GetExposure(m_charts.FindExposure(position),e) && e.late); }
+   int UnreviewedLateFills(void)
+     {
+      int n=0;
+      for(int i=0;i<m_charts.CountExposures();i++)
+        { STR1_Exposure e; m_charts.GetExposure(i,e); if(e.late && !e.reviewed) n++; }
+      return n;
+     }
+
+   // What the broker shows of one position now. False: the open positions could
+   // not be read. A history that is unavailable counts as nothing seen.
+   bool ReadExposure(const ulong position,STR1_Exposure &e)
+     {
+      ZeroMemory(e);
+      e.position=position; e.origin=position;
+      if(HistorySelectByPosition(position))
+         for(int i=0;i<HistoryDealsTotal();i++)
+           {
+            ulong deal=HistoryDealGetTicket(i);
+            if(deal==0 || (ulong)HistoryDealGetInteger(deal,DEAL_POSITION_ID)!=position) continue;
+            double volume=HistoryDealGetDouble(deal,DEAL_VOLUME);
+            if(HistoryDealGetInteger(deal,DEAL_ENTRY)==DEAL_ENTRY_IN) e.entered+=volume;
+            else e.exited+=volume;
+           }
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         if(PositionGetTicket(p)==0) return false;
+         if((ulong)PositionGetInteger(POSITION_IDENTIFIER)==position) e.open+=PositionGetDouble(POSITION_VOLUME);
+        }
+      return true;
+     }
+
+   // Compares a position with what was last recorded of it and records what is
+   // new. True: volume appeared that was not there before. Sends nothing.
+   bool TrackExposure(const string chart,STR1_Exposure &last,string &detail)
+     {
+      const double tiny=0.00000001;
+      STR1_Exposure e;
+      if(!ReadExposure(last.position,e)) { detail+=" POSITION_NOT_READABLE"; return false; }
+      e.origin=last.origin;
+      e.entered=MathMax(e.entered,last.entered);
+      e.exited=MathMax(e.exited,last.exited);
+      string kind="";
+      if(e.entered>last.entered+tiny) kind="LATE_FILL";
+      else if(MathAbs(e.exited-last.exited)<=tiny && MathAbs(e.open-last.open)<=tiny) return false;
+      else if(e.exited+e.open>e.entered+tiny) kind="UNEXPLAINED"; // the broker contradicts itself, or a deal is not shown yet
+      else if(e.open>last.open+tiny) kind="REOPENED";
+      else kind="CHANGE";
+      string write="";
+      if(!m_charts.WriteExposure(chart,e,kind,write)) detail+=" EXPOSURE_NOT_STORED "+write;
+      last=e;
+      if(kind=="CHANGE") return false;
+      detail+=" NEW_LATE_FILL "+kind+" position="+(string)e.position;
+      return true;
+     }
+
+   // The closed position of this chart whose order also opened this one; 0: none.
+   // known=false: a position of this chart had its close and the opening deal of
+   // this one is not shown, so that the question cannot be answered.
+   ulong OriginOf(const ulong position,const int chart,bool &known)
+     {
+      known=true;
+      ulong orders[],closed[];
+      for(int i=0;i<m_charts.CountCloses();i++)
+        {
+         STR1_CapClose c; m_charts.GetCloseAt(i,c);
+         if(c.chart!=chart || c.not_sent || c.position==position) continue;
+         int n=ArraySize(orders); ArrayResize(orders,n+1); ArrayResize(closed,n+1);
+         orders[n]=c.position; closed[n]=c.position;
+         if(!HistorySelectByPosition(c.position)) { known=false; continue; }
+         for(int d=0;d<HistoryDealsTotal();d++)
+           {
+            ulong deal=HistoryDealGetTicket(d);
+            if(deal==0 || HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN) continue;
+            n=ArraySize(orders); ArrayResize(orders,n+1); ArrayResize(closed,n+1);
+            orders[n]=(ulong)HistoryDealGetInteger(deal,DEAL_ORDER); closed[n]=c.position;
+           }
+        }
+      if(ArraySize(orders)==0) return 0;
+      bool opened=false;
+      if(HistorySelectByPosition(position))
+         for(int d=0;d<HistoryDealsTotal();d++)
+           {
+            ulong deal=HistoryDealGetTicket(d);
+            if(deal==0 || HistoryDealGetInteger(deal,DEAL_ENTRY)!=DEAL_ENTRY_IN) continue;
+            opened=true;
+            for(int i=0;i<ArraySize(orders);i++)
+               if(orders[i]==(ulong)HistoryDealGetInteger(deal,DEAL_ORDER)) return closed[i];
+           }
+      if(!opened) known=false;
+      return 0;
+     }
+
+   // Every position that had its closing request, whether it is still open or not.
+   bool TrackClosedPositions(string &detail)
+     {
+      bool found=false;
+      ulong own[]; int chart[];
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         if(PositionGetTicket(p)==0) continue;
+         int unit=m_charts.FindUnit(PositionGetString(POSITION_SYMBOL),(ulong)PositionGetInteger(POSITION_MAGIC));
+         ulong position=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         if(unit<0 || m_charts.HasClose(position) || m_charts.FindExposure(position)>=0) continue;
+         int n=ArraySize(own); ArrayResize(own,n+1); ArrayResize(chart,n+1); own[n]=position; chart[n]=unit;
+        }
+      for(int i=0;i<ArraySize(own);i++)
+        {
+         bool known=true;
+         ulong origin=OriginOf(own[i],chart[i],known);
+         if(origin==0) continue;
+         STR1_Exposure none; ZeroMemory(none); none.position=own[i]; none.origin=origin;
+         STR1_Chart c; m_charts.Get(chart[i],c);
+         if(TrackExposure(c.id,none,detail)) found=true;
+        }
+      for(int i=0;i<m_charts.CountExposures();i++)
+        {
+         STR1_Exposure e; m_charts.GetExposure(i,e);
+         STR1_CapClose close;
+         bool used=(m_charts.GetClose(e.position,close) && !close.not_sent);
+         if(!used && !e.late) continue;
+         if(TrackExposure(m_charts.ExposureChart(i),e,detail)) found=true;
+        }
+      return found;
+     }
+
+   // The broker's whole evidence for one position that a person closed, or that
+   // was filled late. Only reads. False with a reason as long as anything is
+   // missing or contradicts; the caller then keeps the reservation and the HALT.
+   // A position that is merely absent proves nothing here.
+   bool GatherCloseEvidence(STR1_Reservation &rows[],const string intent_id,const ulong position,
+                            const ulong order,const bool buy,const double recorded_fill,
+                            STR1_CloseEvidence &e,string &reason)
+     {
+      const double tiny=0.00000001;
+      e.intent_id=intent_id; e.position=position; e.order=order;
+      e.entered=0.0; e.exited=0.0; e.by_hand=0; e.late=false; e.released=false; e.deals=""; e.hash="";
+      int index=FindReservation(rows,intent_id);
+      if(index<0) { reason="REVIEW_RESERVATION_NOT_FOUND"; return false; }
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      if(position==0 || order==0 || row.position_identifier!=position)
+        { reason="REVIEW_POSITION_IS_NOT_THE_RECORDED_ONE"; return false; }
+      if(!IsHaltDurable()) { reason="REVIEW_NEEDS_A_STORED_HALT"; return false; }
+      if(!m_charts.Load(reason)) return false;
+      if(m_charts.Unsaved()) { reason="REVIEW_CHART_REGISTER_HAS_UNSAVED_EVENTS"; return false; }
+      STR1_Chart chart;
+      if(!m_charts.Get(m_charts.FindUnit(row.symbol,row.magic_number),chart)) { reason="REVIEW_CHART_NOT_REGISTERED"; return false; }
+      STR1_Exposure seen;
+      bool tracked=m_charts.GetExposure(m_charts.FindExposure(position),seen);
+      e.late=(tracked && seen.late);
+      e.released=(row.state==STR1_RESERVATION_RELEASED);
+      if(e.released && !(e.late && !seen.reviewed)) { reason="REVIEW_NOTHING_TO_RECONCILE_RESERVATION_ALREADY_RELEASED"; return false; }
+      if(!e.released && row.state!=STR1_RESERVATION_VISIBLE && row.state!=STR1_RESERVATION_UNKNOWN)
+        { reason="REVIEW_RESERVATION_STATE_NOT_ELIGIBLE"; return false; }
+      for(int i=0;i<m_charts.CountExposures();i++)
+        {
+         STR1_Exposure other; m_charts.GetExposure(i,other);
+         if(other.origin==position && other.position!=position)
+           { reason="REVIEW_ORDER_ALSO_OPENED_POSITION_"+(string)other.position; return false; }
+        }
+      if(PositionSelect(row.symbol) || HasMatchingPositionOrOrder(row.symbol,row.magic_number))
+        { reason="REVIEW_POSITION_OR_ORDER_STILL_EXISTS"; return false; }
+      double net=0.0;
+      if(!MeasureChart(chart,net,reason)) return false;
+      datetime now=STR1_ServerTime();
+      if(now<=0 || !HistorySelect(0,TimeTradeServer()+86400)) { reason="REVIEW_HISTORY_UNAVAILABLE"; return false; }
+
+      bool order_found=false,filled=false;
+      double initial=0.0,unfilled=0.0;
+      for(int i=0;i<HistoryOrdersTotal();i++)
+        {
+         if(HistoryOrderGetTicket(i)!=order) continue;
+         long state=HistoryOrderGetInteger(order,ORDER_STATE);
+         initial=HistoryOrderGetDouble(order,ORDER_VOLUME_INITIAL);
+         unfilled=HistoryOrderGetDouble(order,ORDER_VOLUME_CURRENT);
+         filled=(state==ORDER_STATE_FILLED);
+         order_found=((filled || state==ORDER_STATE_CANCELED || state==ORDER_STATE_EXPIRED) &&
+                      HistoryOrderGetString(order,ORDER_SYMBOL)==row.symbol &&
+                      (ulong)HistoryOrderGetInteger(order,ORDER_MAGIC)==row.magic_number);
+        }
+      if(!order_found) { reason="REVIEW_OPENING_ORDER_NOT_SHOWN_AS_ENDED"; return false; }
+
+      long newest=0,first_entry=0;
+      int count=0;
+      for(int i=0;i<HistoryDealsTotal();i++)
+        {
+         ulong deal=HistoryDealGetTicket(i);
+         long id=0,from=0,entry=-1,type=-1,why=-1,time=0,magic=0;
+         double volume=0.0,price=0.0,profit=0.0;
+         if(deal==0 || !HistoryDealGetInteger(deal,DEAL_POSITION_ID,id) || !HistoryDealGetInteger(deal,DEAL_ORDER,from) ||
+            !HistoryDealGetInteger(deal,DEAL_ENTRY,entry) || !HistoryDealGetInteger(deal,DEAL_TYPE,type) ||
+            !HistoryDealGetInteger(deal,DEAL_REASON,why) || !HistoryDealGetInteger(deal,DEAL_TIME,time) ||
+            !HistoryDealGetInteger(deal,DEAL_MAGIC,magic) || !HistoryDealGetDouble(deal,DEAL_VOLUME,volume) ||
+            !HistoryDealGetDouble(deal,DEAL_PRICE,price) || !HistoryDealGetDouble(deal,DEAL_PROFIT,profit))
+           { reason="REVIEW_DEAL_NOT_READABLE"; return false; }
+         if((ulong)id!=position)
+           {
+            if((ulong)from==order) { reason="REVIEW_ORDER_ALSO_OPENED_POSITION_"+(string)id; return false; }
+            continue;
+           }
+         if(++count>100) { reason="REVIEW_TOO_MANY_DEALS"; return false; }
+         e.deals+=(count>1?";":"")+(string)deal+":"+(string)from+":"+(string)entry+":"+(string)type+":"+(string)why+":"+
+                  DoubleToString(volume,8)+":"+DoubleToString(price,8)+":"+DoubleToString(profit,2)+":"+(string)time;
+         e.hash=(string)STR1_Hash64(e.deals+"/"+DoubleToString(initial,8)+"/"+DoubleToString(unfilled,8));
+         newest=MathMax(newest,time);
+         if(volume<=0.0 || price<=0.0 || HistoryDealGetString(deal,DEAL_SYMBOL)!=row.symbol)
+           { reason="REVIEW_DEAL_INVALID "+(string)deal; return false; }
+         if(entry==DEAL_ENTRY_IN)
+           {
+            if((ulong)from!=order || (ulong)magic!=row.magic_number || type!=(buy?DEAL_TYPE_BUY:DEAL_TYPE_SELL))
+              { reason="REVIEW_ENTRY_DEAL_NOT_OF_THIS_ORDER "+(string)deal; return false; }
+            if(first_entry==0 || time<first_entry) first_entry=time;
+            e.entered+=volume;
+            continue;
+           }
+         bool by_hand=(why==DEAL_REASON_CLIENT || why==DEAL_REASON_MOBILE || why==DEAL_REASON_WEB);
+         bool proven=(why==DEAL_REASON_SL || why==DEAL_REASON_TP || (why==DEAL_REASON_EXPERT && (ulong)magic==row.magic_number));
+         if(entry!=DEAL_ENTRY_OUT || type!=(buy?DEAL_TYPE_SELL:DEAL_TYPE_BUY) || (!by_hand && !proven))
+           { reason="REVIEW_EXIT_KIND_NOT_ACCEPTED deal="+(string)deal+" entry="+(string)entry+" reason="+(string)why; return false; }
+         if(first_entry==0 || time<first_entry) { reason="REVIEW_EXIT_WITHOUT_EARLIER_ENTRY "+(string)deal; return false; }
+         if(by_hand) e.by_hand++;
+         e.exited+=volume;
+        }
+      if(e.entered<=tiny || e.exited<=tiny) { reason="REVIEW_ENTRY_OR_EXIT_DEAL_MISSING"; return false; }
+      if(MathAbs(e.entered-e.exited)>tiny) { reason="REVIEW_VOLUME_NOT_FULLY_CLOSED"; return false; }
+      if(MathAbs(initial-row.approved_volume)>tiny || unfilled<0.0 || (filled && unfilled>tiny) ||
+         MathAbs(e.entered+unfilled-row.approved_volume)>tiny)
+        { reason="REVIEW_ORDER_VOLUME_NOT_ACCOUNTED_FOR"; return false; }
+      if(e.entered+tiny<recorded_fill) { reason="REVIEW_HISTORY_SHOWS_LESS_THAN_THE_JOURNAL"; return false; }
+      if(tracked && (e.entered+tiny<seen.entered || e.exited+tiny<seen.exited))
+        { reason="REVIEW_HISTORY_SHOWS_LESS_THAN_WAS_SEEN_BEFORE"; return false; }
+      if(tracked && e.entered>seen.entered+tiny)
+        { reason="REVIEW_LATE_FILL_NOT_YET_RECORDED"; return false; }
+      if(e.by_hand==0 && !e.late) { reason="REVIEW_NOT_NEEDED_NO_EXIT_BY_HAND"; return false; }
+      if((long)now-newest<STR1_REVIEW_SETTLE_SECONDS) { reason="REVIEW_TOO_SOON_AFTER_THE_LAST_DEAL"; return false; }
+      reason="";
+      return true;
+     }
+
+   // The decision itself, also a refused one. Bars and control characters would
+   // break the record and are replaced.
+   bool RecordReview(const STR1_CloseEvidence &e,const string symbol,const ulong magic,
+                     const string decision,const string why,string &reason)
+     {
+      STR1_Chart chart;
+      if(!m_charts.Load(reason)) return false;
+      if(!m_charts.Get(m_charts.FindUnit(symbol,magic),chart)) { reason="REVIEW_CHART_NOT_REGISTERED"; return false; }
+      string text=StringSubstr(why,0,300);
+      for(int i=0;i<StringLen(text);i++)
+        {
+         ushort c=StringGetCharacter(text,i);
+         if(c<32 || c>126 || c=='|') StringSetCharacter(text,i,'_');
+        }
+      return m_charts.WriteReview(chart.id,e,decision,(text==""?"NONE":text),reason);
      }
 
    string m_cap_chart;
@@ -3883,7 +4190,93 @@ public:
      }
 #endif
 
-   bool ReleaseAfterFlatHistory(const string intent_id,const ulong position_id,string &reason)
+   // Owner reconciliation, first step: what does the broker prove? Changes nothing.
+   bool ReviewOwnerClose(const string intent_id,const ulong position_id,const ulong order,const bool buy,
+                         const double recorded_fill,STR1_CloseEvidence &e,string &reason)
+     {
+      reason="";
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      bool ok=(LoadLedger(ledger_handle,rows,reason) &&
+               GatherCloseEvidence(rows,intent_id,position_id,order,buy,recorded_fill,e,reason));
+      EndTransaction(lock_handle,ledger_handle);
+      return ok;
+     }
+
+   // Second step, after the operator has seen that evidence and confirmed it. The
+   // evidence is read again and must be the same. The decision is stored first;
+   // only then is the release appended to the ledger, whose earlier lines stay.
+   // HALT is not touched. A refusal is recorded as well.
+   bool ReleaseAfterOwnerReview(const string intent_id,const ulong position_id,const ulong order,const bool buy,
+                                const double recorded_fill,const string confirmed_hash,const string operator_reason,
+                                STR1_CloseEvidence &e,string &reason)
+     {
+      reason="";
+      int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
+      if(!BeginTransaction(lock_handle,ledger_handle,reason)) return false;
+      STR1_Reservation rows[];
+      if(!LoadLedger(ledger_handle,rows,reason))
+        {
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      bool ok=GatherCloseEvidence(rows,intent_id,position_id,order,buy,recorded_fill,e,reason);
+      if(ok && StringLen(operator_reason)<10) { ok=false; reason="REVIEW_REASON_OF_THE_OPERATOR_REQUIRED"; }
+      if(ok && (confirmed_hash=="" || confirmed_hash!=e.hash)) { ok=false; reason="REVIEW_EVIDENCE_CHANGED_SINCE_IT_WAS_CONFIRMED"; }
+      int index=FindReservation(rows,intent_id);
+      if(index<0) { EndTransaction(lock_handle,ledger_handle); return false; }
+      STR1_Reservation row;
+      CopyReservation(row,rows[index]);
+      string write="";
+      bool stored=RecordReview(e,row.symbol,row.magic_number,(ok?"ACCEPTED":"REFUSED"),
+                               (ok?"":reason+" operator: ")+operator_reason,write);
+      if(!stored) reason=(ok?"":reason+" ")+"REVIEW_DECISION_NOT_STORED "+write;
+      if(ok && stored && !e.released) ok=AppendEvent(ledger_handle,"RELEASE",row,position_id,reason);
+      EndTransaction(lock_handle,ledger_handle);
+      return(ok && stored);
+     }
+
+   // The operator looked at the evidence and did not confirm it.
+   bool RecordDeclinedReview(const STR1_CloseEvidence &e,const string symbol,const ulong magic,
+                             const string why,string &reason)
+     {
+      int lock_handle=INVALID_HANDLE;
+      if(!m_initialized || !AcquireLock(lock_handle,reason)) return false;
+      bool ok=RecordReview(e,symbol,magic,"DECLINED",why,reason);
+      FileClose(lock_handle);
+      return ok;
+     }
+
+   // For a trade that this program has finished: did its position come back?
+   // True: no. Otherwise it is recorded and HALT is raised; nothing is sent.
+   bool FinishedPositionStaysClosed(const string symbol,const ulong magic,const ulong position,
+                                    const double volume,string &detail)
+     {
+      detail="";
+      int lock=INVALID_HANDLE;
+      if(!m_initialized || !AcquireLock(lock,detail)) return false;
+      string reason="";
+      m_charts.Load(reason,false); // what is damaged is reported by CheckChartLossCaps
+      STR1_Exposure last;
+      if(!m_charts.GetExposure(m_charts.FindExposure(position),last))
+        { last.position=position; last.origin=position; last.entered=volume; last.exited=volume; }
+      STR1_Chart chart;
+      bool registered=m_charts.Get(m_charts.FindUnit(symbol,magic),chart);
+      bool found=(registered?TrackExposure(chart.id,last,detail):false);
+      bool late=(IsLate(position) && !last.reviewed);
+      FileClose(lock);
+      if(found || (late && !IsHaltDurable()))
+        {
+         string error="";
+         if(!EnableMasterKillSwitch("LATE_FILL_AFTER_POSITION_CLOSED",error)) detail+=" HALT_NOT_STORED "+error;
+        }
+      if((found || late) && detail=="") detail="LATE_FILL_RECORDED_OWNER_RECONCILIATION_REQUIRED";
+      return(!found && !late);
+     }
+
+   bool ReleaseAfterFlatHistory(const string intent_id,const ulong position_id,string &reason,
+                                const double recorded_fill=0.0)
      {
       reason="";
       int lock_handle=INVALID_HANDLE,ledger_handle=INVALID_HANDLE;
@@ -3913,7 +4306,26 @@ public:
          EndTransaction(lock_handle,ledger_handle);
          return false;
         }
-      if(!VerifyFlatHistory(position_id,row.symbol,row.magic_number,reason))
+      // A position that filled late is settled by the owner, never by itself.
+      string charts="",note="";
+      if(!m_charts.Load(charts,false) && RegisterDamaged(charts))
+        {
+         reason="FLAT_RELEASE_CHART_REGISTER_UNUSABLE "+charts;
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      STR1_Exposure last;
+      STR1_CapClose close;
+      int seen=m_charts.FindExposure(position_id);
+      if(m_charts.GetExposure(seen,last) && m_charts.GetClose(position_id,close) && !close.not_sent)
+         TrackExposure(m_charts.ExposureChart(seen),last,note);
+      if(IsLate(position_id))
+        {
+         reason="FLAT_RELEASE_REFUSED_LATE_FILL_ON_RECORD_OWNER_RECONCILIATION_REQUIRED";
+         EndTransaction(lock_handle,ledger_handle);
+         return false;
+        }
+      if(!VerifyFlatHistory(position_id,row.symbol,row.magic_number,reason,recorded_fill))
         {
          EndTransaction(lock_handle,ledger_handle);
          return false;

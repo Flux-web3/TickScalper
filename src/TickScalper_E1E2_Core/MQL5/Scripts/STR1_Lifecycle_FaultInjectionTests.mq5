@@ -1098,8 +1098,41 @@ void Unsettled(const string what,const string note)
    g_intent=first;
    Check(what+": HALT cannot be cleared, no new order",!cleared && !entry && sim_entry_requests==1,r+" "+g_reason);
   }
-// How the position ends afterwards. A manual close is no proof the program accepts:
-// the reservation stays for good. The server's stop loss is accepted.
+//--- owner reconciliation: what the person does, step by step
+STR1_CloseEvidence g_evidence;
+string g_outcome="";
+const string WHY="I closed it by hand in the terminal";
+bool Review(const ulong position)
+  {
+   STR1_CloseEvidence none; g_evidence=none;
+   STR1_PendingOrderRecord record;
+   return g_pending.ReviewOwnerClose(g_intent.intent_id,position,g_gov,g_jour,record,g_evidence,g_reason);
+  }
+bool Complete(const ulong position,const string hash,const string why="I closed it by hand in the terminal")
+  { return g_pending.CompleteOwnerClose(g_intent.intent_id,position,hash,why,g_gov,g_jour,g_outcome,g_reason); }
+int Times(const string text,const string part)
+  {
+   int n=0;
+   for(int at=StringFind(text,part);at>=0;at=StringFind(text,part,at+1)) n++;
+   return n;
+  }
+int Recorded(const string what) { return Times(FileText(Paths().charts),"|"+what+"|"); }
+// Reservation still held, HALT on disk, nothing of it released in the ledger.
+bool StillHeld(void)
+  {
+   int state=Reservation();
+   return(state>=0 && state!=STR1_RESERVATION_RELEASED && g_gov.IsHaltDurable() && Times(FileText(LedgerFile()),"|RELEASE|")==0);
+  }
+bool ReconcileEverything(void) { int a=0,b=0; return g_pending.ReconcileAll(g_policy,g_gov,g_jour,a,b,g_reason); }
+bool EntryRefused(void)
+  {
+   STR1_TradeIntent first=g_intent; int before=sim_entry_requests; NextIntent();
+   bool refused=!Reserve();
+   g_intent=first;
+   return(refused && sim_entry_requests==before);
+  }
+// How the position ends afterwards. A manual close is no proof the automatic
+// recovery accepts; the owner has to reconcile it. The server's stop loss is.
 void Ends(const string what,const ulong t,const bool by_hand)
   {
    if(SimPositionIndex(t)<0) { Check(what+": the position is still there to be closed",false); return; }
@@ -1111,7 +1144,9 @@ void Ends(const string what,const ulong t,const bool by_hand)
      { Check(what+": closed by its stop loss: released, HALT and cap stay, note gone",ok && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && rest,States()+" "+g_detail); return; }
    Reconcile(); Start(); Reconcile();
    string r=""; bool cleared=g_gov.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",r);
-   Check(what+": closed by hand: note gone, reservation and HALT stay for good",rest && !cleared && Reservation()>=0 && Reservation()!=STR1_RESERVATION_RELEASED && g_gov.IsHaltDurable() && Has(r,"ACTIVE_RESERVATIONS"),States()+" "+r);
+   Check(what+": closed by hand: note gone, reservation and HALT stay",rest && !cleared && Reservation()>=0 && Reservation()!=STR1_RESERVATION_RELEASED && g_gov.IsHaltDurable() && Has(r,"ACTIVE_RESERVATIONS"),States()+" "+r);
+   Later(100);
+   Check(what+": the owner reconciles it: released, HALT and cap stay",Review(t) && Complete(t,g_evidence.hash) && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && g_gov.IsHaltDurable() && Has(g_gov.ChartStatus(),"CAPPED") && sim_close_requests==1,g_outcome+" "+g_reason);
   }
 void L26_CapAnswers(void)
   {
@@ -1125,6 +1160,7 @@ void L26_CapAnswers(void)
    sim_floating=-250.0; sim_answer=SIM_TIMEOUT_NOT_DONE;
    Guard(); sim_answer=SIM_ACCEPT;
    Unsettled("no answer","UNCERTAIN_NOT_REPEATED_CLOSE_BY_HAND");
+   Check("no answer: not shown as refused",!Has(g_detail,"CLOSE_REFUSED") && !Has(g_detail,"retcode="),g_detail);
    Ends("no answer",t,true);
    if(!Position(t)) return;
    sim_floating=-250.0; sim_answer=SIM_TIMEOUT_DONE;
@@ -1137,8 +1173,13 @@ void L26_CapAnswers(void)
    if(!Position(t)) return;
    sim_floating=-250.0; sim_answer=SIM_REJECT; sim_reject_code=TRADE_RETCODE_REQUOTE;
    Guard(); sim_answer=SIM_ACCEPT;
-   Unsettled("refused","CLOSE_NOT_COMPLETE_NOT_REPEATED_CLOSE_BY_HAND");
-   Ends("refused",t,false);
+   Unsettled("refused","CLOSE_REFUSED_NOT_REPEATED_CLOSE_BY_HAND");
+   Check("refused: the server's answer is still known, not mixed up with no answer",Has(g_detail,"retcode="+(string)TRADE_RETCODE_REQUOTE) && !Has(g_detail,"UNCERTAIN"),g_detail);
+   Ends("refused",t,true);
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_answer=SIM_REJECT;
+   Guard(); sim_answer=SIM_ACCEPT;
+   Ends("refused, second case",t,false);
    // Closed in part.
    if(!Position(t)) return;
    sim_floating=-250.0; sim_partial_close=true;
@@ -1163,7 +1204,7 @@ void L26_CapAnswers(void)
    Guard();
    Check("part filled at the cap: position closed, the remaining order is left to the operator",ArraySize(sim_positions)==0 && sim_close_requests==1 && sim_cancel_requests==0 && sim_orders[SimOrderIndex(t)].active,g_detail);
    SimFill(t,0.006,1.10040); Later(1000); Guard();
-   Check("it fills later: not closed again, the operator is told",ArraySize(sim_positions)==1 && sim_close_requests==1 && Has(g_detail,"CLOSE_BY_HAND"),g_detail);
+   Check("it fills later: not closed again, the operator is told",ArraySize(sim_positions)==1 && sim_close_requests==1 && Has(g_detail,"LATE_FILL_OPEN_NOT_REPEATED_CLOSE_BY_HAND"),g_detail);
    Check("nothing was opened",sim_entry_requests==1);
   }
 void L27_CapEvidence(void)
@@ -1220,6 +1261,226 @@ void SimAddPosition(const ulong ticket,const ulong magic)
    sim_positions[n].ticket=ticket; sim_positions[n].symbol="EURUSD"; sim_positions[n].magic=magic; sim_positions[n].type=POSITION_TYPE_BUY;
    sim_positions[n].volume=0.01; sim_positions[n].price=1.1; sim_positions[n].sl=1.09; sim_positions[n].tp=0.0;
    SimAddDeal(ticket,ticket,"EURUSD",magic,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_EXPERT,0.01,1.1,0.0);
+  }
+
+//--- L29: a position closed by hand ----------------------------------------------------------
+bool ClosedByHand(ulong &t,const ENUM_DEAL_REASON reason=DEAL_REASON_CLIENT)
+  {
+   if(!Position(t)) return false;
+   SimClosePosition(t,reason,0);
+   Reconcile(); Later(100);
+   return true;
+  }
+// The evidence of a hand close with one thing wrong. Nothing may be released.
+void NotEnough(const string what,const int kind,const string expected)
+  {
+   ulong t=0,asked=0;
+   if(!Position(t)) return;
+   asked=t;
+   if(kind==0) sim_position_hidden=true;                             // merely not shown
+   if(kind==1) { sim_positions[0].volume=0.004; SimClosePosition(t,DEAL_REASON_CLIENT,0); }
+   if(kind==2) SimClosePosition(t,DEAL_REASON_EXPERT,5);             // another program
+   if(kind==3) SimClosePosition(t,DEAL_REASON_SO,0);                 // margin stop-out
+   if(kind>=4) SimClosePosition(t,DEAL_REASON_CLIENT,0);
+   if(kind==4) sim_deals[1].entry=DEAL_ENTRY_OUT_BY;
+   if(kind==5) ArrayRemove(sim_deals,0,1);                           // the entry is missing
+   if(kind==6) asked=t+1;
+   if(kind==7) SimAddDeal(t,9100,"EURUSD",880011,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_EXPERT,0.01,1.1,0.0);
+   if(kind==8) sim_deals[1].type=DEAL_TYPE_BUY;
+   if(kind==9) sim_orders[SimOrderIndex(t)].current=0.004;           // order and deals disagree
+   if(kind==10) SimAddDeal(777,777,"EURUSD",5,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_CLIENT,0.01,1.1,0.0);
+   if(kind==11) sim_deals[0].magic=5;
+   if(kind==12) { sim_orders[SimOrderIndex(t)].active=true; sim_orders[SimOrderIndex(t)].state=ORDER_STATE_PARTIAL; }
+   Reconcile(); Later(100);
+   if(kind==13) sim_history_fails=true;
+   if(kind==14) FileDelete(Paths().witness_charts);
+   if(kind==15) sim_deal_read_fails=true;
+   string r="";
+   if(!g_gov.IsHaltDurable()) g_gov.EnableMasterKillSwitch("TEST_HALT",r);
+   bool proven=Review(asked); string why=g_reason;
+   bool done=Complete(asked,(g_evidence.hash==""?"1":g_evidence.hash));
+   sim_history_fails=false; sim_deal_read_fails=false;
+   Check(what+": refused, HALT and reservation kept",!proven && !done && Has(why,expected) && StillHeld() && Recorded("ACCEPTED")==0,why+" | "+g_reason+" "+States());
+   if(kind!=6 && kind!=14) Check(what+": the refused decision is on record",Recorded("REFUSED")==1,FileText(Paths().charts));
+  }
+void L29_OwnerReconciliation(void)
+  {
+   g_case="L29_owner_reconciles_a_close_by_hand";
+   ulong t=0; string r="";
+   if(!Position(t)) return;
+   SimClosePosition(t,DEAL_REASON_CLIENT,0);
+   bool automatic=Reconcile(); string cause=g_reason;
+   Start();
+   Check("the former dead end: the automatic recovery never accepts it, also after a restart",!automatic && !Reconcile() && Has(cause,"EXIT_DIRECTION_REASON") && StillHeld(),cause);
+   Check("at once: too early to decide",!Review(t) && Has(g_reason,"TOO_SOON"),g_reason);
+   Later(100);
+   string ledger=FileText(LedgerFile()),charts=FileText(Paths().charts);
+   Check("evidence complete: one exit by hand, volume in and out equal",Review(t) && g_evidence.by_hand==1 && !g_evidence.late && MathAbs(g_evidence.entered-0.01)<0.000001 && MathAbs(g_evidence.exited-0.01)<0.000001,g_evidence.deals+" "+g_reason);
+   string hash=g_evidence.hash;
+   Check("looking at it changes nothing",StillHeld() && FileText(LedgerFile())==ledger && FileText(Paths().charts)==charts);
+   Check("no confirmation: nothing released, refusal recorded",!Complete(t,"") && StillHeld() && Recorded("REFUSED")==1,g_reason);
+   Check("confirmation of other evidence: the same",!Complete(t,"12345") && Has(g_reason,"EVIDENCE_CHANGED") && StillHeld() && Recorded("REFUSED")==2,g_reason);
+   Check("no reason given: the same",!Complete(t,hash,"ok") && Has(g_reason,"REASON_OF_THE_OPERATOR") && StillHeld(),g_reason);
+   Check("operator says No: recorded, nothing released",g_gov.RecordDeclinedReview(g_evidence,"EURUSD",880011,WHY,r) && Recorded("DECLINED")==1 && StillHeld(),r);
+   Check("HALT can still not be cleared",!g_gov.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",r) && Has(r,"ACTIVE_RESERVATIONS"),r);
+   ledger=FileText(LedgerFile());
+   Check("confirmed: released and recorded, HALT kept",Complete(t,hash,"closed | by hand") && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && g_gov.IsHaltDurable() && g_outcome=="RECONCILED_BY_OWNER_HALT_KEPT",g_outcome+" "+g_reason);
+   string row=FileText(Paths().charts);
+   Check("the record holds decision, evidence and reason",Recorded("ACCEPTED")==1 && Has(row,"|"+hash+"|") && Has(row,g_evidence.deals) && Has(row,"closed _ by hand"),row);
+   Check("ledger history unchanged, one release added",StringFind(FileText(LedgerFile()),ledger)==0 && Times(FileText(LedgerFile()),"|RELEASE|")==1);
+   STR1_ConsistencyReport pair;
+   Check("after a restart: released, HALT, records consistent, no new order",Start() && Reservation()==STR1_RESERVATION_RELEASED && g_gov.IsHaltDurable() && g_pending.CheckPersistenceConsistency("",g_gov,g_jour,pair)==STR1_PAIR_CONSISTENT && EntryRefused(),pair.detail);
+   Check("a second time: nothing to reconcile",!Review(t) && Has(g_reason,"ALREADY_RELEASED") && !Complete(t,hash) && Times(FileText(LedgerFile()),"|RELEASE|")==1,g_reason);
+   Check("no request went to the broker",sim_close_requests==0 && sim_cancel_requests==0 && sim_entry_requests==1);
+   // Other devices, and what the automatic recovery handles itself.
+   if(!ClosedByHand(t,DEAL_REASON_MOBILE)) return;
+   Check("closed in the mobile terminal: accepted too",Review(t) && Complete(t,g_evidence.hash) && Reservation()==STR1_RESERVATION_RELEASED,g_reason);
+   if(!Position(t)) return;
+   SimClosePosition(t,DEAL_REASON_SL,0); Later(100); g_gov.EnableMasterKillSwitch("TEST_HALT",r);
+   Check("closed by its stop loss: left to the automatic recovery",!Review(t) && Has(g_reason,"NO_EXIT_BY_HAND") && Reconcile() && Reservation()==STR1_RESERVATION_RELEASED,g_reason);
+   if(!Position(t)) return;
+   SimClosePosition(t,DEAL_REASON_CLIENT,0); Later(100);
+   Check("without a stored HALT: refused",!Review(t) && Has(g_reason,"NEEDS_A_STORED_HALT") && Reservation()==STR1_RESERVATION_VISIBLE,g_reason);
+   // Incomplete or contradictory.
+   NotEnough("position only not shown",0,"EXIT_DEAL_MISSING");
+   NotEnough("closed in part only by the deals",1,"NOT_FULLY_CLOSED");
+   NotEnough("closed by another program",2,"EXIT_KIND_NOT_ACCEPTED");
+   NotEnough("closed by a margin stop-out",3,"EXIT_KIND_NOT_ACCEPTED");
+   NotEnough("closed by an opposite position",4,"EXIT_KIND_NOT_ACCEPTED");
+   NotEnough("entry deal missing",5,"FOREIGN_TRADING_ACTIVITY");
+   NotEnough("another position number",6,"NOT_THE_RECORDED_ONE");
+   NotEnough("the order opened a second position",7,"ORDER_ALSO_OPENED_POSITION");
+   NotEnough("exit in the wrong direction",8,"EXIT_KIND_NOT_ACCEPTED");
+   NotEnough("order and deals disagree",9,"VOLUME_NOT_ACCOUNTED_FOR");
+   NotEnough("a foreign trade on the account",10,"FOREIGN_TRADING_ACTIVITY");
+   NotEnough("entry deal of another program",11,"FOREIGN_TRADING_ACTIVITY");
+   NotEnough("order still working",12,"STILL_EXISTS");
+   NotEnough("history unavailable",13,"HISTORY");
+   NotEnough("chart register without its witness",14,"WITNESS");
+   NotEnough("a deal cannot be read",15,"READ_FAILED");
+   // Interrupted between the steps.
+   if(!ClosedByHand(t) || !Review(t)) return;
+   g_str1_faults.register_append_fail=1;
+   Check("decision cannot be stored: nothing released",!Complete(t,g_evidence.hash) && Has(g_reason,"DECISION_NOT_STORED") && StillHeld(),g_reason);
+   g_str1_faults.register_short_write=1;
+   Check("decision half written: nothing released, also after a restart",!Complete(t,g_evidence.hash) && StillHeld() && Start() && !Reconcile() && !Review(t) && StillHeld(),g_reason);
+   if(!ClosedByHand(t) || !Review(t)) return;
+   g_str1_faults.ledger_append_fail=1;
+   Check("decision stored, release not: reservation kept",!Complete(t,g_evidence.hash) && Recorded("ACCEPTED")==1 && StillHeld(),g_reason);
+   Check("a restart does not release it by itself",Start() && !Reconcile() && !ReconcileEverything() && StillHeld(),g_reason);
+   Check("the operator repeats it: released once",Review(t) && Complete(t,g_evidence.hash) && Times(FileText(LedgerFile()),"|RELEASE|")==1 && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && g_gov.IsHaltDurable(),g_reason);
+   if(!ClosedByHand(t) || !Review(t)) return;
+   g_str1_faults.journal_append_fail=1;
+   Check("release stored, journal not: reported",!Complete(t,g_evidence.hash) && Reservation()==STR1_RESERVATION_RELEASED && Journal()!=STR1_PENDING_CLOSED_CONFIRMED,g_outcome);
+   Check("after a restart the journal is completed, no second release",Start() && Reconcile() && Journal()==STR1_PENDING_CLOSED_CONFIRMED && Times(FileText(LedgerFile()),"|RELEASE|")==1 && g_gov.IsHaltDurable(),States());
+   if(!ClosedByHand(t) || !Review(t)) return;
+   SimAddDeal(t,t,"EURUSD",880011,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_EXPERT,0.001,1.1,0.0);
+   Check("history changes between question and answer: refused",!Complete(t,g_evidence.hash) && StillHeld() && Recorded("ACCEPTED")==0,g_reason);
+  }
+
+//--- L30: volume that appears after the close ------------------------------------------------
+// 0.004 of 0.01 is filled, the cap closes it, the rest of the order still works.
+bool ClosedInPartFill(ulong &t)
+  {
+   if(!Working()) { Check("prepare",false,Outcome()); return false; }
+   sim_equity=1000.0;
+   t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.004,1.10040);
+   sim_deals[0].commission=-2000.0;
+   Guard();
+   bool ok=(ArraySize(sim_positions)==0 && sim_close_requests==1 && !Has(g_detail,"LATE_FILL"));
+   if(!ok) Check("prepare",false,g_detail);
+   return ok;
+  }
+bool Late(const string kind) { return(Has(g_detail,"NEW_LATE_FILL "+kind) && Recorded(kind)==1 && g_gov.IsHaltDurable() && Has(FileText(LedgerFile()),"LATE_FILL_AFTER")); }
+void L30_LateFill(void)
+  {
+   g_case="L30_late_fill_and_reopened_position";
+   ulong t=0; string r="";
+   if(!ClosedInPartFill(t)) return;
+   Check("volume before the close is on record",Recorded("BASELINE")==1);
+   Guard();
+   Check("nothing new: nothing recorded as late",!Has(g_detail,"LATE_FILL"),g_detail);
+   SimFill(t,0.006,1.10040); Guard();
+   Check("late fill: recorded, HALT with its own reason, not closed",Late("LATE_FILL") && ArraySize(sim_positions)==1 && sim_close_requests==1,g_detail);
+   Guard(); Later(1000); Guard();
+   Check("recorded once, still shown, still no request",Recorded("LATE_FILL")==1 && !Has(g_detail,"NEW_LATE_FILL") && Has(g_detail,"LATE_FILL_OPEN_NOT_REPEATED_CLOSE_BY_HAND") && sim_close_requests==1,g_detail);
+   Start(); Guard();
+   Check("after a restart: the same, no request, no new order",Has(g_detail,"LATE_FILL_OPEN_NOT_REPEATED_CLOSE_BY_HAND") && sim_close_requests==1 && g_gov.IsHaltDurable() && EntryRefused(),g_detail);
+   Reconcile(); ReconcileEverything();
+   Check("reservation kept while it is open",StillHeld(),States());
+   Later(100);
+   Check("open position: the owner cannot reconcile yet",!Review(t) && Has(g_reason,"STILL_EXISTS"),g_reason);
+   SimClosePosition(t,DEAL_REASON_SL,0); Guard();
+   Check("closed even by its stop loss: the automatic recovery leaves it to the owner",!Reconcile() && StillHeld() && Has(g_detail,"OWNER_RECONCILIATION_REQUIRED"),g_reason+" "+g_detail);
+   Later(100); Start();
+   Check("owner reconciles both parts: 0.01 in, 0.01 out",Review(t) && g_evidence.late && MathAbs(g_evidence.entered-0.01)<0.000001 && Complete(t,g_evidence.hash) && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && g_gov.IsHaltDurable(),g_outcome+" "+g_reason);
+   Guard();
+   Check("afterwards no note, HALT stays",!Has(g_detail,"LATE_FILL") && g_gov.IsHaltDurable() && sim_close_requests==1,g_detail);
+   // Filled and closed again between two checks.
+   if(!ClosedInPartFill(t)) return;
+   SimFill(t,0.006,1.10040); SimClosePosition(t,DEAL_REASON_SL,0); Guard();
+   Check("filled late and closed before anyone looked: still found",Late("LATE_FILL") && ArraySize(sim_positions)==0,g_detail);
+   if(!ClosedInPartFill(t)) return;
+   SimFill(t,0.006,1.10040); SimClosePosition(t,DEAL_REASON_SL,0);
+   Check("the same, reconciliation runs first after a restart: not released",Start() && !Reconcile() && StillHeld(),States());
+   // Released already.
+   if(!ClosedInPartFill(t)) return;
+   SimEndOrder(t,ORDER_STATE_CANCELED); Reconcile();
+   Check("prepare: rest cancelled, part closed at the cap, released",Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED),States());
+   SimFill(t,0.006,1.10040); Guard(); ReconcileEverything();
+   Check("fill after the release: recorded, HALT, not closed",Late("LATE_FILL") && ArraySize(sim_positions)==1 && sim_close_requests==1 && Has(g_reason,"LATE_FILL"),g_detail+" "+g_reason);
+   SimClosePosition(t,DEAL_REASON_CLIENT,0); Guard(); Later(100);
+   Check("closed by hand: HALT cannot be cleared before the reconciliation",!g_gov.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",r) && Has(r,"LATE_FILL_NOT_RECONCILED"),r);
+   Check("the owner records it, the ledger has no second release",Review(t) && Complete(t,g_evidence.hash) && g_outcome=="LATE_FILL_RECONCILED_NO_RESERVATION_WAS_HELD" && Times(FileText(LedgerFile()),"|RELEASE|")==1 && g_gov.IsHaltDurable(),g_outcome+" "+g_reason);
+   // Not at the cap: stopped out, released, then it comes back.
+   if(!Position(t)) return;
+   SimClosePosition(t,DEAL_REASON_SL,0); Reconcile();
+   Check("finished trade: nothing to report",ReconcileEverything() && !g_gov.IsHaltActive(),g_reason);
+   SimAddPosition(t,880011); Guard();
+   Check("the finished position shows volume again: HALT, recorded, no request",!ReconcileEverything() && Has(g_reason,"LATE_FILL") && Recorded("LATE_FILL")==1 && Has(FileText(LedgerFile()),"LATE_FILL_AFTER_POSITION_CLOSED") && g_gov.IsHaltDurable() && sim_close_requests==0,g_reason);
+   Check("and after a restart",Start() && !ReconcileEverything() && EntryRefused(),g_reason);
+   // More volume than was ever ordered can not be explained and stays.
+   SimClosePosition(t,DEAL_REASON_CLIENT,0); Guard(); Later(100);
+   Check("more volume than ordered: the owner cannot settle it either",!Review(t) && Has(g_reason,"VOLUME_NOT_ACCOUNTED_FOR") && !Complete(t,g_evidence.hash) && g_gov.IsHaltDurable(),g_reason);
+   // The late part comes under a position number of its own.
+   if(!ClosedInPartFill(t)) return;
+   SimAddPosition(9100,880011); sim_deals[ArraySize(sim_deals)-1].order=t; Guard();
+   Check("late fill as a new position: recognised by its order, not closed",Late("LATE_FILL") && sim_close_requests==1 && SimPositionIndex(9100)>=0 && Has(g_detail,"of_closed_position="+(string)t),g_detail);
+   Start(); Guard(); Later(1000); Guard();
+   Check("and not after a restart",sim_close_requests==1 && Has(g_detail,"LATE_FILL_OPEN_NOT_REPEATED_CLOSE_BY_HAND"),g_detail);
+   if(!ClosedInPartFill(t)) return;
+   SimAddPosition(9100,880011); ArrayRemove(sim_deals,ArraySize(sim_deals)-1,1); Guard();
+   Check("new position without its opening deal: not closed, operator told",sim_close_requests==1 && Has(g_detail,"OPENING_DEAL_UNKNOWN_NOT_CLOSED_CLOSE_BY_HAND"),g_detail);
+   SimAddDeal(9100,9100,"EURUSD",880011,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_EXPERT,0.01,1.1,0.0); Guard();
+   Check("its deal shows an order of its own: closed by its own one request",sim_close_requests==2 && SimPositionIndex(9100)<0,g_detail);
+   // Late or contradictory pictures from the broker.
+   if(!ClosedInPartFill(t)) return;
+   SimFill(t,0.006,1.10040); SimDeal kept=sim_deals[ArraySize(sim_deals)-1]; ArrayRemove(sim_deals,ArraySize(sim_deals)-1,1); Guard();
+   Check("position is back, its deal not shown yet: recorded, HALT",Late("UNEXPLAINED") && sim_close_requests==1,g_detail);
+   int n=ArraySize(sim_deals); ArrayResize(sim_deals,n+1); sim_deals[n]=kept; Start(); Guard();
+   Check("the deal follows after a restart: recorded as well",Late("LATE_FILL"),g_detail);
+   if(!ClosedInPartFill(t)) return;
+   SimDeal all[]; ArrayResize(all,ArraySize(sim_deals)); for(int i=0;i<ArraySize(all);i++) all[i]=sim_deals[i];
+   ArrayResize(sim_deals,0); Guard(); Start(); Guard();
+   Check("history empty for a while: not taken for a change",!Has(g_detail,"LATE_FILL") && sim_close_requests==1,g_detail);
+   ArrayResize(sim_deals,ArraySize(all)); for(int i=0;i<ArraySize(all);i++) sim_deals[i]=all[i];
+   Guard();
+   Check("history back: still nothing late",!Has(g_detail,"LATE_FILL"),g_detail);
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_answer=SIM_REJECT; sim_reject_code=TRADE_RETCODE_REQUOTE; Guard(); sim_answer=SIM_ACCEPT;
+   sim_position_hidden=true; Guard(); Reconcile();
+   Check("refused close, then the position is not shown: nothing released",StillHeld(),States());
+   sim_position_hidden=false; Start(); Guard();
+   Check("it is shown again: recorded as reopened, no request",Late("REOPENED") && sim_close_requests==1,g_detail);
+   // The record cannot be written.
+   if(!ClosedInPartFill(t)) return;
+   SimFill(t,0.006,1.10040); g_str1_faults.register_append_fail=1; Guard();
+   Check("late fill cannot be stored: said so, HALT",Has(g_detail,"EXPOSURE_NOT_STORED") && g_gov.IsHaltDurable() && Recorded("LATE_FILL")==0 && sim_close_requests==1,g_detail);
+   Later(100);
+   Check("not reconciled while it is not stored",!Review(t) && StillHeld(),g_reason);
+   Start(); Guard();
+   Check("found and stored after a restart",Late("LATE_FILL") && sim_close_requests==1,g_detail);
   }
 
 //--- the one way to the broker ---------------------------------------------------------------
@@ -1324,6 +1585,8 @@ void OnStart()
       L26_CapAnswers();
       L27_CapEvidence();
       L28_Gate();
+      L29_OwnerReconciliation();
+      L30_LateFill();
       g_case="L12_simulation_complete";
       Check("no property was read that the simulated broker does not model",sim_unknown_property==0,(string)sim_unknown_property);
      }

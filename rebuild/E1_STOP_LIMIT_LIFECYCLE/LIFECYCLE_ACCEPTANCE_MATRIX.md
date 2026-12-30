@@ -128,8 +128,46 @@ PR #37 has none of these controls. Its own tests L16, L19, L21 and L22 recorded 
 | G3 | L23 One account, one run | ✅ 15 | Run check: 5, including 2 in L22 | ⏳ OWNER-T9 |
 | G4 | L24 Percentage per trade without upper limit; starting equity and losses cannot be reset | ✅ 18 | Percentage: 9. Reset check: 2. With a 20% input limit put back: 3 | ⏳ OWNER-T3 |
 | G5 | L25 Loss cap reached, what counts, who may close | ✅ 13 | Cap: 30 over L25 to L27 | ⏳ OWNER-T16 |
-| G6 | L26 One closing request per position: refused, partial, no answer, late fill; HALT, reservation, no new order; manual close | ✅ 27 | With repeating put back: 17. Without the notice: 5 | mostly not inducible |
+| G6 | L26 One closing request per position: refused, partial, no answer, late fill; HALT, reservation, no new order; manual close | ✅ 32 (27 before 1.006) | With repeating put back: 18 of the 31 checks reached (1.006). Without the notice: 5 (1.005) | mostly not inducible |
 | G7 | L27 Cap with failed writes, lost files, missing history, other senders, two charts | ✅ 13 | Foreign-trade check: 2 | — |
 | G8 | L28 Broker gate refuses 11 kinds of request | ✅ 11 | Gate: the run aborts, because a forbidden close reaches the simulated broker | — |
 
-**Not executed anywhere:** the harness's own dialogs, alerts and timer. They are compiled and checked by source tests only. OWNER-T1, T3 and T16 cover them.
+### Close by hand and late fills (harness 1.006): native, simulated broker
+
+| # | Scenario | Assertions | Broker (DEMO) |
+|---|---|---|---|
+| G9 | L29 Owner reconciles a close by hand: evidence, confirmation, reason, refusal, interruption between the steps, restart, 16 kinds of incomplete or contradictory evidence | ✅ 56 | ⏳ OWNER-T17 |
+| G10 | L30 Late fill: open, closed again unseen, after the release, new position number, delayed or empty history, position hidden and shown again, failed write, restart | ✅ 33 | ⏳ OWNER-T18, not inducible |
+
+**The original failures.** Seven checks of the wanted behaviour were run on the unchanged code of `be10853`. All seven fail there:
+
+| Situation on `be10853` | What happened |
+|---|---|
+| Closed by hand | Reservation held for good, no way to settle it |
+| Close refused by the server | Shown with the same text as a partial close |
+| Late fill, still open | Shown, but not recorded |
+| Late fill, closed again | No sign of it |
+| The same, next reconciliation | **Reservation released without review** |
+| Late fill under a new position number | **A second closing request** |
+| Finished position shows volume again | No HALT |
+
+**Controls removed one at a time**, L26, L29 and L30 run on each copy. The unchanged copy passes 122 of 122.
+
+| Removed | Fails |
+|---|---|
+| Tracking of closed positions | 14 |
+| HALT when a late fill is found | 8 |
+| Recognising a late fill by its order | 3 |
+| HALT when a finished position returns | 3 |
+| Late fill blocks the automatic release | 2 |
+| Late fill blocks clearing HALT | 2 |
+| Text of a refused close | 1 |
+| Volume never counted down when history is empty | 1 |
+| Evidence must equal what was confirmed | 8 |
+| Decision stored before the release | 2 |
+| Result of storing the decision is checked | 1 |
+| Volume in equals volume out | 2 |
+| Kind of exit | 2 |
+| 60 seconds after the last deal | 1 |
+
+**Not executed anywhere:** the harness's own dialogs, alerts and timer, and the action `RECONCILE_CLOSED_POSITION` as a whole; the functions it calls are tested. They are compiled and checked by source tests only. OWNER-T1, T3, T16 and T17 cover them.

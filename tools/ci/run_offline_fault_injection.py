@@ -100,9 +100,11 @@ SUITES = {RELEASE: {
     "L23_one_account_one_run": 15,
     "L24_risk_per_trade_of_the_chart": 18,
     "L25_loss_cap_of_the_chart": 13,
-    "L26_answers_to_the_closing_request": 27,
+    "L26_answers_to_the_closing_request": 32,
     "L27_loss_cap_and_records": 13,
     "L28_broker_gate": 11,
+    "L29_owner_reconciles_a_close_by_hand": 56,
+    "L30_late_fill_and_reopened_position": 33,
 }}
 EXPECTED = SUITES[SCRIPT]
 
@@ -279,7 +281,7 @@ def main():
         parser.add_argument("--" + name, type=pathlib.Path, required=True)
     parser.add_argument("--suite", choices=sorted(SUITES), default=RELEASE)
     parser.add_argument("--prefix", default="fault-injection", help="name prefix of the output files")
-    parser.add_argument("--timeout", type=int, default=300)
+    parser.add_argument("--timeout", type=int, default=420)
     parser.add_argument("--network-blocked-externally", action="store_true")
     args = parser.parse_args()
     SCRIPT, EXPECTED = args.suite, SUITES[args.suite]

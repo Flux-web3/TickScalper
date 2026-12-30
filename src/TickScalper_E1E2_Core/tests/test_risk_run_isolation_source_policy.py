@@ -1,6 +1,6 @@
 """Source pins for the risk cap, the run register, the witnesses and the one way to the broker.
 
-The behaviour is executed by the native tests L21 to L28. Python cannot run
+The behaviour is executed by the native tests L21 to L30. Python cannot run
 MQL5; these tests only keep the structure in place.
 """
 import pathlib
@@ -96,6 +96,45 @@ class RiskPolicy(unittest.TestCase):
         self.assertLess(evaluate.index("if(!own_run)"), evaluate.index('"RESERVE"'))
         for name in ("bool ValidateReservedIntent(", "bool SubmissionStillAllowed("):
             self.assertIn("m_run.Mine(", body(GOVERNOR, name))
+
+
+class ClosedByHandAndLateFills(unittest.TestCase):
+    def test_the_decision_is_stored_before_the_release(self):
+        commit = body(GOVERNOR, "bool ReleaseAfterOwnerReview(")
+        order = ["GatherCloseEvidence(", "confirmed_hash!=e.hash", "RecordReview(", 'AppendEvent(ledger_handle,"RELEASE"']
+        self.assertEqual(sorted(order, key=commit.index), order)
+        self.assertIn("if(ok && stored && !e.released)", commit)
+        self.assertNotIn("WriteOrKeep", body(CHARTS, "bool WriteReview("))
+
+    def test_a_missing_position_is_no_proof(self):
+        gather = body(GOVERNOR, "bool GatherCloseEvidence(")
+        for needed in ("IsHaltDurable()", "HasMatchingPositionOrOrder(", "MeasureChart(", "STR1_REVIEW_SETTLE_SECONDS",
+                       "REVIEW_ENTRY_OR_EXIT_DEAL_MISSING", "REVIEW_VOLUME_NOT_FULLY_CLOSED",
+                       "REVIEW_ORDER_VOLUME_NOT_ACCOUNTED_FOR", "REVIEW_HISTORY_SHOWS_LESS_THAN_WAS_SEEN_BEFORE"):
+            self.assertIn(needed, gather)
+
+    def test_the_automatic_recovery_still_refuses_a_close_by_hand(self):
+        self.assertNotIn("DEAL_REASON_CLIENT", body(GOVERNOR, "bool VerifyFlatHistory("))
+        release = GOVERNOR[GOVERNOR.index("bool ReleaseAfterFlatHistory("):]
+        self.assertLess(release.index("if(IsLate(position_id))"), release.index('AppendEvent(ledger_handle,"RELEASE"'))
+
+    def test_only_the_confirmed_harness_action_reaches_the_release(self):
+        callers = [p.name for p in MQL5.rglob("*.mq[5h]") if "CompleteOwnerClose(" in code(p.read_text(encoding="utf-8"))]
+        self.assertEqual(sorted(callers), ["STR1_Lifecycle_FaultInjectionTests.mq5", "STR1_PendingStopLimitAdapter.mqh",
+                                           "TickScalper_E1_StopLimit_DemoHarness.mq5"])
+        self.assertEqual(HARNESS.count("CompleteOwnerClose("), 1)
+        action = HARNESS[HARNESS.index("void ReconcileClosedPosition("):HARNESS.index("void ArmChartProtection(")]
+        order = ["STR1_DEMO_RECONCILE_PHRASE", "InpReconcileReason", "ReviewOwnerClose(", "MessageBox(", "CompleteOwnerClose("]
+        self.assertEqual(sorted(order, key=action.index), order)
+        self.assertIn("MB_DEFBUTTON2", action)
+
+    def test_neither_step_sends_or_clears(self):
+        parts = [HARNESS[HARNESS.index("void ReconcileClosedPosition("):HARNESS.index("void ArmChartProtection(")]]
+        parts += [body(GOVERNOR, "bool %s(" % n) for n in ("TrackExposure", "TrackClosedPositions", "GatherCloseEvidence",
+                                                          "ReleaseAfterOwnerReview", "FinishedPositionStaysClosed")]
+        for part in parts:
+            for forbidden in ("STR1_SendToBroker", "OrderSend", "ClearMasterKillSwitch", "CommitOperatorClear", "FileDelete"):
+                self.assertNotIn(forbidden, part)
 
 
 if __name__ == "__main__":

@@ -145,7 +145,7 @@ class HarnessSafetyBoundaries(unittest.TestCase):
                       "#define STR1_DEMO_MAX_PENDING_LIFETIME_SECONDS 300",
                       'AccountInfoString(ACCOUNT_SERVER)!="Tickmill-Demo"'):
             self.assertIn(guard, HARNESS, guard)
-        self.assertEqual(HARNESS.count("MessageBox("), 3)  # submit, cancel, close at the loss cap
+        self.assertEqual(HARNESS.count("MessageBox("), 4)  # submit, cancel, close at the loss cap, reconcile
         self.assertIn("MB_YESNO", HARNESS)
 
     def test_single_instance_lock(self):

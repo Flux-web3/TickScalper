@@ -2,13 +2,13 @@
 
 None of these has been run. Only the owner logs in. Credentials never go into the repository, the chat or a log. Use the harness alone, at **0.01 lot**. Never use LIVE.
 
-**Accounts.** One account allows one submitting start (`OPERATING_SAFETY.md` section 6). Plan three fresh DEMO accounts: **A** for T4, T5 and T9 while working; **B** for T6; **C** for T7, T8 and T9 while protected. Run setup for each, in the terminal folder that will trade. Accounts set up with an earlier build have no witness files and cannot take a new order.
+**Accounts.** One account allows one submitting start (`OPERATING_SAFETY.md` section 6). Plan three fresh DEMO accounts: **A** for T4, T5 and T9 while working; **B** for T6; **C** for T7, T8 and T9 while protected. T17 needs one more, **D**. Run setup for each, in the terminal folder that will trade. Accounts set up with an earlier build have no witness files and cannot take a new order.
 
 If the log ever shows `COULD NOT BE WRITTEN TO EITHER MARKER FILE`, or the terminal stopped unexpectedly, do not submit until the account has been reviewed.
 
 **Also read** `OPERATING_SAFETY.md` sections 1 and 9: remove every other order sender first.
 
-Test ids here are `OWNER-T1` to `OWNER-T16`. The fault-injection script has its own cases, written `FI-T01` to `FI-T13`.
+Test ids here are `OWNER-T1` to `OWNER-T18`. The fault-injection script has its own cases, written `FI-T01` to `FI-T13`.
 
 After every step, save timestamped screenshots or exports of the **Experts**, **Journal**, **Trade** and **History** tabs, and copies of `Common\Files\TickScalper\` and `MQL5\Files\TickScalper\`. Do not edit or delete the original files.
 
@@ -45,6 +45,8 @@ Each one needs the owner's separate, explicit approval **before** it is run. For
 
 **The submit dialog also allows this start to close the position at the 20% cap.** After a restart that permission is gone: start `PROTECT_CHART` while a position is open.
 
+T17 also needs approval for its close by hand. The reconciliation itself sends nothing; its confirmation is the phrase, the typed numbers, the reason and the dialog.
+
 A cancel (`T6`) has no approval input, because it only reduces exposure. It needs its own arm, phrase, exact intent id and dialog, and still needs the owner's approval before it is run.
 
 | ID | Test | How | Pass evidence |
@@ -59,10 +61,12 @@ A cancel (`T6`) has no approval input, because it only reduces exposure. It need
 | T11 | Lock contention (D6) | Hold the account journal open in another program during reconciliation | Success within about 80 ms, or a fail-closed reason. No duplicate request |
 | T13 | Release protocol on a broker | After T5 and T8, remove and re-attach the harness | One `RELEASE_PENDING` or `RELEASE` line each, with an integer timestamp. The journal is final. A re-attach writes nothing new for those intents |
 | T14 | Ownership by ticket and comment (`RESERVATION_RELEASE_PROTOCOL.md` section 4) | In T4 and T7, record `ORDER_COMMENT` before and after activation, and `ORDER_TICKET`, `DEAL_ORDER`, `DEAL_POSITION_ID`, `POSITION_IDENTIFIER` | Same ticket before and after activation. `DEAL_ORDER` = ticket. Comment `S1_` + 24 characters kept, or note exactly how Tickmill alters it |
-| T16 | Close at the loss cap | Only if the owner wants it, on its own account. At 0.01 lot it needs a DEMO account with a very small starting balance; whether Tickmill offers one is unverified | At a net loss of 20%: `CHART_LOSS_CAP state=CAP_REACHED`, HALT stored, one closing deal with the chart's magic, position gone. Record the final loss in percent. Exactly one closing request, whatever the answer; if the position stays open, follow "When a closing request is not settled" in `OPERATING_SAFETY.md` section 7 |
+| T16 | Close at the loss cap | Only if the owner wants it, on its own account. At 0.01 lot it needs a DEMO account with a very small starting balance; whether Tickmill offers one is unverified | At a net loss of 20%: `CHART_LOSS_CAP state=CAP_REACHED`, HALT stored, one closing deal with the chart's magic, position gone. Record the final loss in percent. Exactly one closing request, whatever the answer; if the position stays open, follow "What the log says and what to do" in `OPERATING_SAFETY.md` section 7 |
+| T17 | Close by hand and reconcile | On account D: submit and fill as in T7. Close the position by hand in the Trade tab. Then: (a) let the harness reconcile; (b) within 60 seconds run `RECONCILE_CLOSED_POSITION`; (c) later run it and answer **No**; (d) run it again and answer **Yes**; (e) run it once more | (a) HALT, reservation kept, `EXIT_DIRECTION_REASON…`. (b) `TOO_SOON`. (c) `DECLINED`, nothing released. (d) Evidence equals the History tab deal by deal; `RECONCILED_BY_OWNER_HALT_KEPT`; one new `RELEASE` line, earlier ledger lines unchanged. (e) `ALREADY_RELEASED`. The chart register holds one line per decision. HALT active throughout, no request in History beyond your own. **Record the reason, magic number and comment that Tickmill shows for the exit deal** |
+| T18 | Late fill | Not inducible on purpose at 0.01 lot. If a partial fill or a late fill ever appears | `LATE_FILL`, HALT, alert, **no closing deal of the harness** for the late part. Record order, deal and position numbers: they show whether Tickmill keeps the position number |
 
 **Record as well, whenever they appear in History:** the type (Balance, Credit, Charge, Commission, …) and amount of every rebate, fee, swap or correction. The daily-loss rules depend on it.
 
 ## Covered offline instead
 
-A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The three native fault scripts cover this (72, 238 and 326 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat any of them on a terminal with no trading need: they write only under `TickScalper\FaultTest\` in both `Files` folders and make no trade calls.
+A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The three native fault scripts cover this (72, 238 and 420 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat any of them on a terminal with no trading need: they write only under `TickScalper\FaultTest\` in both `Files` folders and make no trade calls.

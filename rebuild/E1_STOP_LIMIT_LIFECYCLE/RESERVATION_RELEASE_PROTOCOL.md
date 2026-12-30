@@ -114,6 +114,19 @@ Total: **72 assertions, 72 passed**. Mutation check: when the committed-release 
 - Account isolation: lock, ledger, journal and instance files are keyed by a hash of company, server, login and currency.
 - Two simultaneous initialisations of the harness (T2 in the owner matrix), process interruption while holding a lock, and cross-terminal contention need a real terminal pair and remain owner tests.
 
-## 6. Related rules
+## 6. Release after an owner reconciliation
+
+For a close by hand or a late fill (`OPERATING_SAFETY.md` section 7). Same commit point, one step before it:
+
+| Step | Durable effect | If it stops here |
+|---|---|---|
+| 1. Evidence complete and equal to what the owner confirmed, read under the account lock | Refusal: `REVIEW … REFUSED` in the chart register | Nothing released |
+| 2. `REVIEW … ACCEPTED` with all deals, hash, reason and time in the chart register, read back | Decision | Reservation held. An `ACCEPTED` without a `RELEASE` in the ledger released nothing. Nothing continues by itself; the owner repeats the action |
+| 3. `RELEASE` appended to the ledger, same line format | **Commit point** | As in section 2: HALT, and the journal is completed in the next pass |
+| 4. Journal `CLOSED_CONFIRMED` through `CommitReleaseThenJournal` | Completion | |
+
+The ledger line does not say that the owner decided it. The chart register does. The code path that releases by itself (`VerifyFlatHistory`) does not accept these exits. Tests L29 and L30.
+
+## 7. Related rules
 
 Ledger and journal are now also compared as a pair before and after every reconciliation, and damaged, missing or unproven empty files refuse to load. See `PERSISTENCE_INTEGRITY.md`.

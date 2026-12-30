@@ -1,5 +1,16 @@
 # Release notes — E1 Stop-Limit lifecycle / DEMO harness
 
+## Harness 1.006, close by hand and late fills (2026-12-30), on top of 1.005
+Development build. No broker test has been performed. Rules: `OPERATING_SAFETY.md` section 7.
+
+- **New: owner reconciliation.** Until now a position closed by hand kept its reservation for good. `RECONCILE_CLOSED_POSITION` releases it if the broker's evidence is complete and the owner confirms it. Decision, evidence, reason and time are stored before the release. Refusals are stored too. It sends nothing and never clears HALT.
+- **The automatic recovery still refuses a close by hand.** It is also stricter now: the volume in the history must equal the fill in the journal, and a position with a late fill is always left to the owner.
+- **New: late fills and reopened positions are recorded**, with HALT and an alert. Before, they were only shown as "not complete" while open, and left no trace once closed. Nothing is closed automatically.
+- **A late fill under a new position number is not closed any more.** Before, it got a closing request of its own.
+- **A refused close and an unanswered one have different texts**, also after a restart (`CLOSE_REFUSED…`, `CLOSE_OUTCOME_UNCERTAIN…`). Each comes with its manual step.
+- **An operator clear of HALT is also refused** while a late fill is not reconciled, or if the chart register is damaged.
+- **Unchanged:** one closing request per position, 2% default without upper limit, 20% cap, formats of ledger and journal. The chart register, new in 1.005, has two new kinds of line; 1.005 does not read a file that contains them and then takes no new order.
+
 ## Harness 1.005, risk cap, one run per account, one way to the broker (2026-12-30), based on PR #37
 Development build. No broker test has been performed. Rules, limits and remaining gaps: `OPERATING_SAFETY.md`.
 

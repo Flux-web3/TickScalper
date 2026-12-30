@@ -407,6 +407,21 @@ private:
       governor.EnableMasterKillSwitch(reason_code,ignored);
      }
 
+   bool RecordUnderReview(const string intent_id,const ulong position_id,CSTR1PendingOrderJournal &journal,
+                          STR1_PendingOrderRecord &record,string &reason)
+     {
+      bool found=false;
+      if(!journal.Get(intent_id,record,found,reason)) return false;
+      if(!found) { reason="REVIEW_JOURNAL_RECORD_NOT_FOUND"; return false; }
+      if(position_id==0 || record.position_identifier!=position_id || record.order_ticket==0)
+        { reason="REVIEW_POSITION_IS_NOT_THE_RECORDED_ONE"; return false; }
+      if(record.state!=STR1_PENDING_PROTECTED && record.state!=STR1_PENDING_PARTIAL_FILL &&
+         record.state!=STR1_PENDING_FILLED_UNPROTECTED && record.state!=STR1_PENDING_UNKNOWN_HALTED &&
+         record.state!=STR1_PENDING_CLOSED_CONFIRMED)
+        { reason="REVIEW_JOURNAL_STATE_NOT_ELIGIBLE state="+(string)(int)record.state; return false; }
+      return true;
+     }
+
    bool MatchingOrderOrPositionExists(const string symbol,const ulong magic)
      {
       for(int i=0;i<OrdersTotal();i++)
@@ -881,7 +896,7 @@ public:
          else if(kind==STR1_RELEASE_KIND_PENDING_NO_FILL)
             released=governor.ReleasePendingNoFill(intent,decision,order_ticket,release_reason);
          else if(kind==STR1_RELEASE_KIND_FLAT_POSITION)
-            released=governor.ReleaseAfterFlatHistory(intent_id,position_identifier,release_reason);
+            released=governor.ReleaseAfterFlatHistory(intent_id,position_identifier,release_reason,filled_volume);
          else if(kind==STR1_RELEASE_KIND_DEFINITIVE_REJECT)
             released=governor.ReleaseRefusedAtGate(intent_id,release_reason);
          else
@@ -2014,6 +2029,46 @@ public:
       return true;
      }
 
+   // Owner reconciliation of a position that a person closed, or that was filled
+   // late. Never called by itself: the harness calls it for one intent and one
+   // position number typed by the operator. Sends nothing, never clears HALT.
+   bool ReviewOwnerClose(const string intent_id,const ulong position_id,
+                         CSTR1AccountRiskGovernor &governor,CSTR1PendingOrderJournal &journal,
+                         STR1_PendingOrderRecord &record,STR1_CloseEvidence &evidence,string &reason)
+     {
+      STR1_ConsistencyReport files;
+      if(CheckPersistenceConsistency("",governor,journal,files)>=STR1_PAIR_UNREADABLE)
+        { reason="REVIEW_RECORDS_NOT_TRUSTWORTHY "+files.detail; return false; }
+      if(!RecordUnderReview(intent_id,position_id,journal,record,reason)) return false;
+      return governor.ReviewOwnerClose(intent_id,position_id,record.order_ticket,record.side==STR1_SIDE_BUY,
+                                       record.filled_volume,evidence,reason);
+     }
+   bool CompleteOwnerClose(const string intent_id,const ulong position_id,const string confirmed_hash,
+                           const string operator_reason,CSTR1AccountRiskGovernor &governor,
+                           CSTR1PendingOrderJournal &journal,string &outcome,string &reason)
+     {
+      outcome="NOT_RECONCILED_HALT_AND_RESERVATION_KEPT";
+      STR1_ConsistencyReport files;
+      if(CheckPersistenceConsistency("",governor,journal,files)>=STR1_PAIR_UNREADABLE)
+        { reason="REVIEW_RECORDS_NOT_TRUSTWORTHY "+files.detail; return false; }
+      STR1_PendingOrderRecord record;
+      if(!RecordUnderReview(intent_id,position_id,journal,record,reason)) return false;
+      STR1_CloseEvidence evidence;
+      if(!governor.ReleaseAfterOwnerReview(intent_id,position_id,record.order_ticket,record.side==STR1_SIDE_BUY,
+                                           record.filled_volume,confirmed_hash,operator_reason,evidence,reason)) return false;
+      if(evidence.released) { outcome="LATE_FILL_RECONCILED_NO_RESERVATION_WAS_HELD"; return true; }
+      // The ledger holds the release now. The common protocol completes the
+      // journal, here or, after a stop, in the next automatic reconciliation.
+      STR1_TradeIntent intent;
+      STR1_RiskDecision decision;
+      RestoreIntentAndDecision(record,intent,decision);
+      if(!CommitReleaseThenJournal(intent_id,STR1_RELEASE_KIND_FLAT_POSITION,intent,decision,record.order_ticket,
+                                   evidence.entered,position_id,record.position_ticket,STR1_PENDING_CLOSED_CONFIRMED,
+                                   governor,journal,outcome,reason)) return false;
+      outcome="RECONCILED_BY_OWNER_HALT_KEPT";
+      return true;
+     }
+
    bool ReconcileAll(const STR1_RiskPolicy &policy,
                      CSTR1AccountRiskGovernor &governor,
                      CSTR1PendingOrderJournal &journal,
@@ -2040,9 +2095,20 @@ public:
         {
          if(records[i].state==STR1_PENDING_ABORTED ||
             records[i].state==STR1_PENDING_CANCELLED_NO_FILL ||
-            records[i].state==STR1_PENDING_REJECTED_NO_FILL ||
-            records[i].state==STR1_PENDING_CLOSED_CONFIRMED)
+            records[i].state==STR1_PENDING_REJECTED_NO_FILL)
             continue;
+         if(records[i].state==STR1_PENDING_CLOSED_CONFIRMED)
+           {
+            // Finished is not forgotten: a late fill can open the position again.
+            string late="";
+            if(!governor.FinishedPositionStaysClosed(records[i].symbol,records[i].magic_number,
+                                                     records[i].position_identifier,records[i].filled_volume,late))
+              {
+               unresolved++;
+               if(reason=="") reason="INTENT_"+records[i].intent_id+" "+late;
+              }
+            continue;
+           }
          STR1_ExecutionReport report;
          string reconcile_reason="";
          if(ReconcilePendingOrder(records[i].intent_id,policy,governor,

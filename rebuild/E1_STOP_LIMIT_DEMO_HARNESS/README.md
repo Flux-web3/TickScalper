@@ -25,6 +25,8 @@ A submit can occur only when the operator deliberately selects `SUBMIT_ONE_PENDI
 
 **Loss cap (1.005).** The submit confirmation also lets this start close the chart's position when the chart has lost 20% of its starting equity. After a restart the permission must be given again with `STR1_DEMO_PROTECT_CHART` and the phrase `I_APPROVE_CLOSING_AT_THE_20_PERCENT_LOSS_CAP`. This is the only close the harness can send. Details: `../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md` section 7.
 
+**Closed by hand, or filled late (1.006).** The harness does not release the reservation by itself. `STR1_DEMO_RECONCILE_CLOSED_POSITION` does it for one typed trade, with complete broker evidence and a confirmation. It sends nothing and never clears HALT.
+
 **One run.** After a submitting start, no later start on that account can submit.
 
 A cancellation is similarly gated by a separate action, exact cancel phrase and confirmation dialog, and is restricted to the supplied harness-owned journal intent. No Market IOC or market-order fallback exists.
@@ -163,7 +165,7 @@ The first controlled test should be one small DEMO pending order only. Run BUY/S
 
 ## 8. Verified build evidence
 
-### Harness 1.005 and 1.004 (corrections before a DEMO test)
+### Harness 1.006, 1.005 and 1.004 (corrections before a DEMO test)
 - What changed and what is still missing: `../E1_STOP_LIMIT_LIFECYCLE/RELEASE_NOTES.md` and `OPERATING_SAFETY.md` there.
 
 ### Harness 1.003 (persistence integrity)
