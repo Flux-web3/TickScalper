@@ -1,6 +1,6 @@
 # Session lifecycle evidence (D16): design for owner decision
 
-Status: **proposed, not implemented.** It adds a persisted record and a new operator step, so it needs an owner decision first. Depends on PR #35.
+Status: **replaced by a stricter variant in harness 1.005.** The run register records `OPEN` before exposure as proposed in section 2, but has no `CLOSE` or `ACKNOWLEDGE`: a used account never trades again after a restart. Rules: `OPERATING_SAFETY.md` section 6. The rest of this file is kept as the reasoning; its file format was not built.
 
 ## 1. The gap
 

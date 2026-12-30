@@ -100,12 +100,12 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
 
     def test_pending_submit_is_durable_one_shot_and_ordercheck_precedes_send(self):
         submit = PENDING_ADAPTER.split("bool SubmitPendingStopLimitOnce", 1)[1].split("bool CancelPendingOrderOnce", 1)[0]
-        self.assertEqual(submit.count("OrderSend("), 1)
+        self.assertEqual(submit.count("STR1_SendToBroker("), 1)
         self.assertNotIn("OrderSendAsync(", submit)
         self.assertLess(submit.index("journal.StorePrepared"), submit.index("OrderCheck(request,check)"))
         self.assertLess(submit.index("OrderCheck(request,check)"), submit.index("governor.MarkSubmitted"))
         self.assertLess(submit.index("governor.MarkSubmitted"), submit.index("STR1_PENDING_SENDING"))
-        self.assertLess(submit.index("STR1_PENDING_SENDING"), submit.index("OrderSend(request,result)"))
+        self.assertLess(submit.index("STR1_PENDING_SENDING"), submit.index("STR1_SendToBroker(request,result,permitted)"))
         self.assertIn("PENDING_ORDER_SEND_OUTCOME_UNKNOWN", submit)
         self.assertIn("NEVER_RESEND", submit)
 
@@ -125,8 +125,8 @@ class StopLimitSourcePolicyTests(unittest.TestCase):
 
     def test_pending_cancel_is_one_shot_and_cancel_ack_does_not_release_reservation(self):
         cancel = PENDING_ADAPTER.split("bool CancelPendingOrderOnce", 1)[1].split("bool ReconcilePendingOrder", 1)[0]
-        self.assertEqual(cancel.count("OrderSend("), 1)
-        self.assertLess(cancel.index("STR1_PENDING_CANCEL_REQUESTED"), cancel.index("OrderSend(request,result)"))
+        self.assertEqual(cancel.count("STR1_SendToBroker("), 1)
+        self.assertLess(cancel.index("STR1_PENDING_CANCEL_REQUESTED"), cancel.index("STR1_SendToBroker(request,result,permitted)"))
         self.assertIn("STR1_PENDING_CANCEL_ACKNOWLEDGED", cancel)
         self.assertIn("ORDER_ABSENCE_NOT_YET_CONFIRMED", cancel)
         self.assertNotIn("ReleasePendingNoFill", cancel)

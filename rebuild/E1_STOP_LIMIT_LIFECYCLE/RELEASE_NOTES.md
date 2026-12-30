@@ -1,5 +1,49 @@
 # Release notes — E1 Stop-Limit lifecycle / DEMO harness
 
+## Strategy signal gate and Stop-Limit evaluation (2026-12-30), harness still 1.007
+No broker test has been performed. **The harness, setup and all order code are unchanged.** No program uses the new parts and no strategy exists.
+
+- **New:** `STR1_StrategySignal.mqh`, what a strategy may hand over and the checks before the governor sees it. Python reference with the same answers in 387 cases; native suite with 29 assertions, added to CI.
+- **New:** `model/stop_limit_evaluation.py`, what Stop-Limit orders would have done on recorded quotes.
+- **Measured:** the entry alone earns nothing after costs (`stop_limit_entry_study/RESULTS.md`).
+- **Owner tests:** all deferred, none run.
+
+## Harness 1.007, gaps found by running the harness itself (2026-12-30), on top of 1.006
+Development build. No broker test has been performed.
+
+- **New test:** the harness file itself runs on the simulated broker (`STR1_HarnessActions_FaultInjectionTests.mq5`, 135 assertions). Until now only the parts below it were executed.
+- **Fixed: actions skipped without a word.** After a chart-period change, a chosen cancel, reconciliation, preflight or protection was ignored. A second order was and stays impossible.
+- **Fixed: silence when the cap is not watched.** Alerts now say so when the connection or the account is lost, and when a start is refused without connection or with a pending order open.
+- **Fixed: overdue order.** The reconciliation asked for an operator cancel that the cancel action refused. One confirmed cancel is now possible in that state only.
+- **Stricter:** no submit with a closing deviation of 0 points. Enter means No in every dialog.
+- **Clearer dialogs:** the volume is a maximum; the allowed closing price difference is shown.
+- **New documents:** `REQUIREMENTS_MATRIX.md`, `DEMO_ACCEPTANCE_PROGRAMME.md`, `STRATEGY_INTEGRATION_SPEC.md`.
+- **Unchanged:** governor, adapter, protection, journal, registers and all file formats; 2% default, 20% cap, 0.01 lot; one closing request, never repeated; HALT is never cleared.
+
+## Harness 1.006, close by hand and late fills (2026-12-30), on top of 1.005
+Development build. No broker test has been performed. Rules: `OPERATING_SAFETY.md` section 7.
+
+- **New: owner reconciliation.** Until now a position closed by hand kept its reservation for good. `RECONCILE_CLOSED_POSITION` releases it if the broker's evidence is complete and the owner confirms it. Decision, evidence, reason and time are stored before the release. Refusals are stored too. It sends nothing and never clears HALT.
+- **The automatic recovery still refuses a close by hand.** It is also stricter now: the volume in the history must equal the fill in the journal, and a position with a late fill is always left to the owner.
+- **New: late fills and reopened positions are recorded**, with HALT and an alert. Before, they were only shown as "not complete" while open, and left no trace once closed. Nothing is closed automatically.
+- **A late fill under a new position number is not closed any more.** Before, it got a closing request of its own.
+- **A refused close and an unanswered one have different texts**, also after a restart (`CLOSE_REFUSED…`, `CLOSE_OUTCOME_UNCERTAIN…`). Each comes with its manual step.
+- **An operator clear of HALT is also refused** while a late fill is not reconciled, or if the chart register is damaged.
+- **Unchanged:** one closing request per position, 2% default without upper limit, 20% cap, formats of ledger and journal. The chart register, new in 1.005, has two new kinds of line; 1.005 does not read a file that contains them and then takes no new order.
+
+## Harness 1.005, risk cap, one run per account, one way to the broker (2026-12-30), based on PR #37
+Development build. No broker test has been performed. Rules, limits and remaining gaps: `OPERATING_SAFETY.md`.
+
+- **New: risk per chart.** `InpRiskPerTradePercent` (default 2) limits each trade; at 20% loss of the starting equity the chart's positions are closed and HALT is stored. New input `InpChartRiskId`, new action `PROTECT_CHART`. The percentage has no upper limit in the input; the cap still limits every trade.
+- **One closing request per position.** It is never repeated. What stays open is reported every minute; procedure: `OPERATING_SAFETY.md` section 7.
+- **New: one account, one run.** A restart can no longer place an order. This also closes D16 for new orders.
+- **New: witness files** show that records were emptied, replaced or put back, including both together.
+- **New: one place that sends.** Only a protected Stop-Limit order, an order removal and a full close pass. **E0 is retired** (1.001) and cannot send. The unused strategy close is refused in normal builds.
+- **New: trades of other programs or people raise HALT.**
+- **Behaviour changes to expect:** a fresh DEMO account for every submitting start; setup in the same terminal folder; accounts set up earlier can be read, reconciled and cancelled but take no new order; changing the chart period ends the run and the permission to close.
+- **Not solved:** both folders put back together, power loss (untested), incomplete broker history, closing while the program is not running.
+- **Unchanged:** formats of ledger, journal, policy and audit files, currency limits, 0.01 lot, D1, `OBSERVE_ONLY` default, no automatic retry of entries or closes, the v1.1.5 XAUUSD HALT, STR-01/02 not connected.
+
 ## Harness 1.004, corrections before a DEMO test (2026-12-30), based on PR #36
 Development build. No broker test has been performed. Reasons, limits and open gaps: `OPERATING_SAFETY.md`.
 

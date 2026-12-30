@@ -29,11 +29,17 @@ import time
 RELEASE = "STR1_ReleaseProtocol_FaultInjectionTests"
 INTEGRITY = "STR1_PersistenceIntegrity_FaultInjectionTests"
 LIFECYCLE = "STR1_Lifecycle_FaultInjectionTests"  # simulated broker
+HARNESS = "STR1_HarnessActions_FaultInjectionTests"  # the DEMO harness itself, simulated broker
+HARNESS_SOURCE = "TickScalper_E1_StopLimit_DemoHarness.mq5"  # included by that script
+SIGNAL = "STR1_StrategySignal_FaultInjectionTests"  # signal gate, simulated broker
 SCRIPT = RELEASE  # replaced by --suite
 INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
             "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh",
             "STR1_SetupAudit.mqh", "STR1_PolicySetup.mqh", "STR1_FaultTestAccount.mqh",
-            "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh")
+            "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh",
+            "STR1_EvidenceLog.mqh", "STR1_RunRegister.mqh", "STR1_ChartRegister.mqh",
+            "STR1_BrokerGate.mqh", "STR1_ChartProtection.mqh",
+            "STR1_StrategySignal.mqh", "STR1_StrategySignalVectors.mqh")
 # Case -> exact number of assertions. A missing, extra or short case fails.
 SUITES = {RELEASE: {
     "T01_prepared_recovery_never_releases": 5,
@@ -93,8 +99,34 @@ SUITES = {RELEASE: {
     "L18_daily_result_unknown_day_boundary_restart": 15,
     "L19_ended_order_with_unexplained_volume": 19,
     "L20_pending_order_lifetime": 12,
-    "L21_both_records_lost": 6,
-    "L22_daily_loss_halt_not_stored": 3,
+    "L21_both_records_lost": 21,
+    "L22_daily_loss_halt_not_stored": 4,
+    "L23_one_account_one_run": 15,
+    "L24_risk_per_trade_of_the_chart": 18,
+    "L25_loss_cap_of_the_chart": 13,
+    "L26_answers_to_the_closing_request": 32,
+    "L27_loss_cap_and_records": 13,
+    "L28_broker_gate": 11,
+    "L29_owner_reconciles_a_close_by_hand": 56,
+    "L30_late_fill_and_reopened_position": 33,
+}, HARNESS: {
+    "H01_start_refused": 26,
+    "H02_observe_only": 6,
+    "H03_submit_refused": 21,
+    "H04_submit_and_finish": 11,
+    "H05_loss_cap": 12,
+    "H06_protection_interrupted": 4,
+    "H07_protect_chart": 7,
+    "H08_cancel": 18,
+    "H09_reconcile_closed_position": 17,
+    "H10_preflight": 4,
+    "H11_halt_and_records_at_start": 8,
+    "H12_simulation_complete": 1,
+}, SIGNAL: {
+    "G01_same_answers_as_the_reference_model": 3,
+    "G02_what_was_checked_is_what_is_handed_over": 8,
+    "G03_governor_and_adapter_on_the_simulated_broker": 12,
+    "G04_the_governor_keeps_the_last_word": 6,
 }}
 EXPECTED = SUITES[SCRIPT]
 
@@ -148,6 +180,8 @@ def verify_sources(args):
         blobs[name.rsplit("/", 1)[-1]] = meta.split()[2]
     staged = [args.mql5_root / "Scripts" / "TickScalper" / (SCRIPT + ".mq5")]
     staged += [args.mql5_root / "Include" / "STR1" / "Execution" / name for name in INCLUDES]
+    if SCRIPT == HARNESS:
+        staged.append(args.mql5_root / "Experts" / "TickScalper" / HARNESS_SOURCE)
     for path in staged:
         data = path.read_bytes().replace(b"\r\n", b"\n")
         blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -271,7 +305,7 @@ def main():
         parser.add_argument("--" + name, type=pathlib.Path, required=True)
     parser.add_argument("--suite", choices=sorted(SUITES), default=RELEASE)
     parser.add_argument("--prefix", default="fault-injection", help="name prefix of the output files")
-    parser.add_argument("--timeout", type=int, default=180)
+    parser.add_argument("--timeout", type=int, default=420)
     parser.add_argument("--network-blocked-externally", action="store_true")
     args = parser.parse_args()
     SCRIPT, EXPECTED = args.suite, SUITES[args.suite]
@@ -299,7 +333,7 @@ def main():
         "expected_assertions": sum(EXPECTED.values()), "problems": problems,
         "commit": os.environ.get("GITHUB_SHA", "local"), "ex5_sha256": sha256(args.ex5),
         "evidence": "simulated persistence faults, real MQL5 code, offline terminal, no account"
-                    + ("; every broker answer is SIMULATED" if SCRIPT == LIFECYCLE else "")},
+                    + ("; every broker answer is SIMULATED" if SCRIPT in (LIFECYCLE, HARNESS) else "")},
         indent=2), encoding="utf-8")
     return 1 if problems else 0
 

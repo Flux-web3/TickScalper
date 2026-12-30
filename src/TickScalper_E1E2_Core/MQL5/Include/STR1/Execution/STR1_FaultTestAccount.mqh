@@ -60,5 +60,29 @@ bool STR1_FaultEstablish(const string seed,string &reason)
                        STR1_SETUP_PHRASE,reason);
   }
 
+// Makes the witnesses fit the ledger and journal as they are now: for tests that
+// write these files themselves, or that lose both at the same moment.
+void STR1_FaultRewitness(const string key)
+  {
+   STR1_SetupPaths p;
+   STR1_BuildSetupPaths(STR1_FAULT_ROOT,key,p);
+   string files[2],witnesses[2];
+   files[0]=p.ledger; files[1]=p.journal;
+   witnesses[0]=p.witness_ledger; witnesses[1]=p.witness_journal;
+   for(int i=0;i<2;i++)
+     {
+      FileDelete(witnesses[i]);
+      CSTR1Witness w;
+      string r="";
+      w.SetPath(witnesses[i]);
+      w.Create();
+      int h=FileOpen(files[i],FILE_READ|FILE_BIN|FILE_ANSI|FILE_COMMON);
+      if(h==INVALID_HANDLE) continue;
+      w.Verify(h,r);
+      w.Record(h);
+      FileClose(h);
+     }
+  }
+
 #endif // STR1_FAULT_INJECTION
 #endif // STR1_FAULT_TEST_ACCOUNT_MQH

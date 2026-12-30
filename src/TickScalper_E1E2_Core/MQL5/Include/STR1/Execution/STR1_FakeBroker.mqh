@@ -58,10 +58,18 @@ int     sim_order=-1,sim_position=-1;
 ulong   sim_history_position=0;    // 0: the selected period
 datetime sim_history_from=0,sim_history_to=0;
 double  sim_floating=0.0;          // profit of open positions
+double  sim_position_swap=0.0;
+double  sim_equity=10000.0;
+bool    sim_partial_close=false;   // the next close leaves half of the position
+int     sim_trade_mode=ACCOUNT_TRADE_MODE_DEMO;
+uint    sim_reject_code=TRADE_RETCODE_NO_MONEY;
 double  sim_volume_step=0.001;
 bool    sim_deal_read_fails=false; // checked reads of a deal fail
 string  sim_company="",sim_server="",sim_currency="";
 long    sim_login=0;
+int     sim_connected=1;           // terminal connected to the trade server
+int     sim_algo_trading=1;        // terminal's Algo Trading button
+int     sim_margin_mode=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
 
 void SimReset(void)
   {
@@ -70,6 +78,9 @@ void SimReset(void)
    sim_during_send=NULL;
    sim_entry_requests=0; sim_cancel_requests=0; sim_close_requests=0;
    sim_order=-1; sim_position=-1; sim_history_position=0; sim_floating=0.0; sim_volume_step=0.001;
+   sim_reject_code=TRADE_RETCODE_NO_MONEY;
+   sim_position_swap=0.0; sim_equity=10000.0; sim_partial_close=false; sim_trade_mode=ACCOUNT_TRADE_MODE_DEMO;
+   sim_connected=1; sim_algo_trading=1; sim_margin_mode=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
   }
 int SimOrderIndex(const ulong ticket)
   {
@@ -143,10 +154,21 @@ bool SimOrderSend(const MqlTradeRequest &request,MqlTradeResult &result)
    bool close=(request.action==TRADE_ACTION_DEAL && request.position>0);
    if(cancel) sim_cancel_requests++; else if(close) sim_close_requests++; else sim_entry_requests++;
    if(sim_during_send!=NULL) { SimHook hook=sim_during_send; sim_during_send=NULL; hook(); }
-   if(sim_answer==SIM_REJECT) { result.retcode=TRADE_RETCODE_NO_MONEY; result.comment="SIMULATED_REJECTION"; return true; }
+   if(sim_answer==SIM_REJECT) { result.retcode=sim_reject_code; result.comment="SIMULATED_REJECTION"; return true; }
    if(sim_answer!=SIM_TIMEOUT_NOT_DONE)
      {
       if(cancel) SimEndOrder(request.order,ORDER_STATE_CANCELED);
+      else if(close && sim_partial_close)
+        {
+         sim_partial_close=false;
+         int p=SimPositionIndex(request.position);
+         double part=NormalizeDouble(sim_positions[p].volume/2,8);
+         SimAddDeal(++sim_next_ticket,request.position,request.symbol,request.magic,
+                    (request.type==ORDER_TYPE_SELL?DEAL_TYPE_SELL:DEAL_TYPE_BUY),DEAL_ENTRY_OUT,DEAL_REASON_EXPERT,part,request.price,-1.0);
+         sim_positions[p].volume=NormalizeDouble(sim_positions[p].volume-part,8);
+         result.retcode=TRADE_RETCODE_DONE_PARTIAL; result.volume=part;
+         return true;
+        }
       else if(close) SimClosePosition(request.position,DEAL_REASON_EXPERT,request.magic);
       else
         {
@@ -280,6 +302,8 @@ double SimPositionGetDouble(const ENUM_POSITION_PROPERTY_DOUBLE property)
       case POSITION_PRICE_OPEN: return sim_positions[sim_position].price;
       case POSITION_SL:         return sim_positions[sim_position].sl;
       case POSITION_TP:         return sim_positions[sim_position].tp;
+      case POSITION_PROFIT:     return sim_floating/ArraySize(sim_positions); // evenly spread
+      case POSITION_SWAP:       return sim_position_swap;
      }
    sim_unknown_property++;
    return 0.0;
@@ -391,6 +415,7 @@ long SimHistoryDealGetInteger(const ulong ticket,const ENUM_DEAL_PROPERTY_INTEGE
       case DEAL_TYPE:        return sim_deals[i].type;
       case DEAL_ENTRY:       return sim_deals[i].entry;
       case DEAL_REASON:      return sim_deals[i].reason;
+      case DEAL_TIME:        return (long)sim_deals[i].time;
      }
    sim_unknown_property++;
    return 0;
@@ -406,7 +431,8 @@ string SimHistoryDealGetString(const ulong ticket,const ENUM_DEAL_PROPERTY_STRIN
 //--- account, terminal, symbol
 double SimAccountInfoDouble(const ENUM_ACCOUNT_INFO_DOUBLE property)
   {
-   if(property==ACCOUNT_EQUITY) return 10000.0;
+   if(property==ACCOUNT_EQUITY) return sim_equity;
+   if(property==ACCOUNT_BALANCE) return sim_equity-sim_floating;
    if(property==ACCOUNT_PROFIT) return sim_floating;
    if(property==ACCOUNT_MARGIN) return 0.0;
    sim_unknown_property++;
@@ -417,8 +443,8 @@ long SimAccountInfoInteger(const ENUM_ACCOUNT_INFO_INTEGER property)
    switch(property)
      {
       case ACCOUNT_LOGIN:         return sim_login;
-      case ACCOUNT_TRADE_MODE:    return ACCOUNT_TRADE_MODE_DEMO;
-      case ACCOUNT_MARGIN_MODE:   return ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
+      case ACCOUNT_TRADE_MODE:    return sim_trade_mode;
+      case ACCOUNT_MARGIN_MODE:   return sim_margin_mode;
       case ACCOUNT_TRADE_ALLOWED: case ACCOUNT_TRADE_EXPERT: return 1;
      }
    sim_unknown_property++;
@@ -434,7 +460,8 @@ string SimAccountInfoString(const ENUM_ACCOUNT_INFO_STRING property)
   }
 int SimTerminalInfoInteger(const int property)
   {
-   if(property==TERMINAL_CONNECTED || property==TERMINAL_TRADE_ALLOWED) return 1;
+   if(property==TERMINAL_CONNECTED) return sim_connected;
+   if(property==TERMINAL_TRADE_ALLOWED) return sim_algo_trading;
    sim_unknown_property++;
    return 0;
   }

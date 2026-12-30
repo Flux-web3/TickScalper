@@ -137,7 +137,8 @@ class OwnershipFailClosed(unittest.TestCase):
 class FaultSeamIsolation(unittest.TestCase):
     TEST_SCRIPTS = ("STR1_ReleaseProtocol_FaultInjectionTests.mq5",
                     "STR1_PersistenceIntegrity_FaultInjectionTests.mq5",
-                    "STR1_Lifecycle_FaultInjectionTests.mq5")
+                    "STR1_Lifecycle_FaultInjectionTests.mq5",
+                    "STR1_HarnessActions_FaultInjectionTests.mq5")
     PRODUCTION = [p for p in (ROOT / "MQL5").rglob("*.mq*")
                   if not p.name.endswith("_FaultInjectionTests.mq5")]
 

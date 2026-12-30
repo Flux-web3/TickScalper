@@ -9,6 +9,7 @@
 #define STR1_POLICY_SETUP_MQH
 
 #include "STR1_SetupAudit.mqh"
+#include "STR1_EvidenceLog.mqh"
 
 #define STR1_SETUP_TOOL_VERSION "1.000"
 #define STR1_SETUP_PHRASE "BIND_STR1_POLICY_FOR_THIS_DEMO_ACCOUNT"
@@ -104,6 +105,16 @@ private:
       return true;
      }
 
+   // In this terminal's own folder: ties the account to this installation.
+   bool CreateWitness(const string path,string &reason)
+     {
+      CSTR1Witness witness;
+      witness.SetPath(path);
+      if(witness.Create()) return true;
+      reason="SETUP_WITNESS_NOT_CREATED "+path;
+      return false;
+     }
+
    bool CommitUnderInstanceLock(const STR1_SetupPaths &paths,const STR1_RiskPolicy &policy,
                                 const STR1_AccountIdentity &identity,string &reason)
      {
@@ -144,6 +155,8 @@ private:
       if(!CreateNewFile(paths.journal,"",6,reason)) return false;
       if(!CreateNewFile(paths.policy,"STR1POLICY1|"+record.fingerprint+"|"+
                         record.policy_id+"\r\n",8,reason)) return false;
+      if(!CreateWitness(paths.witness_ledger,reason) || !CreateWitness(paths.witness_journal,reason) ||
+         !CreateWitness(paths.witness_run,reason) || !CreateWitness(paths.witness_charts,reason)) return false;
       record.stage="COMMITTED";
       record.server_time=STR1_ServerTime();
       record.local_time=TimeLocal();
@@ -220,7 +233,7 @@ public:
      {
       string found="";
       string targets[];
-      ArrayResize(targets,9);
+      ArrayResize(targets,11);
       targets[0]=paths.intent;
       targets[1]=paths.audit;
       targets[2]=paths.policy;
@@ -230,10 +243,18 @@ public:
       targets[6]=paths.halt;
       targets[7]=paths.ledger_lock;
       targets[8]=paths.journal_lock;
+      targets[9]=paths.run;
+      targets[10]=paths.charts;
       for(int i=0;i<ArraySize(targets);i++)
         {
          if(!Absent(targets[i])) found+=" "+targets[i];
          if(i<5 && !Absent(targets[i]+".tmp")) found+=" "+targets[i]+".tmp";
+        }
+      string witnesses[]={paths.witness_ledger,paths.witness_journal,paths.witness_run,paths.witness_charts};
+      for(int i=0;i<ArraySize(witnesses);i++)
+        {
+         ResetLastError();
+         if(FileIsExist(witnesses[i]) || GetLastError()!=ERR_FILE_NOT_EXIST) found+=" "+witnesses[i];
         }
       if(found=="") return true;
       bool interrupted=((!Absent(paths.intent) || !Absent(paths.intent+".tmp")) &&

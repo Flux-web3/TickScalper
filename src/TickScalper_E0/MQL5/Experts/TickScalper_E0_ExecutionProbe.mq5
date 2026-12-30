@@ -3,8 +3,8 @@
 //| Manual, one-shot, one-chart execution evidence harness.           |
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.000"
-#property description "TickScalper E0: operator-triggered Tickmill DEMO execution probe. No automated strategy."
+#property version   "1.001"
+#property description "TickScalper E0: operator-triggered Tickmill DEMO execution probe. RETIRED: this build cannot send orders."
 
 input group "01 - Safety and broker identity"
 input bool   InpEnableManualDemoOrders=false; // Explicitly enable the manual DEMO buttons (default OFF)
@@ -475,6 +475,12 @@ bool BuildAndCheckRequest(const ENUM_ORDER_TYPE side,
 
 void SubmitManual(const ENUM_ORDER_TYPE side)
   {
+#ifndef E0_RETIRED_SENDER_ENABLED
+   // E0 knows neither the risk ledger nor its HALT, so it no longer trades. It
+   // still reads and reports what an earlier E0 order did.
+   Print("E0 BLOCKED: retired. This build cannot send orders. Use the E1 harness.");
+   return;
+#endif
    if(g_halted || g_consumed || g_submission_started)
      {
       Print("E0 BLOCKED: one-shot lock or HALT is active.");
@@ -546,7 +552,10 @@ void SubmitManual(const ENUM_ORDER_TYPE side)
 
    MqlTradeResult result={};
    ResetLastError();
-   bool call_ok=OrderSend(request,result);
+   bool call_ok=false;
+#ifdef E0_RETIRED_SENDER_ENABLED
+   call_ok=OrderSend(request,result);
+#endif
    int last_error=GetLastError();
    g_order_ticket=result.order;
    bool send_log_ok=Journal("SEND_RETURNED",

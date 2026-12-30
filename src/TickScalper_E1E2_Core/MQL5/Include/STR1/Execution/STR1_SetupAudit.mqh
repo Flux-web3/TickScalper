@@ -45,6 +45,13 @@ struct STR1_SetupPaths
    string intent;
    string audit;
    string instance;
+   string run;             // run register
+   string charts;          // chart register
+   // The next four are in this terminal's MQL5\Files, not in Common\Files.
+   string witness_ledger;
+   string witness_journal;
+   string witness_run;
+   string witness_charts;
   };
 
 struct STR1_SetupRecord
@@ -81,6 +88,13 @@ void STR1_BuildSetupPaths(const string root,const string key,STR1_SetupPaths &pa
    paths.intent=paths.setup_folder+"\\"+key+".intent";
    paths.audit=paths.setup_folder+"\\"+key+".audit";
    paths.instance=root+"\\DemoHarness\\"+key+".instance";
+   paths.run=root+"\\Runs\\"+key+".events";
+   paths.charts=root+"\\ChartRisk\\"+key+".events";
+   string local=root+"\\Witness\\"+key;
+   paths.witness_ledger=local+".ledger";
+   paths.witness_journal=local+".journal";
+   paths.witness_run=local+".run";
+   paths.witness_charts=local+".charts";
   }
 
 #ifdef STR1_FAULT_INJECTION

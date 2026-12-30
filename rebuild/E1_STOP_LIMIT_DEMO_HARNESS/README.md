@@ -21,7 +21,15 @@ The following inputs remain fail-closed:
 - `InpEnablePeriodicReconciliation=false`.
 - `InpRiskMasterEnabled=false` and all monetary/risk-policy defaults are zero.
 
+The policy's maximum deviation must be above 0 points, because the closing request at the loss cap uses it. In every dialog Enter means No (1.007).
+
 A submit can occur only when the operator deliberately selects `SUBMIT_ONE_PENDING`, supplies the exact account and already-bound risk policy values, turns on the explicit manual arm, enters the exact confirmation phrase, enables periodic reconciliation at 2–5 seconds, and accepts the native MT5 YES/NO confirmation dialog. Rejecting the dialog aborts before risk reservation or a broker request.
+
+**Loss cap (1.005).** The submit confirmation also lets this start close the chart's position when the chart has lost 20% of its starting equity. After a restart the permission must be given again with `STR1_DEMO_PROTECT_CHART` and the phrase `I_APPROVE_CLOSING_AT_THE_20_PERCENT_LOSS_CAP`. This is the only close the harness can send. Details: `../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md` section 7.
+
+**Closed by hand, or filled late (1.006).** The harness does not release the reservation by itself. `STR1_DEMO_RECONCILE_CLOSED_POSITION` does it for one typed trade, with complete broker evidence and a confirmation. It sends nothing and never clears HALT.
+
+**One run.** After a submitting start, no later start on that account can submit.
 
 A cancellation is similarly gated by a separate action, exact cancel phrase and confirmation dialog, and is restricted to the supplied harness-owned journal intent. No Market IOC or market-order fallback exists.
 
@@ -75,6 +83,8 @@ The separate v1.1.5 XAUUSD HALT must remain untouched.
 
 ### Test-order inputs
 
+- `InpChartRiskId`: fixed name of this chart's loss account (3–40 safe characters), for example `EURUSD_A`. It cannot be changed later.
+- `InpRiskPerTradePercent`: the most one trade may lose, in percent of the chart's starting equity. Default 2, which is the policy; another value is accepted and marked as edited in the dialog.
 - `InpHarnessInstanceId`: fresh unique ID for this intent (8–40 safe characters). Example format: `DEMO_E1_20261217_A1`. Never reuse an ID for a different order.
 - `InpSymbol`: exact Market Watch symbol and matching chart.
 - `InpMagicNumber`: dedicated non-zero magic unused by another EA.
@@ -123,9 +133,9 @@ To request cancellation manually, reattach/reinitialise the harness with the sam
 - `InpOperatorConfirmation=I_APPROVE_ONE_TICKMILL_DEMO_CANCEL`
 - `InpCancelIntentId` to the exact durable intent ID.
 
-The harness verifies that the record belongs to `DEMO_HARNESS` and that symbol/magic match before displaying the confirmation. It reconciles only that intent. A working/activated order or a verified partial-fill remainder may receive one cancel request. If `CANCEL_REQUESTED` or `CANCEL_ACKNOWLEDGED` is already recorded, a second request is refused.
+The harness verifies that the record belongs to `DEMO_HARNESS` and that symbol/magic match before displaying the confirmation. It reconciles only that intent. A working/activated order or a verified partial-fill remainder may receive one cancel request. An order that the broker still shows after its expiry may also receive one (1.007). Once a cancel is acknowledged, a second request is refused. If the first got no answer, nothing is repeated by itself; a new start with a new dialog may ask again while the broker still shows the order.
 
-A cancel acknowledgement is not proof the order has disappeared. The reservation is released only after terminal broker history, no active order, no matching deal and no matching live position are reconciled. The harness does not close or modify positions. If a position is created, inspect its server-side SL/TP and manage any later DEMO close manually in MT5 under your own supervision; the harness must never close it.
+A cancel acknowledgement is not proof the order has disappeared. The reservation is released only after terminal broker history, no active order, no matching deal and no matching live position are reconciled. The cancel action does not close or modify positions. If a position is created, inspect its server-side SL/TP and manage any earlier DEMO close manually in MT5; the harness closes only at the 20% loss cap, with one request that is never repeated. After a manual close HALT stays, and the reservation stays until you reconcile it with `RECONCILE_CLOSED_POSITION` (`../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md` section 7).
 
 Ambiguous states retain reservations and latch the persistent HALT. Do not delete journal, ledger, lock, kill-switch or HALT files, and do not attempt to bypass a blocker.
 
@@ -151,13 +161,13 @@ The first controlled test should be one small DEMO pending order only. Run BUY/S
 - This branch enables the broker adapter for **DEMO only**; the runtime account pin still refuses LIVE/real accounts.
 - Default action remains `OBSERVE_ONLY`; manual arming defaults false and confirmation defaults blank.
 - No STR-01/STR-02 strategy, signal, production EA or Market IOC fallback is connected.
-- No position close/modify, account policy rebind, HALT clear or safety-file deletion is implemented.
-- One harness instance per account at a time. Each new submit needs a fresh intent ID.
+- Positions are never modified, and closed only at the 20% loss cap. No account policy rebind, HALT clear or safety-file deletion is implemented.
+- One harness instance per account at a time. Each new submit needs a fresh intent ID and a fresh DEMO account.
 - Native compilation and source-policy tests do not establish broker-side execution acceptance.
 
 ## 8. Verified build evidence
 
-### Harness 1.004 (corrections before a DEMO test)
+### Harness 1.007, 1.006, 1.005 and 1.004 (corrections before a DEMO test)
 - What changed and what is still missing: `../E1_STOP_LIMIT_LIFECYCLE/RELEASE_NOTES.md` and `OPERATING_SAFETY.md` there.
 
 ### Harness 1.003 (persistence integrity)

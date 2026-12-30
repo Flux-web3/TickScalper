@@ -36,6 +36,14 @@ class E0SourcePolicyTests(unittest.TestCase):
         self.assertIn("ACCOUNT_MARGIN_MODE_RETAIL_HEDGING", MQL)
         self.assertIn("HEDGING_ACCOUNT_REQUIRED", MQL)
 
+    def test_the_sender_is_compiled_out(self):
+        self.assertNotRegex(MQL, r"#define\s+E0_RETIRED_SENDER_ENABLED")
+        submit = self.function_body("void SubmitManual", "void ReconcileHistory")
+        first = submit[submit.index("{"):submit.index("#endif")]
+        self.assertRegex(first, r"^\{\s*#ifndef E0_RETIRED_SENDER_ENABLED[\s\S]*return;\s*$")
+        before_send = submit[:submit.index("OrderSend(request,result)")]
+        self.assertTrue(before_send.rstrip().endswith("#ifdef E0_RETIRED_SENDER_ENABLED\n   call_ok="))
+
     def test_only_manual_button_path_sends_orders(self):
         self.assertEqual(MQL.count("OrderSend(request,result)"), 1)
         submit = self.function_body("void SubmitManual", "void ReconcileHistory")

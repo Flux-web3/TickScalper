@@ -4,13 +4,17 @@
 //| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.004"
+#property version   "1.007"
 #property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
+// Stops the build if a test switch is defined; see STR1_BrokerGate.mqh.
+#define STR1_PRODUCTION_PROGRAM
+#include <STR1/Execution/STR1_BrokerGate.mqh>
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
 #include <STR1/Execution/STR1_PendingOrderJournal.mqh>
 #include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
+#include <STR1/Execution/STR1_ChartProtection.mqh>
 
 // DEMO order-test build. This enables the broker adapter, but does not
 // arm it: OBSERVE_ONLY remains the default and the owner must explicitly
@@ -21,6 +25,8 @@
 
 #define STR1_DEMO_ARM_PHRASE "I_APPROVE_ONE_TICKMILL_DEMO_STOP_LIMIT_ORDER"
 #define STR1_DEMO_CANCEL_PHRASE "I_APPROVE_ONE_TICKMILL_DEMO_CANCEL"
+#define STR1_DEMO_PROTECT_PHRASE "I_APPROVE_CLOSING_AT_THE_20_PERCENT_LOSS_CAP"
+#define STR1_DEMO_RECONCILE_PHRASE "I_CONFIRM_THIS_POSITION_IS_CLOSED_AND_I_CHECKED_ITS_DEALS"
 #define STR1_DEMO_MAX_PENDING_LIFETIME_SECONDS 300
 
 enum ENUM_STR1_DEMO_HARNESS_ACTION
@@ -28,7 +34,9 @@ enum ENUM_STR1_DEMO_HARNESS_ACTION
    STR1_DEMO_OBSERVE_ONLY=0,
    STR1_DEMO_SUBMIT_ONE_PENDING=1,
    STR1_DEMO_CANCEL_ONE_PENDING=2,
-   STR1_DEMO_PREFLIGHT_ONLY=3 // Validates inputs and state. Never reserves, checks or sends.
+   STR1_DEMO_PREFLIGHT_ONLY=3, // Validates inputs and state. Never reserves, checks or sends.
+   STR1_DEMO_PROTECT_CHART=4,  // After a restart: closes positions at the loss cap. Never opens.
+   STR1_DEMO_RECONCILE_CLOSED_POSITION=5 // After a close by hand or a late fill. Sends nothing, never clears HALT.
   };
 
 input group "01 — Harness safety"
@@ -56,8 +64,16 @@ input int    InpMaxSpreadPoints=0;
 input int    InpMaxQuoteAgeSeconds=5;
 input int    InpPendingLifetimeSeconds=300; // Must remain five minutes for this test.
 input string InpCancelIntentId=""; // Required only for the one-shot CANCEL action.
+input string InpReconcileIntentId="";   // RECONCILE only: the exact intent ID from the Experts log.
+input string InpReconcilePositionId=""; // RECONCILE only: the position number from the terminal's history.
+input string InpReconcileReason="";     // RECONCILE only: what happened, in your words (10 characters or more).
 
-input group "03 — Existing account-bound risk policy (enter exact previously approved values)"
+input group "03 — Risk of this chart"
+input string InpChartRiskId="";       // Fixed name of this chart's loss account, e.g. EURUSD_A. Never change it.
+input double InpRiskPerTradePercent=STR1_CHART_DEFAULT_TRADE_RISK_PERCENT; // Most one trade may lose, % of the chart's starting equity. Policy: 2.
+// The overall loss cap of 20% per chart is fixed and not an input.
+
+input group "04 — Existing account-bound risk policy (enter exact previously approved values)"
 input string InpRiskPolicyId="";
 input bool   InpRiskMasterEnabled=false;
 input double InpPolicyMaxTradeRiskCurrency=0.0;
@@ -77,9 +93,15 @@ input int    InpPolicyMaxEntryDeviationPoints=0;
 CSTR1AccountRiskGovernor  g_governor;
 CSTR1PendingOrderJournal  g_journal;
 CSTR1PendingStopLimitAdapter g_adapter;
+CSTR1ChartProtection g_protection;
 
 bool g_ready=false;
 bool g_action_dispatched=false;
+bool g_may_close_at_cap=false; // confirmed by the operator in this program start
+string g_last_cap_state="";
+bool g_unarmed_alert_given=false;
+bool g_interrupted_alert_given=false;
+datetime g_last_cap_log=0;
 bool g_last_reconcile_ok=false;
 datetime g_last_reconcile_log=0;
 string g_startup_block_reason="";
@@ -405,11 +427,21 @@ void PreflightOnly(void)
    bool intent_ok=BuildPendingIntent(intent,reason);
    Print("STR1 DEMO HARNESS PREFLIGHT order_inputs=",(intent_ok?"VALID":"REJECTED"),
          " reason=",reason);
+   string chart_reason="";
+   bool chart_ok=g_governor.UseChart(InpChartRiskId,InpSymbol,InpMagicNumber,
+                                     InpRiskPerTradePercent,chart_reason);
+   Print("STR1 DEMO HARNESS PREFLIGHT chart_risk_inputs=",(chart_ok?"VALID":"REJECTED"),
+         " reason=",chart_reason);
+   bool deviation_ok=(InpPolicyMaxEntryDeviationPoints>0);
+   Print("STR1 DEMO HARNESS PREFLIGHT closing_deviation=",(deviation_ok?"VALID":"REJECTED maximum deviation in points must be above zero"));
+   string run_status=g_governor.RunStatus();
+   bool run_ok=(StringFind(run_status,"NEW_ORDER_POSSIBLE")==0);
+   Print("STR1 DEMO HARNESS PREFLIGHT run=",run_status);
    bool state_ok=g_adapter.PersistenceReadyForSubmission("",g_governor,g_journal,reason);
    Print("STR1 DEMO HARNESS PREFLIGHT persistence=",(state_ok?"READY":"BLOCKED"),
          " reason=",reason);
    Print("STR1 DEMO HARNESS PREFLIGHT_COMPLETE result=",
-         (geometry && policy_ok && intent_ok && state_ok?"VALID":"REJECTED"),
+         (geometry && policy_ok && intent_ok && chart_ok && deviation_ok && run_ok && state_ok?"VALID":"REJECTED"),
          " reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false");
   }
 
@@ -428,7 +460,10 @@ void ReportPersistenceState(void)
          " orphaned_reservations=",found.orphan_count,
          (found.orphan_count>0?" orphan_intents="+found.orphan_intents:""),
          " setup_evidence=",(setup_ok?"VALID":setup_reason),
+         " journal_witness=",(found.journal_witness==STR1_WITNESS_OK?"VALID":found.witness_note),
          " detail=",found.detail);
+   Print("STR1 DEMO HARNESS RUN ",g_governor.RunStatus());
+   Print("STR1 DEMO HARNESS CHART_RISK ",g_governor.ChartStatus());
   }
 
 void SubmitOnePendingOrder(void)
@@ -467,11 +502,30 @@ void SubmitOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: SUBMIT requires periodic reconciliation enabled at a 2–5 second interval. No risk reservation or broker request was made.");
       return;
      }
+   // The one closing request at the loss cap uses it. With 0 points any small
+   // price change would refuse that request, and it is not repeated.
+   if(InpPolicyMaxEntryDeviationPoints<=0)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: the policy's maximum deviation in points must be above zero; the closing request at the loss cap uses it. No risk reservation or broker request was made.");
+      return;
+     }
+   string chart_reason="";
+   if(!g_governor.UseChart(InpChartRiskId,InpSymbol,InpMagicNumber,InpRiskPerTradePercent,chart_reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",chart_reason,". No risk reservation or broker request was made.");
+      return;
+     }
+   string run_status=g_governor.RunStatus();
+   if(StringFind(run_status,"NEW_ORDER_POSSIBLE")!=0)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",run_status,". No risk reservation or broker request was made.");
+      return;
+     }
    int submit_confirmation=MessageBox(
       "Confirm ONE Tickmill DEMO Stop-Limit submission only.\n"
       "Symbol: "+InpSymbol+"\n"
       "Side: "+(InpSide==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
-      "Volume: "+DoubleToString(InpRequestedVolume,2)+"\n"
+      "Volume: at most "+DoubleToString(MathMin(InpRequestedVolume,InpPolicyMaxOrderVolumeLots),2)+" (less if the risk limits require it)\n"
       "Trigger: "+DoubleToString(InpTriggerPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
       "Protected limit: "+DoubleToString(InpProtectedLimitPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
       "SL: "+DoubleToString(InpStopLossPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
@@ -479,10 +533,15 @@ void SubmitOnePendingOrder(void)
       "Max risk: "+DoubleToString(InpMaxRiskAccountCurrency,2)+" "+AccountInfoString(ACCOUNT_CURRENCY)+"\n"
       "Max spread: "+(string)InpMaxSpreadPoints+" points\n"
       "Risk policy: "+InpRiskPolicyId+"\n"
+      "Chart: "+InpChartRiskId+", at most "+DoubleToString(InpRiskPerTradePercent,2)+"% of its starting equity per trade"+
+         (InpRiskPerTradePercent==STR1_CHART_DEFAULT_TRADE_RISK_PERCENT?"":" - EDITED, the policy value is 2%")+"\n"
+      "Loss cap: at 20% of the starting equity this program CLOSES the chart's position and halts\n"
+      "Registered: "+g_governor.ChartStatus()+"\n"
+      "This uses the account's only run: after a restart no new order is possible\n"
       "Reconcile interval: "+(string)InpReconciliationIntervalSeconds+" seconds\n"
       "Expiry: 300 seconds. No market-order fallback.",
       "TickScalper DEMO — Confirm one pending order",
-      MB_YESNO|MB_ICONWARNING);
+      MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
    if(submit_confirmation!=IDYES)
      {
       Print("STR1 DEMO HARNESS SUBMIT CANCELLED BY OPERATOR BEFORE RISK RESERVATION.");
@@ -561,6 +620,7 @@ void SubmitOnePendingOrder(void)
       return;
      }
 
+   g_may_close_at_cap=true; // part of what the operator confirmed above
    STR1_ExecutionReport report;
    string submit_reason="";
    bool submitted=g_adapter.SubmitPendingStopLimitOnce(intent,policy,decision,
@@ -622,10 +682,10 @@ void CancelOnePendingOrder(void)
       "Symbol: "+target_record.symbol+"\n"
       "Side: "+(target_record.side==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
       "Volume: "+DoubleToString(target_record.volume,2)+"\n"
-      "A partial fill may already exist. The harness will not close or modify any position.\n"
+      "A partial fill may already exist. This action will not close or modify any position.\n"
       "A cancel acknowledgement is not proof that the order is absent.",
       "TickScalper DEMO — Confirm pending-order cancel",
-      MB_YESNO|MB_ICONWARNING);
+      MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
    if(cancel_confirmation!=IDYES)
      {
       Print("STR1 DEMO HARNESS CANCEL DECLINED BY OPERATOR.");
@@ -689,9 +749,16 @@ void CancelOnePendingOrder(void)
                                     reconciliation_report.filled_volume<
                                       reconciliation_report.requested_volume &&
                                     reconciled_record.state==STR1_PENDING_PARTIAL_FILL);
-   if(!safe_working_order && !verified_partial_remainder)
+   // The broker still shows the identified order after its expiry. HALT is stored
+   // and the reconciliation asks for exactly this action.
+   bool overdue_order=(!reconciled &&
+                       reconciliation_report.state==STR1_EXEC_MANUAL_INTERVENTION &&
+                       reconcile_reason=="PENDING_ORDER_STILL_ACTIVE_AFTER_ITS_EXPIRY_OPERATOR_CANCEL_REQUIRED" &&
+                       (reconciled_record.state==STR1_PENDING_WORKING ||
+                        reconciled_record.state==STR1_PENDING_ACTIVATED));
+   if(!safe_working_order && !verified_partial_remainder && !overdue_order)
      {
-      Print("STR1 DEMO HARNESS CANCEL BLOCKED: targeted reconciliation did not prove a cancellable working order or a verified partial-fill remainder. state=",
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: targeted reconciliation did not prove a cancellable order. Nothing was sent. If the Trade tab still shows the order, cancel it there by hand. state=",
             reconciliation_report.state,
             " journal_state=",reconciled_record.state,
             " order_ticket=",reconciliation_report.order_ticket,
@@ -710,6 +777,156 @@ void CancelOnePendingOrder(void)
          " retcode=",report.trade_retcode,
          " note=",report.reconciliation_note,
          " reason=",cancel_reason);
+  }
+
+// After a restart: the confirmation to close at the loss cap must be given again.
+// A person closed the position, or it was filled late: the automatic recovery
+// does not accept that. Shows the broker's evidence for ONE typed position and
+// releases its reservation only if the evidence is complete and the operator
+// confirms it. Sends no broker request and never clears HALT.
+void ReconcileClosedPosition(void)
+  {
+   if(g_action_dispatched) return;
+   g_action_dispatched=true;
+   ulong position=(ulong)StringToInteger(InpReconcilePositionId);
+   if(!InpArmManualAction || InpOperatorConfirmation!=STR1_DEMO_RECONCILE_PHRASE)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: explicit manual arm and the reconciliation phrase are required.");
+      return;
+     }
+   if(!STR1_IsSafeToken(InpReconcileIntentId,6,48) || position==0 ||
+      InpReconcilePositionId!=(string)position || StringLen(InpReconcileReason)<10)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: exact intent ID, position number and a reason of at least 10 characters are required.");
+      return;
+     }
+   STR1_RiskPolicy policy;
+   string reason="";
+   if(!BuildRiskPolicy(policy,reason) || !ExistingAccountPolicyBindingMatches(policy,reason))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: ",reason);
+      return;
+     }
+   GuardChartLoss(); // first records any late fill that is not on record yet
+   STR1_PendingOrderRecord record;
+   STR1_CloseEvidence evidence;
+   bool proven=g_adapter.ReviewOwnerClose(InpReconcileIntentId,position,g_governor,g_journal,record,evidence,reason);
+   if(proven && (record.strategy_id!="DEMO_HARNESS" || record.symbol!=InpSymbol || record.magic_number!=InpMagicNumber))
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: this intent does not belong to this chart (strategy, symbol or magic number).");
+      return;
+     }
+   Print("STR1 DEMO HARNESS RECONCILIATION EVIDENCE complete=",proven," reason=",reason,
+         " intent=",InpReconcileIntentId," position=",position," order=",evidence.order,
+         " entered=",DoubleToString(evidence.entered,8)," exited=",DoubleToString(evidence.exited,8),
+         " exits_by_hand=",evidence.by_hand," late_fill=",evidence.late," hash=",evidence.hash,
+         " deals(ticket:order:entry:type:reason:volume:price:profit:time)=",evidence.deals);
+   string outcome="",hash=(proven?evidence.hash:"");
+   if(proven && MessageBox("Is this the complete story of the position? Compare it with the History tab.\n"
+                 "Intent: "+InpReconcileIntentId+"\n"
+                 "Position: "+(string)position+"   Order: "+(string)evidence.order+"\n"
+                 "Volume in: "+DoubleToString(evidence.entered,3)+"   Volume out: "+DoubleToString(evidence.exited,3)+"\n"
+                 "Exits by hand: "+(string)evidence.by_hand+"   Late fill: "+(evidence.late?"YES":"no")+"\n"
+                 "Your reason: "+InpReconcileReason+"\n"
+                 "YES records this decision and releases the reservation of this one trade.\n"
+                 "HALT stays. No request is sent to the broker.",
+                 "TickScalper DEMO — Confirm reconciliation",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)
+     {
+      bool stored=g_governor.RecordDeclinedReview(evidence,record.symbol,record.magic_number,InpReconcileReason,reason);
+      Print("STR1 DEMO HARNESS RECONCILIATION DECLINED BY OPERATOR. Nothing released. recorded=",stored," ",reason);
+      return;
+     }
+   // Without complete evidence this call only records the refusal.
+   bool done=g_adapter.CompleteOwnerClose(InpReconcileIntentId,position,hash,InpReconcileReason,
+                                          g_governor,g_journal,outcome,reason);
+   Print("STR1 DEMO HARNESS RECONCILIATION RESULT done=",done," outcome=",outcome," reason=",reason,
+         " halt=",g_governor.HaltSources());
+  }
+void ArmChartProtection(void)
+  {
+   if(!InpArmManualAction || InpOperatorConfirmation!=STR1_DEMO_PROTECT_PHRASE)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: explicit manual arm and the protection phrase are required.");
+      return;
+     }
+   if(InpPolicyMaxEntryDeviationPoints<=0)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: enter the policy's maximum deviation in points; it is used for the closing request.");
+      return;
+     }
+   if(MessageBox("Close this account's chart positions when a chart has lost 20% of its starting equity?\n"+
+                 g_governor.ChartStatus()+"\n"
+                 "Closing price may differ by at most "+(string)InpPolicyMaxEntryDeviationPoints+" points\n"
+                 "Nothing is opened, cancelled or changed otherwise. HALT is raised at the cap.",
+                 "TickScalper DEMO — Confirm loss-cap protection",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)
+     {
+      Print("STR1 DEMO HARNESS PROTECTION DECLINED BY OPERATOR.");
+      return;
+     }
+   g_may_close_at_cap=true;
+   Print("STR1 DEMO HARNESS PROTECTION ARMED for this program start.");
+  }
+
+// Every timer tick, in every mode and whatever the reconciliation input says.
+// Without the operator's confirmation in this start it only reports and halts.
+// What the person has to do. Each state has its own text.
+void PrintManualSteps(const string detail)
+  {
+   if(StringFind(detail,"CLOSE_REFUSED_")>=0)
+      Print("STR1 MANUAL STEP: the server REFUSED the one closing request; the position is open. Close it by hand in the Trade tab.");
+   if(StringFind(detail,"CLOSE_OUTCOME_UNCERTAIN_")>=0)
+      Print("STR1 MANUAL STEP: the closing request was sent but NOT ANSWERED; the server may still carry it out. Look at the Trade and History tabs first, then close by hand what is still open.");
+   if(StringFind(detail,"CLOSE_NOT_COMPLETE_")>=0)
+      Print("STR1 MANUAL STEP: the server carried out the closing request, but volume is still open. Close the rest by hand.");
+   if(StringFind(detail,"LATE_FILL_OPEN_")>=0)
+      Print("STR1 MANUAL STEP: the order was filled further after the close. Cancel what is left of the order, then close the position by hand.");
+   if(StringFind(detail,"BY_HAND")>=0 || StringFind(detail,"OWNER_RECONCILIATION_REQUIRED")>=0)
+      Print("STR1 MANUAL STEP: afterwards run RECONCILE_CLOSED_POSITION. Closing by hand alone releases no reservation and clears no HALT.");
+  }
+void GuardChartLoss(void)
+  {
+   string pin="";
+   if(!ExactTickmillDemoPin(pin)) // another account is logged in, or no connection
+     {
+      if(!g_interrupted_alert_given && (g_may_close_at_cap || PositionsTotal()>0 || OrdersTotal()>0))
+        {
+         g_interrupted_alert_given=true;
+         Print("STR1 DEMO HARNESS PROTECTION INTERRUPTED: ",pin);
+         Alert("TickScalper: the 20% loss cap is NOT watched now: "+pin+". Only the stop loss at the broker works. Check the position yourself.");
+        }
+      return;
+     }
+   if(g_interrupted_alert_given)
+     {
+      g_interrupted_alert_given=false;
+      Print("STR1 DEMO HARNESS PROTECTION RESUMED.");
+     }
+   int sent=0;
+   string detail="";
+   ulong deviation=(ulong)MathMax(0,InpPolicyMaxEntryDeviationPoints);
+   int state=g_protection.Run(g_governor,g_may_close_at_cap,deviation,sent,detail);
+   if(!g_may_close_at_cap && !g_unarmed_alert_given && PositionsTotal()>0)
+     {
+      g_unarmed_alert_given=true;
+      Alert("TickScalper: a position is open, but this program start may NOT close it at the 20% loss cap. Start PROTECT_CHART or watch it yourself.");
+     }
+   string names[]={"UNKNOWN","NO_CHART_REGISTERED","BELOW_CAP","CAP_REACHED"};
+   string name=names[state+1];
+   datetime now=TimeLocal();
+   bool late=(StringFind(detail,"NEW_LATE_FILL")>=0);
+   if(sent==0 && !late && name==g_last_cap_state && now-g_last_cap_log<60) return;
+   if(StringFind(detail,"LATE_FILL")>=0)
+      Alert("TickScalper: volume appeared AFTER a position had its closing request. HALT is stored, nothing is closed by the program. If a position is open, close it by hand; then use RECONCILE_CLOSED_POSITION. See the Experts log.");
+   // Repeated each minute for as long as such a position is open.
+   if(StringFind(detail,"NOT_REPEATED_CLOSE_BY_HAND")>=0)
+      Alert("TickScalper: a closing request at the loss cap is NOT settled and will not be repeated. Close the position by hand. See the Experts log.");
+   Print("STR1 DEMO HARNESS CHART_LOSS_CAP state=",name," may_close=",g_may_close_at_cap,
+         " closes_sent=",sent," ",detail);
+   PrintManualSteps(detail);
+   if(state==STR1_CAP_REACHED && (sent>0 || name!=g_last_cap_state))
+      Alert("TickScalper: chart loss cap reached. Check the open positions now. See the Experts log.");
+   g_last_cap_state=name;
+   g_last_cap_log=now;
   }
 
 void RunReconciliation(void)
@@ -752,9 +969,23 @@ void RunReconciliation(void)
             " reconciled=",reconciled,
             " unresolved=",unresolved,
             " reason=",reason,
+            (StringFind(reason,"OWNER_RECONCILIATION_REQUIRED")>=0 || StringFind(reason,"POSITION_HISTORY_EXIT_DIRECTION_REASON")>=0?
+             " | the exit was made by hand or a late fill is on record: after checking the History tab run RECONCILE_CLOSED_POSITION":""),
             (ok?"":" | reconciliation sent no broker request; a partial-fill remainder needs the armed one-shot CANCEL action; HALT is never cleared automatically"));
       g_last_reconcile_log=log_now;
      }
+  }
+
+// The start is refused: nothing watches the loss cap. Without a connection the
+// terminal may not know the positions yet, for example right after its start.
+void WarnIfUnprotected(void)
+  {
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+      Alert("TickScalper did NOT start: the terminal is not connected, so open positions and orders may not be shown. Nothing watches the 20% loss cap. Connect, look at the Trade tab, then start it again.");
+   else if(PositionsTotal()==0 && OrdersTotal()>0)
+      Alert("TickScalper did NOT start and a pending order is open. If it is filled, nothing closes the position at the 20% loss cap. Watch it or cancel it by hand.");
+   else if(PositionsTotal()>0)
+      Alert("TickScalper did NOT start and a position is open. Nothing closes it at the 20% loss cap. Watch or close it by hand.");
   }
 
 int OnInit()
@@ -763,18 +994,18 @@ int OnInit()
    if(!ExactTickmillDemoPin(pin_reason))
      {
       Print("STR1 DEMO HARNESS INIT REFUSED: ",pin_reason);
-      return INIT_FAILED;
+      { WarnIfUnprotected(); return INIT_FAILED; }
      }
    if(!AcquireSingleInstanceLock(pin_reason))
      {
       Print("STR1 DEMO HARNESS INIT REFUSED: ",pin_reason);
-      return INIT_FAILED;
+      { WarnIfUnprotected(); return INIT_FAILED; }
      }
    if(!g_governor.Init(pin_reason))
      {
       Print("STR1 DEMO HARNESS GOVERNOR INIT FAILED: ",pin_reason);
       ReleaseSingleInstanceLock();
-      return INIT_FAILED;
+      { WarnIfUnprotected(); return INIT_FAILED; }
      }
    if(!g_journal.Init(pin_reason))
      {
@@ -787,9 +1018,20 @@ int OnInit()
          Print("STR1 DEMO HARNESS HALT LATCHED: pending journal unusable at start. ",halt_reason);
         }
       ReleaseSingleInstanceLock();
-      return INIT_FAILED;
+      { WarnIfUnprotected(); return INIT_FAILED; }
      }
    g_ready=true;
+   // Never carried over from an earlier start. MT5 also starts the program anew
+   // when the chart period or an input is changed.
+   g_may_close_at_cap=false;
+   g_unarmed_alert_given=false;
+   g_interrupted_alert_given=false;
+   g_last_cap_state="";
+   g_last_reconcile_log=0;
+   // MT5 keeps this value when the chart period changes: the action of a later
+   // start would be skipped without a word. A second order stays impossible: the
+   // account's run belongs to the start that opened it.
+   g_action_dispatched=false;
    PrintAccountFingerprint();
 
    STR1_PendingOrderRecord records[];
@@ -816,14 +1058,14 @@ int OnInit()
       Print("STR1 DEMO HARNESS INIT REFUSED: reconciliation interval must be 2–5 seconds.");
       g_ready=false;
       ReleaseSingleInstanceLock();
-      return INIT_PARAMETERS_INCORRECT;
+      { WarnIfUnprotected(); return INIT_PARAMETERS_INCORRECT; }
      }
    if(!EventSetTimer(InpReconciliationIntervalSeconds))
      {
       Print("STR1 DEMO HARNESS TIMER INIT FAILED error=",GetLastError());
       g_ready=false;
       ReleaseSingleInstanceLock();
-      return INIT_FAILED;
+      { WarnIfUnprotected(); return INIT_FAILED; }
      }
 
    if(InpAction==STR1_DEMO_SUBMIT_ONE_PENDING)
@@ -832,6 +1074,10 @@ int OnInit()
       CancelOnePendingOrder();
    else if(InpAction==STR1_DEMO_PREFLIGHT_ONLY)
       PreflightOnly();
+   else if(InpAction==STR1_DEMO_PROTECT_CHART)
+      ArmChartProtection();
+   else if(InpAction==STR1_DEMO_RECONCILE_CLOSED_POSITION)
+      ReconcileClosedPosition();
    Print("STR1 DEMO HARNESS READY: DEMO-only broker adapter enabled. Current action=",InpAction,
          "; default remains OBSERVE_ONLY. Any submission/cancel still requires the matching manual arm, exact phrase, account/policy checks and native MT5 confirmation.");
    return INIT_SUCCEEDED;
@@ -840,6 +1086,7 @@ int OnInit()
 void OnTimer()
   {
    if(!g_ready) return;
+   GuardChartLoss();
    RunReconciliation();
   }
 

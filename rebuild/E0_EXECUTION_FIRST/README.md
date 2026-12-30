@@ -1,6 +1,6 @@
 # TickScalper rebuild — E0 execution-first
 
-**Status:** engineering foundation only. Not a trading release.  
+**Status: retired since version 1.001. This build cannot send an order.** E0 does not know the risk ledger, the HALT or the run register, so it could bypass them. It still compiles and still reports what an earlier E0 order did. The text below describes the original probe. Compiled E0 1.000 files can still trade: remove them from the terminal (`../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md`, section 1).  
 **Branch:** `rebuild/tickscalper-execution-first-2026-12-15`  
 **Baseline:** clean branch from `main`; previous PR #24 and v1.1.5 remain historical references.
 

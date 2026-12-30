@@ -39,7 +39,9 @@ enum ENUM_STR1_RISK_REASON
    STR1_RISK_TRADE_RISK_LIMIT,
    STR1_RISK_MARGIN_LIMIT,
    STR1_RISK_MARKET_DATA_INVALID,
-   STR1_RISK_BROKER_CALCULATION_FAILED
+   STR1_RISK_BROKER_CALCULATION_FAILED,
+   STR1_RISK_RUN_USED,
+   STR1_RISK_CHART_LIMIT
   };
 
 enum ENUM_STR1_RESERVATION_STATE
@@ -249,6 +251,8 @@ string STR1_RiskReasonText(const ENUM_STR1_RISK_REASON reason)
       case STR1_RISK_MARGIN_LIMIT: return "MARGIN_LIMIT";
       case STR1_RISK_MARKET_DATA_INVALID: return "MARKET_DATA_INVALID";
       case STR1_RISK_BROKER_CALCULATION_FAILED: return "BROKER_CALCULATION_FAILED";
+      case STR1_RISK_RUN_USED: return "ACCOUNT_RUN_ALREADY_USED";
+      case STR1_RISK_CHART_LIMIT: return "CHART_RISK_LIMIT_OR_SETTINGS";
      }
    return "UNKNOWN_RISK_REASON";
   }
@@ -280,6 +284,9 @@ struct STR1_FaultPlan
    int halt_halt_marker_fail;   // .halt marker write
    int halt_ledger_fail;        // HALT/CLEAR ledger event write
    int marker_claim_fail;       // marker claim during an operator clear
+   int witness_write_fail;      // second, local note of a record file
+   int register_append_fail;    // run or chart register write
+   int register_short_write;
    int clock_offset_seconds;    // added to the server time
    int stop_stage;              // return at this crash point (simulated stop)
    int hang_stage;              // wait at this crash point for a real SIGKILL
@@ -308,6 +315,9 @@ void STR1_FaultReset()
    g_str1_faults.halt_halt_marker_fail=0;
    g_str1_faults.halt_ledger_fail=0;
    g_str1_faults.marker_claim_fail=0;
+   g_str1_faults.witness_write_fail=0;
+   g_str1_faults.register_append_fail=0;
+   g_str1_faults.register_short_write=0;
    g_str1_faults.clock_offset_seconds=0;
    g_str1_faults.stop_stage=0;
    g_str1_faults.hang_stage=0;

@@ -1,5 +1,7 @@
 # E0 — Owner's first Tickmill DEMO test
 
+**Obsolete. Do not run this test.** E0 is retired and cannot send orders since version 1.001. The current tests are in `../E1_STOP_LIMIT_LIFECYCLE/OWNER_MT5_REQUIRED_TESTS.md`. Kept as history.
+
 **Purpose:** verify one broker order from submission through a broker-confirmed fill, server-side protection and broker-history-confirmed closure. This is not a strategy or profitability test.
 
 ## Before attaching the EA
