@@ -4,6 +4,8 @@ None of these has been run. Only the owner logs in. Credentials never go into th
 
 **Before the setup step:** decide on `SESSION_LIFECYCLE_DESIGN.md`. Deciding first avoids a migration. If the log ever shows `COULD NOT BE WRITTEN TO EITHER MARKER FILE`, or the terminal stopped unexpectedly, do not submit until the account has been reviewed.
 
+**Also read** `OPERATING_SAFETY.md` sections 1 and 9: remove every other order sender first.
+
 Test ids here are `OWNER-T1` to `OWNER-T14`. The fault-injection script has its own cases, written `FI-T01` to `FI-T13`.
 
 After every step, save timestamped screenshots or exports of the **Experts**, **Journal**, **Trade** and **History** tabs, and a copy of `Common\Files\TickScalper\`. Do not edit or delete the original files.
@@ -42,8 +44,8 @@ A cancel (`T6`) has no approval input, because it only reduces exposure. It need
 | ID | Test | How | Pass evidence |
 |---|---|---|---|
 | T4 | Placement and working | Armed SUBMIT, trigger far from price | Journal `ACKNOWLEDGED → WORKING`. Trade tab shows a Stop-Limit with SL and a 300 s expiry. Same ticket |
-| T5 | Expiry | Submit as in T4 and leave it to expire | History state Expired. Journal `CANCELLED_NO_FILL`. Ledger `RELEASE_PENDING`. No HALT |
-| T6 | Operator cancel | New intent, then armed `CANCEL_ONE_PENDING` | One remove request. `CANCEL_REQUESTED → CANCEL_ACKNOWLEDGED → CANCELLED_NO_FILL`. A second cancel is refused |
+| T5 | Expiry | Submit as in T4 and leave it to expire. Record the time it left the Trade tab, and initial and remaining volume in History | History state Expired. Remaining volume = initial volume. If the broker shows 0 instead, HALT is expected: stop and report. Journal `CANCELLED_NO_FILL`. Ledger `RELEASE_PENDING`. No HALT |
+| T6 | Operator cancel | New intent, then armed `CANCEL_ONE_PENDING` | Remaining volume in History as in T5. One remove request. `CANCEL_REQUESTED → CANCEL_ACKNOWLEDGED → CANCELLED_NO_FILL`. A second cancel is refused |
 | T7 | Activation and full fill | Trigger near price, owner-supervised | Same ticket becomes Limit. `DEAL_ORDER` = ticket. Journal `PROTECTED`. Position has the server SL |
 | T8 | Server SL/TP close (D2) | Let the position hit SL or TP. No harness close | Journal `CLOSED_CONFIRMED`. Ledger `RELEASE`. No permanent HALT |
 | T9 | Restart recovery | Remove and re-attach, or restart the terminal, while WORKING, ACTIVATED and PROTECTED | Same journal state after restart. No new order or remove request in History |
@@ -52,6 +54,8 @@ A cancel (`T6`) has no approval input, because it only reduces exposure. It need
 | T13 | Release protocol on a broker | After T5 and T8, remove and re-attach the harness | One `RELEASE_PENDING` or `RELEASE` line each, with an integer timestamp. The journal is final. A re-attach writes nothing new for those intents |
 | T14 | Ownership by ticket and comment (`RESERVATION_RELEASE_PROTOCOL.md` section 4) | In T4 and T7, record `ORDER_COMMENT` before and after activation, and `ORDER_TICKET`, `DEAL_ORDER`, `DEAL_POSITION_ID`, `POSITION_IDENTIFIER` | Same ticket before and after activation. `DEAL_ORDER` = ticket. Comment `S1_` + 24 characters kept, or note exactly how Tickmill alters it |
 
+**Record as well, whenever they appear in History:** the type (Balance, Credit, Charge, Commission, …) and amount of every rebate, fee, swap or correction. The daily-loss rules depend on it.
+
 ## Covered offline instead
 
-A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The two native fault scripts cover the persistence part (72 and 234 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat either script on a terminal with no trading need: they write only under `Common\Files\TickScalper\FaultTest\` and make no trade calls.
+A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The two native fault scripts cover the persistence part (72 and 238 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat either script on a terminal with no trading need: they write only under `Common\Files\TickScalper\FaultTest\` and make no trade calls.

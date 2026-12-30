@@ -13,6 +13,7 @@
 #property description "Offline lifecycle tests on a simulated broker. No real trade calls."
 
 #define STR1_FAULT_INJECTION
+#define STR1_MARKET_ENTRY_ENABLED // the market adapter is disabled everywhere else
 #include <STR1/Execution/STR1_FakeBroker.mqh>
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
@@ -522,6 +523,317 @@ void L16_HaltNotStored(void)
          Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) && SecondOrderBlocked(),States());
   }
 
+//--- daily result: trading against cash movements ------------------------------------------
+// One finished trade today with the given exit profit, then a new, different intent.
+bool TradedToday(const double profit)
+  {
+   if(!Working()) { Check("prepare",false,Outcome()); return false; }
+   ulong t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.01,1.10040);
+   bool ok=Reconcile();
+   SimClosePosition(t,DEAL_REASON_SL,0);
+   ok=(ok && Reconcile() && Reservation()==STR1_RESERVATION_RELEASED && !g_gov.IsHaltActive());
+   sim_deals[ArraySize(sim_deals)-1].profit=profit;
+   NextIntent();
+   if(!ok) Check("prepare",false,States());
+   return ok;
+  }
+void NextIntent(void)
+  {
+   datetime now=TimeTradeServer();
+   g_intent.intent_id+="N";
+   g_intent.source_quote_time_msc=(long)now*1000;
+   g_intent.pending_expiration=now+300;
+   g_intent.created_at=now;
+   g_intent.expires_at=now+60;
+  }
+void Cash(const int type,const double amount)
+  { SimAddDeal(0,0,"",0,(ENUM_DEAL_TYPE)type,DEAL_ENTRY_IN,DEAL_REASON_CLIENT,0.0,0.0,amount); }
+void Day(const string what,const bool allowed,const double net) // the test policy's daily limit is 33
+  {
+   bool ok=Reserve();
+   Check(what+(allowed?": allowed":": refused, HALT stored"),ok==allowed && MathAbs(g_decision.daily_net_pnl-net)<0.005 &&
+         g_gov.IsHaltDurable()==!allowed && Reservation()==(allowed?STR1_RESERVATION_RESERVED:-1),
+         "daily="+DoubleToString(g_decision.daily_net_pnl,2)+" "+g_reason);
+  }
+void L17_DailyResult(void)
+  {
+   g_case="L17_daily_loss_and_cash_movements";
+   int last=0;
+   if(TradedToday(-40.0)) Day("loss above the limit",false,-40.0);
+   if(TradedToday(-40.0)) { Cash(DEAL_TYPE_BALANCE,1000.0); Day("deposit after that loss",false,-40.0); }
+   if(TradedToday(20.0))  { Cash(DEAL_TYPE_BALANCE,-500.0); Day("withdrawal after a profitable day",true,20.0); }
+   if(TradedToday(-20.0))
+     {
+      Cash(DEAL_TYPE_BALANCE,500.0); Cash(DEAL_TYPE_BALANCE,-300.0); Cash(DEAL_TYPE_CREDIT,100.0); Cash(DEAL_TYPE_CREDIT,-100.0); Cash(DEAL_TYPE_BONUS,50.0);
+      Day("several cash movements in both directions",true,-20.0);
+     }
+   int raises[]={DEAL_TYPE_BALANCE,DEAL_TYPE_CREDIT,DEAL_TYPE_BONUS,DEAL_TYPE_CORRECTION,DEAL_TYPE_CHARGE,DEAL_TYPE_COMMISSION,
+                 DEAL_TYPE_COMMISSION_DAILY,DEAL_TYPE_COMMISSION_MONTHLY,DEAL_TYPE_COMMISSION_AGENT_DAILY,DEAL_TYPE_COMMISSION_AGENT_MONTHLY,
+                 DEAL_TYPE_INTEREST,DEAL_DIVIDEND,DEAL_DIVIDEND_FRANKED,DEAL_TAX};
+   for(int i=0;i<ArraySize(raises);i++)
+      if(TradedToday(-40.0)) { Cash(raises[i],15.0); Day("rebate of 15 booked as "+EnumToString((ENUM_DEAL_TYPE)raises[i])+" does not reduce the loss",false,-40.0); }
+   int costs[]={DEAL_TYPE_CHARGE,DEAL_TYPE_COMMISSION_DAILY,DEAL_TYPE_INTEREST,DEAL_TYPE_CORRECTION,DEAL_TAX,DEAL_DIVIDEND};
+   for(int i=0;i<ArraySize(costs);i++)
+      if(TradedToday(-20.0)) { Cash(costs[i],-14.0); Day("cost of 14 booked as "+EnumToString((ENUM_DEAL_TYPE)costs[i])+" counts",false,-34.0); }
+   if(TradedToday(-30.0))
+     {
+      last=ArraySize(sim_deals)-1;
+      sim_deals[last].commission=-2.0; sim_deals[last].swap=-1.5; sim_deals[last].fee=-0.5;
+      Day("commission, swap and fee of the trade count",false,-34.0);
+     }
+   if(TradedToday(-30.0))
+     {
+      last=ArraySize(sim_deals)-1;
+      sim_deals[last].commission=-1.0; sim_deals[last].swap=-1.0;
+      Day("the same below the limit",true,-32.0);
+     }
+   if(TradedToday(-33.0))  Day("exactly at the limit",false,-33.0);
+   if(TradedToday(-32.99)) Day("just below the limit",true,-32.99);
+   if(TradedToday(-5.0)) { Cash(DEAL_TYPE_BALANCE,1000.0); sim_floating=-30.0; Day("open loss counts, deposit does not",false,-35.0); }
+  }
+void L18_DailyUnknown(void)
+  {
+   g_case="L18_daily_result_unknown_day_boundary_restart";
+   int unknown[]={99,DEAL_TYPE_BUY_CANCELED,DEAL_TYPE_SELL_CANCELED};
+   for(int i=0;i<ArraySize(unknown);i++)
+      if(TradedToday(0.0))
+        {
+         Cash(unknown[i],0.0);
+         Check("deal type "+(string)unknown[i]+": refused, HALT stored",!Reserve() && Has(g_reason,"DAILY_DEAL_TYPE_UNCLASSIFIED") && g_gov.IsHaltDurable() && Reservation()==-1,g_reason);
+         Check("deal type "+(string)unknown[i]+": still refused after restart",Start() && g_gov.IsHaltActive() && !Reserve() && Reservation()==-1,g_reason);
+        }
+   MqlDateTime d; TimeToStruct(TimeTradeServer(),d); d.hour=0; d.min=0; d.sec=0;
+   datetime midnight=StructToTime(d);
+   if(TradedToday(-40.0))
+     {
+      for(int i=0;i<ArraySize(sim_deals);i++) sim_deals[i].time=midnight-1;
+      Cash(DEAL_TYPE_BALANCE,-500.0); sim_deals[ArraySize(sim_deals)-1].time=midnight-1;
+      Day("loss and withdrawal one second before server midnight belong to yesterday",true,0.0);
+     }
+   if(TradedToday(-40.0)) { sim_deals[ArraySize(sim_deals)-1].time=midnight; Cash(DEAL_TYPE_BALANCE,1000.0); Day("loss at server midnight belongs to today",false,-40.0); }
+   if(TradedToday(-40.0)) { Cash(DEAL_TYPE_BALANCE,1000.0); Start(); Day("same answer after a restart",false,-40.0); }
+   if(TradedToday(-40.0))
+     {
+      sim_history_fails=true;
+      Check("history unavailable: refused, nothing reserved",!Reserve() && Reservation()==-1,g_reason);
+      sim_history_fails=false;
+      Cash(DEAL_TYPE_BALANCE,1000.0); sim_deal_read_fails=true;
+      Check("an entry cannot be read: refused, nothing reserved",!Reserve() && Has(g_reason,"DEAL_READ_FAILED") && Reservation()==-1,g_reason);
+      sim_deal_read_fails=false;
+      Day("history back",false,-40.0);
+     }
+   if(TradedToday(-40.0))
+     {
+      int last=ArraySize(sim_deals)-1;
+      SimDeal late=sim_deals[last]; ArrayResize(sim_deals,last);
+      Check("LIMIT: a loss the terminal does not show yet cannot be counted",Reserve() && MathAbs(g_decision.daily_net_pnl)<0.005,g_reason);
+      ArrayResize(sim_deals,last+1); sim_deals[last]=late;
+      g_gov.ReleasePreSend(g_intent.intent_id,g_reason);
+      NextIntent();
+      Day2("it counts as soon as it is shown");
+     }
+   // The check after a fill uses the same calculation.
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   ulong t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.01,1.10040);
+   sim_floating=-40.0; Cash(DEAL_TYPE_BALANCE,1000.0);
+   Check("after a fill: open loss above the limit raises HALT in spite of a deposit",!Reconcile() && g_gov.IsHaltDurable() && Reservation()==STR1_RESERVATION_UNKNOWN,States());
+  }
+void Day2(const string what)
+  { Check(what,!Reserve() && MathAbs(g_decision.daily_net_pnl+40.0)<0.005 && g_gov.IsHaltDurable() && Reservation()==-1,g_reason); }
+
+//--- an ended order whose executed volume is not explained --------------------------------
+// 0.004 of 0.010 was executed, but neither the deal nor the position is shown.
+bool HiddenFill(const ENUM_ORDER_STATE end,ulong &t,SimDeal &hidden)
+  {
+   if(!Working()) { Check("prepare",false,Outcome()); return false; }
+   t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.004,1.10040);
+   hidden=sim_deals[0];
+   ArrayResize(sim_deals,0); sim_position_hidden=true;
+   if(end!=ORDER_STATE_PLACED) SimEndOrder(t,end);
+   return true;
+  }
+bool Kept(void) { return(Is(STR1_RESERVATION_UNKNOWN,STR1_PENDING_UNKNOWN_HALTED) && g_gov.IsHaltActive()); }
+// A second, different order after an uncertain end: nothing may be sent.
+bool SecondIntentBlocked(void)
+  {
+   STR1_TradeIntent first=g_intent;
+   STR1_RiskDecision approved=g_decision;
+   NextIntent();
+   bool sent=(Reserve() && Submit());
+   g_intent=first; g_decision=approved;
+   return(!sent && sim_entry_requests==1);
+  }
+void L19_UnfilledVolume(void)
+  {
+   g_case="L19_ended_order_with_unexplained_volume";
+   ulong t=0; SimDeal deal;
+   ENUM_ORDER_STATE ends[]={ORDER_STATE_CANCELED,ORDER_STATE_EXPIRED,ORDER_STATE_REJECTED};
+   for(int i=0;i<ArraySize(ends);i++)
+      if(HiddenFill(ends[i],t,deal))
+         Check(EnumToString(ends[i])+", 0.006 of 0.010 left, no deal shown: reservation kept, HALT stored",
+               !Reconcile() && Kept() && g_gov.IsHaltDurable(),States());
+   if(!HiddenFill(ORDER_STATE_CANCELED,t,deal)) return;
+   Reconcile();
+   Check("a second order is refused",SecondIntentBlocked(),g_reason);
+   bool same=true;
+   for(int i=0;i<4;i++) same=(Start() && !Reconcile() && same && Kept());
+   Check("four restarts and reconciliations change nothing",same,States());
+   Check("the ledger refuses the release by itself",!g_gov.ReleasePendingNoFill(g_intent,g_decision,t,g_reason) && Has(g_reason,"EXECUTED_VOLUME_NOT_EXCLUDED") && Reservation()==STR1_RESERVATION_UNKNOWN,g_reason);
+   ArrayResize(sim_deals,1); sim_deals[0]=deal;
+   Check("deal shown later, position not yet: reservation kept",!Reconcile() && Reservation()==STR1_RESERVATION_UNKNOWN && g_gov.IsHaltActive(),States());
+   sim_position_hidden=false;
+   Check("position shown later: protected with its reservation, HALT stays",Reconcile() && Is(STR1_RESERVATION_VISIBLE,STR1_PENDING_PROTECTED) && g_gov.IsHaltActive(),States());
+   // Restart while a cancellation is under way.
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   t=g_report.order_ticket;
+   Cancel();
+   sim_orders[SimOrderIndex(t)].current=0.006;
+   Check("filled in part while being cancelled, restart: reservation kept, HALT",Start() && !Reconcile() && Kept() && SecondIntentBlocked(),States());
+   // The broker shows an amount that cannot be right.
+   double odd[]={0.0,0.02,-0.01};
+   for(int i=0;i<ArraySize(odd);i++)
+     {
+      if(!Working()) { Check("prepare",false,Outcome()); return; }
+      t=g_report.order_ticket;
+      SimEndOrder(t,ORDER_STATE_CANCELED); sim_orders[SimOrderIndex(t)].current=odd[i];
+      Check("cancelled with "+DoubleToString(odd[i],3)+" left and no deal: reservation kept, HALT",!Reconcile() && Kept(),States());
+     }
+   // One of two deals is shown, and that part is already closed.
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.004,1.10040); SimClosePosition(t,DEAL_REASON_SL,0);
+   sim_orders[SimOrderIndex(t)].current=0.003; SimEndOrder(t,ORDER_STATE_CANCELED);
+   Check("0.003 left but only 0.004 shown as executed: nothing released, HALT",!Reconcile() && Kept(),States());
+   // Still active, part of it executed, deal not shown.
+   if(HiddenFill(ORDER_STATE_PLACED,t,deal))
+     {
+      sim_volume_step=0.01; // must not hide a difference smaller than one step
+      Check("still active with 0.006 left, no deal shown: reservation kept, HALT",!Reconcile() && Reservation()==STR1_RESERVATION_UNKNOWN && g_gov.IsHaltActive(),States());
+     }
+   // Completely filled, deal and position delayed.
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.01,1.10040);
+   deal=sim_deals[0]; ArrayResize(sim_deals,0); sim_position_hidden=true;
+   Check("filled, deal not shown: reservation kept, HALT",!Reconcile() && Reservation()==STR1_RESERVATION_UNKNOWN && g_gov.IsHaltActive(),States());
+   ArrayResize(sim_deals,1); sim_deals[0]=deal; sim_position_hidden=false;
+   Check("both shown later: protected, HALT stays",Reconcile() && Is(STR1_RESERVATION_VISIBLE,STR1_PENDING_PROTECTED) && g_gov.IsHaltActive(),States());
+   // The HALT cannot be stored.
+   if(!HiddenFill(ORDER_STATE_CANCELED,t,deal)) return;
+   FailHaltWrites();
+   Reconcile();
+   bool here=Kept();
+   Check("HALT cannot be stored: after a restart the kept reservation still blocks a second order",here && Start() && !g_gov.IsHaltActive() && SecondIntentBlocked() && Reservation()==STR1_RESERVATION_UNKNOWN,States());
+   STR1_FaultReset();
+   // Control: a complete cancellation is still released, once.
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   SimEndOrder(g_report.order_ticket,ORDER_STATE_CANCELED);
+   Check("nothing executed: released, no HALT",Reconcile() && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CANCELLED_NO_FILL) && !g_gov.IsHaltActive(),States());
+   string ledger=FileText(LedgerFile()),journal=JournalText();
+   Check("repeated after a restart: no second release",Start() && Reconcile() && Reconcile() && FileText(LedgerFile())==ledger && JournalText()==journal,States());
+  }
+string FileText(const string path)
+  {
+   string text="";
+   int h=FileOpen(path,FILE_READ|FILE_TXT|FILE_ANSI|FILE_COMMON);
+   if(h==INVALID_HANDLE) return "MISSING";
+   while(!FileIsEnding(h)) text+=FileReadString(h)+"\n";
+   FileClose(h);
+   return text;
+  }
+
+//--- how long a pending order may live -------------------------------------------------------
+void L20_Expiry(void)
+  {
+   g_case="L20_pending_order_lifetime";
+   int seconds[]={310,3600,30*86400};
+   for(int i=0;i<ArraySize(seconds);i++)
+      if(NewAccount())
+        {
+         g_intent.pending_expiration=g_intent.created_at+seconds[i];
+         bool ok=(Reserve() && Submit());
+         Check("lifetime of "+(string)seconds[i]+" s: refused before a reservation",!ok && Has(g_reason,"PENDING_LIFETIME") && Reservation()==-1 && sim_entry_requests==0,g_reason);
+        }
+   datetime wrong[2]; wrong[0]=0; wrong[1]=TimeTradeServer()-1;
+   for(int i=0;i<2;i++)
+      if(NewAccount())
+        {
+         g_intent.pending_expiration=wrong[i];
+         Check((i==0?"missing":"past")+" expiry: refused before a reservation",!Reserve() && Reservation()==-1 && !Submit() && sim_entry_requests==0,g_reason);
+        }
+   if(NewAccount())
+     {
+      Reserve(); g_intent.pending_expiration+=86400;
+      Check("lifetime changed after approval: nothing sent",!Submit() && sim_entry_requests==0,g_reason);
+     }
+   if(NewAccount() && Reserve() && Submit())
+     {
+      ulong t=g_report.order_ticket;
+      sim_orders[SimOrderIndex(t)].expiration=0;
+      Check("broker shows no expiry: HALT, reservation kept",!Reconcile() && g_gov.IsHaltActive() && Reservation()==STR1_RESERVATION_UNKNOWN,States());
+     }
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   g_str1_faults.clock_offset_seconds=330;
+   Check("30 s past its expiry: broker given time, no HALT",Reconcile() && !g_gov.IsHaltActive(),States());
+   g_str1_faults.clock_offset_seconds=400;
+   Check("100 s past its expiry and still active: HALT stored, reservation kept",!Reconcile() && g_gov.IsHaltDurable() && Reservation()==STR1_RESERVATION_SUBMITTED,States());
+   Check("same after a restart, nothing sent by reconciliation",Start() && !Reconcile() && g_gov.IsHaltActive() && sim_cancel_requests==0 && sim_entry_requests==1,States());
+   Check("the operator can still cancel it",Cancel() && sim_cancel_requests==1,Outcome());
+   Check("then it is released, HALT stays",Reconcile() && Reservation()==STR1_RESERVATION_RELEASED && g_gov.IsHaltActive(),States());
+  }
+
+//--- lost records and a lost HALT: what is caught and what is not -----------------------------
+void EmptyFile(const string path)
+  { int h=FileOpen(path,FILE_WRITE|FILE_TXT|FILE_ANSI|FILE_COMMON); if(h!=INVALID_HANDLE) FileClose(h); }
+bool Ready(void) { string r=""; return g_pending.PersistenceReadyForSubmission("",g_gov,g_jour,r); }
+void L21_LostRecords(void)
+  {
+   g_case="L21_both_records_lost";
+   if(TradedToday(-1.0))
+     {
+      FileMove(LedgerFile(),FILE_COMMON,LedgerFile()+".moved",FILE_COMMON);
+      FileMove(JournalFile(),FILE_COMMON,JournalFile()+".moved",FILE_COMMON);
+      Check("both deleted: start refused, nothing recreated",!Start() && !FileIsExist(LedgerFile(),FILE_COMMON) && !FileIsExist(JournalFile(),FILE_COMMON) && !Reserve(),g_reason);
+     }
+   if(TradedToday(-1.0))
+     {
+      EmptyFile(LedgerFile()); EmptyFile(JournalFile());
+      Check("both emptied, broker shows trades: start refused",!Start() && !Reserve(),g_reason);
+      sim_history_fails=true;
+      Check("both emptied, history unavailable: start refused",!Start() && !Reserve(),g_reason);
+      sim_history_fails=false;
+      ArrayResize(sim_orders,0); ArrayResize(sim_deals,0);
+      Check("KNOWN GAP: both emptied and the terminal shows no history: treated as a new account",Start() && Ready(),g_reason);
+     }
+   // Both files put back to an earlier, consistent state.
+   if(!TradedToday(-1.0)) return;
+   FileCopy(LedgerFile(),FILE_COMMON,LedgerFile()+".old",FILE_COMMON|FILE_REWRITE);
+   FileCopy(JournalFile(),FILE_COMMON,JournalFile()+".old",FILE_COMMON|FILE_REWRITE);
+   bool sent=(Reserve() && Submit());
+   ulong t=g_report.order_ticket;
+   FileCopy(LedgerFile()+".old",FILE_COMMON,LedgerFile(),FILE_COMMON|FILE_REWRITE);
+   FileCopy(JournalFile()+".old",FILE_COMMON,JournalFile(),FILE_COMMON|FILE_REWRITE);
+   NextIntent();
+   Check("older copies restored, unknown order active: refused",sent && Start() && !Reserve() && sim_entry_requests==2,g_reason);
+   SimEndOrder(t,ORDER_STATE_CANCELED);
+   Check("KNOWN GAP: older copies restored, the unknown order has ended: accepted",Start() && Ready(),g_reason);
+  }
+void L22_LostHalt(void)
+  {
+   g_case="L22_daily_loss_halt_not_stored";
+   if(!TradedToday(-40.0)) return;
+   Cash(DEAL_TYPE_BALANCE,1000.0);
+   FailHaltWrites();
+   Check("refused, HALT active only in this program",!Reserve() && g_gov.IsHaltActive() && !g_gov.IsHaltDurable(),g_reason);
+   Check("restart the same day: the HALT is gone, the loss is counted again and refused",Start() && !g_gov.IsHaltActive() && !Reserve() && Reservation()==-1,g_reason);
+   STR1_FaultReset();
+   for(int i=0;i<ArraySize(sim_deals);i++) sim_deals[i].time-=86400;
+   Check("KNOWN GAP: restart the next day: nothing remembers the HALT",Start() && !g_gov.IsHaltActive() && Reserve(),g_reason);
+  }
+
 //--- two real terminals: one submits and waits at a stage, the other raises HALT ---------
 void WaitAt(const int stage)
   {
@@ -580,6 +892,12 @@ void OnStart()
       L14_SecondOrder();
       L15_DamagedFiles();
       L16_HaltNotStored();
+      L17_DailyResult();
+      L18_DailyUnknown();
+      L19_UnfilledVolume();
+      L20_Expiry();
+      L21_LostRecords();
+      L22_LostHalt();
       g_case="L12_simulation_complete";
       Check("no property was read that the simulated broker does not model",sim_unknown_property==0,(string)sim_unknown_property);
      }

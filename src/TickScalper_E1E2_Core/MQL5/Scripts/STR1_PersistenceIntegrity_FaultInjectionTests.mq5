@@ -16,6 +16,7 @@
 #include <STR1/Execution/STR1_AccountRiskGovernor.mqh>
 #include <STR1/Execution/STR1_PendingOrderJournal.mqh>
 #include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
+#include <STR1/Execution/STR1_ExecutionAdapter.mqh>
 #include <STR1/Execution/STR1_FaultTestAccount.mqh>
 
 #define CLEAR_PHRASE "CLEAR_STR1_ACCOUNT_KILL_SWITCH"
@@ -769,6 +770,31 @@ void D19_NoImplicitBinding()
    Check("different limits refused, binding unchanged",!ok && Has(r,"POLICY_MISMATCH") && Print1(g_p.policy)==bound,r);
   }
 
+//--- rules every program gets unless it opts out --------------------------------------
+void E1_FixedLimits()
+  {
+   g_case="E1_lifetime_limit_and_market_entry_off";
+   datetime now=TimeTradeServer();
+   Check("lifetime of 1 to 300 s allowed",STR1_PendingLifetimeAllowed(now+1,now) && STR1_PendingLifetimeAllowed(now+300,now));
+   Check("301 s, now, past, missing and unknown time refused",!STR1_PendingLifetimeAllowed(now+301,now) && !STR1_PendingLifetimeAllowed(now,now) &&
+         !STR1_PendingLifetimeAllowed(now-1,now) && !STR1_PendingLifetimeAllowed(0,now) && !STR1_PendingLifetimeAllowed(300,0));
+   if(!Establish(g_case)) return;
+   string id="PI_E1_"+g_run,r="";
+   STR1_TradeIntent intent; STR1_RiskPolicy policy; STR1_RiskDecision decision;
+   Fixture(id,intent,policy,decision);
+   intent.entry_kind=STR1_ENTRY_MARKET;
+   intent.pending_trigger_price=0.0; intent.pending_limit_price=0.0; intent.pending_expiration=0;
+   CSTR1AccountRiskGovernor g; Gov(g,r);
+   string before=DurableState();
+   bool ok=g.EvaluateAndReserve(intent,policy,decision,r);
+   Check("market entry: no reservation",!ok && r=="MARKET_ENTRY_DISABLED_IN_THIS_BUILD" && DurableState()==before,r);
+   Fixture(id,intent,policy,decision);
+   intent.entry_kind=STR1_ENTRY_MARKET;
+   CSTR1ExecutionAdapter market; STR1_ExecutionReport report;
+   ok=market.SubmitMarketOnce(intent,policy,decision,g,report,r);
+   Check("market entry: adapter refuses before anything else",!ok && r=="MARKET_ENTRY_DISABLED_IN_THIS_BUILD" && report.state==STR1_EXEC_REJECTED && DurableState()==before,r);
+  }
+
 //--- setup and audit record ----------------------------------------------------------
 bool Setup(STR1_RiskPolicy &policy,string &r,const bool declared=true,const string phrase=STR1_SETUP_PHRASE)
   {
@@ -1039,6 +1065,7 @@ void OnStart()
       D17_SecondInstance();
       D18_Orphan();
       D19_NoImplicitBinding();
+      E1_FixedLimits();
       S1_SetupRefusals();
       S2_SetupCommit();
       S3_SetupInterrupted();

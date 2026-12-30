@@ -91,6 +91,8 @@ Do not reuse the old December 16 quote/price examples. Enter values derived from
 
 ## 4. First controlled DEMO submission
 
+First meet every prerequisite in `../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md` section 9.
+
 Only after the exact account and policy inputs are available:
 
 1. Use one isolated Tickmill DEMO terminal. Confirm it displays Tickmill Ltd / Tickmill-Demo / USD / DEMO / Retail Hedging. Keep the original production terminal and the v1.1.5 XAUUSD HALT untouched.
@@ -154,6 +156,9 @@ The first controlled test should be one small DEMO pending order only. Run BUY/S
 - Native compilation and source-policy tests do not establish broker-side execution acceptance.
 
 ## 8. Verified build evidence
+
+### Harness 1.004 (corrections before a DEMO test)
+- What changed and what is still missing: `../E1_STOP_LIMIT_LIFECYCLE/RELEASE_NOTES.md` and `OPERATING_SAFETY.md` there.
 
 ### Harness 1.003 (persistence integrity)
 - See the pull request description for the commit, test counts and CI run. Behaviour: `../E1_STOP_LIMIT_LIFECYCLE/PERSISTENCE_INTEGRITY.md`.
