@@ -31,13 +31,15 @@ INTEGRITY = "STR1_PersistenceIntegrity_FaultInjectionTests"
 LIFECYCLE = "STR1_Lifecycle_FaultInjectionTests"  # simulated broker
 HARNESS = "STR1_HarnessActions_FaultInjectionTests"  # the DEMO harness itself, simulated broker
 HARNESS_SOURCE = "TickScalper_E1_StopLimit_DemoHarness.mq5"  # included by that script
+SIGNAL = "STR1_StrategySignal_FaultInjectionTests"  # signal gate, simulated broker
 SCRIPT = RELEASE  # replaced by --suite
 INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
             "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh",
             "STR1_SetupAudit.mqh", "STR1_PolicySetup.mqh", "STR1_FaultTestAccount.mqh",
             "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh",
             "STR1_EvidenceLog.mqh", "STR1_RunRegister.mqh", "STR1_ChartRegister.mqh",
-            "STR1_BrokerGate.mqh", "STR1_ChartProtection.mqh")
+            "STR1_BrokerGate.mqh", "STR1_ChartProtection.mqh",
+            "STR1_StrategySignal.mqh", "STR1_StrategySignalVectors.mqh")
 # Case -> exact number of assertions. A missing, extra or short case fails.
 SUITES = {RELEASE: {
     "T01_prepared_recovery_never_releases": 5,
@@ -120,6 +122,11 @@ SUITES = {RELEASE: {
     "H10_preflight": 4,
     "H11_halt_and_records_at_start": 8,
     "H12_simulation_complete": 1,
+}, SIGNAL: {
+    "G01_same_answers_as_the_reference_model": 3,
+    "G02_what_was_checked_is_what_is_handed_over": 8,
+    "G03_governor_and_adapter_on_the_simulated_broker": 12,
+    "G04_the_governor_keeps_the_last_word": 6,
 }}
 EXPECTED = SUITES[SCRIPT]
 

@@ -207,7 +207,8 @@ class SimulatedBroker(unittest.TestCase):
 
     def test_no_other_program_can_include_it_and_it_is_empty_without_the_seam(self):
         for path in list(MQL5.rglob("*.mq5")) + list(MQL5.rglob("*.mqh")):
-            if path.name not in ("STR1_Lifecycle_FaultInjectionTests.mq5", "STR1_HarnessActions_FaultInjectionTests.mq5"):
+            if path.name not in ("STR1_Lifecycle_FaultInjectionTests.mq5", "STR1_HarnessActions_FaultInjectionTests.mq5",
+                                 "STR1_StrategySignal_FaultInjectionTests.mq5"):
                 self.assertNotRegex(read(path), r"#include.*STR1_FakeBroker", path.name)
         outside = re.sub(r"#ifdef STR1_FAULT_INJECTION.*#endif // STR1_FAULT_INJECTION", "", self.FAKE, flags=re.S)
         left = [line for line in outside.splitlines() if line.strip() and not line.startswith("//")]
