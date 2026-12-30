@@ -171,7 +171,8 @@ void G03_Governor(void)
             sim_orders[0].price==g_signal.trigger_price && sim_orders[0].stoplimit==g_signal.limit_price &&
             sim_orders[0].sl==g_signal.stop_loss_price && sim_orders[0].tp==g_signal.take_profit_price &&
             (long)sim_orders[0].expiration*1000==g_signal.valid_until_msc,g_reason);
-      Check(name+"the whole id is in the order comment",sim_orders[0].comment=="S1_"+g_signal.signal_id,sim_orders[0].comment);
+      string comment=(ArraySize(sim_orders)==1?sim_orders[0].comment:"NO_ORDER");
+      Check(name+"the whole id is in the order comment",comment=="S1_"+g_signal.signal_id,comment);
       Check(name+"gate refuses the repeat",!Accept() && g_reason=="DUPLICATE_SIGNAL",g_reason);
       // A restarted host has an empty gate. The governor still stops the same signal.
       g_intent=intent;
