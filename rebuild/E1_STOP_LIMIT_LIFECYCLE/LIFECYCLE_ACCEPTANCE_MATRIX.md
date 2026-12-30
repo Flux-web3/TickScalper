@@ -32,7 +32,7 @@ Legend: ✅ done in this build · ⏳ requires the owner's MT5 terminal / Tickmi
 | 24 | Lock contention (bounded retry, D6) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
 | 25 | Failed reservation release | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
 | 26 | Failed journal append | ✅ | ✅ | ✅ | — (not inducible) | — | — | — | — | — |
-| 27 | Persistent HALT blocks, never auto-clears (D16 was a gap here; see P7) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
+| 27 | Persistent HALT blocks, never auto-clears (D16: see P7 and L22) | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | ⏳ |
 | 28 | Repeated reconciliation is idempotent | ✅ | ✅ | ✅ | ⏳ | — | — | — | — | — |
 | D2 | PROTECTED → server SL/TP close → release | ✅ | ✅ | ✅ | ⏳ | — | ⏳ | ⏳ | — | ⏳ |
 | D7 | Second harness instance refused | ✅ | — | ✅ | ⏳ | — | — | — | — | — |
@@ -68,7 +68,7 @@ Same meaning of "native offline" as above. "Process kill" = the terminal process
 | P4 | D12 missing or empty history | ✅ | ✅ 16 | — | ⏳ OWNER-T12 |
 | P5 | D13 ledger and journal disagree | ✅ | ✅ 21 | — | ⏳ OWNER-T1 |
 | P6 | D14 time moves backwards | ✅ | ✅ 12 | — | — |
-| P7 | D16 failed HALT writes. Open: stop before storage works again (`SESSION_LIFECYCLE_DESIGN.md`) | ✅ | ✅ 24 | — | — |
+| P7 | D16 failed HALT writes. Stop before storage works again: L22 | ✅ | ✅ 24 | — | — |
 | P8 | D17 operator clear, including a HALT raised during it | ✅ | ✅ 65 | ✅ 7 stages; two terminals ✅ 4 stages | — |
 | P9 | D18 orphaned reservation | ✅ | ✅ 5 | — | — |
 | P10 | D19 no implicit policy binding | ✅ | ✅ 5 | — | — |
@@ -113,6 +113,23 @@ Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
 | C2 | L18 Unknown entry types, day boundary, restart, late or missing history | 11 of 15 fail | ✅ 15 | — |
 | C3 | L19 Ended or active order with unexplained volume | 15 of 19 fail | ✅ 19 | ⏳ OWNER-T5 T6 |
 | C4 | L20 Lifetime limit, invalid expiry, order active after expiry | 6 of 12 fail | ✅ 12 | ⏳ OWNER-T5 |
-| C5 | L21 Both record files lost or rolled back. **Two known gaps** | 0 of 6 fail | ✅ 6 | — |
-| C6 | L22 Daily-loss HALT not stored. **One known gap** | 3 of 3 fail | ✅ 3 | — |
+| C5 | L21 Both record files lost or rolled back. Rollback and replacement added in the next table | 0 of 6 fail | ✅ see G1 | — |
+| C6 | L22 Daily-loss HALT not stored. Restart added in the next table | 3 of 3 fail | ✅ see G2 | — |
 | C7 | E1 Lifetime helper, market entry off in a normal build | not applicable | ✅ 4 | — |
+
+### Risk cap, run register, witnesses, broker gate (harness 1.005): native, simulated broker
+
+PR #37 has none of these controls. Its own tests L16, L19, L21 and L22 recorded the old behaviour as known gaps. To show that the new tests depend on the new code, each control was removed from a copy and L21 to L28 were run again; the unchanged copy passed 104 of 104.
+
+| # | Scenario | Assertions | Control removed: what fails | Broker (DEMO) |
+|---|---|---|---|---|
+| G1 | L21 Records emptied, replaced, put back; witness missing or damaged; other terminal | ✅ 21 | Witness check: 4 | ⏳ OWNER-T15 |
+| G2 | L22 HALT cannot be stored, then restart | ✅ 4 | Retirement: 1 | not inducible |
+| G3 | L23 One account, one run | ✅ 15 | Run check: 5, including 2 in L22 | ⏳ OWNER-T9 |
+| G4 | L24 Percentage per trade; starting equity cannot be reset | ✅ 13 | Percentage: 7. Reset check: 2 | ⏳ OWNER-T3 |
+| G5 | L25 Loss cap reached, what counts, who may close | ✅ 13 | Cap: 30 over L25 to L27 | ⏳ OWNER-T16 |
+| G6 | L26 Refused, partial, unknown answer to a close; late fill | ✅ 13 | No repeat after an unknown answer: 2 | mostly not inducible |
+| G7 | L27 Cap with failed writes, lost files, missing history, other senders, two charts | ✅ 13 | Foreign-trade check: 2 | — |
+| G8 | L28 Broker gate refuses 11 kinds of request | ✅ 11 | Gate: the run aborts, because a forbidden close reaches the simulated broker | — |
+
+**Not executed anywhere:** the harness's own dialogs, alerts and timer. They are compiled and checked by source tests only. OWNER-T1, T3 and T16 cover them.

@@ -1,27 +1,31 @@
 # Operating safety: who can send orders, what is enforced, what is missing
 
-State of the branch that adds this file, based on PR #36 (`bc5a827`). Nothing here has been tested on a broker. Tests named L17–L22 use a **simulated** broker.
+State of harness 1.005, based on PR #37 (`d7cdd1d`). Nothing here has been tested on a broker. Tests named L17–L28 use a **simulated** broker.
 
 ## 1. Programs that can send an order
 
 | Program | Sends | Can it send as delivered? | Uses ledger, journal and HALT? |
 |---|---|---|---|
-| `TickScalper_E1_StopLimit_DemoHarness.mq5` | One Stop-Limit order, or one cancel | No. Default `OBSERVE_ONLY`; a submit needs account number, approval, arm, phrase and a Yes in the dialog | Yes |
-| `TickScalper_E0_ExecutionProbe.mq5` | One market order per button press | No. Buttons off by default, broker identity and stop distance empty | **No** |
-| `STR1_ExecutionAdapter.mqh` (market entry and close) | Market orders | No program calls it. Entry is refused unless a program defines `STR1_MARKET_ENTRY_ENABLED`; only the simulated test does. Close has no such switch | Yes |
+| `TickScalper_E1_StopLimit_DemoHarness.mq5` 1.005 | One Stop-Limit order; one cancel; full closes of its own positions at the loss cap | No. Default `OBSERVE_ONLY`; each of the three needs its own arm, phrase and a Yes in the dialog, in every start | Yes |
+| `TickScalper_E0_ExecutionProbe.mq5` 1.001 | Nothing. **Retired**: the order call is compiled out | No | No |
+| `STR1_ExecutionAdapter.mqh` (market entry and close) | Nothing in a normal build: entry and close are both refused | No program calls it | Yes |
 | Compile probes, setup script, fault scripts | Nothing | — | — |
 
 In the harness, `OBSERVE_ONLY`, preflight and reconciliation send nothing.
 
+**One way out.** `STR1_BrokerGate.mqh` contains the only `OrderSend` of the E1/E2 code. On a DEMO account it lets three kinds of request through: a Stop-Limit order with stop loss and expiry, the removal of an order, and the full close of one named position on a hedging account. Everything else is refused there, whatever the caller wants. A harness built with a test switch does not compile (checked). Test L28.
+
 **Not covered by any of this:**
 
-- Harness builds from PR #31 and #32 (versions before 1.002) can still run on a terminal that has them. They lack every later correction.
+- Harness builds before 1.005, and compiled E0 1.000 files, can still trade on a terminal that has them. They ignore the run register and the loss cap.
 - Older lines outside this sequence contain their own senders: `DualStrategyDemoEA.mq5` (PR #22 to #24), `STR1_DemoExecutionHarness.mq5` and an older `STR1_ExecutionAdapter.mqh` (PR #15, #17 to #24). PR #28 and #29 carry copies of E0 and the market adapter.
 - Compiled files in the repository (`evidence/…/TickScalper_STR1.ex5` and two scripts) cannot be read back to source. The source stored beside them has no `OrderSend`; that the binaries match it is not proven.
 - Files on the owner's computer were not inspected.
 - Manual trading in the terminal is never blocked.
 
-**Retirement plan (owner action, not done):** on the designated DEMO terminal keep one harness build only. Remove E0, older harness builds and the older EAs from `MQL5\Experts`, compiled `.ex5` files included, and check that no chart or profile still loads them. E0 stays in the repository as history. Deleting its source, or adding a compile-time block, is a separate decision.
+**Detected afterwards:** once a chart is registered, any trade that belongs to no registered chart raises HALT (`FOREIGN_TRADING_ACTIVITY`). This does not undo that trade, and it relies on the magic number: another program using the same symbol and magic is not recognised. Test L27.
+
+**Retirement plan (owner action, not done):** on the designated DEMO terminal keep one harness build only. Remove E0, older harness builds and the older EAs from `MQL5\Experts`, compiled `.ex5` files included, and check that no chart or profile still loads them. E0 stays in the repository as history.
 
 ## 2. Controls and where they are enforced
 
@@ -32,8 +36,11 @@ In the harness, `OBSERVE_ONLY`, preflight and reconciliation send nothing.
 | Daily loss | Governor, before a reservation and after a fill (section 3) | Sees only what the terminal's history shows |
 | No release without proof of no execution | Adapter and governor (section 4) | Trusts what the broker reports |
 | Pending order lives at most 300 s | Governor before a reservation; adapter when the request is built (section 5) | The broker ends the order, not this program |
-| HALT, checked again just before sending | Governor | Lost if it could not be stored (section 6) |
-| No second order after an uncertain result | Ledger and journal | Needs those files to survive |
+| HALT, checked again just before sending | Governor | A HALT raised after that check does not stop the request |
+| No second order after an uncertain result | Ledger and journal | — |
+| One account, one run | Run register, checked before a reservation and just before sending (section 6) | Per account, not per person: nothing stops the owner from setting up another account |
+| Records emptied, replaced or put back | Witness files in the terminal's own folder (section 6) | Not seen if both folders are put back together |
+| Percentage per trade and 20% cap per chart | Governor and `STR1_ChartProtection.mqh` (section 7) | The program must be running, connected and armed |
 
 ## 3. Daily loss
 
@@ -74,32 +81,59 @@ Otherwise the reservation stays, the journal says `UNKNOWN_HALTED` and HALT is s
 - An order still active 60 seconds after its expiry raises HALT and is reported for an operator cancel. Nothing is cancelled automatically.
 - If the program or terminal is not running, nobody watches this. The order then depends on the broker alone. Test L20.
 
-## 6. Known gaps that are still open
+## 6. Lost records, lost HALT, restarts
 
-| Gap | What happens | Test |
+**Run register** (`Common\Files\TickScalper\Runs`). `OPEN` is written before anything that can lead to an order. From then on only that one program start may add exposure. Every later start can look, reconcile, cancel and close, but never open. Changing the chart period or an input counts as a new start.
+
+- **D16 is closed for new orders:** a HALT that could not be stored is forgotten by the next start, but that start is not allowed to trade anyway. If the register can still be written, the account is also marked `RETIRED`.
+- If the attempt is refused before a reservation and without HALT, the run is marked `UNUSED` and a later start may try again.
+- There is no tool to reopen a run. **Every further run needs a fresh DEMO account.**
+
+**Witness files** (`MQL5\Files\TickScalper\Witness`, in the terminal's own folder). They note the length and content hash of the ledger, journal, run register and chart register after every change. Setup creates them.
+
+| Situation at start or later | Result | Test |
 |---|---|---|
-| **D16.** No HALT write works, then the program stops | The next start does not know about the HALT. A daily loss is counted again the same day and refused; the next day it is forgotten. An uncertain order still blocks through its reservation | L16, L19, L22 |
-| **Both record files emptied, and the terminal shows no history** | Treated as a new account | L21 |
-| **Both files replaced by an older, matching copy** | Accepted, unless an unknown order or position is still active | L21 |
-| **History incomplete** | [`HistorySelect`](https://www.mql5.com/en/docs/trading/historyselect) does not say whether everything was received. Loss and volume checks can only use what is shown | L18 |
+| Ledger or journal emptied, replaced or put back to an older copy, alone or together | HALT, no new order | L21 |
+| Run or chart register deleted, emptied, changed or put back | No new order; for the chart register also HALT | L23, L27 |
+| Witness missing or damaged, or another terminal is used | No new order, no HALT. Reading, reconciling and cancelling still work | L21 |
+| Files and registers cannot be written at all | No new order in any later start | L22 |
+| Reservation without any record of an order | Kept for ever, account blocked. There is no release tool | L10, D18 |
 
-Caught today: files deleted, damaged, cut off, or disagreeing with each other (`PERSISTENCE_INTEGRITY.md`), and both emptied while trades are visible or history is unavailable.
+**What still cannot be seen:**
 
-**Process stop, terminal crash and power loss are different.** Stops of the process were tested with simulated faults and with killed terminals. Power loss was never tested, and [`FileFlush`](https://www.mql5.com/en/docs/files/fileflush) reports no result.
+| Gap | What happens |
+|---|---|
+| Both folders put back together (disk image, whole-computer restore) and the broker history is empty or not loaded | Looks like a new account. L21 shows it on purpose |
+| HALT raised in a start that never opened a run, when nothing at all can be written | Forgotten by the next start |
+| History incomplete | [`HistorySelect`](https://www.mql5.com/en/docs/trading/historyselect) does not say whether everything was received. Loss and volume checks use what is shown |
+| Records added by someone with correct checksums | Accepted. The checksums find damage, not forgery |
 
-**Proposed detection for lost records (not implemented):**
-
-1. At start, compare all visible orders and deals since setup with the ledger. Anything unknown blocks. Finding nothing proves nothing, so it must never unlock an account.
-2. Keep a register outside `Common\Files\TickScalper` of accounts already used. An account in the register whose records are missing or older is retired, not repaired.
-3. The session record in `SESSION_LIFECYCLE_DESIGN.md`, for D16.
-
-Items 2 and 3 need an owner decision.
+**Process stop, terminal crash and power loss are different.** Stops of the process were tested with simulated faults and, for earlier stages, with killed terminals. Power loss was never tested, and [`FileFlush`](https://www.mql5.com/en/docs/files/fileflush) reports no result. After a power loss a witness can be newer than its file; that is treated as a rollback: HALT.
 
 ## 7. Risk policy
 
-- Owner policy: 2% per trade, editable; 20% overall loss, then close everything and HALT until review; counted **per chart**.
-- **Independent per-chart caps add up.** With 20% on each of three charts, the account can lose about 60% of its starting balance before every chart has stopped. Losses on one chart do not stop another.
-- **This build does not implement that policy.** It uses fixed currency amounts from one policy per account, a daily limit for the whole account and 0.01 lot. It has no percentage sizing, no 20% cap and never closes positions. Adding them, or changing to account-wide counting, is a separate decision.
+| Rule | How it works |
+|---|---|
+| **Per trade** | `InpRiskPerTradePercent`, default 2, above 0 and at most 20. Percentage of the chart's starting equity. Editable; the value used is recorded |
+| **Overall, per chart** | Fixed 20% of the starting equity. Not an input |
+| **Starting equity** | Written once, with the chart's first evaluation on a flat account. Restarts, other inputs, another chart name or another magic number do not reset it; they are refused |
+| **What counts** | The chart's closed trades with profit, commission, swap and fees; its open loss with swap; charges outside trades. An open profit, deposits and withdrawals do not count |
+| **Near the cap** | A new trade may not plan to lose more than what is left before the cap |
+| **At the cap** | Recorded, persistent HALT, then every position of that chart is closed. After the owner clears HALT the chart stays capped |
+
+The owner's currency limits, the daily limit and 0.01 lot still apply. The strictest limit wins, so with 0.01 lot the 2% is a ceiling and rarely the actual size.
+
+**Closing at the cap**
+
+- Only in a start where the operator confirmed it: the submit dialog includes it. After any restart use `PROTECT_CHART`. A start without it raises HALT and an alert, and closes nothing.
+- Checked every 2 to 5 seconds. **The loss can end above 20%** through a price jump, slippage or a closed market.
+- Refused or partly filled: asked again after 10 seconds, then 20, up to 300. No clear answer: **not repeated**, close by hand. The position's server-side stop loss works in every case.
+- Pending orders are not cancelled (operator only, 300 s expiry). If one fills after the cap, that position is closed too.
+- If the ledger or journal is damaged when the program starts, it does not start, and nothing closes at the cap. It shows an alert.
+
+**Several charts.** Each chart has its own 20%, so the caps add up: three charts can lose about 60% of the account's starting equity. The log and the dialog show the sum. HALT stops new orders on the whole account; closing concerns only the capped chart. In this build one harness runs per account and one start owns the run, so in practice there is **one chart per account**, and the sum to watch is the one over all accounts. No program adds that up.
+
+Tests L24 to L27.
 
 ## 8. What each step means
 
@@ -107,12 +141,12 @@ Items 2 and 3 need an owner decision.
 |---|---|---|
 | **Merge** | Owner approval; PRs in order, with merge commits | Permission to trade |
 | **Supervised DEMO test** | Section 9 | Broker behaviour is proven |
-| **Unattended trading** | Everything in section 9 passed; D16 and lost-record detection solved; a power-loss test on the real hardware; the risk policy built; a strategy connected and validated | Permission for LIVE |
+| **Unattended trading** | Everything in section 9 passed; a power-loss test on the real hardware; a strategy connected and validated | Permission for LIVE |
 
 ## 9. Before the first DEMO order
 
 1. This change reviewed and in the build used.
 2. One terminal, one harness, all other senders removed (section 1).
-3. A **fresh DEMO account**, used for one continuous run. After any unclean stop, lost file or unexplained HALT: stop, keep the files, review by hand. If the records cannot be trusted, retire the account. Never reset or reuse it.
-4. Owner values for the risk policy, then setup, then OWNER-T1 to T3 (`OWNER_MT5_REQUIRED_TESTS.md`).
+3. A **fresh DEMO account for every submitting start**. After any unclean stop, lost file or unexplained HALT: stop, keep the files, review by hand. Never reset or reuse the account.
+4. Owner values for the risk policy, then setup **in the same terminal folder that will trade**, then OWNER-T1 to T3 (`OWNER_MT5_REQUIRED_TESTS.md`).
 5. A separate owner approval for each order from T4 on. The owner stays at the terminal until the order has ended.

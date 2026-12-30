@@ -148,7 +148,7 @@ Script: `MQL5\Scripts\STR1_PolicyBinding_Setup.mq5`. It cannot trade, clear HALT
 2. `PREVIEW` (default) checks everything and shows the complete configuration and its fingerprint. It writes nothing.
 3. `COMMIT` also needs the fingerprint typed back, the phrase `BIND_STR1_POLICY_FOR_THIS_DEMO_ACCOUNT`, the declaration that the account was never used by STR1, and Yes in a dialog whose default is No.
 4. It refuses if the account is not Tickmill DEMO in USD with hedging, is not flat, shows any past order or trade, or has any existing STR1 file.
-5. Write order: intent, locks, empty ledger, empty journal, policy, audit. Each data file is written under a temporary name, read back, then moved into place without overwriting.
+5. Write order: intent, locks, empty ledger, empty journal, policy, four witness files in the terminal's own folder, audit. Each data file is written under a temporary name, read back, then moved into place without overwriting.
 
 **What this does and does not guarantee.** Setup is a sequence of separate steps, not one atomic operation.
 
@@ -192,7 +192,7 @@ Both files lost or rolled back, incomplete history and other order senders: `OPE
 
 - **Accounts with history but no audit record** can be read, reconciled and cancelled. New exposure is blocked, and there is no way to adopt them. Use a fresh DEMO account or decide on an adoption process.
 - **Rebinding a policy** makes the audit record differ from the policy, so new exposure is blocked afterwards.
-- If all HALT writes fail **and** the terminal then stops before storage works again, the next start cannot know. The files cannot prove that the previous session ended safely. See `SESSION_LIFECYCLE_DESIGN.md` (owner decision).
+- If all HALT writes fail **and** the terminal then stops before storage works again, the next start cannot know about the HALT. Since harness 1.005 that start may not open anything, because the run is already recorded (`OPERATING_SAFETY.md` section 6).
 - A clear done by one running program does not reset the latch in another. That program stays halted and shows `CLEARED_ON_DISK_BUT_STILL_HALTED_HERE_RESTART_THIS_PROGRAM`.
 - A HALT raised between the last look at the gate and `OrderSend` does not stop that request.
 - While a request is being sent the account lock is held. Other programs' ledger transactions can fail as busy and must be repeated.
@@ -201,4 +201,4 @@ Both files lost or rolled back, incomplete history and other order senders: `OPE
 - If a complete final record is removed cleanly, only the other file can reveal it.
 - A clock that ran far ahead once blocks new exposure until real time catches up.
 - MQL5 reports no result for a flush, so durability beyond the operating system's cache is not proven.
-- **HALT binds only programs that use this governor.** The separate E0 probe (`TickScalper_E0_ExecutionProbe.mq5`) has its own `OrderSend`, does not use the governor and does not look at HALT. Its order buttons are off by default. Do not run it on the same account. Manual trades in the terminal are not blocked either.
+- **HALT binds only programs that use this governor.** E0 did not; since version 1.001 it cannot send. Older compiled files and manual trading are not bound (`OPERATING_SAFETY.md` section 1).

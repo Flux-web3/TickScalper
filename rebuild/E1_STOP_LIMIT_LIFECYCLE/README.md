@@ -61,7 +61,7 @@ Ambiguous send/cancel outcomes, ticket mismatches, inconsistent history, overfil
 ## 4. Safety boundaries
 
 - No STR-01/STR-02 TradeIntent is connected to this adapter.
-- One EA calls SubmitPendingStopLimitOnce, CancelPendingOrderOnce and ReconcileAll: the DEMO harness (`../E1_STOP_LIMIT_DEMO_HARNESS/README.md`), each only as an armed one-shot action, except ReconcileAll, which sends nothing.
+- One EA calls SubmitPendingStopLimitOnce, CancelPendingOrderOnce and ReconcileAll: the DEMO harness (`../E1_STOP_LIMIT_DEMO_HARNESS/README.md`), each only as an armed one-shot action, except ReconcileAll, which sends nothing. The harness can also close its own positions at the 20% loss cap, if the operator confirmed it in that start.
 - The native compile probe only includes the adapter so MetaEditor parses/compiles it. The probe does not initialise the journal or call OrderCheck, OrderSend, cancel or position-management methods.
 - The adapter's order methods are not approved for broker use outside the harness and the owner's separate approval for each test. Do not copy it into another EA.
 - Market IOC remains blocked from E1. Market entry is refused unless a program is compiled with `STR1_MARKET_ENTRY_ENABLED`; only the simulated-broker test is.
@@ -83,10 +83,11 @@ The DEMO harness exists: it calls ReconcileAll on a timer and has one armed subm
 - server SL/TP after fill;
 - restart/crash recovery at every durable transition;
 - exit-deal and position-flat reconciliation;
-- kill-switch persistence and operator-only clear.
+- kill-switch persistence and operator-only clear;
+- the 20% loss cap and its close.
 
 Only after those tests pass should any strategy integration be considered. A source test, model test, native compile, or successful OrderCheck cannot substitute for broker-side lifecycle evidence.
 
 ## 2026-12-29 lifecycle audit and hardening
 
-See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes. `RESERVATION_RELEASE_PROTOCOL.md` documents the crash-consistent reservation-release protocol, its fault-injection results and the order-ownership findings. `PERSISTENCE_INTEGRITY.md` documents how history files, HALT, setup and the ledger/journal comparison behave, and defects D9–D19. `SESSION_LIFECYCLE_DESIGN.md` is a proposal, not implemented: it needs an owner decision.
+See `LIFECYCLE_AUDIT_2026-12-29.md` (defects D1–D8 with evidence and corrections), `LIFECYCLE_ACCEPTANCE_MATRIX.md` (what each evidence level has and has not proven) and `OWNER_MT5_REQUIRED_TESTS.md` (tests only the owner's MT5 terminal can perform). `RELEASE_NOTES.md` lists the build changes. `RESERVATION_RELEASE_PROTOCOL.md` documents the crash-consistent reservation-release protocol, its fault-injection results and the order-ownership findings. `PERSISTENCE_INTEGRITY.md` documents how history files, HALT, setup and the ledger/journal comparison behave, and defects D9–D19. `SESSION_LIFECYCLE_DESIGN.md` is the earlier proposal for D16; a stricter variant is built (`OPERATING_SAFETY.md` section 6).
