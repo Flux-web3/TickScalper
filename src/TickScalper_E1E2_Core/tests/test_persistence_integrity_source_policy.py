@@ -63,7 +63,8 @@ class StrictReading(unittest.TestCase):
             begin = body(text, "bool BeginTransaction(")
             self.assertLess(begin.index("FileIsExist("), begin.index("FileOpen("))
             # And once more under the lock.
-            self.assertGreater(begin.rindex("FileIsExist("), begin.index("FileOpen(m_lock_path"))
+            lock = "AcquireLock(lock_handle" if text is GOVERNOR else "FileOpen(m_lock_path"
+            self.assertGreater(begin.rindex("FileIsExist("), begin.index(lock))
 
     def test_reader_never_writes(self):
         for call in ("FileWrite", "FileDelete", "FileMove", "FILE_WRITE"):
@@ -136,7 +137,8 @@ class Halt(unittest.TestCase):
 
     def test_no_program_calls_the_clear_or_the_rebind(self):
         for path in list(MQL5.rglob("*.mq5")) + list(MQL5.rglob("*.mqh")):
-            if path.name in ("STR1_AccountRiskGovernor.mqh", "STR1_PersistenceIntegrity_FaultInjectionTests.mq5"):
+            if path.name in ("STR1_AccountRiskGovernor.mqh", "STR1_PersistenceIntegrity_FaultInjectionTests.mq5",
+                             "STR1_Lifecycle_FaultInjectionTests.mq5"):
                 continue
             for call in ("ClearMasterKillSwitch(", "RebindAccountRiskPolicy("):
                 self.assertNotIn(call, code(read(path)), path.name)
@@ -145,7 +147,7 @@ class Halt(unittest.TestCase):
         for text, name in ((ADAPTER, "bool SubmitPendingStopLimitOnce("), (MARKET, "bool SubmitMarketOnce(")):
             submit = body(text, name)
             self.assertLess(submit.index("ValidateReservedIntent("), submit.index("MarkSubmitted("))
-            self.assertLess(submit.index("MarkSubmitted("), submit.index("OrderSend("))
+            self.assertLess(submit.index("MarkSubmitted("), submit.index("STR1_SendToBroker("))
 
 
 class SubmissionGate(unittest.TestCase):
@@ -154,10 +156,10 @@ class SubmissionGate(unittest.TestCase):
             submit = code(body(text, name))
             self.assertLess(submit.index("MarkSubmitted("), submit.index("governor.BeginBrokerSubmission("))
             tail = submit.split("governor.BeginBrokerSubmission(", 1)[1]
-            between = tail.split("return false;", 1)[1].split("OrderSend(", 1)[0]
+            between = tail.split("return false;", 1)[1].split("STR1_SendToBroker(", 1)[0]
             self.assertEqual(re.sub(r"\s+", "", between),
-                             "}MqlTradeResultresult;ZeroMemory(result);ulongsend_start=GetMicrosecondCount();boolapi_ok=")
-            self.assertRegex(tail, r"bool api_ok=OrderSend\(request,result\);\s*governor\.EndBrokerSubmission\(\);")
+                             "}MqlTradeResultresult;ZeroMemory(result);ulongsend_start=GetMicrosecondCount();boolpermitted=false;boolapi_ok=")
+            self.assertRegex(tail, r"bool api_ok=STR1_SendToBroker\(request,result,permitted\);\s*governor\.EndBrokerSubmission\(\);")
 
     def test_the_gate_holds_the_account_lock_and_looks_at_halt_last(self):
         gate = code(body(GOVERNOR, "bool BeginBrokerSubmission("))
@@ -216,7 +218,7 @@ class SimulatedBroker(unittest.TestCase):
                  if re.search(r"^\s*#define\s+STR1_MARKET_ENTRY_ENABLED\b", read(path), flags=re.M)]
         self.assertEqual(using, ["STR1_Lifecycle_FaultInjectionTests.mq5"])
         entry = body(read(EXEC / "STR1_ExecutionAdapter.mqh"), "bool SubmitMarketOnce(")
-        self.assertLess(entry.index("STR1_MarketEntryEnabled()"), entry.index("OrderSend("))
+        self.assertLess(entry.index("STR1_MarketEntryEnabled()"), entry.index("STR1_SendToBroker("))
 
     def test_every_result_says_it_is_simulated(self):
         self.assertIn('" | SIMULATED_BROKER: "+what', self.SCRIPT)
@@ -233,7 +235,7 @@ class Consistency(unittest.TestCase):
         submit = body(ADAPTER, "bool SubmitPendingStopLimitOnce(")
         self.assertLess(submit.index("PersistenceReadyForSubmission("), submit.index("StorePrepared("))
         cancel = body(ADAPTER, "bool CancelPendingOrderOnce(")
-        self.assertLess(cancel.index("CheckPersistenceConsistency("), cancel.index("OrderSend("))
+        self.assertLess(cancel.index("CheckPersistenceConsistency("), cancel.index("STR1_SendToBroker("))
 
     def test_the_check_never_releases_or_writes_a_record(self):
         check = body(ADAPTER, "int CheckPersistenceConsistency(") + body(ADAPTER, "void HaltIfInconsistent(") \

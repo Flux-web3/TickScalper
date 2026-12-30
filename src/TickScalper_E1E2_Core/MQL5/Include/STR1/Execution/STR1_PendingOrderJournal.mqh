@@ -3,6 +3,7 @@
 
 #include "STR1_ExecutionContracts.mqh"
 #include "STR1_SetupAudit.mqh"
+#include "STR1_EvidenceLog.mqh"
 
 #define STR1_PENDING_JOURNAL_SCHEMA "STR1PEND2"
 #define STR1_PENDING_JOURNAL_MAX_ROWS 50000
@@ -70,6 +71,8 @@ private:
    bool   m_initialized;
    STR1_SetupPaths m_paths;
    ulong  m_journal_size_seen;
+   CSTR1Witness m_witness;
+   string m_witness_note;
 
    ulong AccountHash(const string value)
      {
@@ -141,12 +144,17 @@ private:
          lock_handle=INVALID_HANDLE;
          return false;
         }
+      m_witness.Verify(journal_handle,m_witness_note);
       return true;
      }
 
    void EndTransaction(const int lock_handle,const int journal_handle)
      {
-      if(journal_handle!=INVALID_HANDLE) FileClose(journal_handle);
+      if(journal_handle!=INVALID_HANDLE)
+        {
+         m_witness.Record(journal_handle);
+         FileClose(journal_handle);
+        }
       if(lock_handle!=INVALID_HANDLE) FileClose(lock_handle);
      }
 
@@ -674,6 +682,7 @@ public:
       m_account_key=BuildAccountKey();
       string folder="TickScalper\\PendingOrders";
       STR1_BuildSetupPaths("TickScalper",m_account_key,m_paths);
+      m_witness.SetPath(m_paths.witness_journal);
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_journal_path=folder+"\\"+m_account_key+".events";
       int lock_handle=INVALID_HANDLE,journal_handle=INVALID_HANDLE;
@@ -687,6 +696,14 @@ public:
 
    bool IsInitialized(void) { return m_initialized; }
 
+   // How the journal compared with its witness when it was last opened:
+   // STR1_WITNESS_OK, _UNPROVEN or _CONTRADICTS.
+   int WitnessState(string &reason)
+     {
+      reason=(m_witness_note==""?"WITNESS_NOT_UPDATED":m_witness_note)+" PENDING_JOURNAL";
+      return m_witness.State();
+     }
+
 #ifdef STR1_FAULT_INJECTION
    bool InitForFaultTest(const string account_key,string &reason)
      {
@@ -694,6 +711,7 @@ public:
       m_account_key=account_key;
       string folder="TickScalper\\FaultTest\\PendingOrders";
       STR1_BuildSetupPaths("TickScalper\\FaultTest",m_account_key,m_paths);
+      m_witness.SetPath(m_paths.witness_journal);
       m_lock_path=folder+"\\"+m_account_key+".lock";
       m_journal_path=folder+"\\"+m_account_key+".events";
       int lock_handle=INVALID_HANDLE,journal_handle=INVALID_HANDLE;

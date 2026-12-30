@@ -5,6 +5,7 @@
 #include "STR1_AccountRiskGovernor.mqh"
 #include "STR1_ExecutionAdapter.mqh"
 #include "STR1_PendingOrderJournal.mqh"
+#include "STR1_BrokerGate.mqh"
 
 // The only strategy that uses this adapter and its journal in this build.
 #define STR1_PENDING_OWN_STRATEGY "DEMO_HARNESS"
@@ -24,6 +25,8 @@ struct STR1_ConsistencyReport
    string   orphan_intents;
    int      uncertain_prepared; // PREPARED records whose reservation is still held
    datetime newest_event;      // newest time in either file
+   int      journal_witness;   // STR1_WITNESS_ value: is this still the same journal
+   string   witness_note;
    bool     halted;
   };
 
@@ -981,6 +984,8 @@ public:
          out.uncertain_prepared=0;
          out.newest_event=0;
          out.halted=true;
+         out.journal_witness=STR1_WITNESS_UNPROVEN;
+         out.witness_note="NOT_READ";
          bool first_halted=true;
          if(!governor.GetReservations(rows,newest,first_halted,reason) ||
             !journal.GetAll(records,reason) ||
@@ -991,6 +996,7 @@ public:
             return out.result;
            }
          stable=SameReservations(rows,again);
+         out.journal_witness=journal.WitnessState(out.witness_note);
         }
       if(!stable)
         {
@@ -1053,8 +1059,14 @@ public:
                            CSTR1AccountRiskGovernor &governor)
      {
       bool inconsistent=(found.result==STR1_PAIR_INCONSISTENT);
-      if((!inconsistent && found.uncertain_prepared==0) || governor.IsHaltDurable()) return;
+      bool replaced=(found.journal_witness==STR1_WITNESS_CONTRADICTS);
+      if((!inconsistent && !replaced && found.uncertain_prepared==0) || governor.IsHaltDurable()) return;
       string ignored="";
+      if(replaced && !inconsistent)
+        {
+         governor.EnableMasterKillSwitch("JOURNAL_REPLACED_OR_ROLLED_BACK",ignored);
+         return;
+        }
       governor.EnableMasterKillSwitch((inconsistent?"LEDGER_JOURNAL_INCONSISTENT":
                                        "PREPARED_OUTCOME_UNCERTAIN"),ignored);
      }
@@ -1076,6 +1088,12 @@ public:
       if(found.halted || governor.IsHaltActive())
         {
          reason="PERSISTENT_ACCOUNT_KILL_SWITCH_ACTIVE";
+         return false;
+        }
+      if(found.journal_witness!=STR1_WITNESS_OK)
+        {
+         HaltIfInconsistent(found,governor);
+         reason="PERSISTENCE_NOT_PROVEN_SUBMISSION_BLOCKED "+found.witness_note;
          return false;
         }
       if(STR1_ServerTime()<found.newest_event)
@@ -1231,7 +1249,8 @@ public:
       MqlTradeResult result;
       ZeroMemory(result);
       ulong send_start=GetMicrosecondCount();
-      bool api_ok=OrderSend(request,result);
+      bool permitted=false;
+      bool api_ok=STR1_SendToBroker(request,result,permitted);
       governor.EndBrokerSubmission();
       report.order_send_call_us=GetMicrosecondCount()-send_start;
       report.trade_retcode=result.retcode;
@@ -1415,7 +1434,8 @@ public:
       ZeroMemory(result);
       request.action=TRADE_ACTION_REMOVE;
       request.order=record.order_ticket;
-      bool api_ok=OrderSend(request,result);
+      bool permitted=false;
+      bool api_ok=STR1_SendToBroker(request,result,permitted);
       report.trade_retcode=result.retcode;
       report.trade_comment=result.comment;
       report.order_ticket=record.order_ticket;
@@ -2011,6 +2031,8 @@ public:
          reason="PERSISTENCE_NOT_TRUSTWORTHY_NOTHING_RECONCILED "+before.detail;
          return false;
         }
+      // An older journal that still fits the ledger is worked with, under HALT.
+      if(before.journal_witness==STR1_WITNESS_CONTRADICTS) HaltIfInconsistent(before,governor);
       STR1_PendingOrderRecord records[];
       if(!journal.GetAll(records,reason))
          return false;

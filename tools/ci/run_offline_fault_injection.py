@@ -33,7 +33,9 @@ SCRIPT = RELEASE  # replaced by --suite
 INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
             "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh",
             "STR1_SetupAudit.mqh", "STR1_PolicySetup.mqh", "STR1_FaultTestAccount.mqh",
-            "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh")
+            "STR1_ExecutionAdapter.mqh", "STR1_FakeBroker.mqh",
+            "STR1_EvidenceLog.mqh", "STR1_RunRegister.mqh", "STR1_ChartRegister.mqh",
+            "STR1_BrokerGate.mqh", "STR1_ChartProtection.mqh")
 # Case -> exact number of assertions. A missing, extra or short case fails.
 SUITES = {RELEASE: {
     "T01_prepared_recovery_never_releases": 5,
@@ -93,8 +95,14 @@ SUITES = {RELEASE: {
     "L18_daily_result_unknown_day_boundary_restart": 15,
     "L19_ended_order_with_unexplained_volume": 19,
     "L20_pending_order_lifetime": 12,
-    "L21_both_records_lost": 6,
-    "L22_daily_loss_halt_not_stored": 3,
+    "L21_both_records_lost": 21,
+    "L22_daily_loss_halt_not_stored": 4,
+    "L23_one_account_one_run": 15,
+    "L24_risk_per_trade_of_the_chart": 13,
+    "L25_loss_cap_of_the_chart": 13,
+    "L26_answers_to_the_closing_request": 13,
+    "L27_loss_cap_and_records": 13,
+    "L28_broker_gate": 11,
 }}
 EXPECTED = SUITES[SCRIPT]
 

@@ -49,11 +49,11 @@ class ReconciliationHasNoBrokerSideEffects(unittest.TestCase):
         self.assertIn('EnableMasterKillSwitch("STOP_LIMIT_PARTIAL_FILL_REQUIRES_RECONCILIATION"', RECONCILE)
 
     def test_exactly_one_order_send_in_submit_and_one_remove_in_cancel(self):
-        self.assertEqual(SUBMIT.count("OrderSend("), 1)
-        self.assertEqual(CANCEL.count("OrderSend("), 1)
+        self.assertEqual(SUBMIT.count("STR1_SendToBroker("), 1)
+        self.assertEqual(CANCEL.count("STR1_SendToBroker("), 1)
         self.assertEqual(CANCEL.count("TRADE_ACTION_REMOVE"), 1)
-        self.assertEqual(ADAPTER.count("OrderSend("), 2)
-        self.assertNotIn("for(", SUBMIT.split("OrderSend(", 1)[1])
+        self.assertEqual(ADAPTER.count("STR1_SendToBroker("), 2)
+        self.assertNotIn("for(", SUBMIT.split("STR1_SendToBroker(", 1)[1])
         self.assertNotIn("while(", SUBMIT)
         self.assertNotIn("Sleep(", ADAPTER)
         build = section(ADAPTER, "bool BuildPendingRequest", "void LatchUnknownAndHalt")
@@ -89,7 +89,7 @@ class ProtectedCloseRelease(unittest.TestCase):
 class CancellationIdentity(unittest.TestCase):
     def test_cancel_requires_policy_account_and_exact_active_order(self):
         self.assertIn("const STR1_RiskPolicy &policy", CANCEL.split(")", 1)[0] + CANCEL.split("{", 1)[0])
-        send = CANCEL.index("OrderSend(")
+        send = CANCEL.index("STR1_SendToBroker(")
         for guard in ("TradePermissions(reason)", "AccountBoundToPolicy(policy,reason)",
                       "record.risk_policy_id!=policy.policy_id", "ActiveOrderMatches(record.order_ticket",
                       "journal.Update(intent_id,STR1_PENDING_CANCEL_REQUESTED"):
@@ -118,7 +118,8 @@ class JournalDurability(unittest.TestCase):
         self.assertLessEqual(attempts, 5)
         self.assertLessEqual(delay * (attempts - 1), 100)
         for text in (JOURNAL, GOVERNOR):
-            begin = section(text, "bool BeginTransaction", "void EndTransaction")
+            begin = section(text, "bool AcquireLock" if text is GOVERNOR else "bool BeginTransaction",
+                            "void EndTransaction")
             self.assertIn("attempt<STR1_FILE_LOCK_ATTEMPTS", begin)
             self.assertNotIn("FILE_SHARE", code(begin))
             self.assertNotIn("OrderSend", code(begin))
@@ -144,7 +145,7 @@ class HarnessSafetyBoundaries(unittest.TestCase):
                       "#define STR1_DEMO_MAX_PENDING_LIFETIME_SECONDS 300",
                       'AccountInfoString(ACCOUNT_SERVER)!="Tickmill-Demo"'):
             self.assertIn(guard, HARNESS, guard)
-        self.assertEqual(HARNESS.count("MessageBox("), 2)
+        self.assertEqual(HARNESS.count("MessageBox("), 3)  # submit, cancel, close at the loss cap
         self.assertIn("MB_YESNO", HARNESS)
 
     def test_single_instance_lock(self):

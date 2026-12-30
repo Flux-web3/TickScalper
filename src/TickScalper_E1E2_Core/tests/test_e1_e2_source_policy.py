@@ -191,7 +191,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
 
     def test_reservation_is_durable_before_execution(self):
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
-        self.assertLess(submit.index("governor.MarkSubmitted"), submit.index("OrderSend(request,result)"))
+        self.assertLess(submit.index("governor.MarkSubmitted"), submit.index("STR1_SendToBroker(request,result,permitted)"))
         self.assertIn("OrderCheck(request,check)", submit)
         self.assertIn("check.retcode!=0", submit)
 
@@ -205,8 +205,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_order_send_is_one_shot_per_adapter_method(self):
         submit = ADAPTER.split("bool SubmitMarketOnce", 1)[1].split("bool ConfirmPositionVisible", 1)[0]
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
-        self.assertEqual(submit.count("OrderSend("), 1)
-        self.assertEqual(close.count("OrderSend("), 1)
+        self.assertEqual(submit.count("STR1_SendToBroker("), 1)
+        self.assertEqual(close.count("STR1_SendToBroker("), 1)
         self.assertNotIn("OrderSendAsync", ADAPTER)
 
     def test_entry_requires_initial_stop_and_fok(self):
@@ -240,7 +240,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_close_requires_owned_position_but_not_protective_stop_and_ordercheck(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
         for token in ("POSITION_MAGIC", "governor.ValidateVisiblePosition",
-                      "OrderCheck(request,check)", "OrderSend(request,result)",
+                      "OrderCheck(request,check)", "STR1_SendToBroker(request,result,permitted)",
                       "ORDER_FILLING_FOK"):
             self.assertIn(token, close)
         self.assertNotIn("POSITION_SL", close)
@@ -267,7 +267,8 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_broker_order_routing_is_not_inside_contract_or_governor(self):
         self.assertNotIn("OrderSend(", CONTRACTS)
         self.assertNotIn("OrderSend(", GOVERNOR)
-        self.assertIn("OrderSend(request,result)", ADAPTER)
+        self.assertNotIn("OrderSend(", ADAPTER)
+        self.assertIn("STR1_SendToBroker(request,result,permitted)", ADAPTER)
         self.assertIn("STRATEGY_TESTER_NOT_ALLOWED_FOR_DEMO_EXECUTION", ADAPTER)
         self.assertIn("DEMO_ACCOUNT_REQUIRED", ADAPTER)
 
@@ -346,7 +347,7 @@ class ExecutionCoreSourcePolicyTests(unittest.TestCase):
     def test_close_is_exclusively_admitted_before_ordercheck_and_send(self):
         close = ADAPTER.split("bool CloseOwnedPositionOnce", 1)[1].split("bool ReleaseAfterFlatHistory", 1)[0]
         self.assertLess(close.index("governor.MarkClosing"), close.index("OrderCheck(request,check)"))
-        self.assertLess(close.index("governor.MarkClosing"), close.index("OrderSend(request,result)"))
+        self.assertLess(close.index("governor.MarkClosing"), close.index("STR1_SendToBroker(request,result,permitted)"))
         self.assertNotIn("governor.MarkClosing", close[close.index("if(sent && result.retcode==TRADE_RETCODE_DONE)"):])
 
     def test_close_unknown_keeps_closing_lock_and_never_retries(self):

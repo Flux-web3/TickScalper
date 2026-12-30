@@ -104,7 +104,7 @@ jobs:
           $scriptTarget = Join-Path $env:MT5_MQL5_ROOT "Scripts\TickScalper"
           New-Item -ItemType Directory -Force $includeTarget,$scriptTarget | Out-Null
           $includeSource = "src/TickScalper_E1E2_Core/MQL5/Include/STR1/Execution"
-          foreach ($file in @("STR1_ExecutionContracts.mqh","STR1_AccountRiskGovernor.mqh","STR1_ExecutionAdapter.mqh","STR1_SetupAudit.mqh")) {
+          foreach ($file in @("STR1_ExecutionContracts.mqh","STR1_AccountRiskGovernor.mqh","STR1_ExecutionAdapter.mqh","STR1_SetupAudit.mqh","STR1_EvidenceLog.mqh","STR1_RunRegister.mqh","STR1_ChartRegister.mqh","STR1_BrokerGate.mqh")) {
             $source = Join-Path $includeSource $file
             if (-not (Test-Path $source)) { throw "Required core include missing: $source" }
             Copy-Item $source (Join-Path $includeTarget $file) -Force

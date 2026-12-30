@@ -21,7 +21,7 @@ class StopLimitDemoHarnessSourcePolicyTests(unittest.TestCase):
         self.assertIn("InpEnablePeriodicReconciliation=false", HARNESS)
         self.assertIn("InpRiskMasterEnabled=false", HARNESS)
         self.assertIn("InpPolicyMaxOrderVolumeLots=0.0", HARNESS)
-        self.assertIn('#property version   "1.004"', HARNESS)
+        self.assertIn('#property version   "1.005"', HARNESS)
 
     def test_broker_send_cancel_and_reconcile_paths_are_behind_hard_source_gate(self):
         submit = HARNESS.split("void SubmitOnePendingOrder", 1)[1].split("void CancelOnePendingOrder", 1)[0]

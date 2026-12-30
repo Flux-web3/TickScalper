@@ -20,6 +20,7 @@
 #include <STR1/Execution/STR1_PendingOrderJournal.mqh>
 #include <STR1/Execution/STR1_PendingStopLimitAdapter.mqh>
 #include <STR1/Execution/STR1_ExecutionAdapter.mqh>
+#include <STR1/Execution/STR1_ChartProtection.mqh>
 #include <STR1/Execution/STR1_FaultTestAccount.mqh>
 
 string g_out="",g_run="",g_case="",g_key="";
@@ -42,6 +43,9 @@ STR1_RiskPolicy  g_policy;
 STR1_RiskDecision g_decision;
 STR1_ExecutionReport g_report;
 string g_reason="";
+string g_chart_id="LC_CHART",g_chart_symbol="EURUSD";
+ulong  g_chart_magic=880011;
+double g_chart_percent=2.0;
 
 bool Start(void) // or restart: nothing survives but the files and the broker
   {
@@ -49,7 +53,9 @@ bool Start(void) // or restart: nothing survives but the files and the broker
    if(CheckPointer(g_jour)==POINTER_DYNAMIC) delete g_jour;
    g_gov=new CSTR1AccountRiskGovernor;
    g_jour=new CSTR1PendingOrderJournal;
-   return(g_gov.InitForFaultTest(g_key,g_reason) && g_jour.InitForFaultTest(g_key,g_reason));
+   bool ok=(g_gov.InitForFaultTest(g_key,g_reason) && g_jour.InitForFaultTest(g_key,g_reason));
+   string r="";
+   return(ok && g_gov.UseChart(g_chart_id,g_chart_symbol,g_chart_magic,g_chart_percent,r));
   }
 void Identity(const string seed)
   {
@@ -409,7 +415,9 @@ bool LostEvidence(ulong &ticket)
    if(h==INVALID_HANDLE) return false;
    StringReplace(g_prepared,"\n","\r\n");
    FileWriteString(h,g_prepared); FileClose(h);
-   bool ok=(sent && KeepUntil(LedgerFile(),"|SUBMITTED|") && Start() &&
+   bool cut=KeepUntil(LedgerFile(),"|SUBMITTED|");
+   STR1_FaultRewitness(g_key); // the witness lost the same records
+   bool ok=(sent && cut && Start() &&
             Is(STR1_RESERVATION_RESERVED,STR1_PENDING_PREPARED) && !g_gov.IsHaltActive() && sim_entry_requests==1);
    if(!ok) Check("prepare",false,States());
    return ok;
@@ -806,7 +814,7 @@ void L21_LostRecords(void)
       Check("both emptied, history unavailable: start refused",!Start() && !Reserve(),g_reason);
       sim_history_fails=false;
       ArrayResize(sim_orders,0); ArrayResize(sim_deals,0);
-      Check("KNOWN GAP: both emptied and the terminal shows no history: treated as a new account",Start() && Ready(),g_reason);
+      Check("both emptied and the terminal shows no history: refused, HALT stored",!(Start() && Ready()) && !Reserve() && g_gov.IsHaltActive() && Exists(".kill"),g_reason);
      }
    // Both files put back to an earlier, consistent state.
    if(!TradedToday(-1.0)) return;
@@ -819,7 +827,56 @@ void L21_LostRecords(void)
    NextIntent();
    Check("older copies restored, unknown order active: refused",sent && Start() && !Reserve() && sim_entry_requests==2,g_reason);
    SimEndOrder(t,ORDER_STATE_CANCELED);
-   Check("KNOWN GAP: older copies restored, the unknown order has ended: accepted",Start() && Ready(),g_reason);
+   Check("older copies restored, the unknown order has ended: refused, HALT stored",Start() && !Ready() && !Reserve() && g_gov.IsHaltDurable() && sim_entry_requests==2,g_gov.HaltSources());
+   // One file at a time, each with nothing else wrong.
+   for(int i=0;i<2;i++)
+     {
+      if(!NewAccount() || !Reserve() || !Submit()) { Check("prepare",false,Outcome()); return; }
+      string path=(i==0?LedgerFile():JournalFile());
+      FileCopy(path,FILE_COMMON,path+".old",FILE_COMMON|FILE_REWRITE);
+      Reconcile(); Cancel(); Reconcile();
+      FileCopy(path+".old",FILE_COMMON,path,FILE_COMMON|FILE_REWRITE);
+      bool started=Start();
+      int done=0,open=0;
+      g_pending.ReconcileAll(g_policy,g_gov,g_jour,done,open,g_reason);
+      Check(string(i==0?"ledger":"journal")+" alone put back to an older copy: HALT stored, no new order",started && g_gov.IsHaltDurable() && !Ready(),g_gov.HaltSources());
+     }
+   // The witness itself.
+   if(!NewAccount()) return;
+   Check("control: a new account is ready",Ready() && Has(g_gov.RunStatus(),"NEW_ORDER_POSSIBLE"),g_gov.RunStatus());
+   STR1_SetupPaths p; STR1_BuildSetupPaths(STR1_FAULT_ROOT,g_key,p);
+   for(int i=0;i<4;i++)
+     {
+      if(!NewAccount()) return;
+      STR1_BuildSetupPaths(STR1_FAULT_ROOT,g_key,p);
+      string now[4]; now[0]=p.witness_ledger; now[1]=p.witness_journal; now[2]=p.witness_run; now[3]=p.witness_charts;
+      FileDelete(now[i]);
+      bool order=(Start() && Reserve() && Submit());
+      Check("witness "+(string)i+" missing, as in another terminal: nothing sent, no HALT",!order && sim_entry_requests==0 && !g_gov.IsHaltActive(),g_reason);
+      if(!NewAccount()) return;
+      STR1_BuildSetupPaths(STR1_FAULT_ROOT,g_key,p);
+      now[0]=p.witness_ledger; now[1]=p.witness_journal; now[2]=p.witness_run; now[3]=p.witness_charts;
+      int h=FileOpen(now[i],FILE_READ|FILE_WRITE|FILE_BIN|FILE_ANSI); FileSeek(h,0,SEEK_END); FileWriteString(h,"STR1WIT1|2"); FileClose(h);
+      order=(Start() && Reserve() && Submit());
+      Check("witness "+(string)i+" incomplete: nothing sent",!order && sim_entry_requests==0,g_reason);
+     }
+   if(!NewAccount()) return;
+   g_str1_faults.witness_write_fail=1;
+   Check("one witness write fails: nothing is sent on unproven records",!(Reserve() && Submit()) && sim_entry_requests==0,g_reason);
+   if(!Working()) { Check("prepare",false,Outcome()); return; }
+   g_str1_faults.witness_write_fail=1;
+   Cancel(); Reconcile(); Reconcile();
+   Check("a witness that is one record behind catches up, no HALT",Start() && Reconcile() && !g_gov.IsHaltActive() && Reservation()==STR1_RESERVATION_RELEASED,States());
+   // What cannot be seen: every file, both witness folders included, put back.
+   if(!NewAccount()) return;
+   Reserve(); Submit(); SimEndOrder(g_report.order_ticket,ORDER_STATE_CANCELED);
+   STR1_BuildSetupPaths(STR1_FAULT_ROOT,g_key,p);
+   EmptyFile(p.ledger); EmptyFile(p.journal); FileDelete(p.run,FILE_COMMON); FileDelete(p.charts,FILE_COMMON);
+   string all[4]; all[0]=p.witness_ledger; all[1]=p.witness_journal; all[2]=p.witness_run; all[3]=p.witness_charts;
+   for(int i=0;i<4;i++) { FileDelete(all[i]); CSTR1Witness fresh; fresh.SetPath(all[i]); fresh.Create(); }
+   Check("everything put back, broker history shows the order: refused",!(Start() && Ready()),g_reason);
+   ArrayResize(sim_orders,0); ArrayResize(sim_deals,0);
+   Check("LIMIT: everything put back and no broker history: looks like a new account",Start() && Ready(),g_reason);
   }
 void L22_LostHalt(void)
   {
@@ -831,7 +888,315 @@ void L22_LostHalt(void)
    Check("restart the same day: the HALT is gone, the loss is counted again and refused",Start() && !g_gov.IsHaltActive() && !Reserve() && Reservation()==-1,g_reason);
    STR1_FaultReset();
    for(int i=0;i<ArraySize(sim_deals);i++) sim_deals[i].time-=86400;
-   Check("KNOWN GAP: restart the next day: nothing remembers the HALT",Start() && !g_gov.IsHaltActive() && Reserve(),g_reason);
+   Check("restart the next day: no order, the account is retired",Start() && !Reserve() && Has(g_reason,"ACCOUNT_RETIRED") && Reservation()==-1,g_reason);
+   // The same, and the run register cannot be written either.
+   if(!TradedToday(-40.0)) return;
+   FailHaltWrites(); g_str1_faults.register_append_fail=99;
+   Reserve();
+   STR1_FaultReset();
+   for(int i=0;i<ArraySize(sim_deals);i++) sim_deals[i].time-=86400;
+   Check("nothing at all could be stored: the open run still refuses every restart",Start() && !g_gov.IsHaltActive() && !Reserve() && Has(g_reason,"ALREADY_HAD_ITS_RUN"),g_reason);
+  }
+
+//--- one account, one run ------------------------------------------------------------------
+STR1_SetupPaths Paths(void) { STR1_SetupPaths p; STR1_BuildSetupPaths(STR1_FAULT_ROOT,g_key,p); return p; }
+void L23_OneRun(void)
+  {
+   g_case="L23_one_account_one_run";
+   if(!NewAccount()) return;
+   StartRival(); string r=""; g_rival.UseChart(g_chart_id,g_chart_symbol,g_chart_magic,g_chart_percent,r);
+   Check("first order of the run",Reserve() && Submit());
+   STR1_TradeIntent first=g_intent; STR1_RiskDecision d;
+   SimEndOrder(g_report.order_ticket,ORDER_STATE_CANCELED); Reconcile();
+   NextIntent();
+   Check("a second program that was already running: refused",!g_rival.EvaluateAndReserve(g_intent,g_policy,d,r) && Has(r,"RUN_USED"),r);
+   Check("the program that owns the run may continue",Reserve() && g_gov.ReleasePreSend(g_intent.intent_id,g_reason));
+   NextIntent();
+   Check("after a restart, flat and without HALT: refused, nothing reserved",Start() && !g_gov.IsHaltActive() && !Reserve() && Has(g_reason,"RUN_USED") && Reservation()==-1 && sim_entry_requests==1,g_reason);
+   Check("the status says so",Has(g_gov.RunStatus(),"NO_NEW_ORDER"),g_gov.RunStatus());
+   // MT5 keeps the program in memory when only the chart period changes.
+   if(!NewAccount() || !Reserve()) return;
+   g_gov.InitForFaultTest(g_key,g_reason); g_gov.UseChart(g_chart_id,g_chart_symbol,g_chart_magic,g_chart_percent,r);
+   Check("started again without leaving memory: the reserved order is not sent",!Submit() && sim_entry_requests==0 && Reservation()==STR1_RESERVATION_RESERVED,Outcome());
+   Check("its reservation stays, the next start is refused too",Start() && Reservation()==STR1_RESERVATION_RESERVED && !Ready() && SecondOrderRefused(),States());
+   // Refused before anything was reserved: the run was not used.
+   if(!NewAccount()) return;
+   g_intent.max_spread_points=1;
+   Check("order refused for its spread",!Reserve() && Has(g_reason,"SPREAD"),g_reason);
+   g_intent.max_spread_points=30;
+   Check("a later start may still use the account",Start() && Reserve() && Submit() && sim_entry_requests==1,Outcome());
+   // The register itself.
+   if(!NewAccount()) return;
+   g_str1_faults.register_append_fail=1;
+   Check("the run cannot be recorded: nothing reserved",!Reserve() && Has(g_reason,"RUN_NOT_RECORDED") && Reservation()==-1,g_reason);
+   if(!NewAccount()) return;
+   g_str1_faults.register_short_write=1;
+   Check("half a record: nothing reserved, also after a restart",!Reserve() && Reservation()==-1 && Start() && !Reserve() && Reservation()==-1,g_reason);
+   for(int i=0;i<4;i++)
+     {
+      if(!NewAccount()) return;
+      string path=Paths().run;
+      g_intent.max_spread_points=1; Reserve(); g_intent.max_spread_points=30; // OPEN, UNUSED
+      FileCopy(path,FILE_COMMON,path+".old",FILE_COMMON|FILE_REWRITE);
+      Reserve(); Submit(); SimEndOrder(g_report.order_ticket,ORDER_STATE_CANCELED); Reconcile();
+      NextIntent();
+      if(i==0) FileDelete(path,FILE_COMMON);
+      if(i==1) EmptyFile(path);
+      if(i==2) FileCopy(path+".old",FILE_COMMON,path,FILE_COMMON|FILE_REWRITE);
+      if(i==3) { int h=FileOpen(path,FILE_READ|FILE_WRITE|FILE_BIN|FILE_ANSI|FILE_COMMON); FileSeek(h,30,SEEK_SET); FileWriteString(h,"X"); FileClose(h); }
+      string how[]={"deleted","emptied","put back to before the order","changed"};
+      Check("run register "+how[i]+": refused",Start() && !Reserve() && Reservation()==-1 && sim_entry_requests==1,g_reason);
+     }
+  }
+bool SecondOrderRefused(void)
+  {
+   STR1_TradeIntent first=g_intent; STR1_RiskDecision d=g_decision;
+   NextIntent();
+   bool sent=(Reserve() && Submit());
+   g_intent=first; g_decision=d;
+   return !sent;
+  }
+
+//--- the owner's percentage per trade -------------------------------------------------------
+bool Chart(const string id,const string symbol,const ulong magic,const double percent)
+  { string r=""; return g_gov.UseChart(id,symbol,magic,percent,r); }
+double StartEquity(void)
+  {
+   string s=g_gov.ChartStatus();
+   int at=StringFind(s,"start_equity=");
+   return(at<0?-1.0:StringToDouble(StringSubstr(s,at+13)));
+  }
+void L24_TradeRisk(void)
+  {
+   g_case="L24_risk_per_trade_of_the_chart";
+   double wrong[]={0.0,-1.0,20.01,100.0};
+   if(!NewAccount()) return;
+   for(int i=0;i<4;i++)
+      Check("percentage "+DoubleToString(wrong[i],2)+" is refused, and so is every order",!Chart(g_chart_id,"EURUSD",880011,wrong[i]) && !Reserve() && Has(g_reason,"CHART_RISK_SETTINGS"),g_reason);
+   sim_equity=1000.0;
+   Chart(g_chart_id,"EURUSD",880011,0.1); // 1.00
+   Check("0.1% of 1000: volume reduced until the planned loss is at most 1.00",Reserve() && g_decision.reserved_risk<=1.0 && g_decision.reserved_risk>0.8 && g_decision.approved_volume<0.01,DoubleToString(g_decision.reserved_risk,4)+" lots="+DoubleToString(g_decision.approved_volume,3));
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   sim_equity=5000.0;
+   Chart(g_chart_id,"EURUSD",880011,0.001); // 0.01
+   Check("smaller than the smallest volume: refused",!Reserve() && Reservation()==-1,g_reason);
+   NextIntent();
+   Chart(g_chart_id,"EURUSD",880011,2.0);
+   Check("edited to 2%: allowed, starting equity unchanged by input or equity",Reserve() && g_decision.approved_volume==0.01 && StartEquity()==1000.0,g_gov.ChartStatus());
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   Chart("OTHER_NAME","EURUSD",880011,2.0);
+   Check("another name for the same chart: refused, starting equity kept",!Reserve() && Has(g_reason,"NOT_RESET") && StartEquity()==1000.0,g_reason);
+   Chart(g_chart_id,"EURUSD",880012,2.0);
+   g_intent.magic_number=880012;
+   Check("the same name with another magic number: refused",!Reserve() && Has(g_reason,"NOT_RESET"),g_reason);
+   g_intent.magic_number=880011;
+   Check("settings for another magic number than the order: refused",!Reserve() && Has(g_reason,"NOT_FOR_THIS_ORDER"),g_reason);
+   Chart(g_chart_id,"EURUSD",880011,2.0);
+   // The policy's own limit of 11 stays in force next to the percentage.
+   if(!NewAccount()) return;
+   Chart(g_chart_id,"EURUSD",880011,20.0);
+   g_policy.max_trade_risk_currency=11.0; g_intent.max_risk_account_currency=1.0;
+   Check("a higher percentage does not lift the currency limits",Reserve() && g_decision.reserved_risk<=1.0,DoubleToString(g_decision.reserved_risk,4));
+   // Close to the cap, a planned loss may not cross it.
+   if(!TradedToday(-1.0)) return;
+   sim_deals[ArraySize(sim_deals)-1].profit=-1999.5;
+   for(int i=0;i<ArraySize(sim_deals);i++) sim_deals[i].time-=86400;
+   Check("0.50 left before the cap: the volume fits into it",Reserve() && g_decision.reserved_risk<=0.5 && g_decision.reserved_risk>0.0,DoubleToString(g_decision.reserved_risk,4)+" "+g_reason);
+   // The register cannot be used.
+   if(!NewAccount()) return;
+   g_str1_faults.register_append_fail=0; g_str1_faults.register_short_write=0;
+   Reserve(); g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   FileDelete(Paths().charts,FILE_COMMON);
+   Check("chart register deleted: refused, no new starting equity",!Reserve() && Has(g_reason,"MISSING") && !FileIsExist(Paths().charts,FILE_COMMON),g_reason);
+  }
+
+//--- the 20% cap ----------------------------------------------------------------------------
+CSTR1ChartProtection g_guard;
+int    g_sent=0;
+string g_detail="";
+int Guard(const bool may_close=true) { return g_guard.Run(g_gov,may_close,50,g_sent,g_detail); }
+bool Position(ulong &t) // an own, protected position; starting equity 1000, cap 200
+  {
+   if(!NewAccount()) return false;
+   sim_equity=1000.0;
+   bool ok=(Reserve() && Submit());
+   t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.01,1.10040);
+   ok=(ok && Reconcile() && Reservation()==STR1_RESERVATION_VISIBLE);
+   if(!ok) Check("prepare",false,States());
+   return ok;
+  }
+void L25_LossCap(void)
+  {
+   g_case="L25_loss_cap_of_the_chart";
+   ulong t=0;
+   if(!NewAccount()) return;
+   Check("no chart registered: nothing to guard",Guard()==STR1_CAP_NONE && g_sent==0,g_detail);
+   if(!Position(t)) return;
+   Check("no loss",Guard()==STR1_CAP_BELOW,g_detail);
+   sim_floating=-199.99;
+   Check("one cent before the cap: nothing happens",Guard()==STR1_CAP_BELOW && g_sent==0 && !g_gov.IsHaltActive(),g_detail);
+   sim_floating=-200.0;
+   Check("exactly 20%: position closed by one request, HALT stored",Guard()==STR1_CAP_REACHED && sim_close_requests==1 && ArraySize(sim_positions)==0 && g_gov.IsHaltDurable(),g_detail);
+   sim_floating=0.0;
+   Check("the close is recognised, the reservation released, HALT stays",Reconcile() && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && g_gov.IsHaltActive(),States());
+   Check("no further request",Guard()==STR1_CAP_REACHED && Start() && Guard()==STR1_CAP_REACHED && sim_close_requests==1 && sim_entry_requests==1,g_detail);
+   g_gov.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",g_reason);
+   NextIntent();
+   Check("HALT cleared by the operator: the chart stays capped, no order",Guard()==STR1_CAP_REACHED && !Reserve() && Has(g_gov.ChartStatus(),"CAPPED"),g_gov.ChartStatus()+" "+g_reason);
+   // What counts.
+   if(!Position(t)) return;
+   sim_deals[0].commission=-3.0; sim_position_swap=-2.0; sim_floating=-195.0;
+   Check("commission, swap and open loss add up to the cap",Guard()==STR1_CAP_REACHED && sim_close_requests==1,g_detail);
+   if(!Position(t)) return;
+   Cash(DEAL_TYPE_BALANCE,5000.0); Cash(DEAL_TYPE_CHARGE,-50.0); sim_floating=-150.0;
+   Check("a deposit does not hide a loss, a charge counts",Guard()==STR1_CAP_REACHED && sim_close_requests==1,g_detail);
+   if(!Position(t)) return;
+   sim_deals[0].commission=-200.0; sim_floating=500.0;
+   Check("an open profit does not offset a loss",Guard()==STR1_CAP_REACHED,g_detail);
+   // Who may close.
+   if(!Position(t)) return;
+   sim_floating=-300.0;
+   Check("a start without permission to close: HALT, nothing sent",Guard(false)==STR1_CAP_REACHED && sim_close_requests==0 && g_gov.IsHaltDurable() && Has(g_detail,"close them by hand"),g_detail);
+   Check("after a restart the armed protection closes it",Start() && Guard()==STR1_CAP_REACHED && sim_close_requests==1 && ArraySize(sim_positions)==0,g_detail);
+   if(!Position(t)) return;
+   sim_floating=-300.0; sim_trade_mode=ACCOUNT_TRADE_MODE_REAL;
+   Check("not a DEMO account: nothing is sent",Guard()==STR1_CAP_REACHED && g_sent==0 && sim_close_requests==0,g_detail);
+  }
+void Later(const int seconds) { g_str1_faults.clock_offset_seconds+=seconds; }
+void L26_CapAnswers(void)
+  {
+   g_case="L26_answers_to_the_closing_request";
+   ulong t=0;
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_answer=SIM_REJECT; // retcode NO_MONEY: not a known refusal of a close
+   Guard();
+   Check("an answer that is not a known refusal: uncertain, not repeated",sim_close_requests==1,g_detail);
+   Later(1000); Guard(); Start(); Guard();
+   Check("not after 1000 s and not after a restart",sim_close_requests==1 && Has(g_detail,"CLOSE_OUTCOME_UNCERTAIN"),g_detail);
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_answer=SIM_TIMEOUT_NOT_DONE;
+   Guard(); sim_answer=SIM_ACCEPT; Later(1000); Guard();
+   Check("no answer, position still open: never sent again, the operator is told",sim_close_requests==1 && ArraySize(sim_positions)==1 && Has(g_detail,"CLOSE_BY_HAND"),g_detail);
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_answer=SIM_TIMEOUT_DONE;
+   Guard(); sim_floating=0.0;
+   Check("no answer, but it was closed: found in history and released",Reconcile() && Reservation()==STR1_RESERVATION_RELEASED && sim_close_requests==1,States());
+   // Refusals.
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_answer=SIM_REJECT; sim_reject_code=TRADE_RETCODE_REQUOTE;
+   Guard(); Guard();
+   Check("refused: not repeated at once",sim_close_requests==1 && Has(g_detail,"WAITING"),g_detail);
+   Later(10); Guard();
+   Check("repeated after 10 s",sim_close_requests==2,g_detail);
+   Later(10); Guard();
+   Check("the next pause is longer",sim_close_requests==2,g_detail);
+   Start(); Later(10); sim_answer=SIM_ACCEPT; Guard();
+   Check("also after a restart, until it is closed",sim_close_requests==3 && ArraySize(sim_positions)==0,g_detail);
+   // Closed in part.
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_partial_close=true;
+   Guard();
+   Check("half closed",ArraySize(sim_positions)==1 && Has(g_detail,"PART_LEFT_OPEN"),g_detail);
+   Later(10); Guard();
+   Check("the rest is closed with its own volume",ArraySize(sim_positions)==0 && sim_close_requests==2,g_detail);
+   // The order was only filled in part and fills on after the cap.
+   if(!Working()) return;
+   t=g_report.order_ticket;
+   SimActivate(t); SimFill(t,0.004,1.10040);
+   sim_deals[0].commission=-2000.0;
+   Guard();
+   Check("part filled at the cap: position closed, the remaining order is left to the operator",ArraySize(sim_positions)==0 && sim_close_requests==1 && sim_cancel_requests==0 && sim_orders[SimOrderIndex(t)].active,g_detail);
+   SimFill(t,0.006,1.10040); Later(10); Guard();
+   Check("it fills later: that position is closed too",ArraySize(sim_positions)==0 && sim_close_requests==2,g_detail);
+   Check("nothing was opened",sim_entry_requests==1);
+  }
+void L27_CapEvidence(void)
+  {
+   g_case="L27_loss_cap_and_records";
+   ulong t=0;
+   if(!Position(t)) return;
+   sim_floating=-250.0; FailHaltWrites(); g_str1_faults.register_append_fail=99;
+   Guard();
+   Check("nothing can be stored: closed all the same, HALT in this program",sim_close_requests==1 && ArraySize(sim_positions)==0 && g_gov.IsHaltActive(),g_detail);
+   Guard();
+   Check("and not a second time",sim_close_requests==1,g_detail);
+   if(!Position(t)) return;
+   Guard(); FileDelete(Paths().charts,FILE_COMMON); sim_floating=-250.0;
+   Guard();
+   Check("chart register lost while running: HALT, still closed from memory",sim_close_requests==1 && g_gov.IsHaltDurable(),g_detail);
+   if(!Position(t)) return;
+   FileDelete(Paths().charts,FILE_COMMON); sim_floating=-250.0;
+   Check("chart register lost before a restart: HALT, reported, nothing guessed",Start() && Guard()==STR1_CAP_UNKNOWN && sim_close_requests==0 && g_gov.IsHaltDurable(),g_detail);
+   if(!Position(t)) return;
+   FileDelete(Paths().witness_charts); sim_floating=-250.0;
+   Check("only its witness is missing: the cap still works",Start() && Guard()==STR1_CAP_REACHED && sim_close_requests==1,g_detail);
+   if(!Position(t)) return;
+   sim_floating=-250.0; sim_history_fails=true;
+   Check("history unavailable: unknown, nothing sent, no HALT",Guard()==STR1_CAP_UNKNOWN && sim_close_requests==0 && !g_gov.IsHaltActive(),g_detail);
+   sim_history_fails=false;
+   Check("history back: closed",Guard()==STR1_CAP_REACHED && sim_close_requests==1,g_detail);
+   if(!Position(t)) return;
+   FileMove(LedgerFile(),FILE_COMMON,LedgerFile()+".moved",FILE_COMMON); sim_floating=-250.0;
+   Check("risk ledger lost while running: the cap still works",Guard()==STR1_CAP_REACHED && sim_close_requests==1 && g_gov.IsHaltActive(),g_detail);
+   // Other senders on the account.
+   if(!Position(t)) return;
+   SimAddDeal(777,777,"EURUSD",5,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_CLIENT,0.01,1.1,0.0);
+   Check("a trade of another program or person: HALT",Guard()==STR1_CAP_UNKNOWN && g_gov.IsHaltDurable() && Has(g_detail,"FOREIGN_TRADING_ACTIVITY") && sim_close_requests==0,g_detail);
+   if(!NewAccount() || !Reserve()) return;
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   SimAddDeal(777,777,"EURUSD",5,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_CLIENT,0.01,1.1,0.0);
+   SimAddDeal(778,777,"EURUSD",5,DEAL_TYPE_SELL,DEAL_ENTRY_OUT,DEAL_REASON_CLIENT,0.01,1.1,1.0);
+   Check("and no order of our own after it, though it is closed again",!Reserve() && Has(g_reason,"FOREIGN_TRADING_ACTIVITY") && g_gov.IsHaltDurable(),g_reason);
+   // Two charts on one account: separate accounts of loss, one shown sum.
+   if(!NewAccount() || !Reserve()) return;
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   sim_equity=5000.0; g_intent.magic_number=880012; Chart("LC_CHART_B","EURUSD",880012,2.0);
+   Check("second chart registered with its own starting equity, sum shown",Reserve() && Has(g_gov.ChartStatus(),"combined_loss_caps_of_all_charts=3000.00"),g_gov.ChartStatus());
+   SimAddPosition(9001,880011); SimAddPosition(9002,880012);
+   sim_deals[0].commission=-1999.0; sim_floating=-4.0; // -2 for each position
+   Guard();
+   Check("only the first chart is at its cap: only its position is closed",sim_close_requests==1 && SimPositionIndex(9001)<0 && SimPositionIndex(9002)>=0,g_detail);
+   Check("HALT holds for the whole account",g_gov.IsHaltDurable());
+  }
+void SimAddPosition(const ulong ticket,const ulong magic)
+  {
+   int n=ArraySize(sim_positions); ArrayResize(sim_positions,n+1);
+   sim_positions[n].ticket=ticket; sim_positions[n].symbol="EURUSD"; sim_positions[n].magic=magic; sim_positions[n].type=POSITION_TYPE_BUY;
+   sim_positions[n].volume=0.01; sim_positions[n].price=1.1; sim_positions[n].sl=1.09; sim_positions[n].tp=0.0;
+   SimAddDeal(ticket,ticket,"EURUSD",magic,DEAL_TYPE_BUY,DEAL_ENTRY_IN,DEAL_REASON_EXPERT,0.01,1.1,0.0);
+  }
+
+//--- the one way to the broker ---------------------------------------------------------------
+void L28_Gate(void)
+  {
+   g_case="L28_broker_gate";
+   ulong t=0;
+   if(!Position(t)) return;
+   int before=sim_entry_requests+sim_cancel_requests+sim_close_requests;
+   string names[]={"limit order","stop order","stop-limit without stop loss","stop-limit without expiry","change of stop loss",
+                   "change of an order","close by another position","close of a part","close in the wrong direction","close of an unknown position","removal without an order"};
+   for(int i=0;i<ArraySize(names);i++)
+     {
+      MqlTradeRequest q; MqlTradeResult a; ZeroMemory(q);
+      q.symbol="EURUSD"; q.volume=0.01; q.magic=880011; q.action=TRADE_ACTION_PENDING; q.type=ORDER_TYPE_BUY_STOP_LIMIT;
+      q.sl=1.09; q.type_time=ORDER_TIME_SPECIFIED; q.expiration=TimeTradeServer()+300;
+      if(i==0) q.type=ORDER_TYPE_BUY_LIMIT;
+      if(i==1) q.type=ORDER_TYPE_SELL_STOP;
+      if(i==2) q.sl=0.0;
+      if(i==3) q.type_time=ORDER_TIME_GTC;
+      if(i==4) { q.action=TRADE_ACTION_SLTP; q.position=t; }
+      if(i==5) { q.action=TRADE_ACTION_MODIFY; q.order=t; }
+      if(i==6) { q.action=TRADE_ACTION_CLOSE_BY; q.position=t; q.position_by=t+1; }
+      if(i>=7 && i<=9) { q.action=TRADE_ACTION_DEAL; q.position=t; q.type=ORDER_TYPE_SELL; }
+      if(i==7) q.volume=0.005;
+      if(i==8) q.type=ORDER_TYPE_BUY;
+      if(i==9) q.position=t+500;
+      if(i==10) q.action=TRADE_ACTION_REMOVE;
+      bool permitted=true;
+      bool ok=STR1_SendToBroker(q,a,permitted);
+      Check(names[i]+": not sent",!ok && !permitted && sim_entry_requests+sim_cancel_requests+sim_close_requests==before,a.comment);
+     }
   }
 
 //--- two real terminals: one submits and waits at a stage, the other raises HALT ---------
@@ -898,6 +1263,12 @@ void OnStart()
       L20_Expiry();
       L21_LostRecords();
       L22_LostHalt();
+      L23_OneRun();
+      L24_TradeRisk();
+      L25_LossCap();
+      L26_CapAnswers();
+      L27_CapEvidence();
+      L28_Gate();
       g_case="L12_simulation_complete";
       Check("no property was read that the simulated broker does not model",sim_unknown_property==0,(string)sim_unknown_property);
      }

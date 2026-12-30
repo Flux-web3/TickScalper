@@ -24,6 +24,7 @@
 string g_out="",g_run="",g_case="";
 int    g_pass=0,g_fail=0;
 STR1_SetupPaths g_p;
+string g_witness_key="";
 
 void Check(const string what,const bool ok,const string detail="")
   {
@@ -49,6 +50,9 @@ void PutRaw(const string path,const uchar &bytes[])
    if(h==INVALID_HANDLE) { Check("test could not write "+path,false); return; }
    if(ArraySize(bytes)>0) FileWriteArray(h,bytes);
    FileClose(h);
+   // A fixture, not a manipulation: its witnesses fit, so that every refusal
+   // below comes from the rule under test. Rollbacks: Lifecycle test L21.
+   if(path==g_p.ledger || path==g_p.journal) STR1_FaultRewitness(g_witness_key);
   }
 void Put(const string path,const string text)
   {
@@ -86,6 +90,7 @@ string Use(const string name)
    STR1_FaultReset();
    string key=STR1_FaultUseAccount(Seed(name));
    STR1_BuildSetupPaths(STR1_FAULT_ROOT,key,g_p);
+   g_witness_key=key;
    return key;
   }
 bool Establish(const string name)

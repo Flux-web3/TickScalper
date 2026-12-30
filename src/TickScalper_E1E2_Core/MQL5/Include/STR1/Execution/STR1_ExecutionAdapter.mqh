@@ -3,6 +3,7 @@
 
 #include "STR1_ExecutionContracts.mqh"
 #include "STR1_AccountRiskGovernor.mqh"
+#include "STR1_BrokerGate.mqh"
 
 class CSTR1ExecutionAdapter
   {
@@ -398,7 +399,8 @@ public:
       MqlTradeResult result;
       ZeroMemory(result);
       ulong send_start=GetMicrosecondCount();
-      bool api_ok=OrderSend(request,result);
+      bool permitted=false;
+      bool api_ok=STR1_SendToBroker(request,result,permitted);
       governor.EndBrokerSubmission();
       ulong send_end=GetMicrosecondCount();
       report.order_send_call_us=send_end-send_start;
@@ -514,6 +516,15 @@ public:
       STR1_ClearExecutionReport(report);
       report.intent_id=intent_id;
       report.symbol=symbol;
+      // No program calls this. Positions are closed by their server-side stop
+      // loss, by the operator or, at the loss cap, by STR1_ChartProtection.
+      if(!STR1_MarketEntryEnabled())
+        {
+         reason="CLOSE_FOR_A_STRATEGY_IS_DISABLED_IN_THIS_BUILD";
+         report.state=STR1_EXEC_MANUAL_INTERVENTION;
+         report.reconciliation_note="NO_ORDER_SENT "+reason;
+         return false;
+        }
       if(!governor.ValidateVisiblePosition(intent_id,policy,symbol,magic,position_ticket,reason))
         {
          report.state=STR1_EXEC_MANUAL_INTERVENTION;
@@ -611,7 +622,8 @@ public:
       MqlTradeResult result;
       ZeroMemory(result);
       ulong start=GetMicrosecondCount();
-      bool sent=OrderSend(request,result);
+      bool permitted=false;
+      bool sent=STR1_SendToBroker(request,result,permitted);
       report.order_send_call_us=GetMicrosecondCount()-start;
       report.trade_retcode=result.retcode;
       report.trade_comment=result.comment;

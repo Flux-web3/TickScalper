@@ -1,0 +1,88 @@
+"""Source pins for the risk cap, the run register, the witnesses and the one way to the broker.
+
+The behaviour is executed by the native tests L21 to L28. Python cannot run
+MQL5; these tests only keep the structure in place.
+"""
+import pathlib
+import re
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+REPO = ROOT.parents[1]
+MQL5 = ROOT / "MQL5"
+EXEC = MQL5 / "Include" / "STR1" / "Execution"
+
+
+def code(text):
+    return re.sub(r"//[^\n]*", "", text)
+
+
+def read(name):
+    return code((EXEC / name).read_text(encoding="utf-8"))
+
+
+def body(text, start):
+    text = text[text.index(start):]
+    return text[:text.index("\n     }\n")]
+
+
+GOVERNOR = read("STR1_AccountRiskGovernor.mqh")
+CHARTS = read("STR1_ChartRegister.mqh")
+GUARD = read("STR1_ChartProtection.mqh")
+GATE = read("STR1_BrokerGate.mqh")
+HARNESS = code((MQL5 / "Experts" / "TickScalper_E1_StopLimit_DemoHarness.mq5").read_text(encoding="utf-8"))
+
+
+class OneWayToTheBroker(unittest.TestCase):
+    def test_only_the_gate_and_the_retired_e0_contain_a_send(self):
+        found = {}
+        for path in list(MQL5.rglob("*.mq[5h]")) + list((REPO / "src" / "TickScalper_E0").rglob("*.mq[5h]")):
+            text = code(path.read_text(encoding="utf-8"))
+            self.assertNotRegex(text, r"\bOrderSendAsync\b|\bCTrade\b|#import", path.name)
+            n = len(re.findall(r"(?<!Sim)\bOrderSend\s*\(", text))
+            if n:
+                found[path.name] = n
+        self.assertEqual(found, {"STR1_BrokerGate.mqh": 2, "TickScalper_E0_ExecutionProbe.mq5": 1})
+
+    def test_the_gate_checks_before_it_sends(self):
+        send = GATE[GATE.index("bool STR1_SendToBroker("):]
+        self.assertLess(send.index("STR1_RequestPermitted("), send.index("OrderSend("))
+        for needed in ("ACCOUNT_TRADE_MODE_DEMO", "ORDER_TYPE_BUY_STOP_LIMIT", "REQUEST_KIND_IS_NOT_PERMITTED"):
+            self.assertIn(needed, GATE)
+
+    def test_a_production_program_refuses_test_switches(self):
+        self.assertLess(HARNESS.index("#define STR1_PRODUCTION_PROGRAM"), HARNESS.index("#include"))
+        for switch in ("STR1_FAULT_INJECTION", "STR1_MARKET_ENTRY_ENABLED", "STR1_FakeBroker"):
+            self.assertNotIn(switch, HARNESS)
+
+
+class RiskPolicy(unittest.TestCase):
+    def test_two_percent_is_an_input_and_twenty_percent_is_not(self):
+        self.assertRegex(CHARTS, r"#define STR1_CHART_LOSS_CAP_PERCENT\s+20\.0")
+        self.assertRegex(CHARTS, r"#define STR1_CHART_DEFAULT_TRADE_RISK_PERCENT\s+2\.0")
+        self.assertIn("input double InpRiskPerTradePercent=STR1_CHART_DEFAULT_TRADE_RISK_PERCENT;", HARNESS)
+        self.assertNotRegex(HARNESS, r"input[^;]*(Cap|LOSS_CAP)")
+
+    def test_closing_needs_a_confirmation_in_this_start(self):
+        self.assertIn("bool g_may_close_at_cap=false;", HARNESS)
+        self.assertEqual(HARNESS.count("g_may_close_at_cap=true;"), 2)
+        for function in ("void ArmChartProtection(", "void SubmitOnePendingOrder("):
+            part = HARNESS[HARNESS.index(function):]
+            self.assertLess(part.index("MessageBox("), part.index("g_may_close_at_cap=true;"))
+        self.assertIn("g_may_close_at_cap=false;", HARNESS[HARNESS.index("int OnInit("):])
+
+    def test_protection_only_closes(self):
+        self.assertEqual(GUARD.count("STR1_SendToBroker("), 1)
+        self.assertEqual(re.findall(r"TRADE_ACTION_\w+", GUARD), ["TRADE_ACTION_DEAL"])
+        self.assertIn("request.position=ticket;", GUARD)
+
+    def test_the_run_is_recorded_before_the_reservation(self):
+        evaluate = GOVERNOR[GOVERNOR.index("bool EvaluateUnderRun("):GOVERNOR.index("bool MarkSubmitted(")]
+        self.assertLess(evaluate.index("m_run.Open("), evaluate.index('"RESERVE"'))
+        self.assertLess(evaluate.index("if(!own_run)"), evaluate.index('"RESERVE"'))
+        for name in ("bool ValidateReservedIntent(", "bool SubmissionStillAllowed("):
+            self.assertIn("m_run.Mine(", body(GOVERNOR, name))
+
+
+if __name__ == "__main__":
+    unittest.main()
