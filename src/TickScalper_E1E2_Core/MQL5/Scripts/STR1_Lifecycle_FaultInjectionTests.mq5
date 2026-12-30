@@ -29,7 +29,9 @@ int    g_pass=0,g_fail=0,g_accounts=0;
 void Check(const string what,const bool ok,const string detail="")
   {
    if(ok) g_pass++; else g_fail++;
-   g_out+=(ok?"PASS":"FAIL")+" | "+g_case+" | SIMULATED_BROKER: "+what+(detail!=""?" | "+detail:"")+"\r\n";
+   string line=detail; // one result, one line: the CI runner refuses anything else
+   StringReplace(line,"\r",""); StringReplace(line,"\n"," / ");
+   g_out+=(ok?"PASS":"FAIL")+" | "+g_case+" | SIMULATED_BROKER: "+what+(line!=""?" | "+line:"")+"\r\n";
   }
 bool Has(const string text,const string part) { return(StringFind(text,part)>=0); }
 
