@@ -1,5 +1,17 @@
 # Release notes — E1 Stop-Limit lifecycle / DEMO harness
 
+## Harness 1.007, gaps found by running the harness itself (2026-12-30), on top of 1.006
+Development build. No broker test has been performed.
+
+- **New test:** the harness file itself runs on the simulated broker (`STR1_HarnessActions_FaultInjectionTests.mq5`, 135 assertions). Until now only the parts below it were executed.
+- **Fixed: actions skipped without a word.** After a chart-period change, a chosen cancel, reconciliation, preflight or protection was ignored. A second order was and stays impossible.
+- **Fixed: silence when the cap is not watched.** Alerts now say so when the connection or the account is lost, and when a start is refused without connection or with a pending order open.
+- **Fixed: overdue order.** The reconciliation asked for an operator cancel that the cancel action refused. One confirmed cancel is now possible in that state only.
+- **Stricter:** no submit with a closing deviation of 0 points. Enter means No in every dialog.
+- **Clearer dialogs:** the volume is a maximum; the allowed closing price difference is shown.
+- **New documents:** `REQUIREMENTS_MATRIX.md`, `DEMO_ACCEPTANCE_PROGRAMME.md`, `STRATEGY_INTEGRATION_SPEC.md`.
+- **Unchanged:** governor, adapter, protection, journal, registers and all file formats; 2% default, 20% cap, 0.01 lot; one closing request, never repeated; HALT is never cleared.
+
 ## Harness 1.006, close by hand and late fills (2026-12-30), on top of 1.005
 Development build. No broker test has been performed. Rules: `OPERATING_SAFETY.md` section 7.
 

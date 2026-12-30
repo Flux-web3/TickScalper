@@ -132,6 +132,45 @@ PR #37 has none of these controls. Its own tests L16, L19, L21 and L22 recorded 
 | G7 | L27 Cap with failed writes, lost files, missing history, other senders, two charts | ✅ 13 | Foreign-trade check: 2 | — |
 | G8 | L28 Broker gate refuses 11 kinds of request | ✅ 11 | Gate: the run aborts, because a forbidden close reaches the simulated broker | — |
 
+### The harness itself (harness 1.007): native, simulated broker
+
+The harness file is included unchanged. Trade functions, dialogs, alerts, timer and clock are replaced. "Before" = checks that fail when the same test runs on harness 1.006; 16 do: in H01 2, H03 2, H04 1, H06 3, H07 1, H08 5, H09 1, H11 1.
+
+| # | Scenario | Assertions | Broker (DEMO) |
+|---|---|---|---|
+| H1 | H01 Start refused: account, connection, second instance, damaged files, interval, and the alert for each | ✅ 26 | ⏳ OWNER-T1 T2 T2b |
+| H2 | H02 `OBSERVE_ONLY` sends nothing | ✅ 6 | ⏳ OWNER-T1 |
+| H3 | H03 Every missing or wrong input refuses the submit before a reservation | ✅ 21 | ⏳ OWNER-T3 |
+| H4 | H04 One submit, then every later start in the same program life | ✅ 11 | ⏳ OWNER-T4 T9 |
+| H5 | H05 Loss cap: with and without permission, one request, manual steps | ✅ 12 | ⏳ OWNER-T16 |
+| H6 | H06 Connection lost and back | ✅ 4 | ⏳ OWNER-T2b |
+| H7 | H07 `PROTECT_CHART` | ✅ 7 | ⏳ OWNER-T2b T9 |
+| H8 | H08 Cancel: wrong input, No, one request, no repeat, overdue order | ✅ 18 | ⏳ OWNER-T6 |
+| H9 | H09 `RECONCILE_CLOSED_POSITION` | ✅ 17 | ⏳ OWNER-T17 |
+| H10 | H10 Preflight | ✅ 4 | ⏳ OWNER-T3 |
+| H11 | H11 HALT and records reported at start | ✅ 8 | ⏳ OWNER-T1 T12 |
+| H12 | H12 Simulation replaced every trade call | ✅ 1 | — |
+
+**Controls removed one at a time** from a copy of the harness; the unchanged copy passes.
+
+| Removed | Fails |
+|---|---|
+| Every start may act (the skipped action) | 2 |
+| No submit with 0 deviation | 1 |
+| Alert when protection is interrupted | 3 |
+| Alerts for no connection and a pending order | 3 |
+| Cancel of an overdue order | 2 |
+| Enter means No | 4 |
+| Right to close is not carried over | 1 |
+| Yes needed to submit | 3 |
+| Yes needed to cancel | 2 |
+| Yes needed to reconcile | 2 |
+| DEMO account check at start | 3 |
+| Exposure check after the dialog | 1 |
+| Close at the cap only with permission | 3 |
+| Test approval | 2 |
+| Yes needed to protect | 1 |
+
 ### Close by hand and late fills (harness 1.006): native, simulated broker
 
 | # | Scenario | Assertions | Broker (DEMO) |

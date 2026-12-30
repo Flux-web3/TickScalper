@@ -67,6 +67,9 @@ double  sim_volume_step=0.001;
 bool    sim_deal_read_fails=false; // checked reads of a deal fail
 string  sim_company="",sim_server="",sim_currency="";
 long    sim_login=0;
+int     sim_connected=1;           // terminal connected to the trade server
+int     sim_algo_trading=1;        // terminal's Algo Trading button
+int     sim_margin_mode=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
 
 void SimReset(void)
   {
@@ -77,6 +80,7 @@ void SimReset(void)
    sim_order=-1; sim_position=-1; sim_history_position=0; sim_floating=0.0; sim_volume_step=0.001;
    sim_reject_code=TRADE_RETCODE_NO_MONEY;
    sim_position_swap=0.0; sim_equity=10000.0; sim_partial_close=false; sim_trade_mode=ACCOUNT_TRADE_MODE_DEMO;
+   sim_connected=1; sim_algo_trading=1; sim_margin_mode=ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
   }
 int SimOrderIndex(const ulong ticket)
   {
@@ -428,6 +432,7 @@ string SimHistoryDealGetString(const ulong ticket,const ENUM_DEAL_PROPERTY_STRIN
 double SimAccountInfoDouble(const ENUM_ACCOUNT_INFO_DOUBLE property)
   {
    if(property==ACCOUNT_EQUITY) return sim_equity;
+   if(property==ACCOUNT_BALANCE) return sim_equity-sim_floating;
    if(property==ACCOUNT_PROFIT) return sim_floating;
    if(property==ACCOUNT_MARGIN) return 0.0;
    sim_unknown_property++;
@@ -439,7 +444,7 @@ long SimAccountInfoInteger(const ENUM_ACCOUNT_INFO_INTEGER property)
      {
       case ACCOUNT_LOGIN:         return sim_login;
       case ACCOUNT_TRADE_MODE:    return sim_trade_mode;
-      case ACCOUNT_MARGIN_MODE:   return ACCOUNT_MARGIN_MODE_RETAIL_HEDGING;
+      case ACCOUNT_MARGIN_MODE:   return sim_margin_mode;
       case ACCOUNT_TRADE_ALLOWED: case ACCOUNT_TRADE_EXPERT: return 1;
      }
    sim_unknown_property++;
@@ -455,7 +460,8 @@ string SimAccountInfoString(const ENUM_ACCOUNT_INFO_STRING property)
   }
 int SimTerminalInfoInteger(const int property)
   {
-   if(property==TERMINAL_CONNECTED || property==TERMINAL_TRADE_ALLOWED) return 1;
+   if(property==TERMINAL_CONNECTED) return sim_connected;
+   if(property==TERMINAL_TRADE_ALLOWED) return sim_algo_trading;
    sim_unknown_property++;
    return 0;
   }

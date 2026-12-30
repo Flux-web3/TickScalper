@@ -1,6 +1,6 @@
 # E1 Stop-Limit pending-order lifecycle
 
-**Status:** Development implementation, first added in PR #30. No strategy is connected. The DEMO harness can submit and cancel one order when the owner arms it; its default is `OBSERVE_ONLY`. Which programs can send orders, and what is still missing: `OPERATING_SAFETY.md`.  
+**Status:** Development implementation, first added in PR #30. No strategy is connected. The DEMO harness can submit and cancel one order when the owner arms it; its default is `OBSERVE_ONLY`. Which programs can send orders: `OPERATING_SAFETY.md`. What is done and open: `REQUIREMENTS_MATRIX.md`. Tests for the owner: `DEMO_ACCEPTANCE_PROGRAMME.md`. Strategy boundary: `STRATEGY_INTEGRATION_SPEC.md`.  
 **Owner broker evidence:** v1.103 Tickmill DEMO OrderCheck accepted all four Buy/Sell Stop-Limit request variants on EURUSD and XAUUSD on 2026-12-16.  
 **Execution permission:** Not approved. OrderCheck is hypothetical request validation, not order placement or a fill.
 

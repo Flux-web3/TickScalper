@@ -1,12 +1,12 @@
 # Operating safety: who can send orders, what is enforced, what is missing
 
-State of harness 1.006, based on PR #37 (`d7cdd1d`). Nothing here has been tested on a broker. Tests named L17–L30 use a **simulated** broker.
+State of harness 1.007. Nothing here has been tested on a broker. Tests named L17–L30 and H01–H12 use a **simulated** broker. What is done and open: `REQUIREMENTS_MATRIX.md`.
 
 ## 1. Programs that can send an order
 
 | Program | Sends | Can it send as delivered? | Uses ledger, journal and HALT? |
 |---|---|---|---|
-| `TickScalper_E1_StopLimit_DemoHarness.mq5` 1.006 | One Stop-Limit order; one cancel; full closes of its own positions at the loss cap | No. Default `OBSERVE_ONLY`; each of the three needs its own arm, phrase and a Yes in the dialog, in every start | Yes |
+| `TickScalper_E1_StopLimit_DemoHarness.mq5` 1.007 | One Stop-Limit order; one cancel; full closes of its own positions at the loss cap | No. Default `OBSERVE_ONLY`; each of the three needs its own arm, phrase and a Yes in the dialog, in every start | Yes |
 | `TickScalper_E0_ExecutionProbe.mq5` 1.001 | Nothing. **Retired**: the order call is compiled out | No | No |
 | `STR1_ExecutionAdapter.mqh` (market entry and close) | Nothing in a normal build: entry and close are both refused | No program calls it | Yes |
 | Compile probes, setup script, fault scripts | Nothing | — | — |
@@ -17,7 +17,7 @@ In the harness, `OBSERVE_ONLY`, preflight, reconciliation and `RECONCILE_CLOSED_
 
 **Not covered by any of this:**
 
-- Harness builds before 1.005, and compiled E0 1.000 files, can still trade on a terminal that has them. They ignore the run register and the loss cap.
+- Older harness builds, and compiled E0 1.000 files, can still trade on a terminal that has them. Those before 1.005 ignore the run register and the loss cap; 1.005 and 1.006 do not say when the cap is not watched.
 - Older lines outside this sequence contain their own senders: `DualStrategyDemoEA.mq5` (PR #22 to #24), `STR1_DemoExecutionHarness.mq5` and an older `STR1_ExecutionAdapter.mqh` (PR #15, #17 to #24). PR #28 and #29 carry copies of E0 and the market adapter.
 - Compiled files in the repository (`evidence/…/TickScalper_STR1.ex5` and two scripts) cannot be read back to source. The source stored beside them has no `OrderSend`; that the binaries match it is not proven.
 - Files on the owner's computer were not inspected.
@@ -79,7 +79,7 @@ Otherwise the reservation stays, the journal says `UNKNOWN_HALTED` and HALT is s
 
 - Limit: **300 seconds** (`STR1_MAX_PENDING_LIFETIME_SECONDS`), a constant, not an input. It is our own policy: the only lifetime a Tickmill `OrderCheck` has been seen to accept. **No Tickmill maximum was found, and no source guarantees when an expired order disappears.**
 - A longer, missing or past expiry is refused before a reservation. The expiry is part of the approval, so a restart or changed input cannot extend it.
-- An order still active 60 seconds after its expiry raises HALT and is reported for an operator cancel. Nothing is cancelled automatically.
+- An order still active 60 seconds after its expiry raises HALT and is reported for an operator cancel. Nothing is cancelled automatically. `CANCEL_ONE_PENDING` can then send one confirmed cancel (before 1.007 it refused this very case). Test H08.
 - If the program or terminal is not running, nobody watches this. The order then depends on the broker alone. Test L20.
 
 ## 6. Lost records, lost HALT, restarts
@@ -127,7 +127,11 @@ The owner's currency limits, the daily limit and 0.01 lot still apply. The stric
 **Closing at the cap**
 
 - Only in a start where the operator confirmed it: the submit dialog includes it. After any restart use `PROTECT_CHART`. A start without it raises HALT and an alert, and closes nothing.
-- Checked every 2 to 5 seconds. **The loss can end above 20%** through a price jump, slippage or a closed market.
+- Checked every 2 to 5 seconds, only while the terminal is connected to this account. If that stops, there is one alert and `PROTECTION INTERRUPTED` in the log, later `PROTECTION RESUMED`. Until then only the stop loss at the broker works. Test H06.
+- **After a terminal restart without connection the harness does not start.** It shows an alert; attach it again when connected. MetaQuotes documents that [a failed start unloads the program](https://www.mql5.com/en/docs/event_handlers/oninit).
+- The closing request uses the policy's maximum deviation in points. With 0, any price change could refuse it, so a submit with 0 is refused.
+- Enter means **No** in every dialog.
+- **The loss can end above 20%** through a price jump, slippage or a closed market.
 - **One closing request per position, never repeated**: not after a refusal, a partial close or a missing answer, and not after a restart. What stays open is shown in the log and as an alert every minute until it is gone. The server's answer is stored, so a refusal and a missing answer stay apart after a restart. Only a request that never left the program is made again.
 - The position's server-side stop loss works in every case.
 - Pending orders are not cancelled (operator only, 300 s expiry). If one fills on after its position was closed, the new part is **not** closed: see "Late fills" below.
@@ -227,5 +231,5 @@ In all cases the next test needs a fresh DEMO account. Tests L26, L29 and L30.
 1. This change reviewed and in the build used.
 2. One terminal, one harness, all other senders removed (section 1).
 3. A **fresh DEMO account for every submitting start**. After any unclean stop, lost file or unexplained HALT: stop, keep the files, review by hand. Never reset or reuse the account.
-4. Owner values for the risk policy, then setup **in the same terminal folder that will trade**, then OWNER-T1 to T3 (`OWNER_MT5_REQUIRED_TESTS.md`).
+4. Owner values for the risk policy, then setup **in the same terminal folder that will trade**, then OWNER-T1, T2, T2b, T3 and T15 (`DEMO_ACCEPTANCE_PROGRAMME.md`).
 5. A separate owner approval for each order from T4 on. The owner stays at the terminal until the order has ended.

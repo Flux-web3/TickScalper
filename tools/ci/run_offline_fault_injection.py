@@ -29,6 +29,8 @@ import time
 RELEASE = "STR1_ReleaseProtocol_FaultInjectionTests"
 INTEGRITY = "STR1_PersistenceIntegrity_FaultInjectionTests"
 LIFECYCLE = "STR1_Lifecycle_FaultInjectionTests"  # simulated broker
+HARNESS = "STR1_HarnessActions_FaultInjectionTests"  # the DEMO harness itself, simulated broker
+HARNESS_SOURCE = "TickScalper_E1_StopLimit_DemoHarness.mq5"  # included by that script
 SCRIPT = RELEASE  # replaced by --suite
 INCLUDES = ("STR1_ExecutionContracts.mqh", "STR1_AccountRiskGovernor.mqh",
             "STR1_PendingOrderJournal.mqh", "STR1_PendingStopLimitAdapter.mqh",
@@ -105,6 +107,19 @@ SUITES = {RELEASE: {
     "L28_broker_gate": 11,
     "L29_owner_reconciles_a_close_by_hand": 56,
     "L30_late_fill_and_reopened_position": 33,
+}, HARNESS: {
+    "H01_start_refused": 26,
+    "H02_observe_only": 6,
+    "H03_submit_refused": 21,
+    "H04_submit_and_finish": 11,
+    "H05_loss_cap": 12,
+    "H06_protection_interrupted": 4,
+    "H07_protect_chart": 7,
+    "H08_cancel": 18,
+    "H09_reconcile_closed_position": 17,
+    "H10_preflight": 4,
+    "H11_halt_and_records_at_start": 8,
+    "H12_simulation_complete": 1,
 }}
 EXPECTED = SUITES[SCRIPT]
 
@@ -158,6 +173,8 @@ def verify_sources(args):
         blobs[name.rsplit("/", 1)[-1]] = meta.split()[2]
     staged = [args.mql5_root / "Scripts" / "TickScalper" / (SCRIPT + ".mq5")]
     staged += [args.mql5_root / "Include" / "STR1" / "Execution" / name for name in INCLUDES]
+    if SCRIPT == HARNESS:
+        staged.append(args.mql5_root / "Experts" / "TickScalper" / HARNESS_SOURCE)
     for path in staged:
         data = path.read_bytes().replace(b"\r\n", b"\n")
         blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
@@ -309,7 +326,7 @@ def main():
         "expected_assertions": sum(EXPECTED.values()), "problems": problems,
         "commit": os.environ.get("GITHUB_SHA", "local"), "ex5_sha256": sha256(args.ex5),
         "evidence": "simulated persistence faults, real MQL5 code, offline terminal, no account"
-                    + ("; every broker answer is SIMULATED" if SCRIPT == LIFECYCLE else "")},
+                    + ("; every broker answer is SIMULATED" if SCRIPT in (LIFECYCLE, HARNESS) else "")},
         indent=2), encoding="utf-8")
     return 1 if problems else 0
 

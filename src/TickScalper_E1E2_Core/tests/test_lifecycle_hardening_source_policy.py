@@ -173,10 +173,10 @@ class HarnessSafetyBoundaries(unittest.TestCase):
 class BuildProvenance(unittest.TestCase):
     def test_workflow_uses_evidence_grade_compile_verdict(self):
         # 4 calls (probe, harness, release-protocol fault-injection script, and one
-        # loop over the persistence, lifecycle and policy setup scripts) + path filter
+        # loop over the persistence, lifecycle, harness and policy setup scripts) + path filter
         self.assertEqual(WORKFLOW.count("Invoke-MetaEditorCompile.ps1"), 5)
         for name in ("STR1_PersistenceIntegrity_FaultInjectionTests", "STR1_Lifecycle_FaultInjectionTests",
-                     "STR1_PolicyBinding_Setup"):
+                     "STR1_HarnessActions_FaultInjectionTests", "STR1_PolicyBinding_Setup"):
             self.assertIn(f'@("{name}",', WORKFLOW)
         self.assertIn("-Source $env:FAULT_SOURCE_PATH -Ex5 $env:FAULT_EX5_PATH", WORKFLOW)
         for check in ("Remove-Item $Ex5", "LastWriteTimeUtc", "Result lines found",

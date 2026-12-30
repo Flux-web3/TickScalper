@@ -128,7 +128,7 @@ jobs:
           Copy-Item $fault "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.mq5" -Force
           "FAULT_SOURCE_PATH=$((Join-Path $scriptTarget 'STR1_ReleaseProtocol_FaultInjectionTests.mq5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
           "FAULT_EX5_PATH=$((Join-Path $scriptTarget 'STR1_ReleaseProtocol_FaultInjectionTests.ex5'))" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-          foreach ($name in @("STR1_PersistenceIntegrity_FaultInjectionTests","STR1_Lifecycle_FaultInjectionTests","STR1_PolicyBinding_Setup")) {
+          foreach ($name in @("STR1_PersistenceIntegrity_FaultInjectionTests","STR1_Lifecycle_FaultInjectionTests","STR1_HarnessActions_FaultInjectionTests","STR1_PolicyBinding_Setup")) {
             $source = "src/TickScalper_E1E2_Core/MQL5/Scripts/$name.mq5"
             if (-not (Test-Path $source)) { throw "Required script missing: $source" }
             Copy-Item $source (Join-Path $scriptTarget "$name.mq5") -Force
@@ -187,13 +187,13 @@ jobs:
           & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $env:FAULT_SOURCE_PATH -Ex5 $env:FAULT_EX5_PATH -Log $log -VerdictFile "$env:GITHUB_WORKSPACE\build-artifacts\fault-injection-compile-verdict.txt"
           Copy-Item $env:FAULT_EX5_PATH "$env:GITHUB_WORKSPACE\build-artifacts\STR1_ReleaseProtocol_FaultInjectionTests.ex5" -Force
 
-      - name: Compile persistence-integrity and simulated-lifecycle tests and the owner's policy setup script with native MetaEditor
+      - name: Compile persistence-integrity, simulated-lifecycle and harness tests and the owner's policy setup script with native MetaEditor
         shell: pwsh
         run: |
           # The setup script is compiled only. CI never runs it.
           $ErrorActionPreference = "Stop"
           $artifacts = "$env:GITHUB_WORKSPACE\build-artifacts"
-          foreach ($item in @(@("STR1_PersistenceIntegrity_FaultInjectionTests","persistence-integrity"),@("STR1_Lifecycle_FaultInjectionTests","simulated-lifecycle"),@("STR1_PolicyBinding_Setup","policy-setup"))) {
+          foreach ($item in @(@("STR1_PersistenceIntegrity_FaultInjectionTests","persistence-integrity"),@("STR1_Lifecycle_FaultInjectionTests","simulated-lifecycle"),@("STR1_HarnessActions_FaultInjectionTests","simulated-harness"),@("STR1_PolicyBinding_Setup","policy-setup"))) {
             $source = Join-Path $env:SCRIPT_TARGET "$($item[0]).mq5"
             $ex5 = Join-Path $env:SCRIPT_TARGET "$($item[0]).ex5"
             & "$env:GITHUB_WORKSPACE\tools\ci\Invoke-MetaEditorCompile.ps1" -MetaEditor $env:METAEDITOR_PATH -Source $source -Ex5 $ex5 -Log "$artifacts\$($item[1])-metaeditor-compile.log" -VerdictFile "$artifacts\$($item[1])-compile-verdict.txt"
@@ -246,6 +246,23 @@ jobs:
           python tools/ci/run_offline_fault_injection.py --suite STR1_Lifecycle_FaultInjectionTests --prefix simulated-lifecycle --terminal $terminal --ex5 $ex5 --mql5-root $env:MT5_MQL5_ROOT --git-tree $tree --compile-verdict "$artifacts\simulated-lifecycle-compile-verdict.txt" --out $artifacts --work $env:RUNNER_TEMP
           if ($LASTEXITCODE -ne 0) { throw "Native simulated-lifecycle execution failed or was incomplete (exit $LASTEXITCODE)." }
 
+      - name: Execute the DEMO harness itself on a SIMULATED broker (native MQL5, no account, network blocked)
+        shell: pwsh
+        timeout-minutes: 8
+        env:
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # The harness file staged and compiled above is included unchanged. Trade
+          # functions, dialogs, alerts and the timer are replaced at compile time.
+          # Not broker evidence, and not evidence of a real dialog or alert.
+          $ErrorActionPreference = "Stop"
+          $artifacts = "$env:GITHUB_WORKSPACE\build-artifacts"
+          $tree = Join-Path $env:RUNNER_TEMP "mql5-git-tree.txt"
+          $terminal = Join-Path (Split-Path $env:METAEDITOR_PATH) "terminal64.exe"
+          $ex5 = Join-Path $env:SCRIPT_TARGET "STR1_HarnessActions_FaultInjectionTests.ex5"
+          python tools/ci/run_offline_fault_injection.py --suite STR1_HarnessActions_FaultInjectionTests --prefix simulated-harness --terminal $terminal --ex5 $ex5 --mql5-root $env:MT5_MQL5_ROOT --git-tree $tree --compile-verdict "$artifacts\simulated-harness-compile-verdict.txt" --out $artifacts --work $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw "Native simulated-harness execution failed or was incomplete (exit $LASTEXITCODE)." }
+
       - name: Record deterministic test results in the build artifact
         shell: pwsh
         run: |
@@ -264,6 +281,9 @@ jobs:
           Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/README.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\LIFECYCLE-IMPLEMENTATION-NOTES.md" -Force
           Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/LIFECYCLE_ACCEPTANCE_MATRIX.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\LIFECYCLE-ACCEPTANCE-MATRIX.md" -Force
           Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/OWNER_MT5_REQUIRED_TESTS.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\OWNER-MT5-REQUIRED-TESTS.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/REQUIREMENTS_MATRIX.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\REQUIREMENTS-MATRIX.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/DEMO_ACCEPTANCE_PROGRAMME.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\DEMO-ACCEPTANCE-PROGRAMME.md" -Force
+          Copy-Item "rebuild/E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md" "$env:GITHUB_WORKSPACE\\build-artifacts\\OPERATING-SAFETY.md" -Force
           $metaVersion = (Get-Item $env:METAEDITOR_PATH).VersionInfo.FileVersion
           $manifest = [ordered]@{
             source_commit = $env:GITHUB_SHA
@@ -271,10 +291,11 @@ jobs:
             harness_broker_action_source_gate = $env:HARNESS_BROKER_GATE
             harness_default_action = "OBSERVE_ONLY"
             deterministic_tests = $env:TEST_SUMMARY
-            compile_verdicts = @("compile-verdict.txt","demo-harness-compile-verdict.txt","fault-injection-compile-verdict.txt","persistence-integrity-compile-verdict.txt","simulated-lifecycle-compile-verdict.txt","policy-setup-compile-verdict.txt")
+            compile_verdicts = @("compile-verdict.txt","demo-harness-compile-verdict.txt","fault-injection-compile-verdict.txt","persistence-integrity-compile-verdict.txt","simulated-lifecycle-compile-verdict.txt","simulated-harness-compile-verdict.txt","policy-setup-compile-verdict.txt")
             offline_fault_injection_execution = "fault-injection-execution-verdict.json (simulated persistence faults; no account; not broker evidence)"
             offline_persistence_integrity_execution = "persistence-integrity-execution-verdict.json (simulated persistence faults; no account; not broker evidence)"
             offline_simulated_lifecycle_execution = "simulated-lifecycle-execution-verdict.json (every broker answer is simulated; no account; not broker evidence)"
+            offline_harness_execution = "simulated-harness-execution-verdict.json (the DEMO harness on a simulated broker; dialogs, alerts and timer replaced; not broker evidence)"
             not_proven_by_this_build = @("MT5 terminal attach/observation","broker OrderCheck","broker order placement","activation and fill","cancellation and expiry","restart recovery against a real broker")
           }
           $manifest | ConvertTo-Json -Depth 4 | Set-Content "$env:GITHUB_WORKSPACE\build-artifacts\build-manifest.json" -Encoding utf8

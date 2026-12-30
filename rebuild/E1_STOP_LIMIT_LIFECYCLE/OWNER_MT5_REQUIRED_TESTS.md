@@ -1,8 +1,10 @@
 # Tests that need the owner's MT5 terminal (Tickmill DEMO only)
 
+**This is the short list. Step-by-step instructions, recovery, power-loss tests and evidence templates: `DEMO_ACCEPTANCE_PROGRAMME.md`.** If the two differ, follow that file.
+
 None of these has been run. Only the owner logs in. Credentials never go into the repository, the chat or a log. Use the harness alone, at **0.01 lot**. Never use LIVE.
 
-**Accounts.** One account allows one submitting start (`OPERATING_SAFETY.md` section 6). Plan three fresh DEMO accounts: **A** for T4, T5 and T9 while working; **B** for T6; **C** for T7, T8 and T9 while protected. T17 needs one more, **D**. Run setup for each, in the terminal folder that will trade. Accounts set up with an earlier build have no witness files and cannot take a new order.
+**Accounts.** One account allows one submitting start (`OPERATING_SAFETY.md` section 6). Plan fresh DEMO accounts: **A** for T4, T5 and T9 while working; **B** for T6; **C** for T7, T8 and T9 while protected; **D** for T17. T16 and the power-loss tests need further ones. Run setup for each, in the terminal folder that will trade. Accounts set up with an earlier build have no witness files and cannot take a new order.
 
 If the log ever shows `COULD NOT BE WRITTEN TO EITHER MARKER FILE`, or the terminal stopped unexpectedly, do not submit until the account has been reviewed.
 
@@ -16,7 +18,7 @@ After every step, save timestamped screenshots or exports of the **Experts**, **
 
 1. **OWNER-T12** on any account an earlier build ever used. Reading only.
 2. **Setup** on a fresh, never-used DEMO account, with `STR1_PolicyBinding_Setup.mq5` (`PERSISTENCE_INTEGRITY.md` section 7). The owner supplies every value. Run `PREVIEW` first.
-3. **OWNER-T1, T2, T3, T15.** No order can be sent.
+3. **OWNER-T1, T2, T2b (alerts, dialogs, timer), T3, T15.** No order can be sent.
 4. **OWNER-T4 onwards**, one at a time, each only after its own approval.
 
 A finished setup or an existing policy file does not enable T4 onwards.
@@ -25,7 +27,7 @@ A finished setup or an existing policy file does not enable T4 onwards.
 
 | ID | Test | How | Pass evidence |
 |---|---|---|---|
-| T12 | Old account files | First list, hash and copy the files. Then attach in `OBSERVE_ONLY` on each DEMO account used by the PR #22 line before `7fa8b99`, or by the #30→#34 chain up to `c1ad4f4` | Either INIT refused with `LEGACY_TIMESTAMP:` or another class from `PERSISTENCE_INTEGRITY.md` section 4, or a clean INIT **with a non-empty ledger**. INIT refused with `MISSING:` or `EMPTY_UNPROVEN:` means history may be lost, not that the account is clean. File hashes are unchanged afterwards |
+| T12 | Old account files | First list, hash and copy the files. Then attach in `OBSERVE_ONLY` on each DEMO account used by the PR #22 line before `7fa8b99`, or by the #30→#34 chain up to `c1ad4f4` | Either INIT refused with `LEGACY_TIMESTAMP:` or another class from `PERSISTENCE_INTEGRITY.md` section 4, or a clean INIT **with a non-empty ledger**. INIT refused with `MISSING:` or `EMPTY_UNPROVEN:` means history may be lost, not that the account is clean. Hashes of the existing files are unchanged afterwards; a HALT marker may be added |
 | T1 | Attach and observe | After setup, attach in `OBSERVE_ONLY` with periodic reconciliation on | `PERSISTENCE halt_active=false halt_sources=NONE consistency=CONSISTENT orphaned_reservations=0 setup_evidence=VALID journal_witness=VALID`, then `RUN NEW_ORDER_POSSIBLE_IN_THIS_START` and `CHART_RISK charts=0`. No login printed. No order or deal in History |
 | T2 | Second instance refused | Attach a second harness on another chart, same account | `ANOTHER_INSTANCE_ACTIVE_FOR_THIS_ACCOUNT`. The second instance fails INIT |
 | T3 | Preflight of a valid and an invalid leg | `InpAction=STR1_DEMO_PREFLIGHT_ONLY`, arm **off**, approval inputs **empty**. Run once with valid prices, once with the stop loss on the wrong side of the protected limit | Both: `chart_risk_inputs=VALID` and `run=NEW_ORDER_POSSIBLE_IN_THIS_START`. Valid leg: `static_geometry=VALID`. Invalid leg: `static_geometry=REJECTED reason=STATIC_GEOMETRY_STOP_LOSS_ON_WRONG_SIDE_OF_LIMIT`. Both: `reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false`, ledger and journal hashes unchanged, nothing in Trade or History |
@@ -53,7 +55,7 @@ A cancel (`T6`) has no approval input, because it only reduces exposure. It need
 |---|---|---|---|
 | T4 | Placement and working | Armed SUBMIT, trigger far from price | Journal `ACKNOWLEDGED → WORKING`. Trade tab shows a Stop-Limit with SL and a 300 s expiry. Same ticket |
 | T5 | Expiry | Submit as in T4 and leave it to expire. Record the time it left the Trade tab, and initial and remaining volume in History | History state Expired. Remaining volume = initial volume. If the broker shows 0 instead, HALT is expected: stop and report. Journal `CANCELLED_NO_FILL`. Ledger `RELEASE_PENDING`. No HALT |
-| T6 | Operator cancel | New intent, then armed `CANCEL_ONE_PENDING` | Remaining volume in History as in T5. One remove request. `CANCEL_REQUESTED → CANCEL_ACKNOWLEDGED → CANCELLED_NO_FILL`. A second cancel is refused |
+| T6 | Operator cancel | New intent, then armed `CANCEL_ONE_PENDING` | Remaining volume in History as in T5. One remove request. `CANCEL_REQUESTED → CANCEL_ACKNOWLEDGED → CANCELLED_NO_FILL`. A second cancel is refused once the first is acknowledged. After a missing answer, a new start with a new dialog may ask again while the broker still shows the order |
 | T7 | Activation and full fill | Trigger near price, owner-supervised | Same ticket becomes Limit. `DEAL_ORDER` = ticket. Journal `PROTECTED`. Position has the server SL |
 | T8 | Server SL/TP close (D2) | Let the position hit SL or TP. No harness close | Journal `CLOSED_CONFIRMED`. Ledger `RELEASE`. No permanent HALT |
 | T9 | Restart recovery | Remove and re-attach, or restart the terminal, while WORKING, ACTIVATED and PROTECTED | Same journal state after restart. No new order or remove request in History. `RUN NO_NEW_ORDER ... ACCOUNT_ALREADY_HAD_ITS_RUN`. With an open position: an alert that this start may not close at the cap, until `PROTECT_CHART` is started |
@@ -69,4 +71,4 @@ A cancel (`T6`) has no approval input, because it only reduces exposure. It need
 
 ## Covered offline instead
 
-A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The three native fault scripts cover this (72, 238 and 420 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat any of them on a terminal with no trading need: they write only under `TickScalper\FaultTest\` in both `Files` folders and make no trade calls.
+A restart in `SENDING`, an OrderSend timeout, conflicting position identity, failed releases and failed writes cannot be induced safely on a broker. The four native test scripts cover this (72, 238, 420 and 135 assertions, no account). That is simulated evidence, not broker evidence. The owner can repeat any of them on a terminal with no trading need: they write only under `TickScalper\FaultTest\` in both `Files` folders and make no trade calls.

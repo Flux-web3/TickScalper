@@ -4,7 +4,7 @@
 //| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.006"
+#property version   "1.007"
 #property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
 // Stops the build if a test switch is defined; see STR1_BrokerGate.mqh.
@@ -100,6 +100,7 @@ bool g_action_dispatched=false;
 bool g_may_close_at_cap=false; // confirmed by the operator in this program start
 string g_last_cap_state="";
 bool g_unarmed_alert_given=false;
+bool g_interrupted_alert_given=false;
 datetime g_last_cap_log=0;
 bool g_last_reconcile_ok=false;
 datetime g_last_reconcile_log=0;
@@ -431,6 +432,8 @@ void PreflightOnly(void)
                                      InpRiskPerTradePercent,chart_reason);
    Print("STR1 DEMO HARNESS PREFLIGHT chart_risk_inputs=",(chart_ok?"VALID":"REJECTED"),
          " reason=",chart_reason);
+   bool deviation_ok=(InpPolicyMaxEntryDeviationPoints>0);
+   Print("STR1 DEMO HARNESS PREFLIGHT closing_deviation=",(deviation_ok?"VALID":"REJECTED maximum deviation in points must be above zero"));
    string run_status=g_governor.RunStatus();
    bool run_ok=(StringFind(run_status,"NEW_ORDER_POSSIBLE")==0);
    Print("STR1 DEMO HARNESS PREFLIGHT run=",run_status);
@@ -438,7 +441,7 @@ void PreflightOnly(void)
    Print("STR1 DEMO HARNESS PREFLIGHT persistence=",(state_ok?"READY":"BLOCKED"),
          " reason=",reason);
    Print("STR1 DEMO HARNESS PREFLIGHT_COMPLETE result=",
-         (geometry && policy_ok && intent_ok && chart_ok && run_ok && state_ok?"VALID":"REJECTED"),
+         (geometry && policy_ok && intent_ok && chart_ok && deviation_ok && run_ok && state_ok?"VALID":"REJECTED"),
          " reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false");
   }
 
@@ -499,6 +502,13 @@ void SubmitOnePendingOrder(void)
       Print("STR1 DEMO HARNESS BLOCKED: SUBMIT requires periodic reconciliation enabled at a 2–5 second interval. No risk reservation or broker request was made.");
       return;
      }
+   // The one closing request at the loss cap uses it. With 0 points any small
+   // price change would refuse that request, and it is not repeated.
+   if(InpPolicyMaxEntryDeviationPoints<=0)
+     {
+      Print("STR1 DEMO HARNESS BLOCKED: the policy's maximum deviation in points must be above zero; the closing request at the loss cap uses it. No risk reservation or broker request was made.");
+      return;
+     }
    string chart_reason="";
    if(!g_governor.UseChart(InpChartRiskId,InpSymbol,InpMagicNumber,InpRiskPerTradePercent,chart_reason))
      {
@@ -515,7 +525,7 @@ void SubmitOnePendingOrder(void)
       "Confirm ONE Tickmill DEMO Stop-Limit submission only.\n"
       "Symbol: "+InpSymbol+"\n"
       "Side: "+(InpSide==STR1_SIDE_BUY?"BUY":"SELL")+"\n"
-      "Volume: "+DoubleToString(InpRequestedVolume,2)+"\n"
+      "Volume: at most "+DoubleToString(MathMin(InpRequestedVolume,InpPolicyMaxOrderVolumeLots),2)+" (less if the risk limits require it)\n"
       "Trigger: "+DoubleToString(InpTriggerPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
       "Protected limit: "+DoubleToString(InpProtectedLimitPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
       "SL: "+DoubleToString(InpStopLossPrice,(int)SymbolInfoInteger(InpSymbol,SYMBOL_DIGITS))+"\n"
@@ -531,7 +541,7 @@ void SubmitOnePendingOrder(void)
       "Reconcile interval: "+(string)InpReconciliationIntervalSeconds+" seconds\n"
       "Expiry: 300 seconds. No market-order fallback.",
       "TickScalper DEMO — Confirm one pending order",
-      MB_YESNO|MB_ICONWARNING);
+      MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
    if(submit_confirmation!=IDYES)
      {
       Print("STR1 DEMO HARNESS SUBMIT CANCELLED BY OPERATOR BEFORE RISK RESERVATION.");
@@ -675,7 +685,7 @@ void CancelOnePendingOrder(void)
       "A partial fill may already exist. This action will not close or modify any position.\n"
       "A cancel acknowledgement is not proof that the order is absent.",
       "TickScalper DEMO — Confirm pending-order cancel",
-      MB_YESNO|MB_ICONWARNING);
+      MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
    if(cancel_confirmation!=IDYES)
      {
       Print("STR1 DEMO HARNESS CANCEL DECLINED BY OPERATOR.");
@@ -739,9 +749,16 @@ void CancelOnePendingOrder(void)
                                     reconciliation_report.filled_volume<
                                       reconciliation_report.requested_volume &&
                                     reconciled_record.state==STR1_PENDING_PARTIAL_FILL);
-   if(!safe_working_order && !verified_partial_remainder)
+   // The broker still shows the identified order after its expiry. HALT is stored
+   // and the reconciliation asks for exactly this action.
+   bool overdue_order=(!reconciled &&
+                       reconciliation_report.state==STR1_EXEC_MANUAL_INTERVENTION &&
+                       reconcile_reason=="PENDING_ORDER_STILL_ACTIVE_AFTER_ITS_EXPIRY_OPERATOR_CANCEL_REQUIRED" &&
+                       (reconciled_record.state==STR1_PENDING_WORKING ||
+                        reconciled_record.state==STR1_PENDING_ACTIVATED));
+   if(!safe_working_order && !verified_partial_remainder && !overdue_order)
      {
-      Print("STR1 DEMO HARNESS CANCEL BLOCKED: targeted reconciliation did not prove a cancellable working order or a verified partial-fill remainder. state=",
+      Print("STR1 DEMO HARNESS CANCEL BLOCKED: targeted reconciliation did not prove a cancellable order. Nothing was sent. If the Trade tab still shows the order, cancel it there by hand. state=",
             reconciliation_report.state,
             " journal_state=",reconciled_record.state,
             " order_ticket=",reconciliation_report.order_ticket,
@@ -839,8 +856,9 @@ void ArmChartProtection(void)
      }
    if(MessageBox("Close this account's chart positions when a chart has lost 20% of its starting equity?\n"+
                  g_governor.ChartStatus()+"\n"
+                 "Closing price may differ by at most "+(string)InpPolicyMaxEntryDeviationPoints+" points\n"
                  "Nothing is opened, cancelled or changed otherwise. HALT is raised at the cap.",
-                 "TickScalper DEMO — Confirm loss-cap protection",MB_YESNO|MB_ICONWARNING)!=IDYES)
+                 "TickScalper DEMO — Confirm loss-cap protection",MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)!=IDYES)
      {
       Print("STR1 DEMO HARNESS PROTECTION DECLINED BY OPERATOR.");
       return;
@@ -868,7 +886,21 @@ void PrintManualSteps(const string detail)
 void GuardChartLoss(void)
   {
    string pin="";
-   if(!ExactTickmillDemoPin(pin)) return; // another account is logged in, or no connection
+   if(!ExactTickmillDemoPin(pin)) // another account is logged in, or no connection
+     {
+      if(!g_interrupted_alert_given && (g_may_close_at_cap || PositionsTotal()>0 || OrdersTotal()>0))
+        {
+         g_interrupted_alert_given=true;
+         Print("STR1 DEMO HARNESS PROTECTION INTERRUPTED: ",pin);
+         Alert("TickScalper: the 20% loss cap is NOT watched now: "+pin+". Only the stop loss at the broker works. Check the position yourself.");
+        }
+      return;
+     }
+   if(g_interrupted_alert_given)
+     {
+      g_interrupted_alert_given=false;
+      Print("STR1 DEMO HARNESS PROTECTION RESUMED.");
+     }
    int sent=0;
    string detail="";
    ulong deviation=(ulong)MathMax(0,InpPolicyMaxEntryDeviationPoints);
@@ -944,10 +976,15 @@ void RunReconciliation(void)
      }
   }
 
-// The start is refused while a position is open: nothing watches the loss cap.
+// The start is refused: nothing watches the loss cap. Without a connection the
+// terminal may not know the positions yet, for example right after its start.
 void WarnIfUnprotected(void)
   {
-   if(PositionsTotal()>0)
+   if(!TerminalInfoInteger(TERMINAL_CONNECTED))
+      Alert("TickScalper did NOT start: the terminal is not connected, so open positions and orders may not be shown. Nothing watches the 20% loss cap. Connect, look at the Trade tab, then start it again.");
+   else if(PositionsTotal()==0 && OrdersTotal()>0)
+      Alert("TickScalper did NOT start and a pending order is open. If it is filled, nothing closes the position at the 20% loss cap. Watch it or cancel it by hand.");
+   else if(PositionsTotal()>0)
       Alert("TickScalper did NOT start and a position is open. Nothing closes it at the 20% loss cap. Watch or close it by hand.");
   }
 
@@ -988,7 +1025,13 @@ int OnInit()
    // when the chart period or an input is changed.
    g_may_close_at_cap=false;
    g_unarmed_alert_given=false;
+   g_interrupted_alert_given=false;
    g_last_cap_state="";
+   g_last_reconcile_log=0;
+   // MT5 keeps this value when the chart period changes: the action of a later
+   // start would be skipped without a word. A second order stays impossible: the
+   // account's run belongs to the start that opened it.
+   g_action_dispatched=false;
    PrintAccountFingerprint();
 
    STR1_PendingOrderRecord records[];

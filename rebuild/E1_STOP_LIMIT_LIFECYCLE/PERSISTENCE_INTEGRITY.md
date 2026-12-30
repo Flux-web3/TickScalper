@@ -179,12 +179,13 @@ The record shows that explicit setup finished. It does not show that later ledge
 | Unit-tested | Source-policy checks and lifecycle model | `tests/` (Python) |
 | Native-terminal-tested, faults simulated | 18 cases, 238 assertions, on the real classes | `STR1_PersistenceIntegrity_FaultInjectionTests.mq5`, local and CI |
 | Native-terminal-tested, faults simulated | 72 assertions, release protocol | `STR1_ReleaseProtocol_FaultInjectionTests.mq5`, local and CI |
-| Native-terminal-tested, **broker simulated** | 22 cases, 213 assertions: the real submit, cancel, close and reconcile code | `STR1_Lifecycle_FaultInjectionTests.mq5`, local and CI |
+| Native-terminal-tested, **broker simulated** | 30 cases, 420 assertions: the real submit, cancel, close and reconcile code | `STR1_Lifecycle_FaultInjectionTests.mq5`, local and CI |
+| Native-terminal-tested, **broker, dialogs, alerts and timer simulated** | 12 cases, 135 assertions: the DEMO harness file itself | `STR1_HarnessActions_FaultInjectionTests.mq5`, local; CI once pushed |
 | Two terminals at once | HALT raised by a second terminal during a submission (2 stages) and during a clear (4 stages) | Local only (Wine) |
 | Process-kill-tested | SIGKILL of the terminal at 11 setup stages and 7 clear stages, then a fresh terminal checks the files | Local only (Wine) |
 | Not tested | Power loss; any broker behaviour; the setup script's dialog on a real account | — |
 
-The simulated broker (`STR1_FakeBroker.mqh`) replaces every terminal and trade function at compile time. It is empty unless `STR1_FAULT_INJECTION` is defined, and only the test script includes it. Its answers are our assumptions about a broker, not evidence about Tickmill.
+The simulated broker (`STR1_FakeBroker.mqh`) replaces every terminal and trade function at compile time. It is empty unless `STR1_FAULT_INJECTION` is defined, and only the two test scripts include it. Its answers are our assumptions about a broker, not evidence about Tickmill.
 
 ## 9. Known limits
 
