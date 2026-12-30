@@ -98,16 +98,16 @@ public:
          bool sent=false,api_ok=false;
          if(BuildClose(ticket,magic,deviation_points,request,reason))
             api_ok=STR1_SendToBroker(request,result,sent);
-         // Without one of these answers the request stays on record as uncertain
-         // and is not repeated by itself.
+         // Without one of these answers the request stays on record as uncertain.
+         // A request that was sent is never repeated, whatever the answer was.
          bool done=(api_ok && result.retcode==TRADE_RETCODE_DONE);
          bool partial=(api_ok && result.retcode==TRADE_RETCODE_DONE_PARTIAL);
          bool refused=(!sent || (api_ok && CloseWasRefused(result.retcode)));
-         governor.EndCapClose(done || partial || refused,result.retcode);
+         governor.EndCapClose(done || partial || refused,(sent?result.retcode:0));
          if(sent) closes_sent++;
          detail+=" | CLOSE ticket="+(string)ticket+" sent="+(sent?"true":"false")+
                  " retcode="+(string)result.retcode+" "+
-                 (done?"DONE":(partial?"PART_LEFT_OPEN":(refused?"REFUSED":"OUTCOME_UNCERTAIN_CLOSE_BY_HAND")))+
+                 (done?"DONE":(partial?"PART_LEFT_OPEN_CLOSE_BY_HAND":(!sent?"NOT_SENT":(refused?"REFUSED_CLOSE_BY_HAND":"OUTCOME_UNCERTAIN_CLOSE_BY_HAND"))))+
                  " "+result.comment+" "+reason;
         }
       return state;

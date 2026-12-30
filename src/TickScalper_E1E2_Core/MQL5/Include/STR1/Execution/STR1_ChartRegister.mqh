@@ -32,6 +32,7 @@ struct STR1_CapClose
    ulong    position;  // position identifier, not the ticket
    int      attempts;
    bool     answered;  // the server answered the last request; false: uncertain
+   bool     not_sent;  // the last request never left this program
    datetime last;
   };
 
@@ -81,6 +82,7 @@ private:
         }
       if(f[0]=="CLOSE") m_closes[k].attempts++;
       m_closes[k].answered=(f[0]=="CLOSE_ANSWERED");
+      m_closes[k].not_sent=(m_closes[k].answered && f[3]=="0"); // no server answers 0
       m_closes[k].last=(datetime)StringToInteger(f[4]);
       return true;
      }

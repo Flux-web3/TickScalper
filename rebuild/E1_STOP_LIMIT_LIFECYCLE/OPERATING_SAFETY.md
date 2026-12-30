@@ -114,11 +114,11 @@ Otherwise the reservation stays, the journal says `UNKNOWN_HALTED` and HALT is s
 
 | Rule | How it works |
 |---|---|
-| **Per trade** | `InpRiskPerTradePercent`, default 2, above 0 and at most 20. Percentage of the chart's starting equity. Editable; the value used is recorded |
+| **Per trade** | `InpRiskPerTradePercent`, default 2 (the policy). Percentage of the chart's starting equity. Any value above 0 is accepted; the dialog marks a value other than 2 as edited, and the value used is recorded |
 | **Overall, per chart** | Fixed 20% of the starting equity. Not an input |
 | **Starting equity** | Written once, with the chart's first evaluation on a flat account. Restarts, other inputs, another chart name or another magic number do not reset it; they are refused |
 | **What counts** | The chart's closed trades with profit, commission, swap and fees; its open loss with swap; charges outside trades. An open profit, deposits and withdrawals do not count |
-| **Near the cap** | A new trade may not plan to lose more than what is left before the cap |
+| **Near the cap** | A new trade may not plan to lose more than what is left before the cap, whatever percentage is entered |
 | **At the cap** | Recorded, persistent HALT, then every position of that chart is closed. After the owner clears HALT the chart stays capped |
 
 The owner's currency limits, the daily limit and 0.01 lot still apply. The strictest limit wins, so with 0.01 lot the 2% is a ceiling and rarely the actual size.
@@ -127,13 +127,34 @@ The owner's currency limits, the daily limit and 0.01 lot still apply. The stric
 
 - Only in a start where the operator confirmed it: the submit dialog includes it. After any restart use `PROTECT_CHART`. A start without it raises HALT and an alert, and closes nothing.
 - Checked every 2 to 5 seconds. **The loss can end above 20%** through a price jump, slippage or a closed market.
-- Refused or partly filled: asked again after 10 seconds, then 20, up to 300. No clear answer: **not repeated**, close by hand. The position's server-side stop loss works in every case.
-- Pending orders are not cancelled (operator only, 300 s expiry). If one fills after the cap, that position is closed too.
+- **One closing request per position, never repeated**: not after a refusal, a partial close or a missing answer, and not after a restart. What stays open is shown in the log and as an alert every minute until it is gone. Only a request that never left the program is made again.
+- The position's server-side stop loss works in every case.
+- Pending orders are not cancelled (operator only, 300 s expiry). If one fills on after its position was closed, the new part is **not** closed; the alert tells you.
 - If the ledger or journal is damaged when the program starts, it does not start, and nothing closes at the cap. It shows an alert.
 
 **Several charts.** Each chart has its own 20%, so the caps add up: three charts can lose about 60% of the account's starting equity. The log and the dialog show the sum. HALT stops new orders on the whole account; closing concerns only the capped chart. In this build one harness runs per account and one start owns the run, so in practice there is **one chart per account**, and the sum to watch is the one over all accounts. No program adds that up.
 
 Tests L24 to L27.
+
+### When a closing request is not settled
+
+Sign: `CLOSE_OUTCOME_UNCERTAIN_NOT_REPEATED_CLOSE_BY_HAND` or `CLOSE_NOT_COMPLETE_NOT_REPEATED_CLOSE_BY_HAND` with the position number. HALT and the reservation stay, HALT cannot be cleared, and no new order is possible.
+
+1. Leave the harness running. Do not change inputs, files or HALT.
+2. Look at the **Trade** tab, not at the log. Is the position still there, and with which volume? Is a pending order still there?
+3. Pending order: cancel it with the harness's cancel action or let it expire (300 seconds).
+4. Position still open: close exactly this position in MT5, with its full remaining volume. Do not open an opposite order and do not use "Close By".
+5. In the **History** tab, find the deals of this position. The closed volume must equal the opened volume. If it does not, or the history looks incomplete, stop and keep everything as it is.
+6. Save the Experts log, both tabs, and copies of both `TickScalper` folders. Write down time, position, volume, price, and who closed it.
+7. Read the next reconciliation line:
+
+| How the position ended | Reservation | What to do |
+|---|---|---|
+| Stop loss, take profit, or the harness's own request | Released when the history proves it | Review, then stop using the account |
+| **Closed by hand** | **Stays for good.** The program does not accept a manual close as proof | Expected. Do not edit files to release it. Stop using the account |
+| History missing or volumes do not match | Stays | Keep the files, ask for review |
+
+In all cases the chart stays capped and the account has had its run. The next test needs a fresh DEMO account.
 
 ## 8. What each step means
 

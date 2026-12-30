@@ -63,6 +63,20 @@ class RiskPolicy(unittest.TestCase):
         self.assertIn("input double InpRiskPerTradePercent=STR1_CHART_DEFAULT_TRADE_RISK_PERCENT;", HARNESS)
         self.assertNotRegex(HARNESS, r"input[^;]*(Cap|LOSS_CAP)")
 
+    def test_the_percentage_has_no_upper_limit_and_the_cap_still_binds(self):
+        use = body(GOVERNOR, "bool UseChart(")
+        self.assertIn("risk_percent<=0.0", use)
+        self.assertNotIn("risk_percent>", use)
+        self.assertIn("max_loss=MathMin(chart.start_equity*m_chart_risk_percent/100.0,cap+MathMin(0.0,net));", GOVERNOR)
+        self.assertIn("EDITED, the policy value is 2%", HARNESS)
+
+    def test_a_closing_request_that_was_sent_is_never_repeated(self):
+        begin = body(GOVERNOR, "bool BeginCapClose(")
+        self.assertIn("if(!last.not_sent) continue;", begin)
+        self.assertLess(begin.index("if(!last.not_sent) continue;"), begin.index("m_charts.WriteClose("))
+        self.assertIn("(sent?result.retcode:0)", GUARD)
+        self.assertIn("NOT_REPEATED_CLOSE_BY_HAND", HARNESS)
+
     def test_closing_needs_a_confirmation_in_this_start(self):
         self.assertIn("bool g_may_close_at_cap=false;", HARNESS)
         self.assertEqual(HARNESS.count("g_may_close_at_cap=true;"), 2)

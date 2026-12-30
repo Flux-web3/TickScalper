@@ -2109,9 +2109,10 @@ public:
       m_chart_id="";
       if(!STR1_IsSafeToken(chart_id,3,40)) reason="CHART_RISK_ID_MUST_BE_3_TO_40_SAFE_CHARACTERS";
       else if(symbol=="" || magic==0) reason="CHART_SYMBOL_OR_MAGIC_MISSING";
-      else if(!MathIsValidNumber(risk_percent) || risk_percent<=0.0 ||
-              risk_percent>STR1_CHART_LOSS_CAP_PERCENT)
-         reason="RISK_PER_TRADE_MUST_BE_ABOVE_0_AND_NOT_ABOVE_THE_20_PERCENT_CAP";
+      // No upper limit: the owner's input decides. What is left before the loss
+      // cap and the owner's currency limits still apply to every trade.
+      else if(!MathIsValidNumber(risk_percent) || risk_percent<=0.0)
+         reason="RISK_PER_TRADE_MUST_BE_A_NUMBER_ABOVE_0";
       if(reason!="") return false;
       m_chart_id=chart_id; m_chart_symbol=symbol; m_chart_magic=magic;
       m_chart_risk_percent=risk_percent;
@@ -2191,6 +2192,7 @@ public:
            }
          else if(result==STR1_CAP_NONE) result=STR1_CAP_BELOW;
         }
+      detail+=OpenAfterClose();
       FileClose(lock);
       if(halt!="" && (!KillSwitchExists() || halt=="CHART_LOSS_CAP_REACHED"))
         {
@@ -2221,11 +2223,9 @@ public:
          STR1_CapClose last;
          if(m_charts.GetClose(position,last))
            {
-            if(!last.answered)
-              { detail+=" CLOSE_OUTCOME_UNCERTAIN_CLOSE_BY_HAND position="+(string)position; continue; }
-            // Answered, and a position is still or again there: refused, closed in
-            // part, or a late fill. Asked again after 10, 20, 40 ... 300 seconds.
-            // A request for one named position cannot open another one.
+            // Owner policy: one closing request per position, whatever became of
+            // it. Only a request that never left this program is made again.
+            if(!last.not_sent) continue; // reported by CheckChartLossCaps
             long wait=MathMin(300,(long)(10*MathPow(2,MathMin(last.attempts-1,5))));
             if((long)now-(long)last.last<wait) { detail+=" WAITING_BEFORE_NEXT_CLOSE position="+(string)position; continue; }
            }
@@ -2248,6 +2248,23 @@ public:
      }
 
 private:
+   // Open positions whose one closing request is used up. Shown at every check,
+   // also after a restart and by a start that may not close, until they are gone.
+   string OpenAfterClose(void)
+     {
+      string text="";
+      for(int p=0;p<PositionsTotal();p++)
+        {
+         if(PositionGetTicket(p)==0) continue;
+         STR1_CapClose last;
+         ulong position=(ulong)PositionGetInteger(POSITION_IDENTIFIER);
+         if(!m_charts.GetClose(position,last) || last.not_sent) continue;
+         text+=(last.answered?" CLOSE_NOT_COMPLETE":" CLOSE_OUTCOME_UNCERTAIN")+
+               "_NOT_REPEATED_CLOSE_BY_HAND position="+(string)position;
+        }
+      return text;
+     }
+
    string m_cap_chart;
    ulong  m_cap_position;
 

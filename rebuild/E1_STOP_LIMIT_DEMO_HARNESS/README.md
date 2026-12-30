@@ -80,7 +80,7 @@ The separate v1.1.5 XAUUSD HALT must remain untouched.
 ### Test-order inputs
 
 - `InpChartRiskId`: fixed name of this chart's loss account (3–40 safe characters), for example `EURUSD_A`. It cannot be changed later.
-- `InpRiskPerTradePercent`: the most one trade may lose, in percent of the chart's starting equity. Default 2.
+- `InpRiskPerTradePercent`: the most one trade may lose, in percent of the chart's starting equity. Default 2, which is the policy; another value is accepted and marked as edited in the dialog.
 - `InpHarnessInstanceId`: fresh unique ID for this intent (8–40 safe characters). Example format: `DEMO_E1_20261217_A1`. Never reuse an ID for a different order.
 - `InpSymbol`: exact Market Watch symbol and matching chart.
 - `InpMagicNumber`: dedicated non-zero magic unused by another EA.
@@ -131,7 +131,7 @@ To request cancellation manually, reattach/reinitialise the harness with the sam
 
 The harness verifies that the record belongs to `DEMO_HARNESS` and that symbol/magic match before displaying the confirmation. It reconciles only that intent. A working/activated order or a verified partial-fill remainder may receive one cancel request. If `CANCEL_REQUESTED` or `CANCEL_ACKNOWLEDGED` is already recorded, a second request is refused.
 
-A cancel acknowledgement is not proof the order has disappeared. The reservation is released only after terminal broker history, no active order, no matching deal and no matching live position are reconciled. The cancel action does not close or modify positions. If a position is created, inspect its server-side SL/TP and manage any earlier DEMO close manually in MT5; the harness closes only at the 20% loss cap.
+A cancel acknowledgement is not proof the order has disappeared. The reservation is released only after terminal broker history, no active order, no matching deal and no matching live position are reconciled. The cancel action does not close or modify positions. If a position is created, inspect its server-side SL/TP and manage any earlier DEMO close manually in MT5; the harness closes only at the 20% loss cap, with one request that is never repeated. After a manual close the reservation and HALT stay for good (`../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md` section 7).
 
 Ambiguous states retain reservations and latch the persistent HALT. Do not delete journal, ledger, lock, kill-switch or HALT files, and do not attempt to bypass a blocker.
 

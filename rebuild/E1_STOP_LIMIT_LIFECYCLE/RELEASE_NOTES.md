@@ -3,14 +3,15 @@
 ## Harness 1.005, risk cap, one run per account, one way to the broker (2026-12-30), based on PR #37
 Development build. No broker test has been performed. Rules, limits and remaining gaps: `OPERATING_SAFETY.md`.
 
-- **New: risk per chart.** `InpRiskPerTradePercent` (default 2) limits each trade; at 20% loss of the starting equity the chart's positions are closed and HALT is stored. New input `InpChartRiskId`, new action `PROTECT_CHART`.
+- **New: risk per chart.** `InpRiskPerTradePercent` (default 2) limits each trade; at 20% loss of the starting equity the chart's positions are closed and HALT is stored. New input `InpChartRiskId`, new action `PROTECT_CHART`. The percentage has no upper limit in the input; the cap still limits every trade.
+- **One closing request per position.** It is never repeated. What stays open is reported every minute; procedure: `OPERATING_SAFETY.md` section 7.
 - **New: one account, one run.** A restart can no longer place an order. This also closes D16 for new orders.
 - **New: witness files** show that records were emptied, replaced or put back, including both together.
 - **New: one place that sends.** Only a protected Stop-Limit order, an order removal and a full close pass. **E0 is retired** (1.001) and cannot send. The unused strategy close is refused in normal builds.
 - **New: trades of other programs or people raise HALT.**
 - **Behaviour changes to expect:** a fresh DEMO account for every submitting start; setup in the same terminal folder; accounts set up earlier can be read, reconciled and cancelled but take no new order; changing the chart period ends the run and the permission to close.
 - **Not solved:** both folders put back together, power loss (untested), incomplete broker history, closing while the program is not running.
-- **Unchanged:** formats of ledger, journal, policy and audit files, currency limits, 0.01 lot, D1, `OBSERVE_ONLY` default, no automatic entry retry, the v1.1.5 XAUUSD HALT, STR-01/02 not connected.
+- **Unchanged:** formats of ledger, journal, policy and audit files, currency limits, 0.01 lot, D1, `OBSERVE_ONLY` default, no automatic retry of entries or closes, the v1.1.5 XAUUSD HALT, STR-01/02 not connected.
 
 ## Harness 1.004, corrections before a DEMO test (2026-12-30), based on PR #36
 Development build. No broker test has been performed. Reasons, limits and open gaps: `OPERATING_SAFETY.md`.

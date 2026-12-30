@@ -969,7 +969,7 @@ double StartEquity(void)
 void L24_TradeRisk(void)
   {
    g_case="L24_risk_per_trade_of_the_chart";
-   double wrong[]={0.0,-1.0,20.01,100.0};
+   double wrong[]={0.0,-1.0,-20.0,MathSqrt(-1.0)};
    if(!NewAccount()) return;
    for(int i=0;i<4;i++)
       Check("percentage "+DoubleToString(wrong[i],2)+" is refused, and so is every order",!Chart(g_chart_id,"EURUSD",880011,wrong[i]) && !Reserve() && Has(g_reason,"CHART_RISK_SETTINGS"),g_reason);
@@ -1002,6 +1002,22 @@ void L24_TradeRisk(void)
    sim_deals[ArraySize(sim_deals)-1].profit=-1999.5;
    for(int i=0;i<ArraySize(sim_deals);i++) sim_deals[i].time-=86400;
    Check("0.50 left before the cap: the volume fits into it",Reserve() && g_decision.reserved_risk<=0.5 && g_decision.reserved_risk>0.0,DoubleToString(g_decision.reserved_risk,4)+" "+g_reason);
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   Chart(g_chart_id,"EURUSD",880011,50.0);
+   Check("50% entered with 0.50 left: accepted, but the loss so far still counts",Reserve() && g_decision.reserved_risk<=0.5 && StartEquity()==10000.0,DoubleToString(g_decision.reserved_risk,4)+" "+g_gov.ChartStatus());
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   g_chart_percent=50.0; Start(); sim_equity=99999.0;
+   Check("the same after a restart with changed inputs: no order, same starting equity",!Reserve() && StartEquity()==10000.0,g_reason+" "+g_gov.ChartStatus());
+   Chart("OTHER_NAME","EURUSD",880012,2.0); g_intent.magic_number=880012;
+   Check("nor with a new name and magic number: no second start",!Reserve() && Has(g_gov.ChartStatus(),"charts=1"),g_reason);
+   g_chart_percent=2.0;
+   // Above the default and above the cap: the input is taken as entered.
+   if(!NewAccount()) return;
+   sim_equity=1000.0;
+   Chart(g_chart_id,"EURUSD",880011,0.05); Reserve(); double low=g_decision.reserved_risk;
+   g_gov.ReleasePreSend(g_intent.intent_id,g_reason); NextIntent();
+   Check("20.01% and 100% are accepted as inputs",Chart(g_chart_id,"EURUSD",880011,20.01) && Chart(g_chart_id,"EURUSD",880011,100.0));
+   Check("and allow more than a small percentage did",Reserve() && g_decision.reserved_risk>low,DoubleToString(low,4)+" "+DoubleToString(g_decision.reserved_risk,4));
    // The register cannot be used.
    if(!NewAccount()) return;
    g_str1_faults.register_append_fail=0; g_str1_faults.register_short_write=0;
@@ -1064,6 +1080,39 @@ void L25_LossCap(void)
    Check("not a DEMO account: nothing is sent",Guard()==STR1_CAP_REACHED && g_sent==0 && sim_close_requests==0,g_detail);
   }
 void Later(const int seconds) { g_str1_faults.clock_offset_seconds+=seconds; }
+// After a used-up closing request: nothing is sent again, HALT and reservation
+// stay, no entry, and the operator sees it, also after a restart.
+void Unsettled(const string what,const string note)
+  {
+   Later(1000);
+   Guard(); bool here=Has(g_detail,note);
+   Start(); Guard(); bool later=Has(g_detail,note);
+   Guard(false); bool unarmed=Has(g_detail,note);
+   Check(what+": one request only, also after 1000 s and a restart",sim_close_requests==1 && ArraySize(sim_positions)==1,g_detail);
+   Check(what+": shown here, after a restart and without permission to close",here && later && unarmed,g_detail);
+   Reconcile(); string r=""; STR1_ConsistencyReport pair;
+   Check(what+": reservation kept, stored HALT kept, records consistent",Reservation()!=STR1_RESERVATION_RELEASED && Reservation()>=0 && g_gov.IsHaltDurable() && g_pending.CheckPersistenceConsistency("",g_gov,g_jour,pair)==STR1_PAIR_CONSISTENT,States()+" "+pair.detail);
+   bool cleared=g_gov.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",r);
+   STR1_TradeIntent first=g_intent; NextIntent();
+   bool entry=Reserve();
+   g_intent=first;
+   Check(what+": HALT cannot be cleared, no new order",!cleared && !entry && sim_entry_requests==1,r+" "+g_reason);
+  }
+// How the position ends afterwards. A manual close is no proof the program accepts:
+// the reservation stays for good. The server's stop loss is accepted.
+void Ends(const string what,const ulong t,const bool by_hand)
+  {
+   if(SimPositionIndex(t)<0) { Check(what+": the position is still there to be closed",false); return; }
+   SimClosePosition(t,(by_hand?DEAL_REASON_CLIENT:DEAL_REASON_SL),0); sim_floating=0.0; sim_answer=SIM_ACCEPT;
+   bool ok=Reconcile();
+   Guard();
+   bool rest=(g_gov.IsHaltDurable() && Has(g_gov.ChartStatus(),"CAPPED") && !Has(g_detail,"BY_HAND") && sim_close_requests==1);
+   if(!by_hand)
+     { Check(what+": closed by its stop loss: released, HALT and cap stay, note gone",ok && Is(STR1_RESERVATION_RELEASED,STR1_PENDING_CLOSED_CONFIRMED) && rest,States()+" "+g_detail); return; }
+   Reconcile(); Start(); Reconcile();
+   string r=""; bool cleared=g_gov.ClearMasterKillSwitch("CLEAR_STR1_ACCOUNT_KILL_SWITCH",r);
+   Check(what+": closed by hand: note gone, reservation and HALT stay for good",rest && !cleared && Reservation()>=0 && Reservation()!=STR1_RESERVATION_RELEASED && g_gov.IsHaltDurable() && Has(r,"ACTIVE_RESERVATIONS"),States()+" "+r);
+  }
 void L26_CapAnswers(void)
   {
    g_case="L26_answers_to_the_closing_request";
@@ -1071,35 +1120,41 @@ void L26_CapAnswers(void)
    if(!Position(t)) return;
    sim_floating=-250.0; sim_answer=SIM_REJECT; // retcode NO_MONEY: not a known refusal of a close
    Guard();
-   Check("an answer that is not a known refusal: uncertain, not repeated",sim_close_requests==1,g_detail);
-   Later(1000); Guard(); Start(); Guard();
-   Check("not after 1000 s and not after a restart",sim_close_requests==1 && Has(g_detail,"CLOSE_OUTCOME_UNCERTAIN"),g_detail);
+   Unsettled("unexpected answer","UNCERTAIN_NOT_REPEATED_CLOSE_BY_HAND");
    if(!Position(t)) return;
    sim_floating=-250.0; sim_answer=SIM_TIMEOUT_NOT_DONE;
-   Guard(); sim_answer=SIM_ACCEPT; Later(1000); Guard();
-   Check("no answer, position still open: never sent again, the operator is told",sim_close_requests==1 && ArraySize(sim_positions)==1 && Has(g_detail,"CLOSE_BY_HAND"),g_detail);
+   Guard(); sim_answer=SIM_ACCEPT;
+   Unsettled("no answer","UNCERTAIN_NOT_REPEATED_CLOSE_BY_HAND");
+   Ends("no answer",t,true);
    if(!Position(t)) return;
    sim_floating=-250.0; sim_answer=SIM_TIMEOUT_DONE;
-   Guard(); sim_floating=0.0;
-   Check("no answer, but it was closed: found in history and released",Reconcile() && Reservation()==STR1_RESERVATION_RELEASED && sim_close_requests==1,States());
-   // Refusals.
+   Guard(); sim_floating=0.0; sim_history_fails=true;
+   Reconcile();
+   Check("no answer, position gone, history unavailable: reservation and HALT kept",Reservation()!=STR1_RESERVATION_RELEASED && Reservation()>=0 && g_gov.IsHaltDurable(),States());
+   sim_history_fails=false;
+   Check("history back: the close is found and released, HALT stays",Reconcile() && Reservation()==STR1_RESERVATION_RELEASED && sim_close_requests==1 && g_gov.IsHaltDurable(),States());
+   // Refused.
    if(!Position(t)) return;
    sim_floating=-250.0; sim_answer=SIM_REJECT; sim_reject_code=TRADE_RETCODE_REQUOTE;
-   Guard(); Guard();
-   Check("refused: not repeated at once",sim_close_requests==1 && Has(g_detail,"WAITING"),g_detail);
-   Later(10); Guard();
-   Check("repeated after 10 s",sim_close_requests==2,g_detail);
-   Later(10); Guard();
-   Check("the next pause is longer",sim_close_requests==2,g_detail);
-   Start(); Later(10); sim_answer=SIM_ACCEPT; Guard();
-   Check("also after a restart, until it is closed",sim_close_requests==3 && ArraySize(sim_positions)==0,g_detail);
+   Guard(); sim_answer=SIM_ACCEPT;
+   Unsettled("refused","CLOSE_NOT_COMPLETE_NOT_REPEATED_CLOSE_BY_HAND");
+   Ends("refused",t,false);
    // Closed in part.
    if(!Position(t)) return;
    sim_floating=-250.0; sim_partial_close=true;
    Guard();
-   Check("half closed",ArraySize(sim_positions)==1 && Has(g_detail,"PART_LEFT_OPEN"),g_detail);
+   Unsettled("closed in part","CLOSE_NOT_COMPLETE_NOT_REPEATED_CLOSE_BY_HAND");
+   Ends("closed in part",t,false);
+   // Never sent: nothing is repeated by trying again.
+   if(!Position(t)) return;
+   sim_floating=-250.0;
+   ulong ticket=0,magic=0;
+   Guard(false);
+   Check("prepare: a request that never left the program",g_gov.BeginCapClose(ticket,magic,g_detail) && ticket==t); g_gov.EndCapClose(true,0);
+   Guard();
+   Check("not sent: next try waits",sim_close_requests==0 && Has(g_detail,"WAITING"),g_detail);
    Later(10); Guard();
-   Check("the rest is closed with its own volume",ArraySize(sim_positions)==0 && sim_close_requests==2,g_detail);
+   Check("then the first and only request is sent",sim_close_requests==1 && ArraySize(sim_positions)==0,g_detail);
    // The order was only filled in part and fills on after the cap.
    if(!Working()) return;
    t=g_report.order_ticket;
@@ -1107,8 +1162,8 @@ void L26_CapAnswers(void)
    sim_deals[0].commission=-2000.0;
    Guard();
    Check("part filled at the cap: position closed, the remaining order is left to the operator",ArraySize(sim_positions)==0 && sim_close_requests==1 && sim_cancel_requests==0 && sim_orders[SimOrderIndex(t)].active,g_detail);
-   SimFill(t,0.006,1.10040); Later(10); Guard();
-   Check("it fills later: that position is closed too",ArraySize(sim_positions)==0 && sim_close_requests==2,g_detail);
+   SimFill(t,0.006,1.10040); Later(1000); Guard();
+   Check("it fills later: not closed again, the operator is told",ArraySize(sim_positions)==1 && sim_close_requests==1 && Has(g_detail,"CLOSE_BY_HAND"),g_detail);
    Check("nothing was opened",sim_entry_requests==1);
   }
 void L27_CapEvidence(void)

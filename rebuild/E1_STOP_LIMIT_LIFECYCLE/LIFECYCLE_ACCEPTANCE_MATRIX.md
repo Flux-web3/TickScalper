@@ -119,16 +119,16 @@ Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
 
 ### Risk cap, run register, witnesses, broker gate (harness 1.005): native, simulated broker
 
-PR #37 has none of these controls. Its own tests L16, L19, L21 and L22 recorded the old behaviour as known gaps. To show that the new tests depend on the new code, each control was removed from a copy and L21 to L28 were run again; the unchanged copy passed 104 of 104.
+PR #37 has none of these controls. Its own tests L16, L19, L21 and L22 recorded the old behaviour as known gaps. To show that the new tests depend on the new code, each control was removed from a copy and L21 to L28 were run again; the unchanged copy passed. G4 and G6 were repeated on 2026-12-30 after the rules changed (123 of 123 in the unchanged copy); the other numbers are from the run before that.
 
 | # | Scenario | Assertions | Control removed: what fails | Broker (DEMO) |
 |---|---|---|---|---|
 | G1 | L21 Records emptied, replaced, put back; witness missing or damaged; other terminal | ✅ 21 | Witness check: 4 | ⏳ OWNER-T15 |
 | G2 | L22 HALT cannot be stored, then restart | ✅ 4 | Retirement: 1 | not inducible |
 | G3 | L23 One account, one run | ✅ 15 | Run check: 5, including 2 in L22 | ⏳ OWNER-T9 |
-| G4 | L24 Percentage per trade; starting equity cannot be reset | ✅ 13 | Percentage: 7. Reset check: 2 | ⏳ OWNER-T3 |
+| G4 | L24 Percentage per trade without upper limit; starting equity and losses cannot be reset | ✅ 18 | Percentage: 9. Reset check: 2. With a 20% input limit put back: 3 | ⏳ OWNER-T3 |
 | G5 | L25 Loss cap reached, what counts, who may close | ✅ 13 | Cap: 30 over L25 to L27 | ⏳ OWNER-T16 |
-| G6 | L26 Refused, partial, unknown answer to a close; late fill | ✅ 13 | No repeat after an unknown answer: 2 | mostly not inducible |
+| G6 | L26 One closing request per position: refused, partial, no answer, late fill; HALT, reservation, no new order; manual close | ✅ 27 | With repeating put back: 17. Without the notice: 5 | mostly not inducible |
 | G7 | L27 Cap with failed writes, lost files, missing history, other senders, two charts | ✅ 13 | Foreign-trade check: 2 | — |
 | G8 | L28 Broker gate refuses 11 kinds of request | ✅ 11 | Gate: the run aborts, because a forbidden close reaches the simulated broker | — |
 

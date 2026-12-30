@@ -65,7 +65,7 @@ input string InpCancelIntentId=""; // Required only for the one-shot CANCEL acti
 
 input group "03 — Risk of this chart"
 input string InpChartRiskId="";       // Fixed name of this chart's loss account, e.g. EURUSD_A. Never change it.
-input double InpRiskPerTradePercent=STR1_CHART_DEFAULT_TRADE_RISK_PERCENT; // Most one trade may lose, % of the chart's starting equity.
+input double InpRiskPerTradePercent=STR1_CHART_DEFAULT_TRADE_RISK_PERCENT; // Most one trade may lose, % of the chart's starting equity. Policy: 2.
 // The overall loss cap of 20% per chart is fixed and not an input.
 
 input group "04 — Existing account-bound risk policy (enter exact previously approved values)"
@@ -518,7 +518,8 @@ void SubmitOnePendingOrder(void)
       "Max risk: "+DoubleToString(InpMaxRiskAccountCurrency,2)+" "+AccountInfoString(ACCOUNT_CURRENCY)+"\n"
       "Max spread: "+(string)InpMaxSpreadPoints+" points\n"
       "Risk policy: "+InpRiskPolicyId+"\n"
-      "Chart: "+InpChartRiskId+", at most "+DoubleToString(InpRiskPerTradePercent,2)+"% of its starting equity per trade\n"
+      "Chart: "+InpChartRiskId+", at most "+DoubleToString(InpRiskPerTradePercent,2)+"% of its starting equity per trade"+
+         (InpRiskPerTradePercent==STR1_CHART_DEFAULT_TRADE_RISK_PERCENT?"":" - EDITED, the policy value is 2%")+"\n"
       "Loss cap: at 20% of the starting equity this program CLOSES the chart's position and halts\n"
       "Registered: "+g_governor.ChartStatus()+"\n"
       "This uses the account's only run: after a restart no new order is possible\n"
@@ -800,6 +801,9 @@ void GuardChartLoss(void)
    string name=names[state+1];
    datetime now=TimeLocal();
    if(sent==0 && name==g_last_cap_state && now-g_last_cap_log<60) return;
+   // Repeated each minute for as long as such a position is open.
+   if(StringFind(detail,"NOT_REPEATED_CLOSE_BY_HAND")>=0)
+      Alert("TickScalper: a closing request at the loss cap is NOT settled and will not be repeated. Close the position by hand. See the Experts log.");
    Print("STR1 DEMO HARNESS CHART_LOSS_CAP state=",name," may_close=",g_may_close_at_cap,
          " closes_sent=",sent," ",detail);
    if(state==STR1_CAP_REACHED && (sent>0 || name!=g_last_cap_state))
