@@ -1,13 +1,13 @@
 # Requirements matrix: what is done, what is open
 
-State: harness 1.007, 2026-12-30. "Offline" = can be finished in the repository without a terminal login, a broker or the owner's hardware. CI evidence for this version exists only after it has been pushed; until then the last CI run is the one for `eb67f6d` (1.006).
+State: harness 1.007, 2026-12-30. "Offline" = can be finished in the repository without a terminal login, a broker or the owner's hardware.
 
 **Evidence short names.** Paths are relative to `src/TickScalper_E1E2_Core`.
-LC = `MQL5/Scripts/STR1_Lifecycle_FaultInjectionTests.mq5` (L01–L30). PI = `…PersistenceIntegrity…`. RP = `…ReleaseProtocol…`. HA = `…HarnessActions…` (H01–H12). PY = `tests/`. OS = `OPERATING_SAFETY.md`. AP = `DEMO_ACCEPTANCE_PROGRAMME.md`. SI = `STRATEGY_INTEGRATION_SPEC.md`.
+LC = `MQL5/Scripts/STR1_Lifecycle_FaultInjectionTests.mq5` (L01–L30). PI = `…PersistenceIntegrity…`. RP = `…ReleaseProtocol…`. HA = `…HarnessActions…` (H01–H12). PY = `tests/`. OS = `OPERATING_SAFETY.md`. AP = `DEMO_ACCEPTANCE_PROGRAMME.md`; the owner's list in test order: `OWNER_ACCEPTANCE_CHECKLIST.md`. SI = `STRATEGY_INTEGRATION_SPEC.md`.
 
-CI for `eb67f6d`: runs [52725201232](https://github.com/Flux-web3/TickScalper/actions/runs/52725201232), [52725200740](https://github.com/Flux-web3/TickScalper/actions/runs/52725200740), [52725200914](https://github.com/Flux-web3/TickScalper/actions/runs/52725200914); 6 of 6 checks passed.
+CI for `19fd5fd` (1.007): runs [52747760272](https://github.com/Flux-web3/TickScalper/actions/runs/52747760272), [52747760168](https://github.com/Flux-web3/TickScalper/actions/runs/52747760168), [52747760166](https://github.com/Flux-web3/TickScalper/actions/runs/52747760166); 6 of 6 checks passed.
 
-## 1. Done in the repository, CI-verified at `eb67f6d`
+## 1. Done in the repository, CI-verified
 
 All on a simulated broker or on files alone. None of it is broker evidence.
 
@@ -28,7 +28,7 @@ All on a simulated broker or on files alone. None of it is broker evidence.
 
 ## 2. Repository gaps closed in 1.007
 
-Found by running the harness file itself on the simulated broker. Tested locally; **CI pending**.
+Found by running the harness file itself on the simulated broker. Tested locally and in CI.
 
 | ID | Gap in 1.006 | Now | Evidence | Offline |
 |---|---|---|---|---|
@@ -123,7 +123,7 @@ No strategy has been validated.
 
 | # | For | Allows only |
 |---|---|---|
-| 1 | Pushing the local commits and the CI run | Publishing, no merge |
+| 1 | Pushing later local commits | Publishing, no merge |
 | 2 | Review and merge of #25, #26, #27, #30, #31, #32, #34, #35, #36, #37, #38, in this order | Merging, no trading |
 | 3 | Reading tests T12, T1, T2, T2b, T3, T15, T11 | No order |
 | 4 | Setup, for each account, with the owner's values | One binding |
@@ -136,6 +136,6 @@ No strategy has been validated.
 
 | State | Now | Missing |
 |---|---|---|
-| Owner-operated DEMO acceptance | **Not claimed.** The code and instructions are prepared; no known repository gap blocks the reading tests | Approvals 1 to 4; reading tests passed before the first order |
+| Owner-operated DEMO acceptance | **Not claimed.** The code and instructions are prepared; no known repository gap blocks the reading tests | For the reading tests: approvals 3 and 4 and the owner's values. Before the first order: these tests passed, the change reviewed, approval 5 |
 | Unattended DEMO | **No** | All of section 4, B1 to B6, section 6, sections 7 G1 to G4, decision S1 |
 | LIVE | **No** | Everything above, G5, a separate project decision. The code refuses LIVE |

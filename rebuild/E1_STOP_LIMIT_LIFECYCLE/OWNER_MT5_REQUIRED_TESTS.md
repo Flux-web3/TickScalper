@@ -1,6 +1,6 @@
 # Tests that need the owner's MT5 terminal (Tickmill DEMO only)
 
-**This is the short list. Step-by-step instructions, recovery, power-loss tests and evidence templates: `DEMO_ACCEPTANCE_PROGRAMME.md`.** If the two differ, follow that file.
+**Work from `OWNER_ACCEPTANCE_CHECKLIST.md`**, the one list in test order. This file is an older overview of the pass texts; recovery is in `DEMO_ACCEPTANCE_PROGRAMME.md`. If they differ, follow the checklist.
 
 None of these has been run. Only the owner logs in. Credentials never go into the repository, the chat or a log. Use the harness alone, at **0.01 lot**. Never use LIVE.
 

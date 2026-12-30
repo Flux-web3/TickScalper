@@ -1,6 +1,6 @@
 # DEMO acceptance programme (owner-operated)
 
-For harness **1.007**, Tickmill **DEMO** only, 0.01 lot. **None of these tests has been run.** Only the owner logs in and operates the terminal. This file gives permission for nothing. The short list with the pass texts is `OWNER_MT5_REQUIRED_TESTS.md`; the rules behind them are in `OPERATING_SAFETY.md` (below: OS).
+For harness **1.007**, Tickmill **DEMO** only, 0.01 lot. **None of these tests has been run.** Only the owner logs in and operates the terminal. This file gives permission for nothing. **Work from `OWNER_ACCEPTANCE_CHECKLIST.md`**, the one list in test order with inputs, commands and approvals; this file has the full fields and the recovery of each test; the rules behind them are in `OPERATING_SAFETY.md` (below: OS).
 
 ## 1. Rules for every test
 
@@ -34,7 +34,7 @@ No code can stop an old compiled file from trading. This step is therefore a con
 
 1. Use one designated DEMO terminal with its own installation folder, not the one that holds v1.1.5.
 2. Turn **Algo Trading** off.
-3. Check that every chart and every saved profile and template has no Expert Advisor attached.
+3. Check that every chart and every saved profile and template has no Expert Advisor attached. Leave the terminal that holds v1.1.5 as it is, closed, and never log in to a test account with it.
 4. List every `.ex5` and `.mq5` under `MQL5\Experts` and `MQL5\Scripts`, with SHA-256. Save the list.
 5. Move out of the `MQL5` folder: E0 (`TickScalper_E0_ExecutionProbe`, above all 1.000), every harness before 1.007, `DualStrategyDemoEA`, `STR1_DemoExecutionHarness`, the older `TickScalper_STR1`, and any other EA. Keep the moved files as an archive; do not destroy them.
 6. Copy in the harness and the setup script from **one** build package. Compare their SHA-256 with `manifest-sha256.txt` in the same package.
@@ -61,7 +61,7 @@ Every account must be new and never used, Tickmill-Demo, USD, hedging. T10, T11 
 
 ### 2.3 Risk limits: the owner's own numbers
 
-The project proposes **no** value. Decide and write down each of these before setup. They are bound once, and must then be typed exactly the same in the harness.
+The project proposes **no** value. Decide and write down each of these before setup. They are bound once, and must then be typed exactly the same in the harness, where the names begin with `InpPolicy…` (table in the checklist, part 4). The harness also needs `InpRiskMasterEnabled=true`, which setup does not ask for.
 
 | Setup field | Meaning | Your value |
 |---|---|---|
@@ -132,7 +132,7 @@ After step 4 stop and review the evidence before the first order.
 | **Objective** | Setup, start checks and reporting work in a real terminal |
 | **Preconditions** | Account A set up (2.4) |
 | **Terminal and account state** | Flat. Algo Trading off is enough |
-| **Owner action** | `OBSERVE_ONLY`, periodic reconciliation on (5 s), all policy inputs as bound. Leave it for 5 minutes |
+| **Owner action** | `OBSERVE_ONLY`, periodic reconciliation **on** (5 s; the default is off), all policy inputs as bound, `InpRiskMasterEnabled=true` (the default is false; then reconciliation only says `PAUSED`). Leave it for 5 minutes |
 | **Expected result** | `PERSISTENCE halt_active=false halt_sources=NONE consistency=CONSISTENT orphaned_reservations=0 setup_evidence=VALID journal_witness=VALID`, `RUN NEW_ORDER_POSSIBLE_IN_THIS_START`, `CHART_RISK charts=0`. Then `RECONCILIATION ok=true` |
 | **Evidence** | ES |
 | **Fails if** | Any other status, the login in the log, anything in Trade or History |
@@ -147,7 +147,7 @@ After step 4 stop and review the evidence before the first order.
 | **Objective** | Two harnesses cannot run on one account |
 | **Preconditions** | T1 running |
 | **Terminal and account state** | As T1 |
-| **Owner action** | Attach a second harness with the same login on another chart |
+| **Owner action** | Attach a second harness with the same inputs on another chart **of the same symbol** (otherwise it is refused for the symbol, which proves nothing) |
 | **Expected result** | The second one: `ANOTHER_INSTANCE_ACTIVE_FOR_THIS_ACCOUNT` and it is not started. The first continues |
 | **Evidence** | ES |
 | **Fails if** | Both run |
@@ -162,7 +162,7 @@ After step 4 stop and review the evidence before the first order.
 | **Objective** | Input checks work and create nothing |
 | **Preconditions** | T1 passed |
 | **Terminal and account state** | Flat, market open so that a quote is fresh |
-| **Owner action** | `PREFLIGHT_ONLY`, arm off, approval inputs empty, `InpChartRiskId` set. (a) valid prices; (b) stop loss on the wrong side of the protected limit; (c) as (a) with `InpPolicyMaxEntryDeviationPoints=0` |
+| **Owner action** | `PREFLIGHT_ONLY`, arm off, approval inputs empty, inputs of T1, `InpChartRiskId`, magic number and all order inputs set (checklist, part 5). For a Buy: trigger above limit above stop loss; for a Sell the reverse. (a) valid prices; (b) stop loss on the wrong side of the protected limit; (c) as (a) with `InpPolicyMaxEntryDeviationPoints=0` |
 | **Expected result** | (a) every line `VALID` or `READY`, `PREFLIGHT_COMPLETE result=VALID`. (b) `static_geometry=REJECTED reason=STATIC_GEOMETRY_STOP_LOSS_ON_WRONG_SIDE_OF_LIMIT`. (c) `closing_deviation=REJECTED`; the policy line is also rejected unless 0 was bound. Always `reservation_created=false journal_written=false ordercheck_called=false ordersend_called=false` |
 | **Evidence** | ES; ledger and journal hashes before and after |
 | **Fails if** | A hash changed, or anything in Trade or History |
@@ -176,8 +176,8 @@ After step 4 stop and review the evidence before the first order.
 |---|---|
 | **Objective** | Records moved to another installation are not trusted for new orders |
 | **Preconditions** | Account A set up in terminal 1. Harness removed there |
-| **Terminal and account state** | Account A logged in in a second installation on the same computer |
-| **Owner action** | `OBSERVE_ONLY` in terminal 2. Remove. Then T1 again in terminal 1 |
+| **Terminal and account state** | Account A logged in in a second, equally cleaned installation, same computer and Windows user, same harness file, Algo Trading off |
+| **Owner action** | `OBSERVE_ONLY` in terminal 2. Remove it and close terminal 2. Then T1 again in terminal 1 |
 | **Expected result** | Terminal 2: `RUN NO_NEW_ORDER …` or a `journal_witness` other than `VALID`, and no HALT. Terminal 1 afterwards: as in T1 |
 | **Evidence** | ES from both terminals |
 | **Fails if** | `NEW_ORDER_POSSIBLE_IN_THIS_START` in terminal 2, or HALT |
@@ -233,7 +233,7 @@ Common conditions for every submit (T4 to T8, T16, T17):
 |---|---|
 | **Objective** | The broker ends the order by itself, and what volume it then reports |
 | **Preconditions** | T4 working |
-| **Terminal and account state** | Account A, harness still running |
+| **Terminal and account state** | Account A, harness running with reconciliation on, also after a restart for T9 |
 | **Owner action** | Do nothing for 6 minutes |
 | **Expected result** | History: state Expired, remaining volume = initial volume. Journal `CANCELLED_NO_FILL`, ledger `RELEASE_PENDING`, no HALT |
 | **Evidence** | ES; **time the order left the Trade tab; initial and remaining volume in History** |
@@ -250,7 +250,7 @@ Common conditions for every submit (T4 to T8, T16, T17):
 | **Preconditions** | Common conditions. Account B. Order placed as in T4 |
 | **Terminal and account state** | Fresh account B with one working order. Prepare the inputs before you submit: the order lives 300 s |
 | **Owner action** | Change the action to `CANCEL_ONE_PENDING`, arm on, cancel phrase, exact intent id from the log. Yes. When it is finished, start the same action once more |
-| **Expected result** | One remove request. `CANCEL_REQUESTED`, `CANCEL_ACKNOWLEDGED`, `CANCELLED_NO_FILL`; remaining volume as in T5. The second try is refused and sends nothing |
+| **Expected result** | One remove request. `CANCEL_REQUESTED`, `CANCEL_ACKNOWLEDGED`, `CANCELLED_NO_FILL`; remaining volume as in T5. At the second try the dialog appears again; after Yes the log says `CANCEL BLOCKED` (or `CANCEL STATUS` if the first is not finished) and nothing is sent |
 | **Evidence** | ES; remaining volume in History |
 | **Fails if** | A second remove request in the Journal tab, or a release before History shows the end |
 | **Recovery** | If the first answer is missing, the log says so and nothing is repeated by itself. If the broker still shows the order, you may start the action again; it asks you again. Otherwise wait for expiry |
@@ -268,7 +268,7 @@ Common conditions for every submit (T4 to T8, T16, T17):
 | **Expected result** | The same order number becomes a Limit order. The fill is not worse than the protected limit. Position with a stop loss at the broker. Journal `PROTECTED` |
 | **Evidence** | ES; `ORDER_TICKET`, `DEAL_ORDER`, `DEAL_POSITION_ID`, `POSITION_IDENTIFIER`, fill price, magic, comment |
 | **Fails if** | No stop loss at the broker, a second order or position, HALT |
-| **Recovery** | No stop loss: close the position by hand at once, then T17 (b) to (e). Not activated: it expires. The account has had its run; use a fresh one |
+| **Recovery** | No stop loss: close the position by hand at once, then T17 (b) to (e). Not activated, or activated but the price did not come back to the limit: it expires. That is no result, not a failure. The account has had its run; use a fresh one with a new approval |
 | **Can it send, change or cancel a broker order?** | **Yes, sends one order that can lose money (DEMO)** |
 | **Separate approval** | **Yes, this order** |
 
