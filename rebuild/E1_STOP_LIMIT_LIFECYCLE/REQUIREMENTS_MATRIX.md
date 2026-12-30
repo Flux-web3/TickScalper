@@ -5,6 +5,8 @@ State: harness 1.007, 2026-12-30. "Offline" = can be finished in the repository 
 **Evidence short names.** Paths are relative to `src/TickScalper_E1E2_Core`.
 LC = `MQL5/Scripts/STR1_Lifecycle_FaultInjectionTests.mq5` (L01–L30). PI = `…PersistenceIntegrity…`. RP = `…ReleaseProtocol…`. HA = `…HarnessActions…` (H01–H12). PY = `tests/`. OS = `OPERATING_SAFETY.md`. AP = `DEMO_ACCEPTANCE_PROGRAMME.md`; the owner's list in test order: `OWNER_ACCEPTANCE_CHECKLIST.md`. SI = `STRATEGY_INTEGRATION_SPEC.md`.
 
+SG = `…StrategySignal…` (G01–G04). **All owner, broker, DEMO and power-loss tests are DEFERRED by the owner since 2026-12-30 and NOT RUN.**
+
 CI for `19fd5fd` (1.007): runs [52747760272](https://github.com/Flux-web3/TickScalper/actions/runs/52747760272), [52747760168](https://github.com/Flux-web3/TickScalper/actions/runs/52747760168), [52747760166](https://github.com/Flux-web3/TickScalper/actions/runs/52747760166); 6 of 6 checks passed.
 
 ## 1. Done in the repository, CI-verified
@@ -40,11 +42,19 @@ Found by running the harness file itself on the simulated broker. Tested locally
 | N6 | Enter meant Yes in three dialogs that allow a broker request | Enter means No in all four | HA H04, H07, H08; PY harness_actions | Done |
 | N7 | The dialogs did not show that the volume can be smaller, or the allowed closing price difference | Shown | HA H04, H07 | Done |
 
+**Added after 1.007, local only, CI not yet run on it.** No order code changed; no program uses it.
+
+| ID | Item | Evidence | Status |
+|---|---|---|---|
+| S-1 | Signal contract, id and gate (SI sections 2, 3, 6, 7) | SG, 29 assertions; 387 cases with the same answers in Python and MQL5; PY strategy_signal | Done, tested locally |
+| S-2 | Offline evaluation of Stop-Limit entries (SI section 9) | PY stop_limit_evaluation, 15 tests | Done, tested locally |
+| S-3 | What the entry costs without a strategy, for decision S3 | `stop_limit_entry_study/RESULTS.md` | Done, exploratory |
+
 **Still open in the repository:**
 
 | ID | Item | Depends on | Accepted when | Offline |
 |---|---|---|---|---|
-| O1 | Host program for a strategy | Decisions S1 to S5 (SI) | SI sections 3, 4 and 8 | Yes, after the decisions |
+| O1 | Host program for a strategy (its signal gate exists, S-1) | Decisions S1 to S5 (SI) | SI sections 3, 4 and 8 | Yes, after the decisions |
 | O2 | Warning when setup binds a deviation of 0 | Owner's wish; the harness already refuses to submit | Preview says so | Yes, optional |
 | O3 | Release tool for a reservation without any order record (D18) | Owner decision. Today kept for ever, on purpose | New design | Yes, not recommended |
 | O4 | Adding up exposure over several accounts | Owner decision S5 | — | Yes. Today a table by hand (AP section 8) |
@@ -136,6 +146,6 @@ No strategy has been validated.
 
 | State | Now | Missing |
 |---|---|---|
-| Owner-operated DEMO acceptance | **Not claimed.** The code and instructions are prepared; no known repository gap blocks the reading tests | For the reading tests: approvals 3 and 4 and the owner's values. Before the first order: these tests passed, the change reviewed, approval 5 |
+| Owner-operated DEMO acceptance | **Deferred by the owner. Not claimed.** The code and instructions are prepared; no known repository gap blocks the reading tests | For the reading tests: approvals 3 and 4 and the owner's values. Before the first order: these tests passed, the change reviewed, approval 5 |
 | Unattended DEMO | **No** | All of section 4, B1 to B6, section 6, sections 7 G1 to G4, decision S1 |
 | LIVE | **No** | Everything above, G5, a separate project decision. The code refuses LIVE |

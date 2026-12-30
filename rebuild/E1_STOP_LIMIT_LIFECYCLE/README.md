@@ -71,9 +71,9 @@ Ambiguous send/cancel outcomes, ticket mismatches, inconsistent history, overfil
 
 ## 5. Validation still required
 
-The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then compiles six targets with native MetaEditor: the lifecycle probe, the DEMO harness, the three fault scripts and the policy setup script. It also runs the three fault scripts offline (one with a simulated broker), with no account and the network blocked. CI never runs the setup script or the harness.
+The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then compiles eight targets with native MetaEditor: the lifecycle probe, the DEMO harness, the five fault scripts and the policy setup script. It also runs the five fault scripts offline (three with a simulated broker), with no account and the network blocked. CI never runs the setup script or the harness.
 
-The DEMO harness exists: it calls ReconcileAll on a timer and has one armed submit and one armed cancel. **It has not been run against a broker.** The next step is the owner's tests (`OWNER_MT5_REQUIRED_TESTS.md`) on a fresh DEMO account. They must compare the journal, Experts log, Trade tab, History tab and final broker position/order state. They must prove:
+The DEMO harness exists: it calls ReconcileAll on a timer and has one armed submit and one armed cancel. **It has not been run against a broker.** The owner's tests (`OWNER_MT5_REQUIRED_TESTS.md`) on a fresh DEMO account are deferred and not run. They must compare the journal, Experts log, Trade tab, History tab and final broker position/order state. They must prove:
 
 - pending order placement and exact ticket correlation;
 - activation to Limit on the same ticket;

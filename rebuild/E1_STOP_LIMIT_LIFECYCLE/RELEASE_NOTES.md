@@ -1,5 +1,13 @@
 # Release notes — E1 Stop-Limit lifecycle / DEMO harness
 
+## Strategy signal gate and Stop-Limit evaluation (2026-12-30), harness still 1.007
+No broker test has been performed. **The harness, setup and all order code are unchanged.** No program uses the new parts and no strategy exists.
+
+- **New:** `STR1_StrategySignal.mqh`, what a strategy may hand over and the checks before the governor sees it. Python reference with the same answers in 387 cases; native suite with 29 assertions, added to CI.
+- **New:** `model/stop_limit_evaluation.py`, what Stop-Limit orders would have done on recorded quotes.
+- **Measured:** the entry alone earns nothing after costs (`stop_limit_entry_study/RESULTS.md`).
+- **Owner tests:** all deferred, none run.
+
 ## Harness 1.007, gaps found by running the harness itself (2026-12-30), on top of 1.006
 Development build. No broker test has been performed.
 

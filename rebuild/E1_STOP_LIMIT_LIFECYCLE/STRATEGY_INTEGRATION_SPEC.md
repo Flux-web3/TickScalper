@@ -9,6 +9,8 @@
 | Order contract `STR1_TradeIntent` with strategy id, version, prices, stop loss, times | Exists |
 | Risk decision, reservation, submission, reconciliation, close at the cap, HALT | Exists, tested offline |
 | A program that takes signals and calls these parts (**host**) | **Missing.** The harness is a manual test tool and must not become the host |
+| Signal contract, id and the checks 1 to 4 of section 3 (`STR1_StrategySignal.mqh`) | Exists, tested offline, **used by no program** |
+| Offline evaluation of Stop-Limit entries (`model/stop_limit_evaluation.py`) | Exists, tested |
 | A strategy with proven results | **Missing** |
 | Market entry | Blocked at compile time. Only Stop-Limit entries are possible |
 
@@ -18,7 +20,7 @@
 |---|---|---|
 | S1 | Keep one run per account for a strategy? | Several trades one after another are possible within one start. But every restart, input change, chart change, Windows update or crash ends new trading on that account **for good**. That suits supervised tests and does not suit running unattended for weeks. Any other rule reopens D16 (a HALT that could not be stored is forgotten at restart) and needs its own design |
 | S2 | Which strategy, and only one at first? | One harness or host per account, one position per symbol, no other pending order at the same time |
-| S3 | Can the idea be traded with Stop-Limit entries that live at most 300 s? | If not, market entry needs a separate approval and its own tests. There is no price ceiling from the broker for it |
+| S3 | Can the idea be traded with Stop-Limit entries that live at most 300 s? | If not, market entry needs a separate approval and its own tests. There is no price ceiling from the broker for it. Measured offline: about 43% of neutral orders fill, and the entry alone earns nothing after costs (`stop_limit_entry_study/RESULTS.md`) |
 | S4 | Limits for the test period: loss, number of trades, end date | Must be fixed before the first trade |
 | S5 | Total exposure over several accounts | Nothing in the code limits it |
 
@@ -53,6 +55,10 @@ The host checks in this order. The first failure ends the signal; it is logged o
 6. Session and news filters, if the strategy has them.
 7. The governor (section 4). Its No is final for this signal.
 
+**Exists (`CSTR1SignalGate`):** checks 1 to 4, the start and gap rules of section 7 and the one-time hand-over to `STR1_TradeIntent`. "Approved" means the one id, version and symbol the host configures; who may change that belongs to the arming decision. Checks 5 to 7 and logging belong to the host. The signal also carries `cause_time`, from which its id is calculated.
+
+Three choices in it are stricter than the text above: a refused signal is used up, so a corrected copy is refused too; a signal older than the last one is refused; a trigger that the price has already reached is refused.
+
 A rejected signal is a normal result, not an error. HALT is raised only by the governor and the adapter.
 
 ## 4. Risk governor
@@ -81,8 +87,8 @@ If a strategy needs an exit by signal or a moving stop loss, that is a new kind 
 
 ## 6. Duplicate signals
 
-- `intent_id` = `signal_id`. The ledger already refuses an id it has seen (`DUPLICATE_INTENT_ID`, exists) and keeps its history over restarts.
-- The id must fit the ledger: 8 to 40 safe characters. The order comment carries only the first 24, so the part that makes it unique must be within the first 24.
+- `intent_id` = `signal_id`. The ledger already refuses an id it has seen (`INTENT_ID_ALREADY_SEEN_NEVER_REUSE`, exists) and keeps its history over restarts.
+- The id must fit the ledger: 8 to 40 safe characters. The order comment carries only the first 24, so the part that makes it unique must be within the first 24. `STR1_SignalId` gives 18 characters, so the whole id is in the comment.
 - One signal per bar and side at most. Ticks inside the same bar give the same id.
 - An unclear answer from the broker uses the signal up. It is never sent again.
 - A second active order or position for the same symbol is refused (exists).
@@ -113,7 +119,7 @@ If a strategy needs an exit by signal or a moving stop loss, that is a new kind 
 3. Costs: spread, commission, swap and slippage from Tickmill's account type, and again with worse values.
 4. A last part of the data that nobody looks at until the end. It is used once.
 5. Walk-forward results, results by year, by session and by market state, not only the total.
-6. Stop-Limit orders that did not fill are counted as such. A backtest that fills every order is not valid.
+6. Stop-Limit orders that did not fill are counted as such. A backtest that fills every order is not valid. `model/stop_limit_evaluation.py` applies the product's entry rules.
 7. Drawdown from many reshuffled trade orders, and the chance of reaching the 20% cap.
 
 **How many trades?** With `r` = average result per trade ÷ its standard deviation, showing that the average is above zero (one-sided 5% error, 80% chance to detect it) needs about `6.18 / r²` independent trades:

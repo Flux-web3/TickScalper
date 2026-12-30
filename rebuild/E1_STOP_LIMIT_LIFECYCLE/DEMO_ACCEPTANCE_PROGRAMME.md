@@ -1,5 +1,7 @@
 # DEMO acceptance programme (owner-operated)
 
+**DEFERRED by the owner on 2026-12-30: T12 and every other terminal, broker, DEMO and power-loss test. Status of each: NOT RUN. Do not start any of them until the owner says so.**
+
 For harness **1.007**, Tickmill **DEMO** only, 0.01 lot. **None of these tests has been run.** Only the owner logs in and operates the terminal. This file gives permission for nothing. **Work from `OWNER_ACCEPTANCE_CHECKLIST.md`**, the one list in test order with inputs, commands and approvals; this file has the full fields and the recovery of each test; the rules behind them are in `OPERATING_SAFETY.md` (below: OS).
 
 ## 1. Rules for every test

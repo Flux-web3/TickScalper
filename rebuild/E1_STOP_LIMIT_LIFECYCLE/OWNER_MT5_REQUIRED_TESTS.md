@@ -1,5 +1,7 @@
 # Tests that need the owner's MT5 terminal (Tickmill DEMO only)
 
+**DEFERRED by the owner on 2026-12-30: T12 and every other terminal, broker, DEMO and power-loss test. Status of each: NOT RUN. Do not start any of them until the owner says so.**
+
 **Work from `OWNER_ACCEPTANCE_CHECKLIST.md`**, the one list in test order. This file is an older overview of the pass texts; recovery is in `DEMO_ACCEPTANCE_PROGRAMME.md`. If they differ, follow the checklist.
 
 None of these has been run. Only the owner logs in. Credentials never go into the repository, the chat or a log. Use the harness alone, at **0.01 lot**. Never use LIVE.

@@ -1,5 +1,7 @@
 # Owner acceptance checklist (Tickmill DEMO)
 
+**DEFERRED by the owner on 2026-12-30: T12 and every other terminal, broker, DEMO and power-loss test. Status of each: NOT RUN. Do not start any of them until the owner says so.**
+
 Work through this file from top to bottom. It is the one list in test order. `DEMO_ACCEPTANCE_PROGRAMME.md` ("AP") holds the recovery steps and the full fields of each test; `OPERATING_SAFETY.md` ("OS") holds the rules.
 
 **State: nothing here has been run.** This file gives permission for nothing. No order has ever been sent by this code. What Tickmill does in the cases of part 9 is unknown, and nothing here assumes an answer.
@@ -8,8 +10,8 @@ Work through this file from top to bottom. It is the one list in test order. `DE
 
 | Part | Tests | Class | Approval before it | Can start |
 |---|---|---|---|---|
-| 2 | Package, terminal cleanup | **A** | None. It is your own computer | **Now** |
-| 3 | T12 | **B** | "Reading tests", once | After part 2 |
+| 2 | Package, terminal cleanup | **A** | None. It is your own computer | When no longer deferred |
+| 3 | T12 | **B** | "Reading tests", once | After part 2, when no longer deferred |
 | 4 | Fresh account A, setup | **B**, writes local files | **Yes, per account** | After part 2 and with your 14 values |
 | 5 | T1, T2, T2b, T3, T15 | **B** | "Reading tests", once | After part 4 |
 | — | **Stop. Review of the evidence, and of the code change** | — | — | — |
