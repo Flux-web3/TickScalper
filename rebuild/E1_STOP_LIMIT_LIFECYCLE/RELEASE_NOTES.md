@@ -1,5 +1,16 @@
 # Release notes — E1 Stop-Limit lifecycle / DEMO harness
 
+## Harness 1.004, corrections before a DEMO test (2026-12-30), based on PR #36
+Development build. No broker test has been performed. Reasons, limits and open gaps: `OPERATING_SAFETY.md`.
+
+- **Daily loss counts trading, not cash movements.** Deposits, withdrawals, credit and bonus are ignored. Fees count, credits outside a trade do not. An unknown entry type refuses and raises HALT.
+- **No release while volume is unexplained.** An ended order must account for its whole volume, otherwise the reservation stays and HALT is raised.
+- **A pending order may live 300 seconds at most.** Still active 60 seconds after expiry: HALT, operator cancel.
+- **Market entry is off at compile time.** It had no caller.
+- **Behaviour change to expect:** if Tickmill shows no remaining volume for a cancelled or expired order, each one will HALT.
+- **Not fixed:** D16, loss of both record files, incomplete broker history.
+- **Unchanged:** file formats, risk limits, D1, `OBSERVE_ONLY` default, the v1.1.5 XAUUSD HALT, STR-01/02 not connected.
+
 ## Harness 1.003, persistence integrity (2026-12-29), stacked on PR #34
 Development build. Draft. No broker test has been performed.
 

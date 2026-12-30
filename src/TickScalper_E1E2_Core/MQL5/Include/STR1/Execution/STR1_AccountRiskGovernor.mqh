@@ -7,6 +7,9 @@
 #define STR1_RISK_LEDGER_SCHEMA "STR1RISK4"
 #define STR1_RISK_MAX_LEDGER_ROWS 50000
 
+// A daily history entry that cannot be classified. Refuses and raises HALT.
+#define STR1_DAILY_UNCLASSIFIED "DAILY_DEAL_TYPE_UNCLASSIFIED"
+
 class CSTR1AccountRiskGovernor
   {
 private:
@@ -903,6 +906,17 @@ private:
          reason="INTENT_FIELDS_MISSING_INVALID_OR_EXPIRED";
          return false;
         }
+      if(intent.entry_kind==STR1_ENTRY_MARKET && !STR1_MarketEntryEnabled())
+        {
+         reason="MARKET_ENTRY_DISABLED_IN_THIS_BUILD";
+         return false;
+        }
+      if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
+         !STR1_PendingLifetimeAllowed(intent.pending_expiration,now))
+        {
+         reason="PENDING_LIFETIME_ABOVE_LIMIT_SECONDS_"+(string)STR1_MAX_PENDING_LIFETIME_SECONDS;
+         return false;
+        }
       // Rejected here, before any reservation, quote or broker call.
       if(intent.entry_kind==STR1_ENTRY_STOP_LIMIT &&
          !STR1_StopLimitGeometryValid(intent.side,intent.pending_trigger_price,
@@ -1111,6 +1125,48 @@ private:
       return true;
      }
 
+   // How one deal of the day counts. MetaQuotes documents the deal types but
+   // not which one a broker uses for a rebate or a fee, so outside a trade only
+   // a deduction counts: a credit can never make room for another trade.
+   //   trade      profit, commission, swap and fee, with their sign
+   //   deduction  fees, interest, tax, dividends, corrections: only if negative
+   //   cash       deposits, withdrawals, credit, bonus: never
+   // False for anything else. A cancelled trade is one of those: its result is
+   // taken back by a separate balance entry that looks like a cash movement.
+   bool CountDailyDeal(const long type,const double amount,
+                       double &trading,double &deductions,double &not_counted)
+     {
+      switch((int)type)
+        {
+         case DEAL_TYPE_BUY:
+         case DEAL_TYPE_SELL:
+            trading+=amount;
+            return true;
+         case DEAL_TYPE_BALANCE:
+         case DEAL_TYPE_CREDIT:
+         case DEAL_TYPE_BONUS:
+            not_counted+=amount;
+            return true;
+         case DEAL_TYPE_CHARGE:
+         case DEAL_TYPE_CORRECTION:
+         case DEAL_TYPE_COMMISSION:
+         case DEAL_TYPE_COMMISSION_DAILY:
+         case DEAL_TYPE_COMMISSION_MONTHLY:
+         case DEAL_TYPE_COMMISSION_AGENT_DAILY:
+         case DEAL_TYPE_COMMISSION_AGENT_MONTHLY:
+         case DEAL_TYPE_INTEREST:
+         case DEAL_DIVIDEND:
+         case DEAL_DIVIDEND_FRANKED:
+         case DEAL_TAX:
+            if(amount<0.0) deductions+=amount; else not_counted+=amount;
+            return true;
+        }
+      return false;
+     }
+
+   // Result of the broker-server calendar day so far, read afresh from the
+   // terminal's history each time; nothing is remembered across a restart. A
+   // deal the terminal does not show cannot be counted.
    bool CalculateDailyNetPnl(double &daily_net,string &reason)
      {
       reason="";
@@ -1130,12 +1186,12 @@ private:
       day.hour=0; day.min=0; day.sec=0;
       datetime day_start=StructToTime(day);
       ResetLastError();
-      if(!HistorySelect(day_start,now))
+      if(!HistorySelect(day_start,now+60))
         {
          reason="TODAY_DEAL_HISTORY_UNAVAILABLE error="+(string)GetLastError();
          return false;
         }
-      double realised=0.0;
+      double trading=0.0,deductions=0.0,not_counted=0.0;
       int total=HistoryDealsTotal();
       for(int i=0;i<total;i++)
         {
@@ -1145,17 +1201,36 @@ private:
             reason="DAILY_HISTORY_DEAL_READ_FAILED";
             return false;
            }
-         realised+=HistoryDealGetDouble(deal,DEAL_PROFIT);
-         realised+=HistoryDealGetDouble(deal,DEAL_COMMISSION);
-         realised+=HistoryDealGetDouble(deal,DEAL_SWAP);
-         realised+=HistoryDealGetDouble(deal,DEAL_FEE);
+         // Checked reads: a failed plain read returns 0, which means "buy deal".
+         long type=-1;
+         double profit=0.0,commission=0.0,swap=0.0,fee=0.0;
+         if(!HistoryDealGetInteger(deal,DEAL_TYPE,type) ||
+            !HistoryDealGetDouble(deal,DEAL_PROFIT,profit) ||
+            !HistoryDealGetDouble(deal,DEAL_COMMISSION,commission) ||
+            !HistoryDealGetDouble(deal,DEAL_SWAP,swap) ||
+            !HistoryDealGetDouble(deal,DEAL_FEE,fee))
+           {
+            reason="DAILY_HISTORY_DEAL_READ_FAILED";
+            return false;
+           }
+         if(!CountDailyDeal(type,profit+commission+swap+fee,trading,deductions,not_counted))
+           {
+            reason=string(STR1_DAILY_UNCLASSIFIED)+" type="+(string)type;
+            return false;
+           }
         }
-      daily_net=realised+AccountInfoDouble(ACCOUNT_PROFIT);
-      if(!MathIsValidNumber(daily_net))
+      double floating=AccountInfoDouble(ACCOUNT_PROFIT);
+      daily_net=trading+deductions+floating;
+      if(!MathIsValidNumber(daily_net) || !MathIsValidNumber(not_counted))
         {
          reason="DAILY_NET_PNL_NONFINITE";
          return false;
         }
+      if(not_counted!=0.0)
+         Print("STR1 DAILY RESULT trades=",DoubleToString(trading,2),
+               " deductions=",DoubleToString(deductions,2),
+               " open=",DoubleToString(floating,2),
+               " cash_and_credits_not_counted=",DoubleToString(not_counted,2));
       return true;
      }
 
@@ -2083,6 +2158,14 @@ public:
       double daily_net=0.0;
       if(!CalculateDailyNetPnl(daily_net,reason))
         {
+         // Unavailable history may come back; an entry nobody can classify
+         // will not explain itself, so it needs the owner.
+         if(StringFind(reason,STR1_DAILY_UNCLASSIFIED)==0)
+           {
+            string halt_error="";
+            if(!PersistAccountHalt(ledger_handle,STR1_DAILY_UNCLASSIFIED,halt_error))
+               reason+=" "+halt_error;
+           }
          decision.reason_code=STR1_RISK_BROKER_CALCULATION_FAILED;
          decision.reason=reason;
          EndTransaction(lock_handle,ledger_handle);
@@ -3165,6 +3248,16 @@ public:
          if(!exact)
            {
             reason="PENDING_NO_FILL_HISTORY_ORDER_IDENTITY_MISMATCH";
+            return false;
+           }
+         // A missing deal does not prove that nothing was executed. The order
+         // itself must still show its whole volume as unfilled.
+         double unfilled=HistoryOrderGetDouble(ticket,ORDER_VOLUME_CURRENT);
+         if(!MathIsValidNumber(unfilled) ||
+            MathAbs(unfilled-decision.approved_volume)>0.00000001)
+           {
+            reason="PENDING_NO_FILL_EXECUTED_VOLUME_NOT_EXCLUDED unfilled="+
+                   DoubleToString(unfilled,8);
             return false;
            }
          break;

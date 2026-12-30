@@ -211,6 +211,13 @@ class SimulatedBroker(unittest.TestCase):
         left = [line for line in outside.splitlines() if line.strip() and not line.startswith("//")]
         self.assertEqual(left, ["#ifndef STR1_FAKE_BROKER_MQH", "#define STR1_FAKE_BROKER_MQH", "#endif // STR1_FAKE_BROKER_MQH"])
 
+    def test_only_the_simulated_test_turns_market_entry_on(self):
+        using = [path.name for path in MQL5.rglob("*.mq[5h]")
+                 if re.search(r"^\s*#define\s+STR1_MARKET_ENTRY_ENABLED\b", read(path), flags=re.M)]
+        self.assertEqual(using, ["STR1_Lifecycle_FaultInjectionTests.mq5"])
+        entry = body(read(EXEC / "STR1_ExecutionAdapter.mqh"), "bool SubmitMarketOnce(")
+        self.assertLess(entry.index("STR1_MarketEntryEnabled()"), entry.index("OrderSend("))
+
     def test_every_result_says_it_is_simulated(self):
         self.assertIn('" | SIMULATED_BROKER: "+what', self.SCRIPT)
 
@@ -274,7 +281,7 @@ class NativeSuite(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("runner", REPO / "tools" / "ci" / "run_offline_fault_injection.py")
         runner = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(runner)
-        cases = set(re.findall(r'g_case="([DST]\d+_\w+)";', NATIVE))
+        cases = set(re.findall(r'g_case="([DEST]\d+_\w+)";', NATIVE))
         self.assertEqual(cases, set(runner.SUITES[runner.INTEGRITY]))
         self.assertEqual(sum(runner.SUITES[runner.RELEASE].values()), 72)
         lifecycle = read(MQL5 / "Scripts" / "STR1_Lifecycle_FaultInjectionTests.mq5")

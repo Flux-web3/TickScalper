@@ -102,3 +102,17 @@ The real submit, cancel, close and reconcile code runs in the MQL5 runtime. **Ev
 Failed flush is **not testable**, because MQL5 `FileFlush` returns no status.
 
 **Compatibility evidence only.** The four owner-run v1.103 Stop-Limit `OrderCheck` successes (EURUSD/XAUUSD × Buy/Sell, Tickmill DEMO, 2026-12-16) show that the broker accepts the request shape. They do **not** prove placement, activation, fill, cancellation, expiry or restart recovery.
+
+### Corrections before a DEMO test (L17–L22, E1): native, simulated broker
+
+"Before" = assertions that fail when the same test runs on the code of PR #36 (`bc5a827`).
+
+| # | Scenario | Before | Now | Broker (DEMO) |
+|---|---|---|---|---|
+| C1 | L17 Daily loss with deposits, withdrawals, rebates, fees, swap | 18 of 29 fail | ✅ 29 | ⏳ entry types unverified |
+| C2 | L18 Unknown entry types, day boundary, restart, late or missing history | 11 of 15 fail | ✅ 15 | — |
+| C3 | L19 Ended or active order with unexplained volume | 15 of 19 fail | ✅ 19 | ⏳ OWNER-T5 T6 |
+| C4 | L20 Lifetime limit, invalid expiry, order active after expiry | 6 of 12 fail | ✅ 12 | ⏳ OWNER-T5 |
+| C5 | L21 Both record files lost or rolled back. **Two known gaps** | 0 of 6 fail | ✅ 6 | — |
+| C6 | L22 Daily-loss HALT not stored. **One known gap** | 3 of 3 fail | ✅ 3 | — |
+| C7 | E1 Lifetime helper, market entry off in a normal build | not applicable | ✅ 4 | — |

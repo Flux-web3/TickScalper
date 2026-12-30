@@ -32,7 +32,7 @@ The E2 core is DEMO-only and permits EURUSD/XAUUSD symbol families with suffix-a
 
 The policy must also define positive account-currency limits for per-trade, total account, per-symbol and per-strategy risk, daily loss, margin use and conservative transaction-cost reserves. Values are not inferred or silently defaulted.
 
-These v0.1 limits are implementation caps for controlled testing, not approved production settings. This build does not change the owner's separate 2% per-trade ceiling, 10% daily-loss setting or 20% lifetime-loss requirement. E2's current daily-loss calculation is broker-day realised deal P&L/costs plus current floating account P&L; it is not a persistent intraday equity high-water drawdown model.
+These v0.1 limits are implementation caps for controlled testing, not approved production settings. This build does not change the owner's separate 2% per-trade ceiling, 10% daily-loss setting or 20% lifetime-loss requirement, and does not implement them (section 7 there). E2's current daily-loss calculation is the broker-day trading result and costs plus current floating account P&L, without deposits, withdrawals or credits (`../E1_STOP_LIMIT_LIFECYCLE/OPERATING_SAFETY.md` section 3); it is not a persistent intraday equity high-water drawdown model.
 
 ## Close-history acceptance
 

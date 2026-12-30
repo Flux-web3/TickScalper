@@ -71,6 +71,7 @@ SUITES = {RELEASE: {
     "S3_setup_stopped_at_each_stage": 11,
     "S4_audit_record_validation": 12,
     "T3_invalid_leg_refused_before_reservation": 3,
+    "E1_lifetime_limit_and_market_entry_off": 4,
 }, LIFECYCLE: {
     "L01_accept_activate_fill_close": 8,
     "L02_rejected_or_failed_check": 3,
@@ -88,6 +89,12 @@ SUITES = {RELEASE: {
     "L14_prepared_repeats_and_second_order": 6,
     "L15_prepared_missing_or_malformed_records": 5,
     "L16_prepared_halt_cannot_be_stored": 4,
+    "L17_daily_loss_and_cash_movements": 29,
+    "L18_daily_result_unknown_day_boundary_restart": 15,
+    "L19_ended_order_with_unexplained_volume": 19,
+    "L20_pending_order_lifetime": 12,
+    "L21_both_records_lost": 6,
+    "L22_daily_loss_halt_not_stored": 3,
 }}
 EXPECTED = SUITES[SCRIPT]
 

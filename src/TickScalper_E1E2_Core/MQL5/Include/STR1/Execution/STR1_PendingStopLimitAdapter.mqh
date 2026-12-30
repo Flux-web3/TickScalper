@@ -158,7 +158,7 @@ private:
          (order_flags & SYMBOL_ORDER_TP)!=SYMBOL_ORDER_TP ||
          (expiry_flags & SYMBOL_EXPIRATION_SPECIFIED)!=SYMBOL_EXPIRATION_SPECIFIED ||
          trade_mode!=SYMBOL_TRADE_MODE_FULL ||
-         intent.pending_expiration<=TimeTradeServer())
+         !STR1_PendingLifetimeAllowed(intent.pending_expiration,TimeTradeServer()))
         {
          reason="PENDING_REQUEST_BROKER_FLAGS_TRADE_MODE_OR_EXPIRY_INVALID";
          return false;
@@ -1679,8 +1679,16 @@ public:
       bool active=(order_ticket>0 && current_order_volume>0.0);
       if(active)
         {
-         if(MathAbs(current_order_volume+filled_volume-decision.approved_volume)>
-            SymbolInfoDouble(intent.symbol,SYMBOL_VOLUME_STEP)*0.51)
+         // The broker, not this program, ends an order at its expiry. If it has
+         // not, stop new exposure; the order itself is left to the operator.
+         bool overdue=(STR1_ServerTime()>
+                       intent.pending_expiration+STR1_PENDING_EXPIRY_GRACE_SECONDS);
+         if(overdue && !governor.IsHaltDurable())
+           {
+            string halt_error="";
+            governor.EnableMasterKillSwitch("PENDING_ORDER_ACTIVE_AFTER_EXPIRY",halt_error);
+           }
+         if(MathAbs(current_order_volume+filled_volume-decision.approved_volume)>0.00000001)
            {
             reason="PENDING_ACTIVE_REMAINDER_AND_HISTORY_FILL_VOLUME_MISMATCH";
             LatchUnknownAndHalt(intent_id,position_identifier,
@@ -1750,6 +1758,12 @@ public:
                return false;
               }
            }
+         if(overdue)
+           {
+            report.state=STR1_EXEC_MANUAL_INTERVENTION;
+            reason="PENDING_ORDER_STILL_ACTIVE_AFTER_ITS_EXPIRY_OPERATOR_CANCEL_REQUIRED";
+            return false;
+           }
          report.state=STR1_EXEC_SUBMITTED;
          report.reconciliation_note=(working_state==STR1_PENDING_ACTIVATED?
                                      "STOP_LIMIT_TRIGGERED_LIMIT_ORDER_ACTIVE":
@@ -1763,6 +1777,29 @@ public:
                              "PENDING_TERMINAL_ORDER_RECONCILIATION_FAILED",governor);
          report.state=STR1_EXEC_UNKNOWN;
          return false;
+        }
+
+      // An order that ended before it was filled must account for its whole
+      // volume: executed deals plus what the broker shows as unfilled. If it
+      // does not, a deal is missing from the history and nothing is released.
+      if(history_state!=ORDER_STATE_FILLED)
+        {
+         double unfilled=HistoryOrderGetDouble(order_ticket,ORDER_VOLUME_CURRENT);
+         if(!MathIsValidNumber(unfilled) || unfilled<0.0 ||
+            MathAbs(filled_volume+unfilled-decision.approved_volume)>0.00000001)
+           {
+            reason="PENDING_ENDED_ORDER_VOLUME_NOT_ACCOUNTED_FOR filled="+
+                   DoubleToString(filled_volume,8)+" unfilled="+DoubleToString(unfilled,8);
+            LatchUnknownAndHalt(intent_id,position_identifier,
+                                "PENDING_ENDED_ORDER_VOLUME_NOT_ACCOUNTED_FOR",governor);
+            if(record.state!=STR1_PENDING_UNKNOWN_HALTED &&
+               !journal.Update(intent_id,STR1_PENDING_UNKNOWN_HALTED,
+                               order_ticket,record.filled_volume,
+                               record.position_identifier,record.position_ticket,journal_reason))
+               reason+=" JOURNAL_WRITE_FAILED "+journal_reason;
+            report.state=STR1_EXEC_UNKNOWN;
+            return false;
+           }
         }
 
       if(filled_volume<=0.00000001)

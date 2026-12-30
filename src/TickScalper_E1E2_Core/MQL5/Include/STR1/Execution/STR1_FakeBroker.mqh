@@ -34,6 +34,7 @@ struct SimDeal
   {
    ulong ticket; ulong order; ulong position; string symbol; ulong magic; ENUM_DEAL_TYPE type;
    ENUM_DEAL_ENTRY entry; ENUM_DEAL_REASON reason; double volume; double price; double profit;
+   double commission; double swap; double fee; datetime time;
   };
 struct SimPosition
   {
@@ -54,7 +55,11 @@ int     sim_entry_requests=0,sim_cancel_requests=0,sim_close_requests=0;
 int     sim_unknown_property=0;    // a property this broker does not model
 ulong   sim_next_ticket=1000;
 int     sim_order=-1,sim_position=-1;
-ulong   sim_history_position=0;    // 0: everything selected
+ulong   sim_history_position=0;    // 0: the selected period
+datetime sim_history_from=0,sim_history_to=0;
+double  sim_floating=0.0;          // profit of open positions
+double  sim_volume_step=0.001;
+bool    sim_deal_read_fails=false; // checked reads of a deal fail
 string  sim_company="",sim_server="",sim_currency="";
 long    sim_login=0;
 
@@ -64,7 +69,7 @@ void SimReset(void)
    sim_answer=SIM_ACCEPT; sim_check_fails=false; sim_history_fails=false; sim_position_hidden=false;
    sim_during_send=NULL;
    sim_entry_requests=0; sim_cancel_requests=0; sim_close_requests=0;
-   sim_order=-1; sim_position=-1; sim_history_position=0;
+   sim_order=-1; sim_position=-1; sim_history_position=0; sim_floating=0.0; sim_volume_step=0.001;
   }
 int SimOrderIndex(const ulong ticket)
   {
@@ -86,6 +91,7 @@ void SimAddDeal(const ulong order,const ulong position,const string symbol,const
    sim_deals[n].ticket=++sim_next_ticket; sim_deals[n].order=order; sim_deals[n].position=position;
    sim_deals[n].symbol=symbol; sim_deals[n].magic=magic; sim_deals[n].type=type; sim_deals[n].entry=entry;
    sim_deals[n].reason=reason; sim_deals[n].volume=volume; sim_deals[n].price=price; sim_deals[n].profit=profit;
+   sim_deals[n].commission=0.0; sim_deals[n].swap=0.0; sim_deals[n].fee=0.0; sim_deals[n].time=TimeTradeServer();
   }
 void SimActivate(const ulong ticket) // stop-limit triggered, limit order now works
   {
@@ -299,7 +305,11 @@ string SimPositionGetString(const ENUM_POSITION_PROPERTY_STRING property)
   }
 
 //--- history: ended orders and all deals
-bool SimHistorySelect(const datetime from,const datetime to) { sim_history_position=0; return !sim_history_fails; }
+bool SimHistorySelect(const datetime from,const datetime to)
+  {
+   sim_history_position=0; sim_history_from=from; sim_history_to=to; // the period applies to deals only
+   return !sim_history_fails;
+  }
 bool SimHistorySelectByPosition(const long position)
   {
    sim_history_position=(ulong)position;
@@ -326,7 +336,11 @@ int SimEndedOrder(const ulong ticket)
 double SimHistoryOrderGetDouble(const ulong ticket,const ENUM_ORDER_PROPERTY_DOUBLE property)   { return SimOrderDouble(SimEndedOrder(ticket),property); }
 long   SimHistoryOrderGetInteger(const ulong ticket,const ENUM_ORDER_PROPERTY_INTEGER property) { return SimOrderInteger(SimEndedOrder(ticket),property); }
 string SimHistoryOrderGetString(const ulong ticket,const ENUM_ORDER_PROPERTY_STRING property)   { return SimOrderString(SimEndedOrder(ticket),property); }
-bool SimDealSelected(const int i) { return(sim_history_position==0 || sim_deals[i].position==sim_history_position); }
+bool SimDealSelected(const int i)
+  {
+   if(sim_history_position!=0) return(sim_deals[i].position==sim_history_position);
+   return(sim_deals[i].time>=sim_history_from && sim_deals[i].time<=sim_history_to);
+  }
 int SimHistoryDealsTotal(void)
   {
    int n=0;
@@ -354,11 +368,17 @@ double SimHistoryDealGetDouble(const ulong ticket,const ENUM_DEAL_PROPERTY_DOUBL
       case DEAL_VOLUME: return sim_deals[i].volume;
       case DEAL_PRICE:  return sim_deals[i].price;
       case DEAL_PROFIT: return sim_deals[i].profit;
-      case DEAL_COMMISSION: case DEAL_SWAP: case DEAL_FEE: return 0.0;
+      case DEAL_COMMISSION: return sim_deals[i].commission;
+      case DEAL_SWAP:       return sim_deals[i].swap;
+      case DEAL_FEE:        return sim_deals[i].fee;
      }
    sim_unknown_property++;
    return 0.0;
   }
+bool SimHistoryDealGetDouble(const ulong t,const ENUM_DEAL_PROPERTY_DOUBLE property,double &value)
+  { value=SimHistoryDealGetDouble(t,property); return !sim_deal_read_fails; }
+bool SimHistoryDealGetInteger(const ulong t,const ENUM_DEAL_PROPERTY_INTEGER property,long &value)
+  { value=(sim_deal_read_fails?0:SimHistoryDealGetInteger(t,property)); return !sim_deal_read_fails; }
 long SimHistoryDealGetInteger(const ulong ticket,const ENUM_DEAL_PROPERTY_INTEGER property)
   {
    int i=SimDealIndex(ticket);
@@ -387,7 +407,8 @@ string SimHistoryDealGetString(const ulong ticket,const ENUM_DEAL_PROPERTY_STRIN
 double SimAccountInfoDouble(const ENUM_ACCOUNT_INFO_DOUBLE property)
   {
    if(property==ACCOUNT_EQUITY) return 10000.0;
-   if(property==ACCOUNT_MARGIN || property==ACCOUNT_PROFIT) return 0.0;
+   if(property==ACCOUNT_PROFIT) return sim_floating;
+   if(property==ACCOUNT_MARGIN) return 0.0;
    sim_unknown_property++;
    return 0.0;
   }
@@ -430,7 +451,7 @@ double SimSymbolInfoDouble(const string symbol,const ENUM_SYMBOL_INFO_DOUBLE pro
      {
       case SYMBOL_POINT: case SYMBOL_TRADE_TICK_SIZE: return 0.00001;
       // A finer step than usual, so that the 0.01 test order can fill in part.
-      case SYMBOL_VOLUME_MIN: case SYMBOL_VOLUME_STEP: return 0.001;
+      case SYMBOL_VOLUME_MIN: case SYMBOL_VOLUME_STEP: return sim_volume_step;
       case SYMBOL_VOLUME_MAX: return 100.0;
      }
    sim_unknown_property++;

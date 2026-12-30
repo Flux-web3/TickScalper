@@ -1,6 +1,6 @@
 # E1 Stop-Limit pending-order lifecycle
 
-**Status:** Development implementation; Draft PR #30. No strategy integration or runtime order execution is enabled.  
+**Status:** Development implementation, first added in PR #30. No strategy is connected. The DEMO harness can submit and cancel one order when the owner arms it; its default is `OBSERVE_ONLY`. Which programs can send orders, and what is still missing: `OPERATING_SAFETY.md`.  
 **Owner broker evidence:** v1.103 Tickmill DEMO OrderCheck accepted all four Buy/Sell Stop-Limit request variants on EURUSD and XAUUSD on 2026-12-16.  
 **Execution permission:** Not approved. OrderCheck is hypothetical request validation, not order placement or a fill.
 
@@ -52,7 +52,7 @@ The adapter exposes explicit methods but is not wired to a strategy or host EA i
 5. **Reconcile (no broker requests):** a restart in `SENDING` is treated as an unknown send outcome (HALT, `UNKNOWN_HALTED`, never resent); correlate active/history orders by durable ticket and exact intent identity; correlate deals by DEAL_ORDER; verify position ID, volume, entry price and server SL/TP.
 6. **Activation:** the Stop-Limit ticket may change from Stop-Limit to the corresponding Limit type when triggered. The adapter checks the same durable ticket and protected limit. It does not mistake activation for a deal.
 7. **Partial fill:** preserve the full risk reservation and latch the account HALT. Reconciliation never sends a broker request (2026-12-29, D1); at most one remainder-cancel request is sent, and only through the operator-armed one-shot cancel path. A cancel acknowledgement is not proof that the remainder disappeared. Terminal broker history and live position evidence are required.
-8. **No-fill release:** release the E2 reservation only after exact terminal history (cancelled, expired or rejected), no matching active order, no deals attached to the order and no matching live position.
+8. **No-fill release:** release the E2 reservation only after exact terminal history (cancelled, expired or rejected) that shows the whole volume as unfilled, no matching active order, no deals attached to the order and no matching live position. If executed and unfilled volume do not add up, the reservation stays and HALT is raised.
 9. **Position protection:** a filled position is not accepted until its identity, filled quantity, protected entry-price boundary, server SL/TP and account-risk limits are reconciled.
 10. **Close:** release the risk reservation only after exit history reconciles to the stable position identifier and the live position is absent.
 
@@ -61,19 +61,19 @@ Ambiguous send/cancel outcomes, ticket mismatches, inconsistent history, overfil
 ## 4. Safety boundaries
 
 - No STR-01/STR-02 TradeIntent is connected to this adapter.
-- No existing EA calls SubmitPendingStopLimitOnce, CancelPendingOrderOnce or ReconcileAll.
+- One EA calls SubmitPendingStopLimitOnce, CancelPendingOrderOnce and ReconcileAll: the DEMO harness (`../E1_STOP_LIMIT_DEMO_HARNESS/README.md`), each only as an armed one-shot action, except ReconcileAll, which sends nothing.
 - The native compile probe only includes the adapter so MetaEditor parses/compiles it. The probe does not initialise the journal or call OrderCheck, OrderSend, cancel or position-management methods.
-- The adapter's order methods are not yet approved for broker use. Do not copy it into an active EA or call those methods.
-- Market IOC remains blocked from E1.
+- The adapter's order methods are not approved for broker use outside the harness and the owner's separate approval for each test. Do not copy it into another EA.
+- Market IOC remains blocked from E1. Market entry is refused unless a program is compiled with `STR1_MARKET_ENTRY_ENABLED`; only the simulated-broker test is.
 - Existing E1/E2 demo-account, volume, risk, margin and persistent HALT controls remain in place.
 - The separate v1.1.5 XAUUSD HALT has not been cleared or modified.
 - No PR is merged, no deployment is made and no LIVE trading is authorised.
 
 ## 5. Validation still required
 
-The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then compiles five targets with native MetaEditor: the lifecycle probe, the DEMO harness, the two fault scripts and the policy setup script. It also runs both fault scripts offline, with no account and the network blocked. CI never runs the setup script or the harness.
+The current CI workflow runs the existing E1/E2 and new Stop-Limit Python policy/model tests, then compiles six targets with native MetaEditor: the lifecycle probe, the DEMO harness, the three fault scripts and the policy setup script. It also runs the three fault scripts offline (one with a simulated broker), with no account and the network blocked. CI never runs the setup script or the harness.
 
-After those gates are green, the next engineering step is a separate, explicitly controlled demo-only host/harness. That harness must call ReconcileAll on a controlled schedule and expose one manually armed pending-order submission and one cancel path, with a fresh empty demo account, exact Tickmill server/symbol identity, no strategy connection and a hard kill switch. The owner-side test must compare the journal, Experts log, Trade tab, History tab and final broker position/order state. It must prove:
+The DEMO harness exists: it calls ReconcileAll on a timer and has one armed submit and one armed cancel. **It has not been run against a broker.** The next step is the owner's tests (`OWNER_MT5_REQUIRED_TESTS.md`) on a fresh DEMO account. They must compare the journal, Experts log, Trade tab, History tab and final broker position/order state. They must prove:
 
 - pending order placement and exact ticket correlation;
 - activation to Limit on the same ticket;
@@ -85,7 +85,7 @@ After those gates are green, the next engineering step is a separate, explicitly
 - exit-deal and position-flat reconciliation;
 - kill-switch persistence and operator-only clear.
 
-Only after that dedicated harness passes should any strategy integration be considered. A source test, model test, native compile, or successful OrderCheck cannot substitute for broker-side lifecycle evidence.
+Only after those tests pass should any strategy integration be considered. A source test, model test, native compile, or successful OrderCheck cannot substitute for broker-side lifecycle evidence.
 
 ## 2026-12-29 lifecycle audit and hardening
 

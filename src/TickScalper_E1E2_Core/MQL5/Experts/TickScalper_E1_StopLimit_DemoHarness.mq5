@@ -4,7 +4,7 @@
 //| Broker actions require explicit operator inputs and confirmation.|
 //+------------------------------------------------------------------+
 #property strict
-#property version   "1.003"
+#property version   "1.004"
 #property description "Isolated Tickmill DEMO Stop-Limit harness. Manually armed one-shot test only."
 
 #include <STR1/Execution/STR1_ExecutionContracts.mqh>

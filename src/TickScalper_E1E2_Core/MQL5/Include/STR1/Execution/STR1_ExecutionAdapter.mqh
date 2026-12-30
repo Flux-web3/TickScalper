@@ -315,6 +315,13 @@ public:
       report.requested_volume=decision.approved_volume;
       report.source_quote_time_msc=intent.source_quote_time_msc;
 
+      if(!STR1_MarketEntryEnabled())
+        {
+         reason="MARKET_ENTRY_DISABLED_IN_THIS_BUILD";
+         report.state=STR1_EXEC_REJECTED;
+         report.reconciliation_note="NO_ORDER_SENT_MARKET_ENTRY_DISABLED";
+         return false;
+        }
       if(!decision.allowed || decision.reason_code!=STR1_RISK_ALLOW ||
          decision.intent_id!=intent.intent_id || decision.approved_volume<=0.0)
         {

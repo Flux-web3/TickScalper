@@ -359,6 +359,32 @@ datetime STR1_ServerTime(void)
 #define STR1_FILE_LOCK_ATTEMPTS 5
 #define STR1_FILE_LOCK_RETRY_MS 20
 
+// Longest life of a pending order, checked before the reservation and again
+// when the request is built. 300 s is the only lifetime a Tickmill OrderCheck
+// has been seen to accept; no broker maximum is known. Not an input: a longer
+// one needs new evidence and a code change.
+#define STR1_MAX_PENDING_LIFETIME_SECONDS 300
+// Time given to the broker to end an expired order before HALT is raised.
+#define STR1_PENDING_EXPIRY_GRACE_SECONDS 60
+
+bool STR1_PendingLifetimeAllowed(const datetime expiration,const datetime now)
+  {
+   return(now>0 && expiration>now &&
+          (long)expiration-(long)now<=STR1_MAX_PENDING_LIFETIME_SECONDS);
+  }
+
+// Market entries have no caller, no order journal and no approval. They stay
+// refused unless a program defines STR1_MARKET_ENTRY_ENABLED before including
+// this file; only the simulated-broker test does.
+bool STR1_MarketEntryEnabled(void)
+  {
+#ifdef STR1_MARKET_ENTRY_ENABLED
+   return true;
+#else
+   return false;
+#endif
+  }
+
 bool STR1_IsSafeToken(const string value,const int min_length=1,const int max_length=48)
   {
    int n=StringLen(value);
